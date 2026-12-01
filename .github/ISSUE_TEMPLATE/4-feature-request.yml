@@ -1,0 +1,23 @@
+name: Idea or feature request
+description: Suggest a QoL improvement, 3D visual feature, multiplayer enhancement, or modding capability.
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome, big or small. Check the [development roadmap](https://github.com/themuffinator/nuRA2/blob/main/docs/dev/roadmap.md) first to see if it is already planned.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Explain the benefit for players or modders, and whether it should apply to Classic mode, 3D mode, or both.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples or references
+      description: Optional. Screenshots, videos, or references from other RTS engines.
+    validations:
+      required: false

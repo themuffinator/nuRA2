@@ -1,0 +1,34 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch nuRA2 (Red Alert 2)",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/bin/OpenRA.dll",
+      "args": [
+        "Engine.EngineDir=..",
+        "Engine.SupportDir=${workspaceFolder}/.home",
+        "Game.Mod=ra2"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Launch nuRA2 Dedicated Server",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/bin/OpenRA.Server.dll",
+      "args": [
+        "Engine.EngineDir=..",
+        "Engine.SupportDir=${workspaceFolder}/.home",
+        "Game.Mod=ra2",
+        "Server.Name=nuRA2 Local Dev"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}

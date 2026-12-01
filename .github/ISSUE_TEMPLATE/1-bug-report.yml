@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in nuRA2 looks, sounds, or behaves wrong. Gameplay, Classic or 3D rendering, audio, menus, saves, replays, or multiplayer.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Only the first three fields are required; fill in the rest if you can.
+
+        Logs from your support folder (`.home/Logs/` when running from source: `exception.log`, `debug.log`, `graphics.log`) and `.orarep` replays help most.
+  - type: input
+    id: version
+    attributes:
+      label: nuRA2 version or commit
+      placeholder: "0.1.0-dev (git-abcdef0)"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: System
+      options:
+        - Windows x64
+        - Windows ARM64
+        - Linux x64
+        - Linux ARM64
+        - macOS
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Describe what you saw or heard, and what you expected instead. Screenshots or short clips are welcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game and presentation mode
+      options:
+        - Red Alert 2 — Classic 2D/Isometric
+        - Red Alert 2 — 3D Mode
+        - Yuri's Revenge — Classic 2D/Isometric
+        - Yuri's Revenge — 3D Mode
+        - Menus / Launcher / Map Editor
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Map and steps to reproduce
+      placeholder: |
+        Map: Heartland
+        1. Build an Allied Ore Refinery.
+        2. Order the Chrono Miner to harvest.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and extra details
+      description: Attach `exception.log`, `debug.log`, `graphics.log`, or a replay file if available.
+    validations:
+      required: false

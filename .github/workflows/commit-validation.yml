@@ -1,0 +1,69 @@
+name: Commit Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: nura2-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs-and-contracts:
+    name: Roadmap & Docs Contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify roadmap index contract
+        run: python tools/tests/roadmap_index_contract.py
+
+      - name: Verify documentation link integrity
+        run: python tools/tests/docs_link_integrity.py
+
+  build-and-test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+          dotnet-quality: preview
+
+      - name: Build solution (Release)
+        run: dotnet build nuRA2.slnx -c Release --nologo -p:TargetPlatform=${{ matrix.rid }}
+
+      - name: Run unit tests (OpenRA.Test)
+        run: |
+          dotnet build OpenRA.Test/OpenRA.Test.csproj -c Debug --nologo -p:TargetPlatform=${{ matrix.rid }}
+          dotnet test bin/OpenRA.Test.dll --test-adapter-path:. --nologo
+
+      - name: Run OpenRA.Utility static checks
+        env:
+          ENGINE_DIR: ".."
+        run: |
+          dotnet bin/OpenRA.Utility.dll all --check-explicit-interfaces
+          dotnet bin/OpenRA.Utility.dll all --check-conditional-trait-interface-overrides

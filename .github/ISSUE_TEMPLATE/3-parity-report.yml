@@ -1,0 +1,42 @@
+name: Original game parity report
+description: Report a difference between nuRA2 and original Red Alert 2 (v1.006) or Yuri's Revenge (v1.001).
+labels:
+  - parity
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Original title
+      options:
+        - Red Alert 2 (base game)
+        - Yuri's Revenge (expansion)
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Area
+      options:
+        - Unit / weapon / armor / balance
+        - Building / tech tree / superweapon
+        - Faction / sub-faction / Yuri mechanics
+        - Campaign mission / trigger / AI
+        - Visuals / palettes / effects / FMVs
+        - Audio / EVA / music / voices
+    validations:
+      required: true
+  - type: textarea
+    id: original_behavior
+    attributes:
+      label: Original RA2 / YR behavior
+      description: Describe how retail Red Alert 2 or Yuri's Revenge behaves.
+    validations:
+      required: true
+  - type: textarea
+    id: current_behavior
+    attributes:
+      label: Current nuRA2 behavior
+      description: Describe what nuRA2 currently does instead.
+    validations:
+      required: true

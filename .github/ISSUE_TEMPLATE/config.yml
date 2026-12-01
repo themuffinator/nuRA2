@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://discord.gg/T32mFejwR4
+    about: Ask on the DarkMatter Productions Discord. Install help, settings, matches, and 3D/Classic discussion are all welcome.
+  - name: Install and setup guide
+    url: https://github.com/themuffinator/nuRA2/blob/main/docs/user/getting-started.md
+    about: Installing nuRA2, pointing to your Red Alert 2 / Yuri's Revenge files, and where logs and replays are stored.

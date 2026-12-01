@@ -1,0 +1,19 @@
+name: Building, tools, or modding
+description: Problems with building from source, OpenRA.Utility commands, map import, or asset tooling.
+labels:
+  - tooling
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: OS, .NET SDK, and Python version
+      placeholder: "Windows 11 x64, .NET 10.0, Python 3.11"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: Include the exact command you ran and the error output.
+    validations:
+      required: true

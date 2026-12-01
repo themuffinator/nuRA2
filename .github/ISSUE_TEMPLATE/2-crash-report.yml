@@ -1,0 +1,39 @@
+name: Crash or won't start
+description: nuRA2 closes unexpectedly, freezes, or fails to reach the main menu.
+labels:
+  - bug
+  - crash
+body:
+  - type: input
+    id: version
+    attributes:
+      label: nuRA2 version or commit
+      placeholder: "0.1.0-dev"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: System
+      options:
+        - Windows x64
+        - Windows ARM64
+        - Linux x64
+        - Linux ARM64
+        - macOS
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: When did it crash?
+      description: On startup, loading a map, switching Classic/3D mode, during combat, or in multiplayer?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Exception and graphics logs
+      description: Paste or attach `exception.log` and `graphics.log` from your support folder.
+    validations:
+      required: false

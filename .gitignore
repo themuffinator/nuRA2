@@ -1,0 +1,50 @@
+# Build outputs and .NET intermediates
+/bin/
+*/bin/
+*/obj/
+*.user
+*.suo
+*.cache
+*.pdb
+*.nupkg
+TestResults/
+
+# Staging, local runtime home, temporary and private directories
+/.install/
+/.home/
+/.tmp/
+/.private/
+/build/
+/builddir*/
+
+# OpenRA runtime downloads and logs
+/IP2LOCATION-LITE-DB1.IPV6.BIN.ZIP
+/update.log
+/Support/
+*.log
+*.log.*
+logs/
+
+# Retail game assets (never commit copyrighted Red Alert 2 / Yuri's Revenge data)
+*.mix
+*.MIX
+*.bag
+*.BAG
+*.idx
+*.IDX
+*.bik
+*.BIK
+
+# Python and tooling caches
+__pycache__/
+*.pyc
+.pytest_cache/
+_tmp_*
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
+*.swp
+*.swo
