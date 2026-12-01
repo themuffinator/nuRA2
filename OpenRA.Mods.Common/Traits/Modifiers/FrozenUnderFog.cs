@@ -63,6 +63,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCreated.Created(Actor self)
 		{
+			if (footprint.Length == 0)
+				return;
+
 			frozenStates = new PlayerDictionary<FrozenState>(self.World, (player, playerIndex) =>
 			{
 				var frozenActor = new FrozenActor(self, this, footprint, player, startsRevealed);
@@ -114,6 +117,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IsVisibleInner(Player byPlayer)
 		{
+			if (footprint.Length == 0)
+				return false;
+
 			// If fog is disabled visibility is determined by shroud
 			if (!byPlayer.Shroud.FogEnabled)
 				return byPlayer.Shroud.AnyExplored(footprint);
@@ -132,6 +138,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
 		{
+			if (footprint.Length == 0)
+				return;
+
 			IRenderable[] renderables = null;
 			Rectangle[] bounds = null;
 			var mouseBounds = Polygon.Empty;
@@ -171,6 +180,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
+			if (footprint.Length == 0)
+				return;
+
 			// Force a state update for the old owner so the tooltip etc doesn't show them as the owner
 			var oldOwnerIndex = self.World.Players.IndexOf(oldOwner);
 			var frozen = frozenStates[oldOwnerIndex].FrozenActor;
@@ -180,6 +192,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
+			if (footprint.Length == 0)
+				return;
+
 			// Invalidate the frozen actor (which exists if this actor was captured from an enemy)
 			// for the current owner
 			frozenStates[self.Owner].FrozenActor.Invalidate();
