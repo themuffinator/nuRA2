@@ -6,14 +6,19 @@
       "type": "coreclr",
       "request": "launch",
       "program": "${workspaceFolder}/bin/OpenRA",
-      "windows": {
-        "program": "${workspaceFolder}\\bin\\OpenRA.exe"
-      },
       "args": [
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=ra2"
       ],
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.exe",
+        "args": [
+          "Engine.EngineDir=..",
+          "Engine.SupportDir=${workspaceFolder}\\.home",
+          "Game.Mod=ra2"
+        ]
+      },
       "cwd": "${workspaceFolder}",
       "console": "internalConsole",
       "stopAtEntry": false
@@ -23,15 +28,21 @@
       "type": "coreclr",
       "request": "launch",
       "program": "${workspaceFolder}/bin/OpenRA.Server",
-      "windows": {
-        "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe"
-      },
       "args": [
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=ra2",
         "Server.Name=nuRA2 Local Dev"
       ],
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe",
+        "args": [
+          "Engine.EngineDir=..",
+          "Engine.SupportDir=${workspaceFolder}\\.home",
+          "Game.Mod=ra2",
+          "Server.Name=nuRA2 Local Dev"
+        ]
+      },
       "cwd": "${workspaceFolder}",
       "console": "internalConsole",
       "stopAtEntry": false
