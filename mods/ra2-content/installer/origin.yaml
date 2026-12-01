@@ -1,0 +1,32 @@
+origin: Command & Conquer The Ultimate Collection (EA App / Origin)
+	Type: RegistryDirectory
+	RegistryPrefixes: HKEY_LOCAL_MACHINE\Software\, HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\
+	RegistryKey: EA Games\Command and Conquer Red Alert II
+	RegistryValue: Install Dir
+	IDFiles:
+		ra2.mix:
+	Install:
+		ContentPackage:
+			Name: base
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/ra2.mix: ra2.mix
+					^SupportDir|Content/ra2/language.mix: language.mix
+					^SupportDir|Content/ra2/multi.mix: multi.mix
+		ContentPackage:
+			Name: music
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/theme.mix: theme.mix
+		ContentPackage:
+			Name: yr
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/ra2md.mix: ra2md.mix
+					^SupportDir|Content/ra2/langmd.mix: langmd.mix
+					^SupportDir|Content/ra2/multimd.mix: multimd.mix
+		ContentPackage:
+			Name: yr-music
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/thememd.mix: thememd.mix

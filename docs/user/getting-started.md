@@ -9,13 +9,15 @@
 
 ## Setting up your retail game files
 
-Until automatic Steam/EA App/folder discovery (`GOV-02`) is complete, place or link your retail `.mix` archives into the workspace support directory:
+nuRA2 automatically detects existing retail installations read-only (without copying gigabytes of data) in this order:
 
-- Default local dev content path: `<repo>/.home/Content/ra2/`
-- Required base Red Alert 2 files: `ra2.mix`, `language.mix` (or `langmd.mix`), `multi.mix`, and optionally `theme.mix` for music.
-- Yuri's Revenge files (used as expansion support lands under `YR-01`): `ra2md.mix`, `langmd.mix`, `multimd.mix`, `thememd.mix`, `movmd03.mix`, `expandmd*.mix`.
+1. `NURA2_RETAIL_DIR` or `RA2_PATH` environment variable (if set)
+2. `.home/Content/ra2/` (or your SupportDir `Content/ra2` folder)
+3. Steam (*Command & Conquer Red Alert 2 and Yuri's Revenge*, AppID `2229850`)
+4. Windows Registry entries for EA App / Origin (*The Ultimate Collection*), *The First Decade*, and retail disc installs
+5. Common local folders (such as `C:\Games\RA2`, `D:\Games\RA2`, `E:\Games\RA2`)
 
-On Windows, you can create a directory junction or symbolic links to your existing install folder without duplicating gigabytes of data — see [Retail Assets](retail-assets.md) for the exact file list and commands.
+If no valid installation is detected, nuRA2 opens the **Content Installer** (`ra2-content`) so you can install from Steam, EA App, *The First Decade*, or original discs. See [Retail Assets](retail-assets.md) for the exact file list and validation details.
 
 ## First launch
 

@@ -61,9 +61,21 @@ jobs:
           dotnet build OpenRA.Test/OpenRA.Test.csproj -c Debug --nologo -p:TargetPlatform=${{ matrix.rid }}
           dotnet test bin/OpenRA.Test.dll --test-adapter-path:. --nologo
 
-      - name: Run OpenRA.Utility static checks
+      - name: Run OpenRA.Utility static and YAML checks
         env:
           ENGINE_DIR: ".."
+        shell: pwsh
         run: |
           dotnet bin/OpenRA.Utility.dll all --check-explicit-interfaces
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet bin/OpenRA.Utility.dll all --check-conditional-trait-interface-overrides
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet bin/OpenRA.Utility.dll ra2-content --check-yaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = dotnet bin/OpenRA.Utility.dll ra2 --check-yaml 2>&1
+          $errors = $out | Where-Object { $_ -match "^Error:" }
+          Write-Host "ra2 --check-yaml errors: $($errors.Count)"
+          if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_ }
+            exit 1
+          }

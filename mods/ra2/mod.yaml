@@ -6,29 +6,38 @@ Metadata:
 
 PackageFormats: Mix, AudioBag
 
-FileSystem: DefaultFileSystem
-	Packages:
-		~^SupportDir|Content/ra2
+FileSystem: RA2FileSystem
+	ContentInstallerMod: ra2-content
+	SupportContentDirectory: ^SupportDir|Content/ra2
+	SystemPackages:
 		^EngineDir
 		$ra2: ra2
 		^EngineDir|mods/common: common
-		~ra2.mix
+		ra2|uibits
+	ContentPackages:
+		ra2.mix
 		~ra2md.mix
 		~language.mix
 		~langmd.mix
 		~multi.mix
 		~multimd.mix
 		~audio.mix
+		~audiomd.mix
 		~cache.mix
+		~cachemd.mix
 		~cameo.mix
+		~cameomd.mix
 		~conquer.mix: conquer
+		~conqmd.mix
 		~generic.mix
 		~isogen.mix
 		~isosnow.mix
 		~isotemp.mix
 		~isourb.mix
 		~load.mix
+		~loadmd.mix
 		~local.mix
+		~localmd.mix
 		~neutral.mix
 		~sidec01.mix
 		~sidec02.mix
@@ -41,12 +50,13 @@ FileSystem: DefaultFileSystem
 		~urb.mix
 		~urban.mix
 		~audio.bag
+		~audiomd.bag
+	OverridePackages:
 		ra2|bits
 		ra2|bits/cameos
 		ra2|bits/structures
 		ra2|bits/animations
 		ra2|bits/projectiles
-		ra2|uibits
 
 MapFolders:
 	ra2|maps: System

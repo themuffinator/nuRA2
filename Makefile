@@ -22,7 +22,8 @@ check:
 	ENGINE_DIR=.. $(DOTNET) bin/OpenRA.Utility.dll all --check-conditional-trait-interface-overrides
 
 test:
-	ENGINE_DIR=.. $(DOTNET) bin/OpenRA.Utility.dll ra2 --check-yaml
+	ENGINE_DIR=.. $(DOTNET) bin/OpenRA.Utility.dll ra2-content --check-yaml
+	ENGINE_DIR=.. $(DOTNET) bin/OpenRA.Utility.dll ra2 --check-yaml | tee /tmp/ra2-yaml.log && ! grep -q '^Error:' /tmp/ra2-yaml.log
 
 docs:
 	$(PYTHON) tools/tests/roadmap_index_contract.py

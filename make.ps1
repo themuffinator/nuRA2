@@ -73,9 +73,19 @@ function Invoke-YamlCheck {
 	if (-not (Test-Path $utilityDll)) {
 		Invoke-Build
 	}
-	Write-Host "Checking RA2 MiniYAML..." -ForegroundColor Cyan
-	dotnet $utilityDll ra2 --check-yaml
+	Write-Host "Checking ra2-content MiniYAML..." -ForegroundColor Cyan
+	dotnet $utilityDll ra2-content --check-yaml
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+	Write-Host "Checking ra2 MiniYAML..." -ForegroundColor Cyan
+	$out = dotnet $utilityDll ra2 --check-yaml 2>&1
+	$errors = $out | Where-Object { $_ -match "^Error:" }
+	$warnings = $out | Where-Object { $_ -match "^Warning:" }
+	Write-Host ("ra2 --check-yaml: {0} errors, {1} warnings" -f $errors.Count, $warnings.Count) -ForegroundColor Cyan
+	if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
+		$errors | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+		exit 1
+	}
 }
 
 function Invoke-DocsCheck {

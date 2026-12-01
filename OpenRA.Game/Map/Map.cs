@@ -362,14 +362,14 @@ namespace OpenRA
 			Ramp = new CellLayer<byte>(Grid.Type, MapSize);
 			Tiles.Clear(terrainInfo.DefaultTerrainTile);
 
+			PostInit();
+
 			if (Grid.MaximumTerrainHeight > 0)
 			{
 				Tiles.CellEntryChanged += UpdateRamp;
 				Tiles.CellEntryChanged += UpdateProjection;
 				Height.CellEntryChanged += UpdateProjection;
 			}
-
-			PostInit();
 		}
 
 		public Map(ModData modData, IReadOnlyPackage package)
@@ -442,14 +442,14 @@ namespace OpenRA
 				}
 			}
 
+			PostInit();
+
 			if (Grid.MaximumTerrainHeight > 0)
 			{
 				Tiles.CellEntryChanged += UpdateRamp;
 				Tiles.CellEntryChanged += UpdateProjection;
 				Height.CellEntryChanged += UpdateProjection;
 			}
-
-			PostInit();
 
 			Uid = ComputeUID(Package, MapFormat);
 		}

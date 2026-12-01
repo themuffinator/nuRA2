@@ -14,19 +14,19 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **1 / 39** (38 open) |
-| Categories | 12: 0 complete, 2 partial, 10 not started; the 5 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` warnings, `0` errors; `509 / 511` tests passing (2 upstream skipped) |
-| `ra2 --check-yaml` baseline | 26 legacy map binary errors and 795 Fluent localization warnings open (`ENG-01`, `UI-03`) |
+| Roadmap tasks closed | **2 / 39** (37 open) |
+| Categories | 12: 0 complete, 3 partial, 9 not started; the 5 OPT decisions are not scored |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` warnings, `0` errors; `515 / 517` tests passing (2 upstream skipped) |
+| `ra2 --check-yaml` baseline | `0` errors across all rules, sequences, and 28 system maps (`ENG-01` closed); `ra2-content` clean (`0` errors, `0` warnings); `795` Fluent warnings remain (`UI-03`) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 0 / 32 gate tasks closed (proposed, awaiting owner review) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 1 / 32 gate tasks closed (proposed, awaiting owner review) |
 
 Completion estimates are engineering judgments, accurate to roughly ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
 | Category | Estimate | Closed | Main remaining work |
 | --- | ---: | ---: | --- |
-| [Governance (GOV)](#governance-and-retail-baseline) | 35% | 1 / 3 | Automatic retail discovery (`ra2-content`), regression & determinism harness |
-| [Engine (ENG)](#engine-modernization-and-performance) | 15% | 0 / 4 | Legacy map migration (`--check-yaml` clean), high-refresh interpolation, modern GPU pipeline, save reliability |
+| [Governance (GOV)](#governance-and-retail-baseline) | 60% | 1 / 3 | Live intact retail RA2/YR qualification (`GOV-02`), regression & determinism harness (`GOV-03`) |
+| [Engine (ENG)](#engine-modernization-and-performance) | 30% | 1 / 4 | High-refresh interpolation, modern GPU pipeline, save reliability |
 | [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 10% | 0 / 4 | Retail v1.006 rules audit, unit/superweapon mechanics, theaters/effects, skirmish modes & AI |
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
@@ -59,9 +59,9 @@ Gate, decisions, and version-number policy: [roadmap/version-1.md](roadmap/versi
 
 ## Governance and retail baseline
 
-Bootstrap (`GOV-01`) is closed with a clean `.NET 10` build and passing unit/contract checks. Open: automatic retail RA2 & YR installation discovery (`ra2-content`) and the automated regression/determinism harness.
+Bootstrap (`GOV-01`) is closed, and automatic read-only retail discovery (`RetailInstallLocator`, `RA2FileSystemLoader`, `mods/ra2-content/`) is implemented with MIX header validation and unit tests. Open: live qualification against an intact retail RA2/YR installation and the automated regression/determinism harness.
 
-- **GOV-02** Retail asset audit and automatic installation discovery. *P0, not started.*
+- **GOV-02** Retail asset audit and automatic installation discovery. *P0, partial.*
 - **GOV-03** Automated regression, determinism, and visual verification harness. *P0, not started.*
 
 Closed: GOV-01.
@@ -70,12 +70,13 @@ Checkpoints, acceptance, and evidence: [roadmap/governance.md](roadmap/governanc
 
 ## Engine modernization and performance
 
-OpenRA `bleed` (`.NET 10`, C# 13) builds cleanly in-tree with `OpenRA.Mods.RA2`. Open: resolving the 26 legacy map binary loads so `--check-yaml` passes with zero errors, adding high-refresh presentation interpolation, modernizing the GPU rendering backend, and hardening save-game versioning.
+OpenRA `bleed` (`.NET 10`, C# 13) builds cleanly in-tree with `OpenRA.Mods.RA2`, and all 28 system maps pass `--check-yaml` with zero errors (`ENG-01` closed). Open: adding high-refresh presentation interpolation, modernizing the GPU rendering backend, and hardening save-game versioning.
 
-- **ENG-01** Complete OpenRA `bleed` MiniYAML and legacy map migration. *P0, partial.*
 - **ENG-02** High-refresh frame-rate-independent presentation interpolation. *P1, not started.*
 - **ENG-03** Modern GPU rendering backend and shader pipeline. *P1, not started.*
 - **ENG-04** Save-game reliability and cross-version compatibility. *P2, not started.*
+
+Closed: ENG-01.
 
 Checkpoints, acceptance, and evidence: [roadmap/engine-modernization.md](roadmap/engine-modernization.md).
 

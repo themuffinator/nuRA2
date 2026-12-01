@@ -31,14 +31,19 @@ nuRA2 is an open-source engine and game-logic project. It does **not** include c
 | `movmd03.mix` | Yuri's Revenge Bink (`.bik`) FMV cinematics | Optional (for expansion FMVs, `AV-02`) |
 | `expandmd*.mix` | Official expansion patch archives | Used when present |
 
-## Linking a local installation for development
+## Automatic discovery and manual override
 
-Until automatic install discovery (`GOV-02`) is implemented, point `.home/Content/ra2` at your retail install folder (for example `E:\Games\RA2`) using a read-only copy or Windows directory junction:
+nuRA2 mounts your retail directory **read-only** directly from its installed location without modifying or copying your files. At startup, `RA2FileSystemLoader` searches:
+
+1. `NURA2_RETAIL_DIR` or `RA2_PATH` environment variable
+2. `^SupportDir|Content/ra2` (`.home/Content/ra2` when running from the repository)
+3. Steam libraries for AppID `2229850` (Windows, Linux, macOS)
+4. Windows Registry paths for EA App / Origin, *The First Decade*, and Westwood RA2/YR
+5. Common local directories (`C:\Games\RA2`, `D:\Games\RA2`, `E:\Games\RA2`, `~/Games/RA2`)
+
+Each candidate directory is checked for a valid non-zero MIX header on `ra2.mix` and either `language.mix` or `langmd.mix`. Corrupted or zeroed archives are rejected with a diagnostic entry in `.home/Logs/debug.log`. If you keep your game in a custom folder, point nuRA2 at it with:
 
 ```powershell
-# PowerShell (creates .home\Content\ra2 pointing to E:\Games\RA2 without copying files)
-New-Item -ItemType Directory -Force .home\Content | Out-Null
-New-Item -ItemType Junction -Path .home\Content\ra2 -Target "E:\Games\RA2"
+$env:NURA2_RETAIL_DIR = "E:\Games\RA2"
+.\launch-game.cmd
 ```
-
-nuRA2 only reads retail `.mix` archives and never modifies files inside your retail installation directory.
