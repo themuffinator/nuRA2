@@ -76,7 +76,7 @@ This file describes project goals, engineering rules, local references, and upst
 
 ## Local References (Not Included In Repo)
 
-- **Retail Red Alert 2 & Yuri's Revenge installation:** `E:\Games\RA2` (contains both base RA2 `ra2.mix`, `theme.mix`, `movies01.mix`, `movies02.mix`, `multi.mix` and Yuri's Revenge `ra2md.mix`, `thememd.mix`, `movmd03.mix`, `multimd.mix`, `langmd.mix`, `expandmd06.mix`). Read-only reference; never modify or commit files from here.
+- **Retail Red Alert 2 & Yuri's Revenge media:** `E:\Games\Red Alert 2` (original 3-disc Allied, Soviet, and Yuri's Revenge `.bin`/`.cue` images; extracted read-only into gitignored `.home/Content/ra2/` for local development with full base RA2 and Yuri's Revenge `.mix` archives). Read-only reference; never modify or commit files from here.
 - **Local behavioral references (read-only; never copy proprietary or incompatible-licence code):**
   - `E:\Repositories\ra2-decomp` (community RA2/YR binary reconstruction reference for verifying edge-case original game math/behavior)
   - `E:\Repositories\redalert2-recomp` (static recompilation reference for original RA2/YR behavior comparisons)

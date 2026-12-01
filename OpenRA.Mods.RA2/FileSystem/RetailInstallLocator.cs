@@ -50,6 +50,9 @@ namespace OpenRA.Mods.RA2.FileSystem
 
 		static readonly string[] CommonWindowsDirectories =
 		[
+			@"C:\Games\Red Alert 2",
+			@"D:\Games\Red Alert 2",
+			@"E:\Games\Red Alert 2",
 			@"C:\Games\RA2",
 			@"D:\Games\RA2",
 			@"E:\Games\RA2",
