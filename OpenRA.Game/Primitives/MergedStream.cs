@@ -38,24 +38,21 @@ namespace OpenRA.Primitives
 
 		public override long Seek(long offset, SeekOrigin origin)
 		{
-			switch (origin)
+			var target = origin switch
 			{
-				case SeekOrigin.Begin:
-					position = offset;
-					break;
-				case SeekOrigin.Current:
-					position += offset;
-					break;
-				case SeekOrigin.End:
-					position = Length;
-					position += offset;
-					break;
-			}
+				SeekOrigin.Begin => offset,
+				SeekOrigin.Current => position + offset,
+				SeekOrigin.End => Length + offset,
+				_ => throw new ArgumentOutOfRangeException(nameof(origin))
+			};
 
-			if (position >= Stream1.Length)
-				position = Stream1.Length + Stream2.Seek(offset - Stream1.Length, SeekOrigin.Begin);
+			if (target < 0)
+				throw new IOException("An attempt was made to move the position before the beginning of the stream.");
+
+			if (target >= Stream1.Length)
+				position = Stream1.Length + Stream2.Seek(target - Stream1.Length, SeekOrigin.Begin);
 			else
-				position = Stream1.Seek(offset, SeekOrigin.Begin);
+				position = Stream1.Seek(target, SeekOrigin.Begin);
 
 			return position;
 		}
@@ -67,14 +64,28 @@ namespace OpenRA.Primitives
 
 		public override int ReadByte()
 		{
+			if (position >= Length)
+				return -1;
+
 			int value;
-
 			if (position >= Stream1.Length)
-				value = Stream2.ReadByte();
-			else
-				value = Stream1.ReadByte();
+			{
+				var target2 = position - Stream1.Length;
+				if (Stream2.Position != target2)
+					Stream2.Seek(target2, SeekOrigin.Begin);
 
-			position++;
+				value = Stream2.ReadByte();
+			}
+			else
+			{
+				if (Stream1.Position != position)
+					Stream1.Seek(position, SeekOrigin.Begin);
+
+				value = Stream1.ReadByte();
+			}
+
+			if (value != -1)
+				position++;
 
 			return value;
 		}
@@ -86,21 +97,37 @@ namespace OpenRA.Primitives
 
 		public override int Read(Span<byte> buffer)
 		{
-			int bytesRead;
+			if (buffer.IsEmpty || position >= Length)
+				return 0;
 
-			if (position >= Stream1.Length)
-				bytesRead = Stream2.Read(buffer);
-			else if (buffer.Length > Stream1.Length)
+			var totalRead = 0;
+
+			if (position < Stream1.Length)
 			{
-				bytesRead = Stream1.Read(buffer[..(int)Stream1.Length]);
-				bytesRead += Stream2.Read(buffer[(int)Stream1.Length..]);
+				if (Stream1.Position != position)
+					Stream1.Seek(position, SeekOrigin.Begin);
+
+				var remaining1 = (int)Math.Min(buffer.Length, Stream1.Length - position);
+				var read1 = Stream1.Read(buffer[..remaining1]);
+				position += read1;
+				totalRead += read1;
+
+				if (read1 < remaining1 || totalRead == buffer.Length)
+					return totalRead;
 			}
-			else
-				bytesRead = Stream1.Read(buffer);
 
-			position += bytesRead;
+			if (position >= Stream1.Length && totalRead < buffer.Length)
+			{
+				var target2 = position - Stream1.Length;
+				if (Stream2.Position != target2)
+					Stream2.Seek(target2, SeekOrigin.Begin);
 
-			return bytesRead;
+				var read2 = Stream2.Read(buffer[totalRead..]);
+				position += read2;
+				totalRead += read2;
+			}
+
+			return totalRead;
 		}
 
 		public override void WriteByte(byte value)
@@ -130,6 +157,17 @@ namespace OpenRA.Primitives
 		{
 			get => position;
 			set => Seek(value, SeekOrigin.Begin);
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				Stream1?.Dispose();
+				Stream2?.Dispose();
+			}
+
+			base.Dispose(disposing);
 		}
 	}
 }

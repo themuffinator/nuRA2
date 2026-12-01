@@ -4,6 +4,7 @@ Changes accumulated on `main` since repository bootstrap (1 December 2026). Play
 
 ## Highlights
 
+- **Retail `audio.bag` PCM & `MergedStream` fix (`AV-01`):** Fixed a 64-bit `byteRate` WAV header overflow in `AudioBagLoader` that crashed UI click and PCM sounds on playback, and fixed `MergedStream` `Seek`/`Read` cross-boundary handling.
 - **Automatic retail RA2 & Yuri's Revenge discovery (`GOV-02`):** Added read-only retail directory discovery (`NURA2_RETAIL_DIR`/`RA2_PATH`, `SupportDir`, Steam AppID `2229850`, EA App/Origin/The First Decade/Westwood registry keys, common paths) with MIX header corruption validation and the `mods/ra2-content/` onboarding installer.
 - **All 28 RA2 system maps upgraded cleanly (`ENG-01`):** Restored uncorrupted raw `map.bin` blobs, fixed an OpenRA `Map.cs` event-ordering crash when sanitizing invalid tiles on height-enabled maps, and gated zero-error `ra2 --check-yaml` and `ra2-content --check-yaml` checks in CI.
 - **Unified `.NET 10` repository bootstrap:** Combined the modern OpenRA `bleed` engine (`b70cab2`) with the OpenRA Red Alert 2 mod (`61e24e3`) in a single in-tree solution (`nuRA2.slnx`), updated `OpenRA.Mods.RA2` to C# 13 / `.NET 10`, and migrated `mods/ra2/` definitions via `--update-mod`.

@@ -16,7 +16,7 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 | --- | --- |
 | Roadmap tasks closed | **2 / 39** (37 open) |
 | Categories | 12: 0 complete, 3 partial, 9 not started; the 5 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` warnings, `0` errors; `515 / 517` tests passing (2 upstream skipped) |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` warnings, `0` errors; `519 / 521` tests passing (2 upstream skipped) |
 | `ra2 --check-yaml` baseline | `0` errors across all rules, sequences, and 28 system maps (`ENG-01` closed); `ra2-content` clean (`0` errors, `0` warnings); `795` Fluent warnings remain (`UI-03`) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
 | [1.0 gate](roadmap/version-1.md#the-10-gate) | 1 / 32 gate tasks closed (proposed, awaiting owner review) |
@@ -140,7 +140,7 @@ Checkpoints, acceptance, and evidence: [roadmap/ui-and-qol.md](roadmap/ui-and-qo
 
 `AudioBagLoader` builds and reads `.bag`/`.idx` banks, and OpenAL Soft is integrated. Open: complete retail RA2 & YR sound/EVA/jukebox music coverage and native Bink (`.bik`) FMV playback for campaign briefings and radar cameos.
 
-- **AV-01** Complete retail Red Alert 2 and Yuri's Revenge audio, EVA, and jukebox music pipeline. *P1, not started.*
+- **AV-01** Complete retail Red Alert 2 and Yuri's Revenge audio, EVA, and jukebox music pipeline. *P1, partial.*
 - **AV-02** Native Bink (`.bik`) FMV playback for briefings, cinematics, and radar cameos. *P1, not started.*
 
 Checkpoints, acceptance, and evidence: [roadmap/audio-and-video.md](roadmap/audio-and-video.md).

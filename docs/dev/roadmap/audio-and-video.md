@@ -10,7 +10,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md). This document holds chec
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| AV-01 — Not started | `BagFile.cs` (`AudioBagLoader`) updated for `.NET 10`; initial `mods/ra2/audio/` mappings imported. | Complete retail sound-effect, unit voice response, EVA/Sofia/Yuri announcer, and `theme.mix`/`thememd.mix` jukebox coverage, plus positional audio panning/distance mix for 3D camera mode. |
+| AV-01 — Partial | Fixed 64-bit `byteRate` WAV header overflow in `BagFile.cs` (affecting all 88 PCM sounds in retail `audio.bag`, including UI clicks) and fixed `MergedStream` `Seek`/`Read` boundary bugs, verified with 4 unit tests (`AudioBagLoaderTest`, `MergedStreamTest`) and retail `umenucl1.wav` header check (1 December 2026). | Complete retail sound-effect, unit voice response, EVA/Sofia/Yuri announcer, and `theme.mix`/`thememd.mix` jukebox coverage, plus positional audio panning/distance mix for 3D camera mode. |
 | AV-02 — Not started | OpenRA provides `.vqa` video playback only; RA2 and Yuri's Revenge ship Bink (`.bik`) movies in `movies01.mix`, `movies02.mix`, and `movmd03.mix`. | Integrate an open-source GPL-compatible Bink decoder (e.g., FFmpeg/libavcodec or clean managed/native decoder) into `VideoFormats` for intro movies, campaign briefings, win/loss cinematics, and radar cameos. |
 
 ## AV task evidence and acceptance
