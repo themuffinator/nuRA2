@@ -24,7 +24,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 	{
 		sealed class BagFile : IReadOnlyPackage
 		{
-			public string Name { get; private set; }
+			public string Name { get; }
 			public IEnumerable<string> Contents => index.Keys;
 
 			readonly Stream s;
@@ -57,7 +57,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(entry.Length + 52)));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)20));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(20u));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)17));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(channels));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.SampleRate));
@@ -67,7 +67,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)2));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(samplesPerChunk));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fact"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)4));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(4u));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(4 * entry.Length)));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
@@ -82,7 +82,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(entry.Length + 36)));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)16));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(16u));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)1));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(channels));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.SampleRate));

@@ -101,16 +101,18 @@ namespace OpenRA.Primitives
 		public override void Flush() { BaseStream.Flush(); }
 		public override long Seek(long offset, SeekOrigin origin)
 		{
-			switch (origin)
+			var target = origin switch
 			{
-				default: throw new InvalidEnumArgumentException(nameof(origin), (int)origin, typeof(SeekOrigin));
-				case SeekOrigin.Begin:
-					return BaseStream.Seek(BaseOffset + offset, SeekOrigin.Begin) - offset;
-				case SeekOrigin.Current:
-					return BaseStream.Seek(offset, SeekOrigin.Current) - offset;
-				case SeekOrigin.End:
-					return BaseStream.Seek(offset, SeekOrigin.End) - offset;
-			}
+				SeekOrigin.Begin => offset,
+				SeekOrigin.Current => Position + offset,
+				SeekOrigin.End => BaseCount + offset,
+				_ => throw new InvalidEnumArgumentException(nameof(origin), (int)origin, typeof(SeekOrigin))
+			};
+
+			if (target < 0)
+				throw new IOException("An attempt was made to move the position before the beginning of the stream.");
+
+			return BaseStream.Seek(BaseOffset + target, SeekOrigin.Begin) - BaseOffset;
 		}
 
 		public override void SetLength(long value) { throw new NotSupportedException(); }

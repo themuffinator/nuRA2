@@ -16,6 +16,7 @@ using NUnit.Framework;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.FileSystem;
 using OpenRA.Mods.Common.FileFormats;
+using OpenRA.Primitives;
 using FS = OpenRA.FileSystem.FileSystem;
 
 namespace OpenRA.Test
@@ -47,16 +48,16 @@ namespace OpenRA.Test
 			bw.Write(Encoding.ASCII.GetBytes("GABA"));
 			bw.Write(2);
 			bw.Write(entries.Length);
-			foreach (var e in entries)
+			foreach (var (name, offset, length, sampleRate, flags, chunkSize) in entries)
 			{
 				var nameBytes = new byte[16];
-				Encoding.ASCII.GetBytes(e.Name, 0, e.Name.Length, nameBytes, 0);
+				Encoding.ASCII.GetBytes(name, 0, name.Length, nameBytes, 0);
 				bw.Write(nameBytes);
-				bw.Write(e.Offset);
-				bw.Write(e.Length);
-				bw.Write(e.SampleRate);
-				bw.Write(e.Flags);
-				bw.Write(e.ChunkSize);
+				bw.Write(offset);
+				bw.Write(length);
+				bw.Write(sampleRate);
+				bw.Write(flags);
+				bw.Write(chunkSize);
 			}
 
 			return ms.ToArray();
@@ -66,8 +67,16 @@ namespace OpenRA.Test
 		public void LoadsPcmEntriesWithoutSeekFailure()
 		{
 			var monoPayload = new byte[64];
+			for (var i = 0; i < monoPayload.Length; i++)
+				monoPayload[i] = (byte)(i + 1);
+
 			var stereoPayload = new byte[128];
+			for (var i = 0; i < stereoPayload.Length; i++)
+				stereoPayload[i] = (byte)(255 - i);
+
 			var bagData = new byte[monoPayload.Length + stereoPayload.Length];
+			monoPayload.CopyTo(bagData, 0);
+			stereoPayload.CopyTo(bagData, monoPayload.Length);
 
 			var idxData = BuildIdx(
 			[
@@ -82,30 +91,44 @@ namespace OpenRA.Test
 				["audio.bag"] = bagData
 			}));
 
-			using var bagStream = new MemoryStream(bagData, false);
-			IPackageLoader loader = new AudioBagLoader();
-			Assert.That(loader.TryParsePackage(bagStream, "audio.bag", fs, out var pkg), Is.True);
-
-			using (var s = pkg.GetStream("umenucl1.wav"))
+			// Wrap audio.bag inside a FileStream-backed SegmentStream at a non-zero offset
+			// (mirroring retail language.mix -> audio.mix -> audio.bag)
+			var outerArchive = new byte[512 + bagData.Length];
+			bagData.CopyTo(outerArchive, 512);
+			var tempMixPath = Path.Combine(Path.GetTempPath(), $"nura2-bagtest-{Path.GetRandomFileName()}.mix");
+			File.WriteAllBytes(tempMixPath, outerArchive);
+			try
 			{
-				Assert.That(s.Length, Is.EqualTo(44 + monoPayload.Length));
-				Assert.That(WavReader.LoadSound(s, out var getPcm, out var ch, out var bits, out var rate, out _), Is.True);
-				Assert.That(ch, Is.EqualTo(1));
-				Assert.That(bits, Is.EqualTo(16));
-				Assert.That(rate, Is.EqualTo(22050));
-				using var pcm = getPcm();
-				Assert.That(pcm.Length, Is.EqualTo(monoPayload.Length));
+				using var bagStream = new SegmentStream(File.OpenRead(tempMixPath), 512, bagData.Length);
+				IPackageLoader loader = new AudioBagLoader();
+				Assert.That(loader.TryParsePackage(bagStream, "audio.bag", fs, out var pkg), Is.True);
+
+				using (var s = pkg.GetStream("umenucl1.wav"))
+				{
+					Assert.That(s.Length, Is.EqualTo(44 + monoPayload.Length));
+					Assert.That(WavReader.LoadSound(s, out var getPcm, out var ch, out var bits, out var rate, out _), Is.True);
+					Assert.That(ch, Is.EqualTo(1));
+					Assert.That(bits, Is.EqualTo(16));
+					Assert.That(rate, Is.EqualTo(22050));
+					using var pcm = getPcm();
+					Assert.That(pcm.ReadAllBytes(), Is.EqualTo(monoPayload));
+				}
+
+				using (var s = pkg.GetStream("ustereo.wav"))
+				{
+					Assert.That(s.Length, Is.EqualTo(44 + stereoPayload.Length));
+					Assert.That(WavReader.LoadSound(s, out var getPcm, out var ch, out var bits, out var rate, out _), Is.True);
+					Assert.That(ch, Is.EqualTo(2));
+					Assert.That(bits, Is.EqualTo(16));
+					Assert.That(rate, Is.EqualTo(22050));
+					using var pcm = getPcm();
+					Assert.That(pcm.ReadAllBytes(), Is.EqualTo(stereoPayload));
+				}
 			}
-
-			using (var s = pkg.GetStream("ustereo.wav"))
+			finally
 			{
-				Assert.That(s.Length, Is.EqualTo(44 + stereoPayload.Length));
-				Assert.That(WavReader.LoadSound(s, out var getPcm, out var ch, out var bits, out var rate, out _), Is.True);
-				Assert.That(ch, Is.EqualTo(2));
-				Assert.That(bits, Is.EqualTo(16));
-				Assert.That(rate, Is.EqualTo(22050));
-				using var pcm = getPcm();
-				Assert.That(pcm.Length, Is.EqualTo(stereoPayload.Length));
+				if (File.Exists(tempMixPath))
+					File.Delete(tempMixPath);
 			}
 		}
 

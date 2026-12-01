@@ -7,7 +7,7 @@ This ledger tracks candidate readiness for the next upcoming **nuRA2** release. 
 | Gate | Status | Notes |
 | --- | --- | --- |
 | Clean `.NET 10` build on Windows x64 and Linux x64 | Ready on Windows; CI configured for Windows & Ubuntu | `nuRA2.slnx` builds with `0` errors / `0` warnings locally on Windows x64 |
-| `OpenRA.Test` unit suite passing | Passing (`519 / 521`, 2 upstream skipped) | Includes `RetailInstallLocatorTest`, `AudioBagLoaderTest`, and `MergedStreamTest` (1 December 2026) |
+| `OpenRA.Test` unit suite passing | Passing (`520 / 522`, 2 upstream skipped) | Includes `RetailInstallLocatorTest`, `AudioBagLoaderTest`, and `MergedStreamTest` (1 December 2026) |
 | `OpenRA.Utility` static interface checks passing | Passing | Both `--check-explicit-interfaces` and `--check-conditional-trait-interface-overrides` clean |
 | `ra2 --check-yaml` clean (`ENG-01`) | Passing (`0` errors) | All 28 system maps and `ra2-content` pass `--check-yaml`; 795 Fluent-key warnings tracked in `UI-03` |
 | Retail asset auto-discovery (`GOV-02`) | Partial (implemented) | `RetailInstallLocator`, `RA2FileSystemLoader`, `mods/ra2-content/`, and MIX header checks passing unit tests; live intact-retail qualification open |

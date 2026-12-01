@@ -56,5 +56,22 @@ namespace OpenRA.Test
 			Assert.That(buf, Is.EqualTo(new byte[] { 6, 7, 8, 9, 10, 11, 12, 13 }));
 			Assert.That(merged.Position, Is.EqualTo(14));
 		}
+
+		[TestCase(TestName = "MergedStream over non-zero SegmentStream seeks and reads accurately")]
+		public void MergedStreamOverNonZeroOffsetSegmentStream()
+		{
+			var outer = Enumerable.Range(0, 200).Select(i => (byte)i).ToArray();
+			var header = new byte[] { 1, 2, 3, 4 };
+			using var segment = new SegmentStream(new MemoryStream(outer), 100, 20);
+			using var merged = new MergedStream(new MemoryStream(header), segment);
+
+			Assert.That(segment.Seek(0, SeekOrigin.Begin), Is.EqualTo(0));
+			Assert.That(segment.Seek(5, SeekOrigin.Current), Is.EqualTo(5));
+			Assert.That(segment.Seek(-3, SeekOrigin.End), Is.EqualTo(17));
+
+			Assert.That(merged.Seek(4, SeekOrigin.Begin), Is.EqualTo(4));
+			var payload = merged.ReadBytes(20);
+			Assert.That(payload, Is.EqualTo(Enumerable.Range(100, 20).Select(i => (byte)i).ToArray()));
+		}
 	}
 }
