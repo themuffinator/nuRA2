@@ -210,7 +210,7 @@ namespace OpenRA
 		}
 
 		/// <summary>
-		/// Specify a custom support directory that already exists on the filesystem.
+		/// Specify a custom support directory, creating it if it does not yet exist.
 		/// Cannot be called after Platform.SupportDir / GetSupportDir have been accessed.
 		/// </summary>
 		public static void OverrideSupportDir(string path)
@@ -218,11 +218,9 @@ namespace OpenRA
 			if (supportDirInitialized)
 				throw new InvalidOperationException("Attempted to override user support directory after it has already been accessed.");
 
-			if (!Directory.Exists(path))
-				throw new DirectoryNotFoundException(path);
-
 			// Ensure that userSupportPath is an absolute path
 			path = Path.GetFullPath(path);
+			Directory.CreateDirectory(path);
 
 			if (!path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) &&
 					!path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal))

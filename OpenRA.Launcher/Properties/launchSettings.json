@@ -1,20 +1,8 @@
 {
   "profiles": {
-    "Tiberian Dawn": {
+    "nuRA2 (Red Alert 2)": {
       "commandName": "Project",
-      "commandLineArgs": "Engine.EngineDir=\"..\" Game.Mod=cnc"
-    },
-    "Red Alert": {
-      "commandName": "Project",
-      "commandLineArgs": "Engine.EngineDir=\"..\" Game.Mod=ra"
-    },
-    "Dune 2000": {
-      "commandName": "Project",
-      "commandLineArgs": "Engine.EngineDir=\"..\" Game.Mod=d2k"
-    },
-    "Tiberian Sun": {
-      "commandName": "Project",
-      "commandLineArgs": "Engine.EngineDir=\"..\" Game.Mod=ts"
+      "commandLineArgs": "Engine.EngineDir=\"..\" Engine.SupportDir=\".home\" Game.Mod=ra2"
     }
   }
 }

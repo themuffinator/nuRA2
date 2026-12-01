@@ -5,7 +5,10 @@
       "name": "Launch nuRA2 (Red Alert 2)",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/bin/OpenRA.dll",
+      "program": "${workspaceFolder}/bin/OpenRA",
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.exe"
+      },
       "args": [
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
@@ -19,7 +22,10 @@
       "name": "Launch nuRA2 Dedicated Server",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/bin/OpenRA.Server.dll",
+      "program": "${workspaceFolder}/bin/OpenRA.Server",
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe"
+      },
       "args": [
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
