@@ -74,7 +74,7 @@ Speech:
 		NewMissionObjectiveReceived: 083
 		NewObjectiveReceived: 104
 		NewOptions: 049
-		NewTechnologyAquired: 074
+		NewTechnologyAcquired: 074
 		NewTerrainDiscovered: 039
 		NewRallyPointEstablished: 100
 		NoBuild: 047
@@ -124,7 +124,7 @@ Speech:
 		UnitSold: 071
 		UnitSpeedUpgraded: 078
 		UnitUpgraded: 080
-		UpradeComplete: 085
+		UpgradeComplete: 085
 		UpgradeInProgress: 084
 		WeathercontrolDeviceDetected: 010
 		WeathercontrolDeviceOffline: 122

@@ -10,9 +10,12 @@ CRFlakGuyGun:
 	ReloadDelay: 15
 	Range: 7c0
 	ValidTargets: Ground, Water, Air
+	Projectile: Bullet
+		LaunchAngle: 0
+		Speed: 100c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 30
-		ValidTargets: Ground, Water, Air
+		ValidTargets: Ground, Water, Air, Aircraft
 
 FlakGuyAAGun:
 	Inherits: ^AAFlak
@@ -24,7 +27,7 @@ FlakGuyAAGunE:
 	Burst: 2
 	ValidTargets: Air
 	Warhead@1Dam: SpreadDamage
-		Damage: 8
+		Damage: 15
 
 FlakTrackGun:
 	Inherits: ^Flak
@@ -49,7 +52,7 @@ FlakTrackAAGun:
 
 FlakTrackAAGunE:
 	Inherits: FlakTrackAAGun
-	Range: 8c0
+	Range: 10c0
 	Burst: 2
 	Warhead@1Dam: SpreadDamage
 		Damage: 20
@@ -64,7 +67,7 @@ FlakWeapon:
 
 FlakWeaponE:
 	Inherits: FlakWeapon
-	Range: 10c0
+	Range: 12c0
 	Burst: 2
 	Warhead@1Dam: SpreadDamage
 		Damage: 35

@@ -154,7 +154,7 @@ aegis:
 		Queue: Ship
 		BuildPaletteOrder: 30
 		Prerequisites: radar, ~gayard, ~techlevel.7, ~!mode.meatgrinder
-		Description: Anti-Air naval unit.\n  Strong vs Aircraft\n  Grounds units, Ships
+		Description: Anti-Air naval unit.\n  Strong vs Aircraft\n  Weak vs Ground units, Ships
 	Valued:
 		Cost: 1200
 	UpdatesPlayerStatistics:
@@ -192,6 +192,7 @@ dlph:
 	Inherits@2: ^SpriteActor
 	Inherits@3: ^GainsExperience
 	Inherits@5: ^CrateStatModifiers
+	Inherits@handicaps: ^PlayerHandicaps
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Buildable:
 		Queue: Ship
@@ -261,7 +262,11 @@ dlph:
 		DetectionTypes: Underwater
 		Range: 4c0
 	HiddenUnderFog:
+	WithTextControlGroupDecoration:
 	ActorLostNotification:
+	ProximityCaptor:
+		Types: Ship
+	MustBeDestroyed:
 	Guard:
 		Voice: Attack
 	Guardable:
@@ -281,7 +286,7 @@ dlph:
 	WithDeathAnimation:
 		UseDeathTypeSuffix: false
 	RepairableNear:
-		Voice: Attack
+		Voice: Move
 		CloseEnough: 3c512
 		RepairActors: gayard, nayard
 	HitShape:

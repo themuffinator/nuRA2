@@ -119,10 +119,6 @@ mgtk:
 	idle: # this is required because the WithSpriteBody constructor initializes before the Mirage trait is activated
 		Filename: null.shp
 
-gtgcan:
-	icon:
-		Filename: gcanicon.shp
-
 mtnk:
 	Inherits@MC: ^MindControllable
 	Inherits@Muzzle: ^WithCannonMuzzle

@@ -135,6 +135,7 @@ crate:
 	GiveUnitCrateAction@allied-tnkd:
 		SelectionShares: 3
 		ValidFactions: america, germany, england, france, korea
+		Prerequisites: ~!mode.navalwar
 		Units: tnkd
 		Sound: gcrafree.wav
 		Notification: ReinforcementsArrived
@@ -168,6 +169,7 @@ crate:
 	GiveUnitCrateAction@soviet-ttnk:
 		SelectionShares: 3
 		ValidFactions: cuba, libya, iraq, russia
+		Prerequisites: ~!mode.navalwar
 		Units: ttnk
 		Sound: gcrafree.wav
 		Notification: ReinforcementsArrived

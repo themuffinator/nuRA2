@@ -8,14 +8,14 @@ nacnst:
 		TilesetFilenames:
 			SNOW: nacnst_c.shp
 		Length: 1
-		ShadowStart: 4
+		ShadowStart: 3
 		Tick: 150
 	damaged-idle:
 		Filename: ngcnst_c.shp
 		TilesetFilenames:
 			SNOW: nacnst_c.shp
 		Length: 1
-		ShadowStart: 5
+		ShadowStart: 4
 		Tick: 150
 	make:
 		TilesetFilenames:
@@ -299,7 +299,7 @@ naweap:
 		Filename: ngweapbb.shp
 		TilesetFilenames:
 			SNOW: naweapbb.shp
-		ShadowStart: 3
+		ShadowStart: 2
 		ZOffset: -1024
 		Offset: -30, -60, 15
 		ZRamp: 1
@@ -345,7 +345,7 @@ nayard:
 		Filename: ngyard.shp
 		TilesetFilenames:
 			SNOW: nayard.shp
-		ShadowStart: 4
+		ShadowStart: 3
 	damaged-idle:
 		Filename: ngyard.shp
 		TilesetFilenames:
@@ -378,9 +378,9 @@ nayard:
 		Filename: ngyard_c.shp
 		TilesetFilenames:
 			SNOW: nayard_c.shp
-		Start: 30
+		Start: 15
 		Length: 15
-		ShadowStart: 30
+		ShadowStart: 45
 		Tick: 200
 	production-lights:
 		Filename: ngyard_b.shp
@@ -434,7 +434,7 @@ nadept:
 			SNOW: nadept_b.shp
 		Start: 10
 		Length: 10
-		ShadowStart: 29
+		ShadowStart: 30
 	idle-normal:
 		Filename: ngdept.shp
 		TilesetFilenames:
@@ -445,7 +445,7 @@ nadept:
 		TilesetFilenames:
 			SNOW: nadept.shp
 		Start: 2
-		ShadowStart: 4
+		ShadowStart: 5
 	bib:
 		Filename: ngdeptbb.shp
 		TilesetFilenames:
@@ -629,7 +629,7 @@ napsis:
 		Start: 39
 		Length: 40
 		Tick: 150
-		ShadowStart: 120
+		ShadowStart: 119
 	make:
 		TilesetFilenames:
 			TEMPERATE: ntpsismk.shp
@@ -663,7 +663,7 @@ namisl:
 		Tick: 120
 	damaged-active:
 		Filename: ngmisl_f.shp
-		Start: 17
+		Start: 16
 		Length: 16
 		ShadowStart: 48
 		Tick: 120
@@ -765,7 +765,7 @@ nalasr:
 tesla:
 	Inherits: ^Structure
 	Defaults:
-		Filename: tgsla.shp
+		Filename: ngtsla.shp
 		Offset: 0, -15, 15
 	idle:
 		Filename: ngtsla.shp
@@ -803,7 +803,7 @@ tesla:
 		TilesetFilenames:
 			SNOW: natsla_b.shp
 		Start: 10
-		ShadowStart: 20
+		ShadowStart: 30
 		Length: 10
 		Tick: 100
 		ZOffset: 10

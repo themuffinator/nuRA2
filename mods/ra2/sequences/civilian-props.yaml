@@ -264,55 +264,6 @@ trff04:
 			SNOW: trff04.sno
 			URBAN: trff04.urb
 
-camisc01:
-	Inherits: ^Prop
-	idle:
-		TilesetFilenames:
-			TEMPERATE: ctmisc01.shp
-			SNOW: camisc01.shp
-			URBAN: cumisc01.shp
-
-camisc02:
-	Inherits: ^Prop
-	idle:
-		TilesetFilenames:
-			TEMPERATE: ctmisc02.shp
-			SNOW: camisc02.shp
-			URBAN: cumisc02.shp
-		ShadowStart: -1
-
-camisc03:
-	Inherits: ^Prop
-	idle:
-		TilesetFilenames:
-			TEMPERATE: ctmisc03.shp
-			SNOW: camisc03.shp
-			URBAN: cumisc03.shp
-
-camisc04:
-	Inherits: ^Prop
-	idle:
-		TilesetFilenames:
-			TEMPERATE: ctmisc04.shp
-			SNOW: camisc04.shp
-			URBAN: cumisc04.shp
-
-camisc05:
-	Inherits: ^Prop
-	Defaults:
-		TilesetFilenames:
-			TEMPERATE: ctmisc05.shp
-			SNOW: camisc05.shp
-			URBAN: cumisc05.shp
-
-camisc06:
-	Inherits: ^Prop
-	idle:
-		TilesetFilenames:
-			TEMPERATE: ctmisc06.shp
-			SNOW: camisc06.shp
-			URBAN: cumisc06.shp
-
 caeuro05:
 	Inherits: ^CivStructureNoRubble
 	Defaults:

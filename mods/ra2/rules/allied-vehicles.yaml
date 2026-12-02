@@ -6,10 +6,12 @@ amcv:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 80
-		Prerequisites: ~gaweap, gadept, ~techlevel.10, ~!mode.meatgrinder
+		Prerequisites: ~gaweap, repairpad, ~techlevel.10, ~!mode.meatgrinder
 		Description: Deploys into a Construction Yard.
 	Valued:
 		Cost: 3000
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
 	Tooltip:
 		Name: Mobile Construction Vehicle
 	Selectable:
@@ -286,9 +288,13 @@ fv:
 		TargetRelationships: Ally
 		ForceTargetRelationships: None
 	Armament@sniper:
+		Weapon: awp
+		LocalOffset: 188,0,600
+		RequiresCondition: ifv-sniper && !rank-elite
+	Armament@sniper-elite:
 		Weapon: AWPE
 		LocalOffset: 188,0,600
-		RequiresCondition: ifv-sniper
+		RequiresCondition: ifv-sniper && rank-elite
 	Armament@hero:
 		Weapon: CRMP5
 		LocalOffset: 200,0,800
@@ -311,14 +317,10 @@ fv:
 	Armament@demo:
 		Weapon: DemoTruckTargeting
 		RequiresCondition: ifv-ivan || ifv-terror
+		PauseOnCondition: chronodisable
 	GrantConditionOnAttack@demo:
 		Condition: demo-triggered
 		RequiresCondition: ifv-ivan || ifv-terror
-	GrantConditionOnDeploy@demo:
-		DeployedCondition: demo-triggered
-		RequiresCondition: ifv-ivan || ifv-terror
-		PauseOnCondition: chronodisable
-		Voice: Attack
 	KillsSelf@demo:
 		RequiresCondition: demo-triggered
 	AttackTurreted:
@@ -475,7 +477,7 @@ mgtk:
 		Queue: Vehicle
 		BuildPaletteOrder: 70
 		Prerequisites: gatech, ~gaweap, ~techlevel.9, ~!mode.meatgrinder, ~!mode.navalwar
-		Description: As tree disguised tank.\n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
+		Description: Tank disguised as a tree.\n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
 	Valued:
 		Cost: 1000
 	UpdatesPlayerStatistics:

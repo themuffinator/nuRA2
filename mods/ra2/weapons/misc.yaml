@@ -61,7 +61,7 @@ RepairBullet:
 		ValidTargets: Repair, Vehicle
 
 CRMindControl:
-	ReloadDelay: 10
+	ReloadDelay: 100
 	Range: 1c0
 	Report: iyurat2a.wav
 	ValidTargets: Infantry
@@ -71,6 +71,7 @@ CRMindControl:
 		Spread: 3c0
 		Falloff: 100, 100
 		Damage: 200
+		ValidRelationships: Enemy
 		ValidTargets: Infantry
 		DamageTypes: PsychicDeath
 	Warhead@2Eff: CreateEffect

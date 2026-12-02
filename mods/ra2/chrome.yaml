@@ -69,7 +69,7 @@ scrollup-buttons-allies-highlighted-pressed:
 	Image: chrome.png
 	PanelRegion: 117, 422, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
-scrollup-button-allies-highlighted-disabled:
+scrollup-buttons-allies-highlighted-disabled:
 	Image: chrome.png
 	PanelRegion: 117, 476, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
@@ -102,7 +102,7 @@ scrolldown-buttons-allies-highlighted-pressed:
 	Image: chrome.png
 	PanelRegion: 40, 422, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
-scrolldown-button-allies-highlighted-disabled:
+scrolldown-buttons-allies-highlighted-disabled:
 	Image: chrome.png
 	PanelRegion: 40, 476, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
@@ -472,7 +472,7 @@ debug-button-allies-pressed:
 	PanelSides: Center
 debug-button-allies-highlighted:
 	Image: chrome.png
-	PanelRegion: 619, 619, 0, 0, 62, 23, 0, 0
+	PanelRegion: 619, 404, 0, 0, 62, 23, 0, 0
 	PanelSides: Center
 debug-button-allies-highlighted-hover:
 	Image: chrome.png
@@ -651,12 +651,12 @@ stance-icons-allies:
 		attack-anything: 769, 15, 25, 21
 		attack-anything-disabled: 769, 36, 25, 21
 		attack-anything-hover: 769, 78, 25, 21
-		return-fire: 794, 15, 20, 21
-		return-fire-disabled: 794, 36, 20, 21
-		return-fire-hover: 794, 78, 20, 21
-		defend: 816, 15, 22, 21
-		defend-disabled: 816, 36, 22, 21
-		defend-hover: 816, 78, 22, 21
+		return-fire: 794, 15, 22, 21
+		return-fire-disabled: 794, 36, 22, 21
+		return-fire-hover: 794, 78, 22, 21
+		defend: 816, 15, 20, 21
+		defend-disabled: 816, 36, 20, 21
+		defend-hover: 816, 78, 20, 21
 		hold-fire: 836, 15, 25, 21
 		hold-fire-disabled: 836, 36, 25, 21
 		hold-fire-hover: 836, 78, 25, 21
@@ -666,10 +666,10 @@ stance-icons-allies-highlighted:
 	Regions:
 		attack-anything: 769, 57, 25, 21
 		attack-anything-hover: 769, 99, 25, 21
-		return-fire: 794, 57, 20, 21
-		return-fire-hover: 794, 99, 20, 21
-		defend: 816, 57, 22, 21
-		defend-hover: 816, 99, 22, 21
+		return-fire: 794, 57, 22, 21
+		return-fire-hover: 794, 99, 22, 21
+		defend: 816, 57, 20, 21
+		defend-hover: 816, 99, 20, 21
 		hold-fire-active: 836, 57, 25, 21
 		hold-fire: 836, 57, 25, 21
 		hold-fire-hover: 836, 99, 25, 21
@@ -735,23 +735,23 @@ scrollup-buttons-soviets-pressed:
 	PanelSides: Center
 scrollup-buttons-soviets-highlighted:
 	Image: chrome.png
-	PanelRegion: 117, 988, 0, 0, 77, 27, 0, 0
+	PanelRegion: 117, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrollup-buttons-soviets-highlighted-hover:
 	Image: chrome.png
-	PanelRegion: 117, 1015, 0, 0, 77, 27, 0, 0
+	PanelRegion: 117, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrollup-buttons-soviets-highlighted-pressed:
 	Image: chrome.png
-	PanelRegion: 117, 1042, 0, 0, 77, 27, 0, 0
+	PanelRegion: 117, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
-scrollup-button-soviets-highlighted-disabled:
+scrollup-buttons-soviets-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 117, 1069, 0, 0, 77, 27, 0, 0
+	PanelRegion: 117, 988, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrollup-buttons-soviets-disabled:
 	Image: chrome.png
-	PanelRegion: 117, 1069, 0, 0, 77, 27, 0, 0
+	PanelRegion: 117, 988, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 
 scrolldown-buttons-soviets:
@@ -768,23 +768,23 @@ scrolldown-buttons-soviets-pressed:
 	PanelSides: Center
 scrolldown-buttons-soviets-highlighted:
 	Image: chrome.png
-	PanelRegion: 40, 988, 0, 0, 77, 27, 0, 0
+	PanelRegion: 40, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrolldown-buttons-soviets-highlighted-hover:
 	Image: chrome.png
-	PanelRegion: 40, 1015, 0, 0, 77, 27, 0, 0
+	PanelRegion: 40, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrolldown-buttons-soviets-highlighted-pressed:
 	Image: chrome.png
-	PanelRegion: 40, 1042, 0, 0, 77, 27, 0, 0
+	PanelRegion: 40, 934, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
-scrolldown-button-soviets-highlighted-disabled:
+scrolldown-buttons-soviets-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 40, 1069, 0, 0, 77, 27, 0, 0
+	PanelRegion: 40, 988, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 scrolldown-buttons-soviets-disabled:
 	Image: chrome.png
-	PanelRegion: 40, 1069, 0, 0, 77, 27, 0, 0
+	PanelRegion: 40, 988, 0, 0, 77, 27, 0, 0
 	PanelSides: Center
 
 radar-soviets:
@@ -1318,8 +1318,8 @@ command-icons-soviets-highlighted:
 		scatter-hover: 924, 951, 29, 26
 		stop: 953, 899, 22, 26
 		stop-hover: 953, 951, 22, 26
-		queue-active: 975, 899, 35, 26
-		queue-active-hover: 975, 951, 35, 26
+		queue-orders: 975, 899, 35, 26
+		queue-orders-hover: 975, 951, 35, 26
 
 stance-icons-soviets:
 	Image: chrome.png
@@ -1327,12 +1327,12 @@ stance-icons-soviets:
 		attack-anything: 769, 527, 25, 21
 		attack-anything-disabled: 769, 548, 25, 21
 		attack-anything-hover: 769, 590, 25, 21
-		return-fire: 794, 527, 20, 21
-		return-fire-disabled: 794, 548, 20, 21
-		return-fire-hover: 794, 590, 20, 21
-		defend: 816, 527, 22, 21
-		defend-disabled: 816, 548, 22, 21
-		defend-hover: 816, 590, 22, 21
+		return-fire: 794, 527, 22, 21
+		return-fire-disabled: 794, 548, 22, 21
+		return-fire-hover: 794, 590, 22, 21
+		defend: 816, 527, 20, 21
+		defend-disabled: 816, 548, 20, 21
+		defend-hover: 816, 590, 20, 21
 		hold-fire: 836, 527, 25, 21
 		hold-fire-disabled: 836, 548, 25, 21
 		hold-fire-hover: 836, 590, 25, 21
@@ -1342,10 +1342,10 @@ stance-icons-soviets-highlighted:
 	Regions:
 		attack-anything: 769, 569, 25, 21
 		attack-anything-hover: 769, 611, 25, 21
-		return-fire: 794, 569, 20, 21
-		return-fire-hover: 794, 611, 20, 21
-		defend: 816, 569, 22, 21
-		defend-hover: 816, 611, 22, 21
+		return-fire: 794, 569, 22, 21
+		return-fire-hover: 794, 611, 22, 21
+		defend: 816, 569, 20, 21
+		defend-hover: 816, 611, 20, 21
 		hold-fire: 836, 569, 25, 21
 		hold-fire-hover: 836, 611, 25, 21
 
@@ -1894,3 +1894,18 @@ tooltip-separator:
 
 loadscreen-stripe:
 	Inherits: dialog5
+
+editor:
+	Image: editor-icons.png
+	Regions:
+		select: 0, 0, 16, 16
+		tiles: 16, 0, 16, 16
+		overlays: 32, 0, 16, 16
+		actors: 48, 0, 16, 16
+		tools: 64, 0, 16, 16
+		history: 80, 0, 16, 16
+		copy: 96, 0, 16, 16
+		paste: 112, 0, 16, 16
+		undo: 128, 0, 16, 16
+		redo: 144, 0, 16, 16
+		erase: 160, 0, 16, 16

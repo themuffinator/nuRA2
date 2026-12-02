@@ -34,7 +34,7 @@ para:
 	Inherits: ^MG
 	Range: 5c0
 	ReloadDelay: 15
-	Report: igiat2a.wav, igiat2b.wav, igiat2c.wav, igiat2d.wav, igiat2c.wav, igiat2d.wav
+	Report: igiat2a.wav, igiat2b.wav, igiat2c.wav, igiat2d.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 15
 		Versus:
@@ -144,7 +144,7 @@ vulcan:
 
 vulcan2:
 	Inherits: vulcan
-	Report: bpilatta.wav, bpilattb.wav, bpilattc.wav, bpilattd.wav, bpilattc.wav
+	Report: bpilatta.wav, bpilattb.wav, bpilattc.wav, bpilattd.wav
 
 BlackHawkCannon:
 	Inherits: ^MG

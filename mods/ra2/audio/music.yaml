@@ -29,6 +29,8 @@ hm2: HM 2
 credits: Credits
 	Filename: ra2-opt
 	Extension: wav
+	Hidden: true
 score: Score
 	Filename: ra2-sco
 	Extension: wav
+	Hidden: true

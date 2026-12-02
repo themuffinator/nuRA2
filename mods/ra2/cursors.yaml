@@ -91,7 +91,7 @@ Cursors:
 			Start: 100
 			Length: 10
 		enter-blocked-minimap:
-			Start: 33
+			Start: 99
 		capture-minimap:
 			Start: 100
 			Length: 10
@@ -157,7 +157,7 @@ Cursors:
 		chronowave:
 			Start: 249
 			Length: 10
-		praradrop:
+		paradrop:
 			Start: 259
 			Length: 10
 		rallypoint:
@@ -235,7 +235,7 @@ Cursors:
 			Start: 434
 		beacon-mouseover:
 			Start: 435
-			Length: 20
+			Length: 15
 		attackoutsiderange:
 			Start: 58
 			Length: 5
@@ -263,7 +263,7 @@ Cursors:
 			Start: 329
 			Length: 10
 		powerdown-blocked:
-			Start: 342
+			Start: 344
 		joystick-all:
 			Start: 385
 		joystick-t-blocked:

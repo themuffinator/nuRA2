@@ -108,8 +108,8 @@ cahse03.rubble:
 	Inherits: ^Rubble
 	Inherits@shape: ^3x4Shape
 	Building:
-		Dimensions: 3,2
-		Footprint: === ===
+		Dimensions: 3,4
+		Footprint: === === === ===
 	RenderSprites:
 		Image: cahse03
 
@@ -681,8 +681,8 @@ cawash15.rubble:
 	Inherits: ^Rubble
 	Inherits@shape: ^3x4Shape
 	Building:
-		Dimensions: 3,3
-		Footprint: === === ===
+		Dimensions: 3,4
+		Footprint: === === === ===
 	RenderSprites:
 		Image: cawash15
 
@@ -3072,7 +3072,6 @@ camiam04:
 		HP: 200
 	MapEditorData:
 		Categories: Decoration
-	MapEditorData:
 		ExcludeTilesets: SNOW
 
 camiam05:
@@ -3137,6 +3136,7 @@ camiam06.rubble:
 
 camiam07:
 	Inherits: ^GarrisonableCivBuilding
+	Inherits@shape: ^4x4Shape
 	Tooltip:
 		Name: actor-camiam07.name
 	Armor:
@@ -3157,6 +3157,7 @@ camiam07:
 
 camiam07.rubble:
 	Inherits: ^Rubble
+	Inherits@shape: ^4x4Shape
 	Building:
 		Dimensions: 4,4
 		Footprint: ==== ==== ==== ====
@@ -4196,7 +4197,7 @@ camsc08:
 	Inherits: ^GarrisonableCivBuilding
 	Garrisonable:
 		MaxOccupants: 6
-	Inherits@shape: ^2x2Shape
+	Inherits@shape: ^1x1Shape
 	Tooltip:
 		Name: actor-camsc08.name
 	RevealsShroud:
@@ -4212,7 +4213,7 @@ camsc09:
 	Inherits: ^GarrisonableCivBuilding
 	Garrisonable:
 		MaxOccupants: 6
-	Inherits@shape: ^2x2Shape
+	Inherits@shape: ^1x1Shape
 	Tooltip:
 		Name: actor-camsc09.name
 	RevealsShroud:

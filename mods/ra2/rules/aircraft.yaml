@@ -1,5 +1,6 @@
 shad:
 	Inherits: ^Aircraft
+	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Tooltip:
@@ -101,6 +102,7 @@ zep:
 		Queue: Vehicle
 		BuildPaletteOrder: 90
 		Prerequisites: ~naweap, natech, ~techlevel.10, ~!mode.meatgrinder, ~!mode.navalwar
+		Description: Heavily armored bomber airship.\n  Strong vs Buildings, Ground units\n  Weak vs Anti-Air, Aircraft
 	Selectable:
 		Bounds: 2413, 2896, 0, -482
 	Aircraft:
@@ -178,6 +180,7 @@ zephusk:
 
 orca:
 	Inherits: ^Plane
+	Inherits@AUTOTARGET: ^AutoTargetGround
 	Valued:
 		Cost: 1200
 	UpdatesPlayerStatistics:
@@ -196,6 +199,7 @@ orca:
 		CanHover: false
 		CanSlide: false
 		VTOL: true
+		-CruisingCondition:
 	-Hovers@CRUISING:
 	AmbientSound@JET:
 		SoundFiles: vintlo2a.wav, vintlo2b.wav, vintlo2c.wav
@@ -212,10 +216,12 @@ orca:
 		Type: CenterPosition
 	Armament@primary:
 		Weapon: Maverick
+		AmmoUsage: 4
 		PauseOnCondition: !ammo
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: MaverickE
+		AmmoUsage: 1
 		PauseOnCondition: !ammo
 		RequiresCondition: rank-elite
 	AttackAircraft:
@@ -226,9 +232,9 @@ orca:
 	Voiced:
 		VoiceSet: HarrierVoice
 	AmmoPool:
-		Ammo: 1
+		Ammo: 4
+		ReloadCount: 4
 		AmmoCondition: ammo
-	AutoTarget:
 	RenderSprites:
 		Image: falc
 	RenderVoxels:
@@ -241,6 +247,7 @@ orca:
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
 		RequiresSelection: true
+		PipCount: 1
 		FullSequence: pip-ammo
 		EmptySequence: pip-ammoempty
 		Palette: pips
@@ -266,8 +273,10 @@ beag:
 		Actor: beaghusk
 	Armament@primary:
 		Weapon: Maverick2
+		AmmoUsage: 4
 	Armament@elite:
 		Weapon: Maverick2E
+		AmmoUsage: 2
 	Health:
 		HP: 200
 	Voiced:
@@ -381,7 +390,6 @@ hornet:
 		RearmActors: carrier
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
-		RequiresSelection: true
 		FullSequence: pip-ammo
 		EmptySequence: pip-ammoempty
 		Palette: pips
@@ -456,14 +464,11 @@ asw:
 		RearmActors: dest, cdest
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
-		RequiresSelection: true
 		Palette: pips
 
 aswhusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Osprey
-	Tooltip@NoRow:
 		Name: Osprey
 	Aircraft:
 		TurnSpeed: 20

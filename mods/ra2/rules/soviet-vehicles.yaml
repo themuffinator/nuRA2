@@ -136,7 +136,7 @@ dron:
 		Queue: Vehicle
 		BuildPaletteOrder: 40
 		Prerequisites: ~naweap, ~techlevel.4
-		Description: \n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
+		Description: Fast robotic anti-vehicle spider.\n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
 	Mobile:
 		Speed: 150
 		TurnSpeed: 60
@@ -153,9 +153,7 @@ dron:
 		TargetTypes: ImmuneToRadiation
 	RevealsShroud:
 		Range: 4c0
-	Passenger:
-		CargoType: Infantry
-		Weight: 2
+	-Passenger:
 	RenderSprites:
 	-RenderVoxels:
 	WithInfantryBody:
@@ -390,7 +388,7 @@ apoc:
 
 ttnk:
 	WithMoveSound:
-		SoundFiles: vtesstaa.wav, vtesstab.wav, vtesstac.wav
+		SoundFiles: vtesstaa.wav, vtesstab.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable

@@ -32,9 +32,9 @@ all:
 		Length: 6
 		Facings: 8
 	die1:
-		ShadowStart: 202
+		ShadowStart: 250
 	die2:
-		ShadowStart: 217
+		ShadowStart: 265
 
 polarb:
 	Inherits: ^Animal

@@ -86,7 +86,7 @@ Container@OBSERVER_WIDGETS:
 				Container@REPLAY_PLAYER:
 					Logic: ReplayControlBarLogic
 					Y: 39
-					Width: 160
+					Width: 230
 					Height: 35
 					Visible: false
 					Children:
@@ -456,9 +456,9 @@ Container@OBSERVER_WIDGETS:
 									Width: 200
 									Height: PARENT_HEIGHT
 								Label@PLAYER_HEADER:
-									X: 40
+									X: 42
 									Y: 0
-									Width: 120
+									Width: 118
 									Height: PARENT_HEIGHT
 									Font: Bold
 									Text: Player
@@ -860,14 +860,14 @@ Container@OBSERVER_WIDGETS:
 									ImageName: random
 									ImageCollection: flags
 								Label@PLAYER:
-									X: 35
+									X: 42
 									Y: 0
-									Width: 120
+									Width: 118
 									Height: PARENT_HEIGHT
 									Font: Bold
 									Shadow: True
 								ObserverArmyIcons@ARMY_ICONS:
-									X: 155
+									X: 160
 									Y: 0
 									Width: 0
 									Height: PARENT_HEIGHT

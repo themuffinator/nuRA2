@@ -1,3 +1,7 @@
+## Engine & Chrome
+loadscreen-loading = Carving wooden nickels..., Preparing paratroopers..., Welcoming you to Texas..., Optimizing helium mix..., Receiving thoughts..., Igniting boosters...
+support-power-timer = { $player }: { $support-power } ({ $time })
+
 ## Player
 options-tech-level =
     .level-1 = 1 - Basic
@@ -64,9 +68,6 @@ options-starting-units =
     .light = Light
     .medium = Medium
     .heavy = Heavy
-
-options-difficulty =
-    .normal = Normal
 
 ## Actors
 actor-v3-name = V3 Launcher
@@ -265,7 +266,7 @@ actor-cafarm01 =
 actor-cafarm02 =
     .name = Farm Silo
 actor-cafarm06 =
-    .name = Light House
+    .name = Lighthouse
 actor-causfgl =
     .name = US Flag
 actor-carufgl =
@@ -277,7 +278,7 @@ actor-capofgl =
 actor-caskfgl =
     .name = Korean Flag
 actor-calbfgl =
-    .name = Lybian Flag
+    .name = Libyan Flag
 actor-cafrfgl =
     .name = French Flag
 actor-cagefgl =
@@ -361,9 +362,9 @@ actor-cagard01 =
 actor-carus01 =
     .name = St. Basil's Cathedral
 actor-carus02a =
-    .name = RA2 Russain Kremlin Wall LTower
+    .name = Kremlin Wall Large Tower
 actor-carus02b =
-    .name = RA2 Russain Kremlin Wall STower
+    .name = Kremlin Wall Small Tower
 actor-carus02g =
     .name = Kremlin Wall Clock Tower
 actor-carus03 =
@@ -375,13 +376,13 @@ actor-carus05 =
 actor-carus06 =
     .name = Building
 actor-carus08 =
-    .name = RA2 Russain Gum Corner
+    .name = GUM Department Store Corner
 actor-carus09 =
-    .name = RA2 Russian Gum Middle
+    .name = GUM Department Store Center
 actor-carus10 =
-    .name = RA2 Russian Gum Wall N_S
+    .name = GUM Department Store Wall
 actor-carus11 =
-    .name = RA2 Russian Gum Wall E_W
+    .name = GUM Department Store Wall
 actor-camiam01 =
     .name = Hotel
 actor-camiam02 =

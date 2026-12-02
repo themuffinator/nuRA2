@@ -176,7 +176,7 @@ Player:
 		PowerTypes: gapowr, napowr, nanrct
 		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
 		NavalProductionTypes: nayard, gayard
-		TechTypes: naradr, gatech, natech, gadept, nadept
+		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
 		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
 		MaxBaseRadius: 35
 		CheckForWaterRadius: 13
@@ -469,7 +469,7 @@ Player:
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
 		AirUnitsTypes: jumpjet, shad, zep, orca, beag
-		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
+		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, caoild, caairp, cahosp, cathosp, caoutp, amcv, cmin, smcv, harv
 	SquadManagerBotModule@medium:
 		RequiresCondition: enable-medium-ai
 		SquadSize: 7
@@ -483,7 +483,7 @@ Player:
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
 		AirUnitsTypes: jumpjet, shad, zep, orca, beag
-		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
+		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, caoild, caairp, cahosp, cathosp, caoutp, amcv, cmin, smcv, harv
 	SquadManagerBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
 		SquadSize: 10
@@ -497,7 +497,7 @@ Player:
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
 		AirUnitsTypes: jumpjet, shad, zep, orca, beag
-		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
+		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, caoild, caairp, cahosp, cathosp, caoutp, amcv, cmin, smcv, harv
 	UnitBuilderBotModule@easy:
 		RequiresCondition: enable-easy-ai
 		IdleBaseUnitsMaximum: 14

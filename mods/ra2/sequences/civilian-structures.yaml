@@ -1138,44 +1138,40 @@ carus02b:
 		Offset: 0, -15, 15
 
 carus02c:
-	Inherits: ^CivStructure
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		TilesetFilenames:
 			TEMPERATE: ctrus02c.shp
 			SNOW: carus02c.shp
 			URBAN: curus02c.shp
 		Offset: 0, -15, 15
-	-rubble:
 
 carus02d:
-	Inherits: ^CivStructure
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		TilesetFilenames:
 			TEMPERATE: ctrus02d.shp
 			SNOW: carus02d.shp
 			URBAN: curus02d.shp
 		Offset: 0, -15, 15
-	-rubble:
 
 carus02e:
-	Inherits: ^CivStructure
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		TilesetFilenames:
 			TEMPERATE: ctrus02e.shp
 			SNOW: carus02e.shp
 			URBAN: curus02e.shp
 		Offset: 0, -15, 15
-	-rubble:
 
 carus02f:
-	Inherits: ^CivStructure
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		TilesetFilenames:
 			TEMPERATE: ctrus02f.shp
 			SNOW: carus02f.shp
 			URBAN: curus02f.shp
 		Offset: 0, -15, 15
-	-rubble:
 
 carus02g:
 	Inherits: ^CivStructure
@@ -1185,8 +1181,13 @@ carus02g:
 			SNOW: carus02g.shp
 			URBAN: curus02g.shp
 		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 3
+	damaged-idle:
+		ShadowStart: 4
 	rubble:
-		ShadowStart: -1
+		Start: 2
+		ShadowStart: 5
 
 carus03:
 	Inherits: ^CivStructure

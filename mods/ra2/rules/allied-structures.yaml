@@ -380,9 +380,13 @@ amradr:
 	ParatroopersPower@paratroopers:
 		OrderName: AmericanParatroopers
 		Icon: airborne
+		Cursor: paradrop
 		ChargeInterval: 6000
 		Name: American Paratroopers
 		Description: A Cargo Plane drops eight GIs\nanywhere on the map.
+		EndChargeSpeechNotification: ReinforcementsReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ReinforcementsArrived
 		DropItems: e1,e1,e1,e1,e1,e1,e1,e1
 		QuantizedFacings: 8
 		UnitType: pdplane
@@ -495,7 +499,7 @@ gayard:
 		Prerequisites: power, refinery, ~structures.allies, ~techlevel.4, ~!mode.meatgrinder
 		Description: Produces and repairs ships,\nsubmarines, transports, and other naval units.
 	Targetable:
-		TargetTypes: Ground, Water, C4
+		TargetTypes: Ground, Water, C4, DetonateAttack, Structure, WaterStructure
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xxxx xxxx xxxx xxxx
@@ -1043,11 +1047,13 @@ gaweat:
 		Name: Weather Storm
 		Description: Control the weather to destroy enemy forces.
 		InsufficientPowerSpeechNotification: WeathercontrolDeviceOffline
+		DetectedSpeechNotification: WeathercontrolDeviceDetected
 		EndChargeSpeechNotification: LightningStormReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: LightningStormCreated
 		LaunchSound: sweaintr.wav
-		IncomingSpeechNotification: WeathercontrolDeviceDetected
+		IncomingSpeechNotification: LightningStormCreated
+		IncomingSound: sweaintr.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
 		DisplayRadarPing: true
@@ -1103,8 +1109,11 @@ gacsph:
 		Name: Chronosphere
 		Description: Teleports a group of units across\nthe map.
 		EndChargeSound: schropen.wav
+		DetectedSpeechNotification: ChronosphereDetected
 		EndChargeSpeechNotification: ChronosphereReady
+		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: ChronosphereActivated
+		IncomingSpeechNotification: ChronosphereActivated
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
 		KillCargo: False

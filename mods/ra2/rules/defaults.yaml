@@ -122,6 +122,7 @@
 	HitShape:
 		UseTargetableCellsOffsets: true
 		Type: Rectangle
+			LocalYaw: -128
 			TopLeft: -2048, -1024
 			BottomRight: 2048, 1024
 
@@ -758,8 +759,9 @@
 		VoiceSet: GIVoice
 	QuantizeFacingsFromSequence:
 		Sequence: stand
-	Repairable:
-		RepairActors: cahosp
+	RepairableNear:
+		RepairActors: cahosp, cathosp
+		CloseEnough: 4c0
 		Voice: Move
 	ChronoshiftableWithSpriteEffect:
 		ExplodeInstead: true
@@ -929,11 +931,14 @@
 	DeathSounds@psychic:
 		Voice: Die
 	-TakeCover:
+	-Passenger:
+	-MustBeDestroyed:
 	WithDeathAnimation@effect:
 		DeathSequencePalette: player
 		DeathPaletteIsPlayerPalette: true
 		DeathTypes:
 			RadiationDeath: 1
+			PsychicDeath: 1
 			ElectroDeath: 2
 	-SpawnActorOnDeath@flames:
 	WithDeathAnimation@flames:
@@ -1323,7 +1328,7 @@
 	Tooltip:
 		Name: Street Light
 	Armor:
-		Type: steel
+		Type: Steel
 	Health:
 		HP: 50
 	MapEditorData:

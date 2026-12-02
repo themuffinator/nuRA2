@@ -42,11 +42,11 @@ caoild.rubble:
 
 caairp:
 	Inherits: ^TechBuilding
-	Inherits@shape: ^3x2Shape
+	Inherits@shape: ^3x3Shape
 	Tooltip:
 		Name: Tech Airport
 	Armor:
-		Type: concrete
+		Type: Concrete
 	Health:
 		HP: 800
 	Building:
@@ -65,9 +65,13 @@ caairp:
 	ParatroopersPower@Allies:
 		OrderName: AlliedParatroopers
 		Icon: paradrop
+		Cursor: paradrop
 		ChargeInterval: 6000
 		Name: Allied Paratroopers
 		Description: A Cargo Plane drops six GIs\nanywhere on the map.
+		EndChargeSpeechNotification: ReinforcementsReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ReinforcementsArrived
 		DropItems: e1,e1,e1,e1,e1,e1
 		QuantizedFacings: 8
 		UnitType: pdplane
@@ -77,9 +81,13 @@ caairp:
 	ParatroopersPower@Soviets:
 		OrderName: SovietParatroopers
 		Icon: paradrop
+		Cursor: paradrop
 		ChargeInterval: 6000
 		Name: Soviet Paratroopers
 		Description: A Cargo Plane drops nine conscripts\nanywhere on the map.
+		EndChargeSpeechNotification: ReinforcementsReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ReinforcementsArrived
 		DropItems: e2,e2,e2,e2,e2,e2,e2,e2,e2
 		QuantizedFacings: 8
 		UnitType: pdplane
@@ -95,7 +103,7 @@ caairp:
 
 caairp.rubble:
 	Inherits: ^Rubble
-	Inherits@shape: ^3x2Shape
+	Inherits@shape: ^3x3Shape
 	Building:
 		Dimensions: 3,3
 		Footprint: === === ===
@@ -122,6 +130,7 @@ cahosp:
 		Prerequisite: hospital
 		ResetOnOwnerChange: true
 	RepairsUnits:
+		ValuePercentage: 0
 		StartRepairingNotification:
 	RallyPoint:
 		Notification: NewRallyPointEstablished
@@ -200,7 +209,7 @@ caoutp:
 	WithVoxelTurret:
 		ShowShadow: false
 	WithRangeCircle:
-		Range: 12c0
+		Range: 6c0
 		Type: patriot
 	AutoTarget:
 	Turreted:

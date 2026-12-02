@@ -134,7 +134,7 @@ caoutp:
 			TEMPERATE: ctoutp_a.shp
 			SNOW: caoutp_a.shp
 			URBAN: cuoutp_a.shp
-		Start: 20
+		Start: 10
 		Length: 10
 		Tick: 200
 		ShadowStart: 30

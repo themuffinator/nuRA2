@@ -371,7 +371,7 @@ naweap:
 	RevealsShroud:
 		Range: 4c0
 	RallyPoint:
-		Path: 6,1
+		Path: 5,1
 		Palette: mouse
 		IsPlayerPalette: false
 		Notification: NewRallyPointEstablished
@@ -379,7 +379,7 @@ naweap:
 		DisableStop: false
 	Exit@1:
 		SpawnOffset: -384,-384,0
-		ExitCell: 5,1
+		ExitCell: 4,1
 	Production:
 		Produces: Vehicle
 	PrimaryBuilding:
@@ -446,7 +446,7 @@ nayard:
 		Prerequisites: power, refinery, ~structures.soviets, ~techlevel.2, ~!mode.meatgrinder
 		Description: Produces and repairs ships,\nsubmarines, transports, and other naval units.
 	Targetable:
-		TargetTypes: Ground, Water, C4
+		TargetTypes: Ground, Water, C4, DetonateAttack, Structure, WaterStructure
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xxxx xxxx xxxx xxxx
@@ -584,6 +584,7 @@ nadept:
 		Cost: 800
 	Tooltip:
 		Name: Service Depot
+	ProvidesPrerequisite@default:
 	ProvidesPrerequisite:
 		Prerequisite: repairpad
 	Building:
@@ -603,8 +604,7 @@ nadept:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
-		Interval: 148
-		HpPerStep: 20
+		Interval: 50
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
 	WithIdleOverlay@normal:
@@ -866,8 +866,11 @@ nairon:
 		Description: Makes armored units invulnerable\nand fries infantry.
 		Duration: 750
 		EndChargeSound: siroread.wav
+		DetectedSpeechNotification: IronCurtainDetected
 		EndChargeSpeechNotification: IronCurtainReady
+		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: IronCurtainActivated
+		IncomingSpeechNotification: IronCurtainActivated
 		OnFireSound: siroon.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
@@ -948,7 +951,7 @@ namisl:
 		DisplayRadarPing: true
 		CameraRemoveDelay: 70
 		ArrowSequence: arrow
-		CameraRange: 10
+		CameraRange: 10c0
 		TrailImage: nukesmoke
 		TrailPalette: effect
 		TrailSequences: idle

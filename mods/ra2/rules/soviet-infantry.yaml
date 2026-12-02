@@ -163,9 +163,6 @@ shk:
 		ForceTargetRelationships: None
 		Cursor: ability
 		OutsideRangeCursor: ability
-	AmmoPool:
-	ReloadAmmoPool:
-		Delay: 70
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
 	ProximityExternalCondition:
@@ -275,10 +272,12 @@ deso:
 	Armament@primary:
 		Weapon: RadBeamWeapon
 		RequiresCondition: !rank-elite
+		PauseOnCondition: deployed || chronodisable
 		LocalOffset: 320,128,1024
 	Armament@elite:
 		Weapon: RadBeamWeaponE
 		RequiresCondition: rank-elite
+		PauseOnCondition: deployed || chronodisable
 		LocalOffset: 320,128,1024
 	AttackFrontal:
 		Voice: Attack
@@ -295,6 +294,7 @@ deso:
 		CanDeployOnRamps: true
 		SmartDeploy: true
 		UndeployOnMove: true
+		PauseOnCondition: chronodisable
 		Facing: 368
 		Voice: Deploy
 	WithSpriteBody@DEPLOYED:
@@ -373,7 +373,7 @@ civan:
 	Buildable:
 		BuildPaletteOrder: 180
 		Prerequisites: ~nahand, ~allies.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
-		Description: Specialist for explosives. Can plant a Bomb on anything, even Cows. Can teleport on anywhere on the map.
+		Description: Specialist for explosives. Can plant a Bomb on anything, even Cows. Can teleport anywhere on the map.
 	Tooltip:
 		Name: Chrono Ivan
 	Valued:
@@ -450,12 +450,13 @@ yuri:
 		DeployAnimation: deploy
 		UndeployAnimation: undeploy
 		ShowSelectionBar: false
+		PauseOnCondition: parachute || chronodisable
 		Voice:
 	TakeCover:
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
 		IdleSequences: idle1,idle2
-		RequiresCondition: !deployed && !deploying
+		RequiresCondition: !deployed && !deploying && !parachute
 	WithSpriteBody@DEPLOYED:
 		Sequence: deployed
 		RequiresCondition: deployed || deploying

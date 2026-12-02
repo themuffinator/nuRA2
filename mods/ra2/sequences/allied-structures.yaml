@@ -353,14 +353,14 @@ gaweap:
 		Filename: ggweap_a.shp
 		TilesetFilenames:
 			SNOW: gaweap_a.shp
-		Length: 14
-		ShadowStart: 31
+		Length: 15
+		ShadowStart: 30
 	damaged-idle-flag:
 		Filename: ggweap_a.shp
 		TilesetFilenames:
 			SNOW: gaweap_a.shp
 		Start: 15
-		Length: 14
+		Length: 15
 		ShadowStart: 45
 	overlay-fan:
 		Filename: ggweap_b.shp
@@ -385,7 +385,7 @@ gayard:
 		Filename: ggyard.shp
 		TilesetFilenames:
 			SNOW: gayard.shp
-		ShadowStart: 4
+		ShadowStart: 3
 	damaged-idle:
 		Filename: ggyard.shp
 		TilesetFilenames:
@@ -418,9 +418,9 @@ gayard:
 		Filename: ggyard_c.shp
 		TilesetFilenames:
 			SNOW: gayard_c.shp
-		Start: 30
+		Start: 15
 		Length: 15
-		ShadowStart: 30
+		ShadowStart: 45
 		Tick: 200
 	make:
 		TilesetFilenames:
@@ -468,13 +468,13 @@ gadept:
 		TilesetFilenames:
 			SNOW: gadept.shp
 		Start: 1
-		Length: 2
+		Length: 1
 		ShadowStart: 4
 	bib:
 		Filename: ggdeptbb.shp
 		TilesetFilenames:
 			SNOW: gadeptbb.shp
-		ShadowStart: 3
+		ShadowStart: 2
 		ZOffset: -1c511
 		Offset: 7, -40, 10
 		ZRamp: 1
@@ -688,7 +688,7 @@ gtgcan:
 gaspysat:
 	Inherits: ^Structure
 	Defaults:
-		Filename: ggspysat.shp
+		Filename: ggspst.shp
 		Offset: 0, -31, 31
 	idle:
 		Filename: ggspst.shp
@@ -738,6 +738,7 @@ gagap:
 			SNOW: gagap.shp
 		Start: 2
 		Length: 1
+		ShadowStart: 5
 	make:
 		TilesetFilenames:
 			TEMPERATE: gtgapmk.shp
@@ -752,7 +753,7 @@ gagap:
 gaweat:
 	Inherits: ^Structure
 	Defaults:
-		Filename: ggweat.shp
+		Filename: ggweth.shp
 		Offset: 0, -45, 45
 	idle:
 		Filename: ggweth.shp
@@ -808,7 +809,7 @@ gacsph:
 atesla:
 	Inherits: ^Structure
 	Defaults:
-		Filename: agesla.shp
+		Filename: ggpris.shp
 		Offset: 1,-15, 15
 	idle-normal:
 		Filename: ggpris.shp

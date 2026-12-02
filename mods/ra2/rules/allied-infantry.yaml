@@ -197,7 +197,7 @@ e1:
 		RequiresCondition: deployed && rank-elite
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
-		RequiresCondition: undeployed
+		RequiresCondition: undeployed && !parachute
 	GrantConditionOnDeploy:
 		DeployedCondition: deployed
 		UndeployedCondition: undeployed
@@ -275,7 +275,7 @@ snipe:
 		Weapon: awp
 		RequiresCondition: !rank-elite
 	Armament@elite:
-		Weapon: awpe
+		Weapon: AWPE
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
@@ -446,6 +446,7 @@ ccomand:
 	-WithInfantryBody@Water:
 	-WithDeathAnimation@Water:
 	-Targetable@WaterBorne:
+	-LeavesTrails@Water:
 	TakeCover:
 		-RequiresCondition:
 		DamageModifiers:
@@ -472,6 +473,9 @@ ptroop:
 	Tooltip:
 		Name: Psi Commando
 	-ChronoTeleport:
+	-MindControllable:
+	-Targetable@MC:
+	-WithIdleOverlay@mindcontrol:
 	ChronoshiftableWithSpriteEffect:
 		ExplodeInstead: true
 	Armament@primary:
@@ -488,9 +492,6 @@ ptroop:
 	WithMindControllerPipsDecoration:
 		Position: BottomLeft
 		Palette: pips
-	WithMindControlArc:
-		UsePlayerColor: true
-		Offset: 0,0,960
 	AttackMove:
 		-AssaultMoveCondition:
 	AutoTarget:
@@ -600,7 +601,7 @@ jumpjet:
 		Weapon: 20mm
 		RequiresCondition: !rank-elite
 	Armament@elite:
-		Weapon: 20mmE
+		Weapon: 20mme
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
@@ -673,6 +674,7 @@ jumpjet.husk:
 
 cleg:
 	Inherits: ^Infantry
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Selectable:
 		Bounds: 482, 1448, 0, -530

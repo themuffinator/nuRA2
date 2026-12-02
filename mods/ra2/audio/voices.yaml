@@ -9,6 +9,7 @@
 EngineerVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
+	DefaultPrefix: iena
 	Prefixes:
 		america: iena
 		germany: iena
@@ -20,11 +21,11 @@ EngineerVoice:
 		iraq: iens
 		russia: iens
 	Voices:
-		Select: sea, seb, sec, sed
+		Select: sea, seb, sec
 		Move: moa, mob, moc
-		Action: ata, atb, atc
+		Action: ata, atb
 		Feedback: fea, feb, fec
-		Die: dia, dib, dic, did
+		Die: dia, dib, dic
 		# [EngAllPowerDown] Sounds = ienapow
 
 AlliedVehicleVoice:
@@ -106,7 +107,6 @@ ConscriptVoice:
 		Die: icondia, icondib, icondic, icondid, icondie
 
 DogVoice:
-	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
 		Select: idogsela
@@ -114,6 +114,10 @@ DogVoice:
 		Attack: idogatca, idogmova # move sound?
 		Feedback: idogfea, idogfeb, idogfec
 		Die: idogdiea
+		Zapped: idogdiea
+		Burned: idogdiea
+		Melted: idogdiea
+		PsyCrush: idogdiea
 
 RocketeerVoice:
 	Inherits@death: ^InfantryDeath
@@ -221,7 +225,7 @@ TeslaTrooperVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
-		Select: itessea, itesseb, itessec, itessed, itessee
+		Select: itessea, itessec, itessed, itessee
 		Move: itesmoa, itesmob, itesmoc, itesmod, itesmoe, itesmof
 		Attack: itesata, itesatb, itesatc, itesatd, itesate
 		Feedback: itesfea, itesfeb, itesfec
@@ -232,8 +236,8 @@ CrazyIvanVoice:
 	DefaultVariant: .wav
 	Voices:
 		Select: icrasea, icraseb, icrasec, icrased, icrasee, icrasef, icraseg
-		Move: icramoa, icramob, icramoc, icramod, icramoe, icramof
-		Attack: icraata, icraatb, icraatc, icraatd, icraate
+		Move: icramoa, icramob, icramoc, icramod, icramof
+		Attack: icraata, icraatb, icraatc, icraatd
 		Die: icradia, icradib
 
 DesolatorVoice:
@@ -272,7 +276,6 @@ KirovVoice:
 		Select: vkirseb, vkirsec, vkirsed
 		Move: vkirmoa, vkirmob, vkirmoc
 		Attack: vkirata, vkiratb, vkiratc, vkiratd
-		Feedback: vkirfea, vkirfeb, vkirfec
 		Die: vkirdia, vkirdib, vkirdic, vkirdid
 
 DemolitionTruckVoice:
@@ -303,11 +306,10 @@ GiantSquidVoice:
 AlligatorVoice:
 	DefaultVariant: .wav
 	Voices:
-		Select: galisela, galiselb
-		Move: galimova, galimovb
+		Select:
+		Move:
 		Attack: galiatta, galiattb
-		Feedback: galifeaa, galifeab
-		Die: galidiea
+		Die:
 
 BearVoice:
 	DefaultVariant: .wav
@@ -331,7 +333,7 @@ ChimpanzeeVoice:
 	Voices:
 		Select: gchisela, gchiselb
 		Move: gchimova, gchimovb
-		Attack: gchiata, gchiatb, gchiatc
+		Attack: gchiatta, gchiattb, gchiattc
 		Feedback: gchifeaa, gchifeab
 		Die: gchidiea, gchidieb
 

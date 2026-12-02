@@ -22,9 +22,11 @@ namespace OpenRA.Mods.Common.Traits
 	[TraitLocation(SystemActors.Player | SystemActors.EditorPlayer)]
 	public class PlayerResourcesInfo : TraitInfo, ILobbyOptions
 	{
+		[FluentReference]
 		[Desc("Descriptive label for the starting cash option in the lobby.")]
 		public readonly string DefaultCashDropdownLabel = "Starting Cash";
 
+		[FluentReference]
 		[Desc("Tooltip description for the starting cash option in the lobby.")]
 		public readonly string DefaultCashDropdownDescription = "The amount of cash that players start with";
 

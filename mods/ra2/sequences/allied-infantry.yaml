@@ -198,10 +198,6 @@ ccomand:
 	liedown:
 	standup:
 	run:
-	shoot:
-	liedown:
-	standup:
-	run:
 	cheer:
 		Start: 340
 	-swim-cheer:
