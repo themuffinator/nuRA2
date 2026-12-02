@@ -482,7 +482,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				return item;
 			}
 
-			var windowHeight = Game.Renderer.NativeResolution.Height;
+			var windowHeight = Game.Renderer.SurfaceSize.Height;
 
 			var validSizes = new List<WorldViewport>() { WorldViewport.Close };
 			if (viewportSizes.GetSizeRange(WorldViewport.Medium).X < windowHeight)

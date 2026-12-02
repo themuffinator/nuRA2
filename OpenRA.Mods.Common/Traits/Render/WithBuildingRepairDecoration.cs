@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Traits;
 
@@ -22,7 +23,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 	public class WithBuildingRepairDecoration : WithDecoration
 	{
-		readonly RepairableBuilding rb;
+		readonly RepairableBuilding[] rbs;
 		readonly WithBuildingRepairDecorationInfo info;
 		int shownPlayer = 0;
 
@@ -30,16 +31,18 @@ namespace OpenRA.Mods.Common.Traits.Render
 			: base(self, info)
 		{
 			this.info = info;
-			rb = self.Trait<RepairableBuilding>();
+			rbs = self.TraitsImplementing<RepairableBuilding>().ToArray();
 			anim = new Animation(self.World, info.Image,
-				() => !rb.RepairActive || rb.IsTraitDisabled || !ShouldRender(self));
+				() => !rbs.Any(rb => rb.RepairActive && !rb.IsTraitDisabled) || !ShouldRender(self));
 			anim.PlayThen(info.Sequence, CycleRepairer);
 			CycleRepairer();
 		}
 
+		RepairableBuilding ActiveRepairable => rbs.FirstOrDefault(rb => !rb.IsTraitDisabled && rb.Repairers.Count > 0);
+
 		protected override bool ShouldRender(Actor self)
 		{
-			if (rb.Repairers.Count == 0)
+			if (ActiveRepairable == null)
 				return false;
 
 			return base.ShouldRender(self);
@@ -47,6 +50,10 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		protected override PaletteReference GetPalette(Actor self, WorldRenderer wr)
 		{
+			var rb = ActiveRepairable;
+			if (rb == null)
+				return wr.Palette(info.Palette);
+
 			return wr.Palette(info.IsPlayerPalette ? info.Palette + rb.Repairers[shownPlayer % rb.Repairers.Count].InternalName : info.Palette);
 		}
 
@@ -54,7 +61,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 		{
 			anim.PlayThen(info.Sequence, CycleRepairer);
 
-			if (++shownPlayer == rb.Repairers.Count)
+			var rb = ActiveRepairable;
+			if (rb == null || ++shownPlayer >= rb.Repairers.Count)
 				shownPlayer = 0;
 		}
 	}

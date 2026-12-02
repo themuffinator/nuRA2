@@ -144,10 +144,13 @@ namespace OpenRA.Mods.Common.Activities
 			{
 				if ((pos - targetPosition).HorizontalLengthSquared != 0)
 				{
+					// Suppress horizontal repulsion on final VTOL approach so two VTOLs do not deadlock above a landing cell.
+					aircraft.SuppressRepulsion = (pos - targetPosition).HorizontalLengthSquared <= aircraft.Info.IdealSeparation.LengthSquared;
 					QueueChild(new Fly(self, Target.FromPos(targetPosition)));
 					return false;
 				}
 
+				aircraft.SuppressRepulsion = true;
 				if (desiredFacing.HasValue && desiredFacing.Value != aircraft.Facing)
 				{
 					QueueChild(new Turn(self, desiredFacing.Value));
@@ -265,6 +268,11 @@ namespace OpenRA.Mods.Common.Activities
 			Fly.FlyTick(self, aircraft, d.Yaw, landingAlt);
 
 			return false;
+		}
+
+		protected override void OnLastRun(Actor self)
+		{
+			aircraft.SuppressRepulsion = false;
 		}
 
 		public override IEnumerable<TargetLineNode> TargetLineNodes(Actor self)

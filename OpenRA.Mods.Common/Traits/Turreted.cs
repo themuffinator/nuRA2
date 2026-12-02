@@ -227,8 +227,8 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			get
 			{
-				// A zero value means that we have a target, but it is on top of us
-				if (desiredDirection == WVec.Zero)
+				// A zero horizontal value means that we have a target directly above or below us
+				if (desiredDirection.HorizontalLengthSquared == 0)
 					return LocalOrientation.Yaw;
 
 				if (facing == null)
@@ -241,7 +241,8 @@ namespace OpenRA.Mods.Common.Traits
 
 				// If the turret rotation axis is not vertical we must transform the
 				// target direction into the turrets local coordinate system
-				return desiredDirection.Rotate(-orientation).Yaw;
+				var local = desiredDirection.Rotate(-orientation);
+				return local.HorizontalLengthSquared == 0 ? LocalOrientation.Yaw : local.Yaw;
 			}
 		}
 

@@ -10,6 +10,7 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -51,8 +52,15 @@ namespace OpenRA.Mods.Common.Traits
 
 		IEnumerable<LobbyOption> ILobbyOptions.LobbyOptions(MapPreview map)
 		{
+			if (string.IsNullOrEmpty(ID) || string.IsNullOrEmpty(Label) || Values == null || Values.Count == 0)
+				yield break;
+
+			var defaultValue = !string.IsNullOrEmpty(Default) && Values.ContainsKey(Default)
+				? Default
+				: Values.Keys.First();
+
 			yield return new LobbyOption(map, ID, Label, Description, Visible, DisplayOrder,
-				Values, Default, Locked);
+				Values, defaultValue, Locked);
 		}
 
 		public override object Create(ActorInitializer init) { return new ScriptLobbyDropdown(this); }

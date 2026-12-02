@@ -153,7 +153,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (renderables == null)
 				{
 					isRendering = true;
-					renderables = self.Render(wr).ToArray();
+					renderables = self.Render(wr).Select(r => r is IFreezableRenderable fr ? fr.Freeze() : r).ToArray();
 					bounds = self.ScreenBounds(wr).ToArray();
 					mouseBounds = self.MouseBounds(wr);
 

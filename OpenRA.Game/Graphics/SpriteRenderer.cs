@@ -20,6 +20,13 @@ namespace OpenRA.Graphics
 {
 	public class SpriteRenderer : Renderer.IBatchRenderer
 	{
+		public enum DepthPass
+		{
+			All = 0,
+			Opaque = 1,
+			Translucent = 2
+		}
+
 		struct BlendSpan
 		{
 			public readonly int Start;
@@ -49,6 +56,7 @@ namespace OpenRA.Graphics
 		readonly List<BlendSpan> blendSpans = [];
 		int vertexCount = 0;
 		int sheetCount = 0;
+		DepthPass depthPass = DepthPass.All;
 
 		public SpriteRenderer(Renderer renderer, IVertexBuffer<Vertex> tempVertexBuffer, IIndexBuffer tempIndexBuffer, IShader shader)
 		{
@@ -59,6 +67,16 @@ namespace OpenRA.Graphics
 			vertices = renderer.Context.CreateVertices<Vertex>(renderer.TempVertexBufferSize);
 		}
 
+		public void SetDepthPass(DepthPass pass)
+		{
+			if (depthPass == pass)
+				return;
+
+			Flush();
+			depthPass = pass;
+			shader.SetVec("AlphaPass", (float)pass);
+		}
+
 		public void Flush()
 		{
 			if (vertexCount <= 0)
@@ -67,6 +85,8 @@ namespace OpenRA.Graphics
 			for (var i = 0; i < sheetCount; i++)
 				shader.SetTexture(SheetIndexToTextureName[i], sheets[i].GetTexture());
 
+			var activeAlphaPass = (float)depthPass;
+			shader.SetVec("AlphaPass", activeAlphaPass);
 			shader.PrepareRender();
 			vertexBuffer.SetData(ref vertices, vertexCount);
 			vertexBuffer.Bind();
@@ -75,16 +95,34 @@ namespace OpenRA.Graphics
 
 			// PERF: this allows us to batch render sprites with interleaved blend modes
 			// without expensive binding and data writing between draw calls.
+			var lastBlendMode = BlendMode.None;
 			foreach (var span in blendSpans)
 			{
 				if (span.Length <= 0)
 					continue;
 
+				var isBlendedEffect = span.Mode != BlendMode.None && span.Mode != BlendMode.Alpha;
+				if (depthPass == DepthPass.Opaque && isBlendedEffect)
+					continue;
+
+				if (depthPass == DepthPass.Translucent)
+				{
+					var desiredAlphaPass = isBlendedEffect ? 0f : 2f;
+					if (desiredAlphaPass != activeAlphaPass)
+					{
+						activeAlphaPass = desiredAlphaPass;
+						shader.SetVec("AlphaPass", activeAlphaPass);
+						shader.PrepareRender();
+						shader.Bind();
+					}
+				}
+
 				renderer.Context.SetBlendMode(span.Mode);
 				renderer.Context.DrawElements(span.Length / 4 * 6, span.Start * 6);
+				lastBlendMode = span.Mode;
 			}
 
-			if (blendSpans[^1].Mode != BlendMode.None)
+			if (lastBlendMode != BlendMode.None)
 				renderer.Context.SetBlendMode(BlendMode.None);
 
 			PerfHistory.Increment("batches", 1);
@@ -263,12 +301,17 @@ namespace OpenRA.Graphics
 
 		public void SetViewportParams(Size sheetSize, int downscale, float depthMargin, int2 scroll)
 		{
+			SetViewportParams(new Vector2(sheetSize.Width, sheetSize.Height), downscale, depthMargin, scroll);
+		}
+
+		public void SetViewportParams(Vector2 sheetSize, int downscale, float depthMargin, int2 scroll)
+		{
 			// OpenGL only renders x and y coordinates inside [-1, 1] range. We project world coordinates
 			// using p1 to values [0, 2] and then subtract by 1 using p2, where p stands for projection. It's
 			// standard practice for shaders to use a projection matrix, but as we project orthographically
 			// we are able to send less data to the GPU.
-			var width = 2f / (downscale * sheetSize.Width);
-			var height = 2f / (downscale * sheetSize.Height);
+			var width = 2f / (downscale * sheetSize.X);
+			var height = 2f / (downscale * sheetSize.Y);
 
 			// Depth is more complicated:
 			// * The OpenGL z axis is inverted (negative is closer) relative to OpenRA (positive is closer).
@@ -284,7 +327,7 @@ namespace OpenRA.Graphics
 			// * If depthMargin == 0 (which indicates per-pixel depth testing is disabled) sprites that
 			//   extend beyond the top of bottom edges of the screen may be pushed outside [-1, 1] and
 			//   culled by the GPU. We avoid this by forcing everything into the z = 0 plane.
-			var depth = depthMargin != 0f ? 2f / (downscale * (sheetSize.Height + depthMargin)) : 0;
+			var depth = depthMargin != 0f ? 2f / (downscale * (sheetSize.Y + depthMargin)) : 0;
 			shader.SetVec("DepthTextureScale", 128 * depth);
 			shader.SetVec("Scroll", scroll.X, scroll.Y, depthMargin != 0f ? scroll.Y : 0);
 			shader.SetVec("p1", width, height, -depth);

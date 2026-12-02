@@ -31,10 +31,11 @@ namespace OpenRA.Platforms.Default
 		bool disposed;
 
 		readonly Lock syncObject = new();
-		readonly Size windowSize;
+		Size windowSize;
 		Size surfaceSize;
 		float windowScale = 1f;
 		int2? lockedMousePosition;
+		bool relativeMouseModeActive;
 		float scaleModifier;
 		readonly GLProfile profile;
 		readonly GLProfile[] supportedProfiles;
@@ -287,6 +288,10 @@ namespace OpenRA.Platforms.Default
 
 				if (windowMode == WindowMode.Fullscreen)
 				{
+					// Gnome >= 44 can leave window decorations offsetting fullscreen coordinates unless disabled first.
+					if (Platform.CurrentPlatform == PlatformType.Linux)
+						SDL.SDL_SetWindowBordered(Window, SDL.SDL_bool.SDL_FALSE);
+
 					SDL.SDL_SetWindowFullscreen(Window, (uint)SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN);
 
 					// Fullscreen mode on OSX will ignore the configured display resolution
@@ -342,8 +347,9 @@ namespace OpenRA.Platforms.Default
 			// Run graphics rendering on a dedicated thread.
 			// The calling thread will then have more time to process other tasks, since rendering happens in parallel.
 			// If the calling thread is the main game thread, this means it can run more logic and render ticks.
-			// This is disabled when running in windowed mode on Windows because it breaks the ability to minimize/restore the window.
-			if (Platform.CurrentPlatform == PlatformType.Windows && windowMode == WindowMode.Windowed)
+			// This is disabled when running in windowed mode on Windows (breaks minimize/restore)
+			// and on macOS (moving the window triggers SDL_GL_GetDrawableSize on the main thread, racing the GL thread).
+			if ((Platform.CurrentPlatform == PlatformType.Windows || Platform.CurrentPlatform == PlatformType.OSX) && windowMode == WindowMode.Windowed)
 			{
 				var ctx = new Sdl2GraphicsContext(this);
 				ctx.InitializeOpenGL();
@@ -358,18 +364,28 @@ namespace OpenRA.Platforms.Default
 			input = new Sdl2Input();
 		}
 
-		static byte[] DoublePixelData(byte[] data, Size size)
+		static byte[] ScalePixelData(byte[] data, Size size, float scale, int2 hotspot, out Size scaledSize, out int2 scaledHotspot)
 		{
-			var scaledData = new byte[4 * data.Length];
-			for (var y = 0; y < size.Height; y++)
+			var scaledWidth = Math.Max(1, (int)Math.Round(size.Width * scale));
+			var scaledHeight = Math.Max(1, (int)Math.Round(size.Height * scale));
+			scaledSize = new Size(scaledWidth, scaledHeight);
+			scaledHotspot = new int2(
+				Math.Clamp((int)Math.Round(hotspot.X * scale), 0, scaledWidth - 1),
+				Math.Clamp((int)Math.Round(hotspot.Y * scale), 0, scaledHeight - 1));
+
+			var scaledData = new byte[4 * scaledWidth * scaledHeight];
+			for (var y = 0; y < scaledHeight; y++)
 			{
-				for (var x = 0; x < size.Width; x++)
+				var sy = Math.Min(size.Height - 1, (int)(y / scale));
+				for (var x = 0; x < scaledWidth; x++)
 				{
-					var a = 4 * (y * size.Width + x);
-					var b = 8 * (2 * y * size.Width + x);
-					var c = b + 8 * size.Width;
-					for (var i = 0; i < 4; i++)
-						scaledData[b + i] = scaledData[b + 4 + i] = scaledData[c + i] = scaledData[c + 4 + i] = data[a + i];
+					var sx = Math.Min(size.Width - 1, (int)(x / scale));
+					var src = 4 * (sy * size.Width + sx);
+					var dst = 4 * (y * scaledWidth + x);
+					scaledData[dst] = data[src];
+					scaledData[dst + 1] = data[src + 1];
+					scaledData[dst + 2] = data[src + 2];
+					scaledData[dst + 3] = data[src + 3];
 				}
 			}
 
@@ -381,22 +397,17 @@ namespace OpenRA.Platforms.Default
 			VerifyThreadAffinity();
 			try
 			{
-				// Pixel double the cursor on non-OSX if the window scale is large enough
-				// OSX does this for us automatically
-				if (Platform.CurrentPlatform != PlatformType.OSX && NativeWindowScale > 1.5f)
-				{
-					data = DoublePixelData(data, size);
-					size = new Size(2 * size.Width, 2 * size.Height);
-					hotspot *= 2;
-				}
+				// Scale hardware cursor on non-OSX according to display DPI scale (OSX scales cursors automatically).
+				var scale = 1f;
+				if (Platform.CurrentPlatform != PlatformType.OSX && NativeWindowScale > 1.0f)
+					scale *= NativeWindowScale;
 
 				// Scale all but the "default" cursor if requested by the player
 				if (pixelDouble)
-				{
-					data = DoublePixelData(data, size);
-					size = new Size(2 * size.Width, 2 * size.Height);
-					hotspot *= 2;
-				}
+					scale *= 2f;
+
+				if (scale > 1.01f)
+					data = ScalePixelData(data, size, scale, hotspot, out size, out hotspot);
 
 				var cursor = new Sdl2HardwareCursor(size, data, hotspot);
 				return cursor.Cursor == IntPtr.Zero ? null : cursor;
@@ -433,9 +444,16 @@ namespace OpenRA.Platforms.Default
 			{
 				SDL.SDL_GetMouseState(out var x, out var y);
 				lockedMousePosition = new int2(x, y);
+				relativeMouseModeActive = SDL.SDL_SetRelativeMouseMode(SDL.SDL_bool.SDL_TRUE) == 0;
 			}
 			else
 			{
+				if (relativeMouseModeActive)
+				{
+					SDL.SDL_SetRelativeMouseMode(SDL.SDL_bool.SDL_FALSE);
+					relativeMouseModeActive = false;
+				}
+
 				if (lockedMousePosition.HasValue)
 					SDL.SDL_WarpMouseInWindow(window, lockedMousePosition.Value.X, lockedMousePosition.Value.Y);
 
@@ -462,6 +480,27 @@ namespace OpenRA.Platforms.Default
 					}
 
 					OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+				}
+			}
+			else if (Platform.CurrentPlatform == PlatformType.Windows &&
+				string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE")))
+			{
+				var displayIndex = SDL.SDL_GetWindowDisplayIndex(Window);
+				if (displayIndex >= 0 && SDL.SDL_GetDisplayDPI(displayIndex, out var ddpi, out _, out _) == 0)
+				{
+					var newScale = ddpi / 96f;
+					if (newScale > 0 && Math.Abs(newScale - windowScale) > 0.01f)
+					{
+						float oldScale;
+						lock (syncObject)
+						{
+							oldScale = windowScale;
+							windowScale = newScale;
+							windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
+						}
+
+						OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+					}
 				}
 			}
 		}
@@ -496,9 +535,9 @@ namespace OpenRA.Platforms.Default
 		public void PumpInput(IInputHandler inputHandler)
 		{
 			VerifyThreadAffinity();
-			input.PumpInput(this, inputHandler, lockedMousePosition);
+			input.PumpInput(this, inputHandler, lockedMousePosition, relativeMouseModeActive);
 
-			if (lockedMousePosition.HasValue)
+			if (lockedMousePosition.HasValue && !relativeMouseModeActive)
 				SDL.SDL_WarpMouseInWindow(window, lockedMousePosition.Value.X, lockedMousePosition.Value.Y);
 		}
 

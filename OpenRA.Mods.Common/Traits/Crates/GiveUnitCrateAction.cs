@@ -63,7 +63,7 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var unit in info.Units)
 			{
 				// avoid dumping tanks in the sea, and ships on dry land.
-				if (!GetSuitableCells(collector.Location, unit, pathFinder, locomotorsByName).Any())
+				if (!GetSuitableCells(collector, collector.Location, unit, pathFinder, locomotorsByName).Any())
 					return false;
 			}
 
@@ -105,15 +105,20 @@ namespace OpenRA.Mods.Common.Traits
 			base.Activate(collector);
 		}
 
-		IEnumerable<CPos> GetSuitableCells(CPos near, string unitName, IPathFinder pathFinder, Dictionary<string, Locomotor> locomotorsByName)
+		IEnumerable<CPos> GetSuitableCells(Actor collector, CPos near, string unitName, IPathFinder pathFinder, Dictionary<string, Locomotor> locomotorsByName)
 		{
 			var actorRules = self.World.Map.Rules.Actors[unitName];
 
 			Locomotor locomotor = null;
-			if (pathFinder != null)
+			var subCell = SubCell.FullCell;
+			var mobileInfo = actorRules.TraitInfoOrDefault<MobileInfo>();
+			if (mobileInfo != null)
 			{
-				var locomotorName = actorRules.TraitInfoOrDefault<MobileInfo>()?.Locomotor;
-				locomotor = locomotorName != null ? locomotorsByName[locomotorName] : null;
+				if (pathFinder != null)
+					locomotor = locomotorsByName[mobileInfo.Locomotor];
+
+				if (mobileInfo.LocomotorInfo.SharesCell)
+					subCell = SubCell.Any;
 			}
 
 			var ip = actorRules.TraitInfo<IPositionableInfo>();
@@ -122,7 +127,7 @@ namespace OpenRA.Mods.Common.Traits
 				for (var j = -1; j <= 1; j++)
 				{
 					var cell = near + new CVec(i, j);
-					if (ip.CanEnterCell(self.World, self, cell) &&
+					if (ip.CanEnterCell(self.World, collector, cell, subCell) &&
 						(locomotor == null || pathFinder.PathMightExistForLocomotorBlockedByImmovable(locomotor, cell, near)))
 						yield return near + new CVec(i, j);
 				}
@@ -131,7 +136,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		CPos? ChooseEmptyCellNear(Actor a, string unit, IPathFinder pathFinder, Dictionary<string, Locomotor> locomotorsByName)
 		{
-			return GetSuitableCells(a.Location, unit, pathFinder, locomotorsByName)
+			return GetSuitableCells(a, a.Location, unit, pathFinder, locomotorsByName)
 				.Cast<CPos?>()
 				.RandomOrDefault(self.World.SharedRandom);
 		}

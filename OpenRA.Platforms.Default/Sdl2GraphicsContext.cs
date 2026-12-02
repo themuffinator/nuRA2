@@ -182,6 +182,8 @@ namespace OpenRA.Platforms.Default
 		public void EnableDepthBuffer()
 		{
 			VerifyThreadAffinity();
+			OpenGL.glDepthMask(1);
+			OpenGL.CheckGLError();
 			OpenGL.glClear(OpenGL.GL_DEPTH_BUFFER_BIT);
 			OpenGL.CheckGLError();
 			OpenGL.glEnable(OpenGL.GL_DEPTH_TEST);
@@ -193,13 +195,24 @@ namespace OpenRA.Platforms.Default
 		public void DisableDepthBuffer()
 		{
 			VerifyThreadAffinity();
+			OpenGL.glDepthMask(1);
+			OpenGL.CheckGLError();
 			OpenGL.glDisable(OpenGL.GL_DEPTH_TEST);
+			OpenGL.CheckGLError();
+		}
+
+		public void SetDepthWrite(bool enabled)
+		{
+			VerifyThreadAffinity();
+			OpenGL.glDepthMask((byte)(enabled ? 1 : 0));
 			OpenGL.CheckGLError();
 		}
 
 		public void ClearDepthBuffer()
 		{
 			VerifyThreadAffinity();
+			OpenGL.glDepthMask(1);
+			OpenGL.CheckGLError();
 			OpenGL.glClear(OpenGL.GL_DEPTH_BUFFER_BIT);
 			OpenGL.CheckGLError();
 		}

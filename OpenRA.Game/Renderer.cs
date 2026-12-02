@@ -76,7 +76,7 @@ namespace OpenRA
 
 		float depthMargin;
 
-		Size lastBufferSize = new(-1, -1);
+		Vector2 lastBufferSize = new(-1, -1);
 
 		Rectangle lastWorldViewport;
 		Vector2 lastViewportLocation;
@@ -190,7 +190,7 @@ namespace OpenRA
 			// We must convert the surface buffer size to a viewport size - in general this is NOT just the window size
 			// rounded to the next power of two, as the NextPowerOf2 calculation is done in the surface pixel coordinates
 			var scale = Window.EffectiveWindowScale;
-			var bufferSize = new Size((int)(surfaceBufferSize.Width / scale), (int)(surfaceBufferSize.Height / scale));
+			var bufferSize = new Vector2(surfaceBufferSize.Width / scale, surfaceBufferSize.Height / scale);
 			if (lastBufferSize != bufferSize)
 			{
 				SpriteRenderer.SetViewportParams(bufferSize, 1, 0f, int2.Zero);
@@ -299,8 +299,8 @@ namespace OpenRA
 
 				// We added 1 to worldSprite now we need to subtract.
 				var bufferScale = new Vector3(
-					(int)(screenSprite.Bounds.Width / scale) / (worldSprite.Size.X - 1),
-					(int)(-screenSprite.Bounds.Height / scale) / (worldSprite.Size.Y - 1),
+					screenSprite.Bounds.Width / scale / (worldSprite.Size.X - 1),
+					-screenSprite.Bounds.Height / scale / (worldSprite.Size.Y - 1),
 					1f);
 
 				SpriteRenderer.EnablePixelArtScaling(true);
@@ -349,8 +349,8 @@ namespace OpenRA
 			// Render the compositor buffers to the screen
 			// HACK / PERF: Fudge the coordinates to cover the actual window while keeping the buffer viewport parameters
 			// This saves us two redundant (and expensive) SetViewportParams each frame
-			RgbaSpriteRenderer.DrawSprite(screenSprite, new Vector3(0, lastBufferSize.Height, 0),
-				new Vector3(lastBufferSize.Width / screenSprite.Size.X, -lastBufferSize.Height / screenSprite.Size.Y, 1f));
+			RgbaSpriteRenderer.DrawSprite(screenSprite, new Vector3(0, lastBufferSize.Y, 0),
+				new Vector3(lastBufferSize.X / screenSprite.Size.X, -lastBufferSize.Y / screenSprite.Size.Y, 1f));
 			Flush();
 
 			Window.PumpInput(inputHandler);
@@ -386,6 +386,7 @@ namespace OpenRA
 
 		public Size Resolution => Window.EffectiveWindowSize;
 		public Size NativeResolution => Window.NativeWindowSize;
+		public Size SurfaceSize => Window.SurfaceSize;
 		public float WindowScale => Window.EffectiveWindowScale;
 		public float NativeWindowScale => Window.NativeWindowScale;
 		public GLProfile GLProfile => Window.GLProfile;

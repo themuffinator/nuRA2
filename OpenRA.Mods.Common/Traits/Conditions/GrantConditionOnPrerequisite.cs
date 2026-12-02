@@ -61,6 +61,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
+			if (newOwner.PlayerActor.Disposed)
+				return;
+
 			globalManager = newOwner.PlayerActor.Trait<GrantConditionOnPrerequisiteManager>();
 		}
 

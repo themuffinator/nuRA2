@@ -43,19 +43,17 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return false;
 
 			var activity = a.CurrentActivity;
-			var type = activity.GetType();
-			if (type == typeof(Attack) || type == typeof(FlyAttack))
+			if (activity.ActivitiesImplementing<Attack>().Any() || activity.ActivitiesImplementing<FlyAttack>().Any())
+				return true;
+
+			if (a.TraitsImplementing<AttackBase>().Any(ab => ab.IsAiming))
 				return true;
 
 			var next = activity.NextActivity;
 			if (next == null)
 				return false;
 
-			var nextType = next.GetType();
-			if (nextType == typeof(Attack) || nextType == typeof(FlyAttack))
-				return true;
-
-			return false;
+			return next.ActivitiesImplementing<Attack>().Any() || next.ActivitiesImplementing<FlyAttack>().Any();
 		}
 
 		protected static bool CanAttackTarget(Actor a, Actor target)
@@ -95,7 +93,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					return false;
 
 			var enemyAroundUnit = units
-				.Where(unit => squad.SquadManager.IsPreferredEnemyUnit(unit) && unit.Info.HasTraitInfo<AttackBaseInfo>())
+				.Where(unit => squad.SquadManager.IsPreferredEnemyUnit(unit) && unit.Info.HasTraitInfo<AttackBaseInfo>()
+					&& squad.Units.Any(su => CanAttackTarget(unit, su)))
 				.ToList();
 			if (enemyAroundUnit.Count == 0)
 				return false;

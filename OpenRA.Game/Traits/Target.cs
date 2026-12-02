@@ -117,7 +117,7 @@ namespace OpenRA.Traits
 				case TargetType.Actor:
 					return Actor.IsTargetableBy(targeter);
 				case TargetType.FrozenActor:
-					return FrozenActor.IsValid && FrozenActor.Visible && !FrozenActor.Hidden;
+					return FrozenActor.IsValid && FrozenActor.Visible && !FrozenActor.Shrouded && !FrozenActor.Hidden;
 				case TargetType.Invalid:
 					return false;
 				case TargetType.Terrain:

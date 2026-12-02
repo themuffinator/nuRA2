@@ -70,13 +70,22 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (NextActivity != null)
 			{
-				// Interrupt automated harvesting after clearing the first cell.
-				if (!harvInfo.QueueFullLoad && (hasHarvestedCell || LastSearchFailed))
+				// If a MoveToDock order is explicitly queued next, advance once full.
+				if (NextActivity is MoveToDock && harv.IsFull)
 					return true;
 
-				// Interrupt automated harvesting after first complete harvest cycle.
-				if (hasDeliveredLoad || harv.IsFull)
-					return true;
+				// Finish an explicitly ordered ore cell before advancing to queued orders when not yet full.
+				var orderedCellRemaining = orderLocation.HasValue && harv.CanHarvestCell(orderLocation.Value) && !harv.IsFull;
+				if (!orderedCellRemaining)
+				{
+					// Interrupt automated harvesting after clearing the first cell.
+					if (!harvInfo.QueueFullLoad && (hasHarvestedCell || LastSearchFailed))
+						return true;
+
+					// Interrupt automated harvesting after first complete harvest cycle.
+					if (hasDeliveredLoad)
+						return true;
+				}
 			}
 
 			// Are we full or have nothing more to gather? Deliver resources.

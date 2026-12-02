@@ -99,7 +99,19 @@ namespace OpenRA.Mods.Common.Activities
 				Cancel(self, true);
 
 			if (!TickChild(self))
+			{
+				// Keep target visibility state up-to-date while moving so TargetLineNodes does not track units into shroud/fog.
+				var refreshed = RecalculateTarget(self, out var hidden);
+				if (hidden || !refreshed.IsValidFor(self))
+					useLastVisibleTarget = true;
+				else if (refreshed.Type == TargetType.Actor)
+				{
+					lastVisibleTarget = Target.FromTargetPositions(refreshed);
+					useLastVisibleTarget = false;
+				}
+
 				return false;
+			}
 
 			if (IsCanceling)
 				return true;
@@ -272,7 +284,12 @@ namespace OpenRA.Mods.Common.Activities
 		public override IEnumerable<TargetLineNode> TargetLineNodes(Actor self)
 		{
 			if (targetLineColor != null)
-				yield return new TargetLineNode(useLastVisibleTarget ? lastVisibleTarget : target, targetLineColor.Value);
+			{
+				var displayTarget = useLastVisibleTarget || (target.Type == TargetType.Actor && !target.Actor.CanBeViewedByPlayer(self.Owner))
+					? lastVisibleTarget
+					: target;
+				yield return new TargetLineNode(displayTarget, targetLineColor.Value);
+			}
 		}
 
 		bool HasArmamentsFor(Target target)

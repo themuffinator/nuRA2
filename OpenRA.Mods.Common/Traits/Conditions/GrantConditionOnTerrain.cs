@@ -44,6 +44,15 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ITick.Tick(Actor self)
 		{
+			if (!self.IsInWorld)
+			{
+				if (conditionToken != Actor.InvalidConditionToken)
+					conditionToken = self.RevokeCondition(conditionToken);
+
+				cachedTerrain = null;
+				return;
+			}
+
 			var cell = self.Location;
 			if (!self.World.Map.Contains(cell))
 				return;

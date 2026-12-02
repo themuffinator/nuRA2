@@ -81,6 +81,12 @@ namespace OpenRA
 				tracker.UpdateMaps(this);
 		}
 
+		public void SetWatchersEnabled(bool enabled)
+		{
+			foreach (var tracker in mapDirectoryTrackers)
+				tracker.SetEnabled(enabled);
+		}
+
 		public void LoadMaps(ModData modData)
 		{
 			// Utility mod that does not support maps

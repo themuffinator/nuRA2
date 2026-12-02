@@ -35,11 +35,21 @@ namespace OpenRA.Mods.Common.Warheads
 			if (target.Type == TargetType.Invalid)
 				return;
 
+			var pos = target.CenterPosition;
 			var actors = target.Type == TargetType.Actor ? [target.Actor] :
-				firedBy.World.FindActorsInCircle(target.CenterPosition, Range);
+				firedBy.World.FindActorsOnCircle(pos, Range);
 
 			foreach (var a in actors)
 			{
+				if (target.Type != TargetType.Actor)
+				{
+					var activeShapes = a.TraitsImplementing<HitShape>().Where(Exts.IsTraitEnabled).ToList();
+					if (activeShapes.Count > 0
+						? !activeShapes.Any(s => s.DistanceFromEdge(a, pos) <= Range)
+						: (a.CenterPosition - pos).LengthSquared > Range.LengthSquared)
+						continue;
+				}
+
 				if (!IsValidAgainst(a, firedBy))
 					continue;
 

@@ -128,6 +128,7 @@ namespace OpenRA.Scripting
 		public WorldRenderer WorldRenderer { get; }
 
 		readonly MemoryConstrainedLuaRuntime runtime;
+		readonly LuaTable internedPlayers;
 		readonly LuaFunction tick;
 
 		readonly Type[] knownActorCommands;
@@ -142,6 +143,7 @@ namespace OpenRA.Scripting
 			IEnumerable<string> scripts)
 		{
 			runtime = new MemoryConstrainedLuaRuntime();
+			internedPlayers = runtime.CreateTable();
 
 			Log.AddChannel("lua", "lua.log");
 
@@ -316,7 +318,23 @@ namespace OpenRA.Scripting
 				return;
 
 			disposed = true;
+			internedPlayers?.Dispose();
 			runtime?.Dispose();
+		}
+
+		internal LuaValue GetOrInternPlayer(Player player)
+		{
+			var key = player.InternalName;
+			var cached = internedPlayers[key];
+			if (cached is LuaNil)
+			{
+				using (var wrapper = new LuaCustomClrObject(player))
+					internedPlayers[key] = wrapper;
+
+				cached = internedPlayers[key];
+			}
+
+			return cached;
 		}
 
 		static IEnumerable<Type> ExtractRequiredTypes(Type t)

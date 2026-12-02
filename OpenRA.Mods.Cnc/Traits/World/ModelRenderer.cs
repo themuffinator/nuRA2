@@ -49,7 +49,7 @@ namespace OpenRA.Mods.Cnc.Traits
 		// Static constants
 		static readonly ImmutableArray<float> ShadowDiffuse = [0, 0, 0];
 		static readonly ImmutableArray<float> ShadowAmbient = [1, 1, 1];
-		static readonly Vector2 SpritePadding = new(2, 2);
+		static readonly Vector2 SpritePadding = new(4, 4);
 		static readonly float[] ZeroVector = [0, 0, 0, 1];
 		static readonly float[] ZVector = [0, 0, 1, 1];
 		static readonly float[] FlipMtx = Util.ScaleMatrix(1, -1, 1);
@@ -249,9 +249,9 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		static void CalculateSpriteGeometry(Vector2 tl, Vector2 br, float scale, out Size size, out int2 offset)
 		{
-			var width = (int)(scale * (br.X - tl.X));
-			var height = (int)(scale * (br.Y - tl.Y));
-			offset = int2.FromVector(0.5f * scale * (br + tl));
+			var width = (int)Math.Ceiling(scale * (br.X - tl.X));
+			var height = (int)Math.Ceiling(scale * (br.Y - tl.Y));
+			offset = new int2((int)Math.Round(0.5f * scale * (br.X + tl.X)), (int)Math.Round(0.5f * scale * (br.Y + tl.Y)));
 
 			// Width and height must be even to avoid rendering glitches
 			if ((width & 1) == 1)

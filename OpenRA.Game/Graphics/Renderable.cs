@@ -52,6 +52,11 @@ namespace OpenRA.Graphics
 		IModifyableRenderable WithTint(in Vector3 newTint, TintModifiers newTintModifiers);
 	}
 
+	public interface IFreezableRenderable : IRenderable
+	{
+		IRenderable Freeze();
+	}
+
 	public interface IFinalizedRenderable
 	{
 		void Render(WorldRenderer wr);

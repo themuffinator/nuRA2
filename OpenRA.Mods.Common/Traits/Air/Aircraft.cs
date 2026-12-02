@@ -468,9 +468,11 @@ namespace OpenRA.Mods.Common.Traits
 			notify = true;
 		}
 
+		public bool SuppressRepulsion;
+
 		public virtual WVec GetRepulsionForce()
 		{
-			if (!Info.Repulsable)
+			if (!Info.Repulsable || SuppressRepulsion)
 				return WVec.Zero;
 
 			if (reservation != null)
@@ -498,8 +500,8 @@ namespace OpenRA.Mods.Common.Traits
 				repulsionForce += GetRepulsionForce(actor);
 			}
 
-			// Actors outside the map bounds receive an extra nudge towards the center of the map
-			if (!self.World.Map.Contains(self.Location))
+			// Actors outside the map bounds (including projected bounds for high-altitude units) receive a nudge towards map center
+			if (!self.World.Map.Contains(self.Location) || !self.World.Map.Contains(self.World.Map.ProjectedCellCovering(self.CenterPosition)))
 			{
 				// The map bounds are in projected coordinates, which is technically wrong for this,
 				// but we avoid the issues in practice by guessing the middle of the map instead of the edge

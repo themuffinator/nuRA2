@@ -39,6 +39,7 @@ namespace OpenRA.Graphics
 		int2 lockedPosition;
 		readonly bool hardwareCursorsDisabled = false;
 		bool hardwareCursorsDoubled = false;
+		float hardwareCursorWindowScale = 1f;
 
 		public CursorManager(ModData modData)
 		{
@@ -152,6 +153,7 @@ namespace OpenRA.Graphics
 			SheetBuilder.Current?.ReleaseBuffer();
 
 			hardwareCursorsDoubled = graphicSettings.CursorDouble;
+			hardwareCursorWindowScale = Game.Renderer.NativeWindowScale;
 		}
 
 		public void SetCursor(string cursorName)
@@ -170,7 +172,8 @@ namespace OpenRA.Graphics
 
 		public void Tick()
 		{
-			if (hardwareCursorsDoubled != graphicSettings.CursorDouble)
+			if (hardwareCursorsDoubled != graphicSettings.CursorDouble ||
+				(Game.Renderer != null && Math.Abs(hardwareCursorWindowScale - Game.Renderer.NativeWindowScale) > 0.01f))
 			{
 				CreateOrUpdateHardwareCursors();
 				Update();
@@ -213,12 +216,12 @@ namespace OpenRA.Graphics
 			// Render cursor in software
 			var doubleCursor = graphicSettings.CursorDouble;
 			var cursorSprite = cursor.Sprites[frame % cursor.Length];
-			var cursorScale = doubleCursor ? 2 : 1;
+			var cursorScale = doubleCursor ? 2f : 1f;
 
 			// Cursor is rendered in native window coordinates
 			// Apply same scaling rules as hardware cursors
-			if (Game.Renderer.NativeWindowScale > 1.5f)
-				cursorScale *= 2;
+			if (Game.Renderer.NativeWindowScale > 1.0f)
+				cursorScale *= Game.Renderer.NativeWindowScale;
 
 			var mousePos = isLocked ? lockedPosition : Viewport.LastMousePos;
 			renderer.RgbaSpriteRenderer.DrawSprite(cursorSprite,

@@ -112,10 +112,10 @@ namespace OpenRA.Mods.Cnc.Graphics
 				var l = limbData[j];
 				var b = new[]
 				{
-					0, 0, 0,
-					l.Bounds[3] - l.Bounds[0],
-					l.Bounds[4] - l.Bounds[1],
-					l.Bounds[5] - l.Bounds[2]
+					0f, 0f, 0f,
+					Math.Max(l.Size[0], l.Bounds[3] - l.Bounds[0]),
+					Math.Max(l.Size[1], l.Bounds[4] - l.Bounds[1]),
+					Math.Max(l.Size[2], l.Bounds[5] - l.Bounds[2])
 				};
 
 				// Calculate limb bounding box

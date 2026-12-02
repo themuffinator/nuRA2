@@ -42,6 +42,7 @@ namespace OpenRA.Mods.Common.Activities
 		bool alreadyAtDestination;
 		List<CPos> path;
 		CPos? destination;
+		internal CPos? GetDestination() => destination;
 		int startTicks;
 		bool hadNoPath;
 
@@ -130,9 +131,40 @@ namespace OpenRA.Mods.Common.Activities
 				destination = mobile.CanEnterCell(movableDestination, check: BlockedByActor.Immovable) ? movableDestination : null;
 			}
 
-			// TODO: Change this to BlockedByActor.Stationary after improving the local avoidance behaviour
+			// Prefer BlockedByActor.Stationary when BlockedByActor.All produces a large choke-point detour around moving units.
+			var (allAtDest, allPath) = EvalPath(BlockedByActor.All);
+			if (allAtDest)
+			{
+				alreadyAtDestination = true;
+				path = allPath;
+				return;
+			}
+
+			var (statAtDest, statPath) = EvalPath(BlockedByActor.Stationary);
+			if (statAtDest)
+			{
+				alreadyAtDestination = true;
+				path = statPath;
+				return;
+			}
+
+			if (allPath.Count > 0 && (statPath.Count == 0 || allPath.Count <= statPath.Count + 6))
+			{
+				path = allPath;
+				return;
+			}
+
+			if (statPath.Count > 0)
+			{
+				path = statPath;
+				return;
+			}
+
 			foreach (var check in PathSearchOrder)
 			{
+				if (check == BlockedByActor.All || check == BlockedByActor.Stationary)
+					continue;
+
 				(alreadyAtDestination, path) = EvalPath(check);
 				if (alreadyAtDestination || path.Count > 0)
 					return;
@@ -610,6 +642,7 @@ namespace OpenRA.Mods.Common.Activities
 
 						mobile.FinishedMoving(self);
 						mobile.SetLocation(mobile.ToCell, mobile.ToSubCell, nextCell.Value.Cell, nextCell.Value.SubCell);
+						mobile.EnteringCell(self);
 						return ret;
 					}
 

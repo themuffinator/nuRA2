@@ -20,7 +20,7 @@ using OpenRA.Primitives;
 
 namespace OpenRA.Mods.Cnc.Graphics
 {
-	public class ModelRenderable : IPalettedRenderable, IModifyableRenderable
+	public class ModelRenderable : IPalettedRenderable, IModifyableRenderable, IFreezableRenderable
 	{
 		readonly ModelRenderer renderer;
 		readonly IEnumerable<ModelAnimation> models;
@@ -39,14 +39,14 @@ namespace OpenRA.Mods.Cnc.Graphics
 			: this(renderer, models, pos, zOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
 				color, normals, shadow, 1f,
-				Vector3.One, TintModifiers.None)
+				Vector3.One, TintModifiers.None, false)
 		{ }
 
 		public ModelRenderable(
 			ModelRenderer renderer, IEnumerable<ModelAnimation> models, WPos pos, int zOffset, in WRot camera, float scale,
 			in WRot lightSource, ImmutableArray<float> lightAmbientColor, ImmutableArray<float> lightDiffuseColor,
 			PaletteReference color, PaletteReference normals, PaletteReference shadow,
-			float alpha, in Vector3 tint, TintModifiers tintModifiers)
+			float alpha, in Vector3 tint, TintModifiers tintModifiers, bool isDecoration = false)
 		{
 			this.renderer = renderer;
 			this.models = models;
@@ -63,12 +63,13 @@ namespace OpenRA.Mods.Cnc.Graphics
 			Alpha = alpha;
 			Tint = tint;
 			TintModifiers = tintModifiers;
+			IsDecoration = isDecoration;
 		}
 
 		public WPos Pos { get; }
 		public PaletteReference Palette { get; }
 		public int ZOffset { get; }
-		public bool IsDecoration => false;
+		public bool IsDecoration { get; }
 
 		public float Alpha { get; }
 		public Vector3 Tint { get; }
@@ -79,7 +80,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			return new ModelRenderable(
 				renderer, models, Pos, ZOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
-				newPalette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers);
+				newPalette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers, IsDecoration);
 		}
 
 		public IRenderable WithZOffset(int newOffset)
@@ -87,7 +88,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			return new ModelRenderable(
 				renderer, models, Pos, newOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
-				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers);
+				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers, IsDecoration);
 		}
 
 		public IRenderable OffsetBy(in WVec vec)
@@ -95,17 +96,23 @@ namespace OpenRA.Mods.Cnc.Graphics
 			return new ModelRenderable(
 				renderer, models, Pos + vec, ZOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
-				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers);
+				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers, IsDecoration);
 		}
 
-		public IRenderable AsDecoration() { return this; }
+		public IRenderable AsDecoration()
+		{
+			return new ModelRenderable(
+				renderer, models, Pos, ZOffset, camera, scale,
+				lightSource, lightAmbientColor, lightDiffuseColor,
+				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers, true);
+		}
 
 		public IModifyableRenderable WithAlpha(float newAlpha)
 		{
 			return new ModelRenderable(
 				renderer, models, Pos, ZOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
-				Palette, normalsPalette, shadowPalette, newAlpha, Tint, TintModifiers);
+				Palette, normalsPalette, shadowPalette, newAlpha, Tint, TintModifiers, IsDecoration);
 		}
 
 		public IModifyableRenderable WithTint(in Vector3 newTint, TintModifiers newTintModifiers)
@@ -113,7 +120,16 @@ namespace OpenRA.Mods.Cnc.Graphics
 			return new ModelRenderable(
 				renderer, models, Pos, ZOffset, camera, scale,
 				lightSource, lightAmbientColor, lightDiffuseColor,
-				Palette, normalsPalette, shadowPalette, Alpha, newTint, newTintModifiers);
+				Palette, normalsPalette, shadowPalette, Alpha, newTint, newTintModifiers, IsDecoration);
+		}
+
+		public IRenderable Freeze()
+		{
+			var frozenModels = models.Select(m => m.Snapshot()).ToArray();
+			return new ModelRenderable(
+				renderer, frozenModels, Pos, ZOffset, camera, scale,
+				lightSource, lightAmbientColor, lightDiffuseColor,
+				Palette, normalsPalette, shadowPalette, Alpha, Tint, TintModifiers, IsDecoration);
 		}
 
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr)
@@ -171,10 +187,13 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 				// Shader interprets negative alpha as a flag to use the tint colour directly instead of multiplying the sprite colour
 				var a = model.Alpha;
-				if ((model.TintModifiers & TintModifiers.ReplaceColor) != 0)
+				var replaceColor = (model.TintModifiers & TintModifiers.ReplaceColor) != 0;
+				if (replaceColor)
 					a *= -1;
 
-				wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, t, a);
+				if (!replaceColor)
+					wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, t, a);
+
 				wrsr.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size, 1f, t, a);
 			}
 

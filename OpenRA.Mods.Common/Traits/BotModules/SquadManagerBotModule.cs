@@ -501,8 +501,8 @@ namespace OpenRA.Mods.Common.Traits
 
 			foreach (var s in Squads)
 			{
-				if (s.IsValid && FindEnemies([attacker], s.Units.First()).Any()
-					&& (s.Units.First().Location - attacker.Location).LengthSquared <= Info.ProtectUnitScanRadius * Info.ProtectUnitScanRadius)
+				if (s.IsValid && s.Units.Any(u => FindEnemies([attacker], u).Any())
+					&& (s.CenterUnit().Location - attacker.Location).LengthSquared <= Info.ProtectUnitScanRadius * Info.ProtectUnitScanRadius)
 					s.SetActorToTarget((attacker, WVec.Zero));
 			}
 

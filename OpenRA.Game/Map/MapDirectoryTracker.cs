@@ -35,14 +35,22 @@ namespace OpenRA
 			this.package = package;
 			this.classification = classification;
 
-			watcher = new FileSystemWatcher(package.Name);
+			watcher = new FileSystemWatcher(package.Name)
+			{
+				NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+				IncludeSubdirectories = true
+			};
 			watcher.Changed += (_, e) => AddMapAction(MapAction.Update, e.FullPath);
 			watcher.Created += (_, e) => AddMapAction(MapAction.Add, e.FullPath);
 			watcher.Deleted += (_, e) => AddMapAction(MapAction.Delete, e.FullPath);
 			watcher.Renamed += (_, e) => AddMapAction(MapAction.Add, e.FullPath, e.OldFullPath);
 
-			watcher.IncludeSubdirectories = true;
 			watcher.EnableRaisingEvents = true;
+		}
+
+		public void SetEnabled(bool enabled)
+		{
+			watcher.EnableRaisingEvents = enabled;
 		}
 
 		public void Dispose()

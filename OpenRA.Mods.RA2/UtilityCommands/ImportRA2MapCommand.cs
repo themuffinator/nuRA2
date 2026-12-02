@@ -349,29 +349,60 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			{ "adog", "dog" }
 		};
 
+		static readonly (int Left, int Top, int Right, int Bottom) Cordon = (1, 16, 1, 4);
+
+		static MPos ToMPos(int dx, int dy)
+		{
+			return new MPos(Cordon.Left + (dx + Cordon.Top % 2) / 2, Cordon.Top + dy);
+		}
+
+		static MPos ToMPos(int rx, int ry, int mapWidthWithoutCordon)
+		{
+			var dx = rx - ry + mapWidthWithoutCordon - 1;
+			var dy = rx + ry - mapWidthWithoutCordon - 1;
+			return ToMPos(dx, dy);
+		}
+
 		[Desc("FILENAME", "Convert a Red Alert 2 map to the OpenRA format.")]
 		void IUtilityCommand.Run(Utility utility, string[] args)
 		{
 			// HACK: The engine code assumes that Game.modData is set.
 			Game.ModData = utility.ModData;
 
+			if (args.Length < 2)
+				throw new InvalidDataException("Usage: --import-ra2-map FILENAME");
+
 			var filename = args[1];
 			var file = new IniFile(File.Open(args[1], FileMode.Open));
-			var basic = file.GetSection("Basic");
-			var mapSection = file.GetSection("Map");
+			var basic = file.GetSection("Basic", true);
+			var mapSection = file.GetSection("Map", true);
+			if (mapSection == null || !mapSection.Any())
+				throw new InvalidDataException($"Missing [Map] section in `{filename}`.");
+
 			var tileset = mapSection.GetValue("Theater", "");
-			var iniSize = mapSection.GetValue("Size", "0, 0, 0, 0").Split(',').Select(int.Parse).ToArray();
-			var iniBounds = mapSection.GetValue("LocalSize", "0, 0, 0, 0").Split(',').Select(int.Parse).ToArray();
-			var size = new Size(iniSize[2], 2 * iniSize[3]);
+			var iniSize = mapSection.GetValue("Size", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.Parse(s.Trim())).ToArray();
+			var iniBounds = mapSection.GetValue("LocalSize", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.Parse(s.Trim())).ToArray();
+			if (iniSize.Length != 4 || iniSize[2] <= 0 || iniSize[3] <= 0)
+				throw new InvalidDataException($"Invalid [Map] Size in `{filename}`.");
+			if (iniBounds.Length != 4 || iniBounds[2] <= 0 || iniBounds[3] <= 0)
+				throw new InvalidDataException($"Invalid [Map] LocalSize in `{filename}`.");
+
+			var usedAreaSize = new Size(iniSize[2], 2 * iniSize[3]);
+			var size = new Size(usedAreaSize.Width + Cordon.Left + Cordon.Right, usedAreaSize.Height + Cordon.Top + Cordon.Bottom);
 
 			if (!utility.ModData.DefaultTerrainInfo.TryGetValue(tileset, out var terrainInfo))
 				throw new InvalidDataException($"Unknown tileset {tileset}");
 
+			var boundsLeft = Math.Clamp(Cordon.Left + iniBounds[0], 0, size.Width - 1);
+			var boundsTop = Math.Clamp(Cordon.Top + iniBounds[1], 0, size.Height - 1);
+			var boundsWidth = Math.Clamp(iniBounds[2], 1, size.Width - boundsLeft);
+			var boundsHeight = Math.Clamp(2 * iniBounds[3] + 2 * iniBounds[1], 1, size.Height - boundsTop);
+
 			var map = new Map(Game.ModData, terrainInfo, size)
 			{
-				Title = basic.GetValue("Name", Path.GetFileNameWithoutExtension(filename)),
+				Title = basic?.GetValue("Name", Path.GetFileNameWithoutExtension(filename)) ?? Path.GetFileNameWithoutExtension(filename),
 				Author = "Westwood Studios",
-				Bounds = new Rectangle(iniBounds[0], iniBounds[1], iniBounds[2], 2 * iniBounds[3] + 2 * iniBounds[1]),
+				Bounds = new Rectangle(boundsLeft, boundsTop, boundsWidth, boundsHeight),
 				RequiresMod = utility.ModData.Manifest.Id
 			};
 
@@ -450,9 +481,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var z = mf.ReadUInt8();
 				/*var zero2 = */mf.ReadUInt8();
 
-				var dx = rx - ry + fullSize.X - 1;
-				var dy = rx + ry - fullSize.X - 1;
-				var mapCell = new MPos(dx / 2, dy);
+				var mapCell = ToMPos(rx, ry, fullSize.X);
 				var cell = mapCell.ToCPos(map);
 
 				if (map.Tiles.Contains(cell))
@@ -468,19 +497,22 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 		static void ReadOverlay(Map map, IniFile file, int2 fullSize)
 		{
-			var overlaySection = file.GetSection("OverlayPack");
+			var overlaySection = file.GetSection("OverlayPack", true);
+			var overlayDataSection = file.GetSection("OverlayDataPack", true);
+			if (overlaySection == null || !overlaySection.Any() || overlayDataSection == null || !overlayDataSection.Any())
+				return;
+
 			var overlayCompressed = Convert.FromBase64String(string.Concat(overlaySection.Select(kvp => kvp.Value)));
 			var overlayPack = new byte[1 << 18];
 			var temp = new byte[1 << 18];
 			UnpackLCW(overlayCompressed, overlayPack, temp);
 
-			var overlayDataSection = file.GetSection("OverlayDataPack");
 			var overlayDataCompressed = Convert.FromBase64String(string.Concat(overlayDataSection.Select(kvp => kvp.Value)));
 			var overlayDataPack = new byte[1 << 18];
 			UnpackLCW(overlayDataCompressed, overlayDataPack, temp);
 
 			var overlayIndex = new CellLayer<int>(map);
-			overlayIndex.Clear(0xFF);
+			overlayIndex.Clear(-1);
 
 			for (var y = 0; y < fullSize.Y; y++)
 			{
@@ -489,7 +521,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 					var dx = (ushort)x;
 					var dy = (ushort)(y * 2 + x % 2);
 
-					var uv = new MPos(dx / 2, dy);
+					var uv = ToMPos(dx, dy);
 					var rx = (ushort)((dx + dy) / 2 + 1);
 					var ry = (ushort)(dy - rx + fullSize.X + 1);
 
@@ -502,7 +534,11 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 			foreach (var cell in map.AllCells)
 			{
-				var overlayType = overlayPack[overlayIndex[cell]];
+				var idx = overlayIndex[cell];
+				if (idx < 0 || idx >= overlayPack.Length)
+					continue;
+
+				var overlayType = overlayPack[idx];
 				if (overlayType == 0xFF)
 					continue;
 
@@ -515,12 +551,16 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 					if (OverlayShapes.TryGetValue(overlayType, out shape))
 					{
 						// Only import the top-left cell of multi-celled overlays
-						var aboveType = overlayPack[overlayIndex[cell - new CVec(1, 0)]];
+						var aboveCell = cell - new CVec(1, 0);
+						var aboveIdx = overlayIndex.Contains(aboveCell) ? overlayIndex[aboveCell] : -1;
+						var aboveType = aboveIdx >= 0 && aboveIdx < overlayPack.Length ? overlayPack[aboveIdx] : (byte)0xFF;
 						if (shape.Width > 1 && aboveType != 0xFF)
 							if (OverlayToActor.TryGetValue(aboveType, out var a) && a == actorType)
 								continue;
 
-						var leftType = overlayPack[overlayIndex[cell - new CVec(0, 1)]];
+						var leftCell = cell - new CVec(0, 1);
+						var leftIdx = overlayIndex.Contains(leftCell) ? overlayIndex[leftCell] : -1;
+						var leftType = leftIdx >= 0 && leftIdx < overlayPack.Length ? overlayPack[leftIdx] : (byte)0xFF;
 						if (shape.Height > 1 && leftType != 0xFF)
 							if (OverlayToActor.TryGetValue(leftType, out var a) && a == actorType)
 								continue;
@@ -560,7 +600,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 				if (resourceType != 0)
 				{
-					map.Resources[cell] = new ResourceTile(resourceType, overlayDataPack[overlayIndex[cell]]);
+					map.Resources[cell] = new ResourceTile(resourceType, overlayDataPack[idx]);
 					continue;
 				}
 
@@ -577,9 +617,12 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var pos = int.Parse(kv.Value);
 				var ry = pos / 1000;
 				var rx = pos - ry * 1000;
-				var dx = rx - ry + fullSize.X - 1;
-				var dy = rx + ry - fullSize.X - 1;
-				var cell = new MPos(dx / 2, dy).ToCPos(map);
+				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
+				if (!map.Tiles.Contains(cell))
+				{
+					Console.WriteLine($"Ignoring out-of-bounds waypoint `{kv.Key}` at {cell}");
+					continue;
+				}
 
 				var ar = new ActorReference((!int.TryParse(kv.Key, out var wpindex) || wpindex > 7) ? "waypoint" : "mpspawn")
 				{
@@ -602,10 +645,14 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var pos = int.Parse(kv.Key);
 				var ry = pos / 1000;
 				var rx = pos - ry * 1000;
-				var dx = rx - ry + fullSize.X - 1;
-				var dy = rx + ry - fullSize.X - 1;
-				var cell = new MPos(dx / 2, dy).ToCPos(map);
+				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
 				var name = kv.Value.ToLowerInvariant();
+
+				if (!map.Tiles.Contains(cell))
+				{
+					Console.WriteLine($"Ignoring out-of-bounds terrain actor `{name}` at {cell}");
+					continue;
+				}
 
 				if (ReplaceActors.TryGetValue(name, out var newName))
 					name = newName;
@@ -641,9 +688,12 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var ry = int.Parse(entries[4]);
 				var facing = (byte)(224 - byte.Parse(entries[type == "Infantry" ? 7 : 5]));
 
-				var dx = rx - ry + fullSize.X - 1;
-				var dy = rx + ry - fullSize.X - 1;
-				var cell = new MPos(dx / 2, dy).ToCPos(map);
+				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
+				if (!map.Tiles.Contains(cell))
+				{
+					Console.WriteLine($"Ignoring out-of-bounds actor `{name}` at {cell}");
+					continue;
+				}
 
 				var ar = new ActorReference(name)
 				{

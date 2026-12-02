@@ -169,7 +169,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			if (args.GuidedTarget.IsValidFor(args.SourceActor))
 			{
 				var guidedTargetPos = args.Weapon.TargetActorCenter ? args.GuidedTarget.CenterPosition : args.GuidedTarget.Positions.ClosestToIgnoringPath(args.Source);
-				var targetDistance = new WDist((guidedTargetPos - args.Source).Length);
+				var targetDistance = new WDist((guidedTargetPos - args.SourceActor.CenterPosition).Length);
 
 				// Only continue tracking target if it's within weapon range +
 				// BeyondTargetRange to avoid edge case stuttering (start firing and immediately stop again).
@@ -214,7 +214,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			}
 
 			// Allow for leniency to avoid edge case stuttering (start firing and immediately stop again).
-			var outOfWeaponRange = weaponRange + info.BeyondTargetRange < new WDist((args.PassiveTarget - args.Source).Length);
+			var outOfWeaponRange = weaponRange + info.BeyondTargetRange < new WDist((args.PassiveTarget - args.SourceActor.CenterPosition).Length);
 
 			// While the head is travelling, the tail must start to follow Duration ticks later.
 			// Alternatively, also stop emitting the beam if source actor dies or is ordered to stop.

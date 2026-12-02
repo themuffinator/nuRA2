@@ -217,6 +217,7 @@ namespace OpenRA
 					margin = map.Rules.TerrainInfo.TileSize.Height * map.Grid.MaximumTerrainHeight;
 
 				Renderer.SetDepthMargin(margin);
+				ModData.MapCache.SetWatchersEnabled(type != WorldType.Regular);
 				OrderManager.World = new World(map, ModData, OrderManager, type);
 			}
 

@@ -116,7 +116,7 @@ namespace OpenRA.Mods.Common.Traits
 
 				// No construction yards - Build a new MCV
 				var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
-				if (unitBuilder != null && Info.McvTypes.Count > 0 && ShouldBuildMCV())
+				if (unitBuilder != null && Info.McvTypes.Count > 0 && ShouldBuildMCV(bot, unitBuilder))
 				{
 					var mcvType = Info.McvTypes.Random(world.LocalRandom);
 					if (unitBuilder.RequestedProductionCount(bot, mcvType) == 0)
@@ -125,10 +125,11 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		bool ShouldBuildMCV()
+		bool ShouldBuildMCV(IBot bot, IBotRequestUnitProduction unitBuilder)
 		{
-			// Only build MCV if we don't already have one in the field.
-			var allowedToBuildMCV = AIUtils.CountActorByCommonName(mcvs) == 0;
+			// Only build MCV if we don't already have one in the field or queued in production.
+			var allowedToBuildMCV = AIUtils.CountActorByCommonName(mcvs) == 0
+				&& !Info.McvTypes.Any(t => unitBuilder.RequestedProductionCount(bot, t) > 0);
 			if (!allowedToBuildMCV)
 				return false;
 

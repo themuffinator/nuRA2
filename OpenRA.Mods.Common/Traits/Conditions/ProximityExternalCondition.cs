@@ -124,6 +124,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void UnitProducedByOther(Actor self, Actor producer, Actor produced, string productionType, TypeDictionary init)
 		{
+			if (produced == self && !Info.AffectsParent)
+				return;
+
 			// If the produced Actor doesn't occupy space, it can't be in range.
 			if (produced.OccupiesSpace == null)
 				return;
@@ -133,7 +136,7 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			// Work around for actors produced within the region not triggering until the second tick.
-			if ((produced.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared)
+			if (!tokens.ContainsKey(produced) && (produced.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared)
 			{
 				if (!Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(produced.Owner)))
 					return;
@@ -162,6 +165,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyProximityOwnerChanged.OnProximityOwnerChanged(Actor actor, Player oldOwner, Player newOwner)
 		{
+			if (actor == self && !Info.AffectsParent)
+				return;
+
 			// If the Actor doesn't occupy space, it can't be in range.
 			if (actor.OccupiesSpace == null)
 				return;

@@ -33,9 +33,24 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return;
 
 			var leader = Leader(owner);
-			if (!owner.IsTargetValid(leader))
+			if (!owner.Units.Any(owner.IsTargetValid))
 			{
-				var target = owner.SquadManager.FindClosestEnemy(leader, WDist.FromCells(owner.SquadManager.Info.ProtectionScanRadius));
+				var radius = WDist.FromCells(owner.SquadManager.Info.ProtectionScanRadius);
+				var target = owner.SquadManager.FindClosestEnemy(leader, radius);
+				if (target.Actor == null)
+				{
+					// Check if any other unit in the squad (e.g. an AA unit in a mixed ground squad) can engage a nearby threat.
+					foreach (var unit in owner.Units)
+					{
+						if (unit == leader)
+							continue;
+
+						target = owner.SquadManager.FindClosestEnemy(unit, radius);
+						if (target.Actor != null)
+							break;
+					}
+				}
+
 				owner.SetActorToTarget(target);
 				if (target.Actor == null)
 				{

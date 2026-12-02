@@ -366,7 +366,7 @@ namespace OpenRA.Traits
 			var tl = region.TopLeft;
 			var br = region.BottomRight;
 			return partitionedFrozenActors.InBox(Rectangle.FromLTRB(tl.X, tl.Y, br.X, br.Y))
-				.Where(fa => fa.IsValid && (!onlyVisible || fa.Visible));
+				.Where(fa => fa.IsValid && (!onlyVisible || (fa.Visible && !fa.Shrouded)));
 		}
 
 		public IEnumerable<FrozenActor> FrozenActorsInCircle(World world, WPos origin, WDist r, bool onlyVisible = true)
@@ -379,7 +379,7 @@ namespace OpenRA.Traits
 			// Target ranges are calculated in 2D, so ignore height differences
 			return partitionedFrozenActors.InBox(Rectangle.FromLTRB(tl.X, tl.Y, br.X, br.Y))
 				.Where(fa => fa.IsValid &&
-					(!onlyVisible || fa.Visible) &&
+					(!onlyVisible || (fa.Visible && !fa.Shrouded)) &&
 					(fa.CenterPosition - origin).HorizontalLengthSquared <= r.LengthSquared);
 		}
 	}

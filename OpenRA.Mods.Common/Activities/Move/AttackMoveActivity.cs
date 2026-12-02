@@ -23,16 +23,19 @@ namespace OpenRA.Mods.Common.Activities
 		readonly bool isAssaultMove;
 		readonly AutoTarget autoTarget;
 		readonly AttackMove attackMove;
+		readonly Mobile mobile;
 
 		bool runningMoveActivity = false;
 		int token = Actor.InvalidConditionToken;
 		Target target = Target.Invalid;
+		CPos? lastScanCell;
 
 		public AttackMoveActivity(Actor self, Func<Activity> getMove, bool assaultMoving = false)
 		{
 			this.getMove = getMove;
 			autoTarget = self.TraitOrDefault<AutoTarget>();
 			attackMove = self.TraitOrDefault<AttackMove>();
+			mobile = self.TraitOrDefault<Mobile>();
 			isAssaultMove = assaultMoving;
 			ChildHasPriority = false;
 		}
@@ -59,18 +62,23 @@ namespace OpenRA.Mods.Common.Activities
 			// We are currently not attacking, so scan for new targets.
 			if (ChildActivity == null || runningMoveActivity)
 			{
-				// Use the standard ScanForTarget rate limit while we are running the move activity to save performance.
-				// Override the rate limit if our attack activity has completed so we can immediately acquire a new target instead of moving.
-				target = autoTarget.ScanForTarget(self, autoTarget.AllowMove, true, !runningMoveActivity);
-
-				// Cancel the current move activity and queue attack activities if we find a new target.
-				if (target.Type != TargetType.Invalid)
+				// Defer scanning while on a transit-only cell (e.g. factory exit) so we never stall production.
+				if (mobile == null || mobile.CanStayInCell(self.Location))
 				{
-					runningMoveActivity = false;
-					ChildActivity?.Cancel(self);
+					// Scan immediately when entering a new cell or after an attack completes to avoid over-travel into enemy fire.
+					var enteredNewCell = lastScanCell != self.Location;
+					lastScanCell = self.Location;
+					target = autoTarget.ScanForTarget(self, autoTarget.AllowMove, true, !runningMoveActivity || enteredNewCell);
 
-					foreach (var ab in autoTarget.ActiveAttackBases)
-						QueueChild(ab.GetAttackActivity(self, AttackSource.AttackMove, target, autoTarget.AllowMove, false));
+					// Cancel the current move activity and queue attack activities if we find a new target.
+					if (target.Type != TargetType.Invalid)
+					{
+						runningMoveActivity = false;
+						ChildActivity?.Cancel(self);
+
+						foreach (var ab in autoTarget.ActiveAttackBases)
+							QueueChild(ab.GetAttackActivity(self, AttackSource.AttackMove, target, autoTarget.AllowMove, false));
+					}
 				}
 
 				// Continue with the move activity (or queue a new one) when there are no targets.

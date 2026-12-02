@@ -131,9 +131,21 @@ namespace OpenRA.Mods.Common.Traits
 			queuedBuildRequests.Add(requestedActor);
 		}
 
+		int CountQueuedProduction(string actorName)
+		{
+			var count = queuedBuildRequests.Count(r => r == actorName);
+			foreach (var group in AIUtils.FindQueuesByCategory(player))
+				foreach (var q in group)
+					foreach (var item in q.AllQueued())
+						if (item.Item == actorName)
+							count++;
+
+			return count;
+		}
+
 		int IBotRequestUnitProduction.RequestedProductionCount(IBot bot, string requestedActor)
 		{
-			return queuedBuildRequests.Count(r => r == requestedActor);
+			return CountQueuedProduction(requestedActor);
 		}
 
 		void BuildRandomUnit(IBot bot, ProductionQueue[] queues)
@@ -196,7 +208,7 @@ namespace OpenRA.Mods.Common.Traits
 					(Info.UnitDelays != null && Info.UnitDelays.TryGetValue(unit.Name, out var delay) && delay > world.WorldTick))
 					continue;
 
-				var unitCount = allUnits.Count(a => a.Info.Name == unit.Name);
+				var unitCount = allUnits.Count(a => a.Info.Name == unit.Name) + CountQueuedProduction(unit.Name);
 				if (Info.UnitLimits != null && Info.UnitLimits.TryGetValue(unit.Name, out var count) && unitCount >= count)
 					continue;
 

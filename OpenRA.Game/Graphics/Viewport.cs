@@ -193,9 +193,9 @@ namespace OpenRA.Graphics
 
 		static float CalculateMinimumZoom(float minHeight, float maxHeight)
 		{
-			var h = Game.Renderer.NativeResolution.Height;
+			var h = Game.Renderer.SurfaceSize.Height;
 
-			// Check the easy case: the native resolution is within the maximum limit
+			// Check the easy case: the physical resolution is within the maximum limit
 			// Also catches the case where the user may force a resolution smaller than the minimum window size
 			if (h <= maxHeight)
 				return 1;
@@ -226,12 +226,15 @@ namespace OpenRA.Graphics
 			lastViewportDistance = graphicSettings.ViewportDistance;
 
 			var vd = graphicSettings.ViewportDistance;
-			if (overrideUserScale || (viewportSizes.AllowNativeZoom && vd == WorldViewport.Native))
+			var nativeScale = Game.Renderer.NativeWindowScale;
+			if (overrideUserScale)
 				MinZoom = defaultScale;
+			else if (viewportSizes.AllowNativeZoom && vd == WorldViewport.Native)
+				MinZoom = defaultScale / nativeScale;
 			else
 			{
 				var range = viewportSizes.GetSizeRange(vd);
-				MinZoom = CalculateMinimumZoom(range.X, range.Y) * defaultScale;
+				MinZoom = CalculateMinimumZoom(range.X, range.Y) * defaultScale / nativeScale;
 			}
 
 			MaxZoom = Math.Min(

@@ -1411,6 +1411,8 @@ namespace OpenRA.Server
 
 				if (IsMultiplayer)
 					OrderLatency = gameSpeed.OrderLatency;
+				else
+					OrderLatency = gameSpeed.Timestep < 35 ? Math.Min(2, gameSpeed.OrderLatency) : 1;
 
 				LobbyInfo.GlobalSettings.GameTimestep = gameSpeed.Timestep;
 

@@ -9,6 +9,7 @@
  */
 #endregion
 
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -46,7 +47,21 @@ namespace OpenRA.Mods.Common.Traits
 
 			var mobile = self.TraitOrDefault<Mobile>();
 			if (mobile != null && self.World.SharedRandom.Next(100) <= Info.WarnProbability)
-				self.QueueActivity(false, new Nudge(crusher));
+			{
+				if (self.CurrentActivity is Nudge)
+					return;
+
+				var activeMoveDest = self.CurrentActivity is Move activeMove ? activeMove.GetDestination() : null;
+				var queuedActivities = self.CurrentActivity?.NextActivity;
+				var nudge = new Nudge(crusher);
+				self.QueueActivity(false, nudge);
+
+				if (activeMoveDest.HasValue)
+					nudge.Queue(mobile.MoveTo(activeMoveDest.Value, 0));
+
+				if (queuedActivities != null)
+					nudge.Queue(queuedActivities);
+			}
 		}
 
 		void INotifyCrushed.OnCrush(Actor self, Actor crusher, BitSet<CrushClass> crushClasses)

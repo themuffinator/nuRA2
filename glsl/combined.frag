@@ -18,6 +18,7 @@ uniform bool EnableDepthPreview;
 uniform vec2 DepthPreviewParams;
 uniform float DepthTextureScale;
 uniform bool EnablePixelArtScaling;
+uniform float AlphaPass;
 
 in vec4 vTexCoord;
 flat in float vTexPalette;
@@ -196,6 +197,28 @@ void main()
 	if (!isPaletted && vTexPalette > 0.0)
 		c = ColorShift(c, vTexPalette);
 
+	// A negative tint alpha indicates that the tint should replace the colour instead of multiplying it
+	vec4 outColor;
+	if (vTint.a < 0.0)
+		outColor = vec4(vTint.rgb, -vTint.a);
+	else
+		outColor = c * vTint;
+
+	if (outColor.a == 0.0)
+		discard;
+
+	// AlphaPass: 0 = all pixels, 1 = opaque pixels only (depth write), 2 = translucent pixels only (no depth write)
+	if (AlphaPass > 0.5 && AlphaPass < 1.5)
+	{
+		if (outColor.a < 0.99)
+			discard;
+	}
+	else if (AlphaPass > 1.5)
+	{
+		if (EnableDepthPreview || outColor.a >= 0.99)
+			discard;
+	}
+
 	float depth = gl_FragCoord.z;
 	if (length(vDepthMask) > 0.0)
 	{
@@ -211,13 +234,5 @@ void main()
 		fragColor = vec4(vec3(intensity), 1.0);
 	}
 	else
-	{
-		// A negative tint alpha indicates that the tint should replace the colour instead of multiplying it
-		if (vTint.a < 0.0)
-			c = vec4(vTint.rgb, -vTint.a);
-		else
-			c *= vTint;
-
-		fragColor = c;
-	}
+		fragColor = outColor;
 }

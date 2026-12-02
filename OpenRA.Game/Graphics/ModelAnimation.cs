@@ -47,5 +47,14 @@ namespace OpenRA.Graphics
 		}
 
 		public bool IsVisible => DisableFunc == null || !DisableFunc();
+
+		public ModelAnimation Snapshot()
+		{
+			var offset = OffsetFunc != null ? OffsetFunc() : WVec.Zero;
+			var rotation = RotationFunc != null ? RotationFunc() : WRot.None;
+			var disabled = DisableFunc != null && DisableFunc();
+			var frame = FrameFunc != null ? FrameFunc() : 0u;
+			return new ModelAnimation(Model, () => offset, () => rotation, () => disabled, () => frame, ShowShadow);
+		}
 	}
 }

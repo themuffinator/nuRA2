@@ -119,8 +119,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 				var wpos = map.CenterOfCell(pos);
 
-				if (CountAntiAirUnits(owner, owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius)).ToList()) * MissileUnitMultiplier
-					< owner.Units.Count)
+				if (CountAntiAirUnits(owner, owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius))
+					.Where(owner.SquadManager.IsPreferredEnemyUnit).ToList()) * MissileUnitMultiplier
+					>= owner.Units.Count)
 					continue;
 
 				if (NearToPosSafely(owner, wpos, out var detectedEnemyTarget))

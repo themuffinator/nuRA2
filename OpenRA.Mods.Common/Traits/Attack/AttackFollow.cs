@@ -198,7 +198,8 @@ namespace OpenRA.Mods.Common.Traits
 				return true;
 			}
 
-			if (opportunityTargetIsPersistentTarget && OpportunityTarget.Type != TargetType.Invalid)
+			if (opportunityTargetIsPersistentTarget && OpportunityTarget.Type != TargetType.Invalid &&
+				(autoTarget == null || autoTarget.Stance > UnitStance.HoldFire))
 			{
 				target = OpportunityTarget;
 				return true;
@@ -210,6 +211,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyStanceChanged.StanceChanged(Actor self, AutoTarget autoTarget, UnitStance oldStance, UnitStance newStance)
 		{
+			if (newStance == UnitStance.HoldFire)
+			{
+				OpportunityTarget = Target.Invalid;
+				opportunityTargetIsPersistentTarget = false;
+				return;
+			}
+
 			// Cancel opportunity targets when switching to a more restrictive stance if they are no longer valid for auto-targeting
 			if (newStance > oldStance || opportunityForceAttack)
 				return;
@@ -218,13 +226,19 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				var a = OpportunityTarget.Actor;
 				if (!autoTarget.HasValidTargetPriority(self, a.Owner, a.GetEnabledTargetTypes()))
+				{
 					OpportunityTarget = Target.Invalid;
+					opportunityTargetIsPersistentTarget = false;
+				}
 			}
 			else if (OpportunityTarget.Type == TargetType.FrozenActor)
 			{
 				var fa = OpportunityTarget.FrozenActor;
 				if (!autoTarget.HasValidTargetPriority(self, fa.Owner, fa.TargetTypes))
+				{
 					OpportunityTarget = Target.Invalid;
+					opportunityTargetIsPersistentTarget = false;
+				}
 			}
 		}
 
@@ -293,7 +307,19 @@ namespace OpenRA.Mods.Common.Traits
 					Cancel(self, true);
 
 				if (!TickChild(self))
+				{
+					// Keep target visibility state up-to-date while moving so TargetLineNodes does not track units into shroud/fog.
+					var refreshed = target.Recalculate(self.Owner, out var hidden);
+					if (hidden || !refreshed.IsValidFor(self))
+						useLastVisibleTarget = true;
+					else if (refreshed.Type == TargetType.Actor)
+					{
+						lastVisibleTarget = Target.FromTargetPositions(refreshed);
+						useLastVisibleTarget = false;
+					}
+
 					return false;
+				}
 
 				returnToBase = false;
 
@@ -453,7 +479,12 @@ namespace OpenRA.Mods.Common.Traits
 						foreach (var n in ChildActivity.TargetLineNodes(self))
 							yield return n;
 					if (!returnToBase || !attack.Info.AbortOnResupply)
-						yield return new TargetLineNode(useLastVisibleTarget ? lastVisibleTarget : target, targetLineColor.Value);
+					{
+						var displayTarget = useLastVisibleTarget || (target.Type == TargetType.Actor && !target.Actor.CanBeViewedByPlayer(self.Owner))
+							? lastVisibleTarget
+							: target;
+						yield return new TargetLineNode(displayTarget, targetLineColor.Value);
+					}
 				}
 			}
 

@@ -42,6 +42,7 @@ namespace OpenRA.Platforms.Default
 		Action doClearDepthBuffer;
 		Action doDisableDepthBuffer;
 		Action doEnableDepthBuffer;
+		Action<object> doSetDepthWrite;
 		Action doDisableScissor;
 		Action doPresent;
 		Func<string> getGLVersion;
@@ -88,6 +89,7 @@ namespace OpenRA.Platforms.Default
 					doClearDepthBuffer = context.ClearDepthBuffer;
 					doDisableDepthBuffer = context.DisableDepthBuffer;
 					doEnableDepthBuffer = context.EnableDepthBuffer;
+					doSetDepthWrite = enabled => context.SetDepthWrite((bool)enabled);
 					doDisableScissor = context.DisableScissor;
 					doPresent = context.Present;
 					getGLVersion = () => context.GLVersion;
@@ -487,6 +489,11 @@ namespace OpenRA.Platforms.Default
 		public void EnableDepthBuffer()
 		{
 			Post(doEnableDepthBuffer);
+		}
+
+		public void SetDepthWrite(bool enabled)
+		{
+			Post(doSetDepthWrite, enabled);
 		}
 
 		public void EnableScissor(int left, int top, int width, int height)

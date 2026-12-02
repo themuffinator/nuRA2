@@ -444,9 +444,27 @@ namespace OpenRA.Mods.Common.Traits
 			// Per-actor production
 			var productions = producer.TraitsImplementing<Production>();
 
-			// Player-wide production
+			// Non-producing structures with RallyPoint (e.g. Service Depot): use locomotors of units that repair here.
 			if (!productions.Any())
-				productions = producer.World.ActorsWithTrait<Production>().Where(x => x.Actor.Owner != producer.Owner).Select(x => x.Trait);
+			{
+				if (producer.Info.HasTraitInfo<RepairsUnitsInfo>())
+				{
+					var repairLocomotors = world.Map.Rules.Actors.Values
+						.Where(ai => ai.TraitInfoOrDefault<RepairableInfo>()?.RepairActors.Contains(producer.Info.Name) == true)
+						.Select(ai => ai.TraitInfoOrDefault<MobileInfo>()?.Locomotor)
+						.Where(l => l != null)
+						.ToHashSet();
+
+					if (repairLocomotors.Count != 0)
+						return world.WorldActor.TraitsImplementing<Locomotor>()
+							.Where(l => repairLocomotors.Contains(l.Info.Name))
+							.ToArray();
+
+					return Array.Empty<Locomotor>();
+				}
+
+				productions = producer.World.ActorsWithTrait<Production>().Where(x => x.Actor.Owner == producer.Owner).Select(x => x.Trait);
+			}
 
 			var produces = productions.SelectMany(p => p.Info.Produces).ToHashSet();
 			var locomotors = Array.Empty<Locomotor>();

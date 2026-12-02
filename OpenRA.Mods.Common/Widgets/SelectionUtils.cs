@@ -51,7 +51,7 @@ namespace OpenRA.Mods.Common.Widgets
 		public static IEnumerable<Actor> SelectHighestPriorityActorAtPoint(World world, int2 a, Modifiers modifiers)
 		{
 			var selected = world.ScreenMap.ActorsAtMouse(a)
-				.Where(x => x.Actor.Info.HasTraitInfo<ISelectableInfo>() && (x.Actor.Owner.IsAlliedWith(world.RenderPlayer) || !world.FogObscures(x.Actor)))
+				.Where(x => x.Actor.Info.HasTraitInfo<ISelectableInfo>() && (x.Actor.Owner == world.RenderPlayer || !world.FogObscures(x.Actor)))
 				.WithHighestSelectionPriority(a, modifiers);
 
 			if (selected != null)
@@ -69,7 +69,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 			return world.ScreenMap.ActorsInMouseBox(a, b)
 				.Select(x => x.Actor)
-				.Where(x => x.Info.HasTraitInfo<ISelectableInfo>() && (x.Owner.IsAlliedWith(world.RenderPlayer) || !world.FogObscures(x)))
+				.Where(x => x.Info.HasTraitInfo<ISelectableInfo>() && (x.Owner == world.RenderPlayer || !world.FogObscures(x)))
 				.SubsetWithHighestSelectionPriority(modifiers);
 		}
 

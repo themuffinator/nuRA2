@@ -100,6 +100,7 @@ namespace OpenRA
 		void Clear();
 		void EnableDepthBuffer();
 		void DisableDepthBuffer();
+		void SetDepthWrite(bool enabled);
 		void ClearDepthBuffer();
 		void SetBlendMode(BlendMode mode);
 		void SetVSyncEnabled(bool enabled);

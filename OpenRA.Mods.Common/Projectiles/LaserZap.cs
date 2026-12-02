@@ -99,6 +99,9 @@ namespace OpenRA.Mods.Common.Projectiles
 		[Desc("Palette to use for launch effect.")]
 		public readonly string LaunchEffectPalette = "effect";
 
+		[Desc("Maximum range the beam can track a moving target. Zero means unlimited.")]
+		public readonly WDist RangeLimit = WDist.Zero;
+
 		public IProjectile Create(ProjectileArgs args)
 		{
 			var c = UsePlayerColor ? args.SourceActor.OwnerColor() : Color;
@@ -159,7 +162,11 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			// Beam tracks target
 			if (info.TrackTarget && args.GuidedTarget.IsValidFor(args.SourceActor))
-				target = args.Weapon.TargetActorCenter ? args.GuidedTarget.CenterPosition : args.GuidedTarget.Positions.ClosestToIgnoringPath(source);
+			{
+				var candidate = args.Weapon.TargetActorCenter ? args.GuidedTarget.CenterPosition : args.GuidedTarget.Positions.ClosestToIgnoringPath(source);
+				if (info.RangeLimit == WDist.Zero || (candidate - source).Length <= info.RangeLimit.Length)
+					target = candidate;
+			}
 
 			// Check for blocking actors
 			if (info.Blockable && BlocksProjectiles.AnyBlockingActorsBetween(world, args.SourceActor.Owner, source, target, info.Width, out var blockedPos))

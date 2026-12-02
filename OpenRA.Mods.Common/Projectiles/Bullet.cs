@@ -311,9 +311,16 @@ namespace OpenRA.Mods.Common.Projectiles
 			if (flightLengthReached && !shouldBounce)
 				return true;
 
-			// Driving into cell with higher height level
-			if (world.Map.DistanceAboveTerrain(pos).Length < 0)
-				return true;
+			// Driving into cell with higher height level than the endpoints' terrain (allows uphill shots to clear cliff edges)
+			var currentDat = world.Map.DistanceAboveTerrain(pos).Length;
+			if (currentDat < 0)
+			{
+				var terrainZ = pos.Z - currentDat;
+				var sourceTerrainZ = source.Z - world.Map.DistanceAboveTerrain(source).Length;
+				var targetTerrainZ = target.Z - world.Map.DistanceAboveTerrain(target).Length;
+				if (terrainZ > Math.Max(sourceTerrainZ, targetTerrainZ))
+					return true;
+			}
 
 			// After first bounce, check for targets each tick
 			if (remainingBounces < info.BounceCount && AnyValidTargetsInRadius(world, pos, info.Width, Args.SourceActor, true))

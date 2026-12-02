@@ -145,6 +145,22 @@ namespace OpenRA.Mods.Common.Activities
 				var repairOffset = allRepairsUnits.FirstOrDefault(r => !r.IsTraitDisabled)?.Info.RepairOffset ?? WVec.Zero;
 				var targetCell = self.World.Map.CellContaining(host.Actor.CenterPosition + repairOffset);
 
+				// Avoid colliding on a Service Depot pad while another unit is actively repairing on targetCell.
+				if (repairableNear == null && self.Location != targetCell &&
+					self.World.ActorMap.GetActorsAt(targetCell).Any(a => a != self && a != host.Actor && a.CurrentActivity is Resupply))
+				{
+					var waitRange = WDist.FromCells(3);
+					if ((host.CenterPosition - self.CenterPosition).HorizontalLengthSquared > waitRange.LengthSquared)
+					{
+						moveCooldownHelper.NotifyMoveQueued();
+						QueueChild(move.MoveWithinRange(host, waitRange, targetLineColor: moveInfo.GetTargetLineColor()));
+					}
+					else
+						QueueChild(new Wait(15));
+
+					return false;
+				}
+
 				// HACK: Repairable needs the actor to move to host center (or configured RepairOffset).
 				// TODO: Get rid of this or at least replace it with something less hacky.
 				moveCooldownHelper.NotifyMoveQueued();

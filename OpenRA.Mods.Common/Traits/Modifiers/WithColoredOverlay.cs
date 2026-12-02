@@ -54,7 +54,7 @@ namespace OpenRA.Mods.Common.Traits
 				yield return a;
 
 				if (!a.IsDecoration && a is IModifyableRenderable ma)
-					yield return ma.WithTint(tint, ma.TintModifiers | TintModifiers.ReplaceColor).WithAlpha(alpha);
+					yield return ma.WithTint(tint, ma.TintModifiers | TintModifiers.ReplaceColor).WithAlpha(alpha).AsDecoration();
 			}
 		}
 

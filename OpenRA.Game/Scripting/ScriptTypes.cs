@@ -125,10 +125,11 @@ namespace OpenRA.Scripting
 						else
 						{
 							var elementHasClrValue = kv.Value.TryGetClrValue(innerType, out element);
+							var wrappedClrType = !elementHasClrValue ? kv.Value.WrappedClrType() : null;
 							if (!elementHasClrValue || element is not LuaValue)
 								kv.Value.Dispose();
 							if (!elementHasClrValue)
-								throw new LuaException($"Unable to convert table value of type {kv.Value.WrappedClrType()} to type {innerType}");
+								throw new LuaException($"Unable to convert table value of type {wrappedClrType} to type {innerType}");
 						}
 
 						array.SetValue(element, i++);
@@ -178,6 +179,9 @@ namespace OpenRA.Scripting
 				// Object needs additional notification / context
 				var notify = obj as IScriptNotifyBind;
 				notify?.OnScriptBind(context);
+
+				if (obj is Player player)
+					return context.GetOrInternPlayer(player);
 
 				return new LuaCustomClrObject(obj);
 			}

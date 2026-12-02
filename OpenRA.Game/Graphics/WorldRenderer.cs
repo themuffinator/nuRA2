@@ -290,11 +290,30 @@ namespace OpenRA.Graphics
 
 			Game.Renderer.Flush();
 
-			for (var i = 0; i < preparedRenderables.Count; i++)
-				preparedRenderables[i].Render(this);
-
 			if (enableDepthBuffer)
+			{
+				Game.Renderer.WorldSpriteRenderer.SetDepthPass(SpriteRenderer.DepthPass.Opaque);
+				for (var i = 0; i < preparedRenderables.Count; i++)
+					preparedRenderables[i].Render(this);
+
+				Game.Renderer.Flush();
+
+				Game.Renderer.Context.SetDepthWrite(false);
+				Game.Renderer.WorldSpriteRenderer.SetDepthPass(SpriteRenderer.DepthPass.Translucent);
+				for (var i = 0; i < preparedRenderables.Count; i++)
+					preparedRenderables[i].Render(this);
+
+				Game.Renderer.Flush();
+
+				Game.Renderer.WorldSpriteRenderer.SetDepthPass(SpriteRenderer.DepthPass.All);
+				Game.Renderer.Context.SetDepthWrite(true);
 				Game.Renderer.ClearDepthBuffer();
+			}
+			else
+			{
+				for (var i = 0; i < preparedRenderables.Count; i++)
+					preparedRenderables[i].Render(this);
+			}
 
 			ApplyPostProcessing(PostProcessPassType.AfterActors);
 

@@ -135,7 +135,8 @@ namespace OpenRA.Mods.Common.Traits
 		public override bool CanDockAt(Actor hostActor, IDockHost host, bool forceEnter = false, bool ignoreOccupancy = false)
 		{
 			return base.CanDockAt(hostActor, host, forceEnter, ignoreOccupancy)
-				&& (self.Owner == hostActor.Owner || (ignoreOccupancy && self.Owner.IsAlliedWith(hostActor.Owner)));
+				&& (self.Owner == hostActor.Owner
+					|| (self.Owner.IsAlliedWith(hostActor.Owner) && (ignoreOccupancy || host == DockClientManager.LastReservedHost)));
 		}
 
 		public override bool CanQueueDockAt(Actor hostActor, IDockHost host, bool forceEnter, bool isQueued)

@@ -132,6 +132,7 @@ namespace OpenRA.Mods.Common.Activities
 					pos.SetCenterPosition(actor, spawn);
 
 					passenger.OnBeforeAddedToWorld(actor);
+					actor.QueueActivity(move.ReturnToCell(actor));
 					w.Add(actor);
 				});
 			}

@@ -231,20 +231,31 @@ namespace OpenRA.Mods.Common
 			var actorsInSquare = world.ActorMap.ActorsInBox(finalTarget, finalSource);
 			var intersectedActors = new List<Actor>();
 
+			var halfLineWidth = lineWidth.Length / 2;
 			foreach (var currActor in actorsInSquare)
 			{
-				var actorWidth = 0;
+				var projection = lineStart.MinimumPointLineProjection(lineEnd, currActor.CenterPosition);
+				var hit = false;
+				var hasHitShape = false;
 
 				// PERF: Avoid using TraitsImplementing<HitShape> that needs to find the actor in the trait dictionary.
 				foreach (var targetPos in currActor.EnabledTargetablePositions)
+				{
 					if (targetPos is HitShape hitshape)
-						actorWidth = Math.Max(actorWidth, hitshape.Info.Type.OuterRadius.Length);
+					{
+						hasHitShape = true;
+						if (hitshape.DistanceFromEdge(currActor, new WPos(projection.X, projection.Y, currActor.CenterPosition.Z)).Length <= halfLineWidth)
+						{
+							hit = true;
+							break;
+						}
+					}
+				}
 
-				var projection = lineStart.MinimumPointLineProjection(lineEnd, currActor.CenterPosition);
-				var distance = (currActor.CenterPosition - projection).HorizontalLength;
-				var maxReach = actorWidth + lineWidth.Length;
+				if (!hasHitShape && (currActor.CenterPosition - projection).HorizontalLength <= halfLineWidth)
+					hit = true;
 
-				if (distance <= maxReach)
+				if (hit)
 					intersectedActors.Add(currActor);
 			}
 

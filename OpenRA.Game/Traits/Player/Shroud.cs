@@ -446,7 +446,7 @@ namespace OpenRA.Traits
 		public bool IsVisible(PPos puv)
 		{
 			if (!FogEnabled)
-				return map.Contains(puv);
+				return IsExplored(puv);
 
 			return resolvedType.Contains(puv) && resolvedType[puv] == ShroudCellType.Visible;
 		}

@@ -35,7 +35,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (Info.Type == VisibilityType.GroundPosition)
 				pos -= new WVec(WDist.Zero, WDist.Zero, self.World.Map.DistanceAboveTerrain(pos));
 
-			return byPlayer.Shroud.IsVisible(pos);
+			var map = self.World.Map;
+			var puv = map.ProjectedCellCovering(pos);
+			if (!map.Contains(puv) && self.CenterPosition.Z > 0)
+				puv = new PPos(puv.U.Clamp(map.Bounds.Left, map.Bounds.Right - 1), puv.V.Clamp(map.Bounds.Top, map.Bounds.Bottom - 1));
+
+			return byPlayer.Shroud.IsVisible(puv);
 		}
 	}
 }

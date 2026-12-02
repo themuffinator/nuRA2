@@ -98,7 +98,9 @@ namespace OpenRA.Mods.Common.Activities
 					return false;
 
 				case DockingState.Loop:
-					if (IsCanceling || DockHostActor.IsDead || !DockHostActor.IsInWorld || DockClient.OnDockTick(self, DockHostActor, DockHost))
+					if (IsCanceling || DockHostActor.IsDead || !DockHostActor.IsInWorld
+						|| !DockClient.CanDockAt(DockHostActor, DockHost, false, true)
+						|| DockClient.OnDockTick(self, DockHostActor, DockHost))
 						dockingState = DockingState.Undock;
 
 					return false;

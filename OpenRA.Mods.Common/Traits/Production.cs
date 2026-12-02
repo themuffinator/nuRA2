@@ -12,6 +12,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
+using OpenRA.Mods.Common.Pathfinder;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -104,10 +106,51 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual Exit SelectExit(Actor self, ActorInfo producee, string productionType, Func<Exit, bool> p)
 		{
-			if (rp == null || rp.Path.Count == 0)
-				return self.RandomExitOrDefault(self.World, productionType, p);
+			var mobileInfo = producee.TraitInfoOrDefault<MobileInfo>();
+			var locomotor = mobileInfo != null
+				? self.World.WorldActor.TraitsImplementing<Locomotor>().FirstOrDefault(l => l.Info.Name == mobileInfo.Locomotor)
+				: null;
+			var pathFinder = locomotor != null ? self.World.WorldActor.TraitOrDefault<IPathFinder>() : null;
 
-			return self.NearestExitOrDefault(self.World.Map.CenterOfCell(rp.Path[0]), productionType, p);
+			if (rp != null && rp.Path.Count > 0)
+			{
+				var rallyCell = rp.Path[0];
+				if (pathFinder != null)
+				{
+					var reachable = self.NearestExitOrDefault(self.World.Map.CenterOfCell(rallyCell), productionType,
+						e => p(e) && pathFinder.PathExistsForLocomotor(locomotor, self.Location + e.Info.ExitCell, rallyCell));
+					if (reachable != null)
+						return reachable;
+				}
+
+				return self.NearestExitOrDefault(self.World.Map.CenterOfCell(rallyCell), productionType, p);
+			}
+
+			if (locomotor != null)
+			{
+				var nonTrapped = self.RandomExitOrDefault(self.World, productionType,
+					e => p(e) && HasPassableNeighbor(self, locomotor, self.Location + e.Info.ExitCell));
+				if (nonTrapped != null)
+					return nonTrapped;
+			}
+
+			return self.RandomExitOrDefault(self.World, productionType, p);
+		}
+
+		static bool HasPassableNeighbor(Actor self, Locomotor locomotor, CPos exitCell)
+		{
+			foreach (var dir in CVec.Directions)
+			{
+				var neighbor = exitCell + dir;
+				if (!self.World.Map.Contains(neighbor))
+					continue;
+
+				if (locomotor.MovementCostForCell(neighbor) != PathGraph.MovementCostForUnreachableCell &&
+					!self.OccupiesSpace.OccupiedCells().Any(c => c.Cell == neighbor))
+					return true;
+			}
+
+			return false;
 		}
 
 		protected Exit SelectExit(Actor self, ActorInfo producee, string productionType)
@@ -136,11 +179,17 @@ namespace OpenRA.Mods.Common.Traits
 		static bool CanUseExit(Actor self, ActorInfo producee, ExitInfo s)
 		{
 			var mobileInfo = producee.TraitInfoOrDefault<MobileInfo>();
+			if (mobileInfo == null)
+				return true;
 
-			self.NotifyBlocker(self.Location + s.ExitCell);
+			var exitCell = self.Location + s.ExitCell;
+			if (!mobileInfo.CanEnterCell(self.World, null, exitCell, check: BlockedByActor.None))
+				return false;
 
-			return mobileInfo == null ||
-				mobileInfo.CanEnterCell(self.World, self, self.Location + s.ExitCell, ignoreActor: self);
+			self.NotifyBlocker(exitCell);
+
+			var subCell = mobileInfo.LocomotorInfo.SharesCell ? SubCell.Any : SubCell.FullCell;
+			return mobileInfo.CanEnterCell(self.World, self, exitCell, subCell, ignoreActor: self);
 		}
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)

@@ -307,6 +307,9 @@ namespace OpenRA
 				foreach (var iwl in p.PlayerActor.TraitsImplementing<IPostWorldLoaded>())
 					using (new PerfTimer(iwl.GetType().Name + ".PostWorldLoaded"))
 						iwl.PostWorldLoaded(this, wr);
+
+			// Flush initial world actors into ScreenMap before frame 0 renders.
+			ScreenMap.TickRender();
 		}
 
 		public void SetWorldOwner(Player p)

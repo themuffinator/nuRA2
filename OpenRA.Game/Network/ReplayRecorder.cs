@@ -58,7 +58,7 @@ namespace OpenRA.Network
 				id++;
 				try
 				{
-					file = File.Create(fullFilename);
+					file = File.Open(fullFilename, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 				}
 				catch (IOException ex)
 				{
