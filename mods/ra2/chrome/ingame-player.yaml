@@ -407,6 +407,8 @@ Container@PLAYER_WIDGETS:
 							Width: 202
 							Height: 157
 							Skippable: false
+							DrawOverlay: false
+							DrawBackdrop: true
 				Label@GAME_TIMER:
 					Logic: GameTimerLogic
 					X: 0

@@ -214,7 +214,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var frameContainer = panel.GetOrNull("FRAME_SELECTOR");
 			if (frameContainer != null)
 				frameContainer.IsVisible = () => (currentSprites != null && currentSprites.Length > 1) ||
-					(isVideoLoaded && player != null && player.Video != null && player.Video.FrameCount > 1) ||
+					(isVideoLoaded && player != null && player.Video != null && player.TotalFrames > 1) ||
 					currentSoundFormat != null;
 
 			frameSlider = panel.GetOrNull<SliderWidget>("FRAME_SLIDER");
@@ -249,7 +249,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				frameText.GetText = () =>
 				{
 					if (isVideoLoaded)
-						return $"{player.Video.CurrentFrameIndex + 1} / {player.Video.FrameCount}";
+						return $"{player.Video.CurrentFrameIndex + 1} / {player.TotalFrames}";
 
 					if (currentSoundFormat != null)
 						return soundLength.Update(currentSoundFormat.LengthInSeconds);
@@ -570,19 +570,26 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					// Mute music so it doesn't interfere with the current asset.
 					MuteSounds();
 
-					var video = VideoLoader.GetVideo(Game.ModData.DefaultFileSystem.Open(prefix + filename), true, Game.ModData.VideoLoaders);
+					var videoStream = Game.ModData.DefaultFileSystem.Open(prefix + filename);
+					var video = VideoLoader.GetVideo(videoStream, true, Game.ModData.VideoLoaders);
 					if (video != null)
 					{
 						player = panel.Get<VideoPlayerWidget>("PLAYER");
-						player.LoadAndPlay(prefix + filename);
 						player.DrawOverlay = false;
+						player.DrawBackdrop = true;
+						player.Subtitles = VideoSubtitleTrack.TryLoadForVideo(Game.ModData.DefaultFileSystem, prefix + filename);
+						player.Play(video);
 						isVideoLoaded = true;
 
 						if (frameSlider != null)
 						{
-							frameSlider.MaximumValue = (float)player.Video.FrameCount - 1;
+							frameSlider.MaximumValue = (float)player.TotalFrames - 1;
 							frameSlider.Ticks = 0;
 						}
+					}
+					else
+					{
+						videoStream.Dispose();
 					}
 				}
 				else
@@ -734,7 +741,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			currentAudioStream?.Dispose();
 			currentAudioStream = null;
 
-			player?.Stop();
+			player?.CloseVideo();
 			player = null;
 			isVideoLoaded = false;
 

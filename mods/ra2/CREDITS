@@ -14,4 +14,7 @@ Upstream Engine & Mod Foundations:
     * The OpenRA Red Alert 2 Mod Authors
     Foundational Red Alert 2 traits, rules, sequences, palettes, audio mappings, and map importer.
 
+    * The FFmpeg Developers
+    LGPL v2.1+ Bink 1 video and audio decoder specification and lookup tables adapted into nuRA2's native Bink playback engine.
+
 nuRA2 is free software licensed under the GNU General Public License v3.0. Retail Red Alert 2 and Yuri's Revenge game assets are never shipped and are loaded locally from your owned installation.

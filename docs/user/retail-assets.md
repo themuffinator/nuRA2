@@ -18,7 +18,7 @@ nuRA2 is an open-source engine and game-logic project. It does **not** include c
 | `language.mix` | Cameos, fonts, localized strings, and `audio.mix` / `audio.bag` sound banks | Required (or `langmd.mix`) |
 | `multi.mix` | Official multiplayer/skirmish map data and shared assets | Recommended |
 | `theme.mix` | Original Red Alert 2 soundtrack | Optional (for music) |
-| `movies01.mix`, `movies02.mix` | Allied and Soviet Bink (`.bik`) FMV cinematics | Optional (for campaign FMVs, `AV-02`) |
+| `movies01.mix`, `movies02.mix` | Allied and Soviet Bink (`.bik`) FMV cinematics | Optional (for RA2 FMV briefings, cinematics, and radar cameos) |
 
 ### Yuri's Revenge (expansion)
 
@@ -28,7 +28,7 @@ nuRA2 is an open-source engine and game-logic project. It does **not** include c
 | `langmd.mix` | Expansion cameos, strings, and audio banks (`audiomd.bag`/`audiomd.idx`) | Required for Yuri's Revenge |
 | `multimd.mix` | Expansion multiplayer and skirmish maps | Recommended |
 | `thememd.mix` | Yuri's Revenge soundtrack | Optional (for music) |
-| `movmd03.mix` | Yuri's Revenge Bink (`.bik`) FMV cinematics | Optional (for expansion FMVs, `AV-02`) |
+| `movmd03.mix` | Yuri's Revenge Bink (`.bik`) FMV cinematics | Optional (for Yuri's Revenge FMV briefings, cinematics, and radar cameos) |
 | `expandmd*.mix` | Official expansion patch archives | Used when present |
 
 ## Automatic discovery and manual override

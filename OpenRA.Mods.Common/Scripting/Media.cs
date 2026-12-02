@@ -25,6 +25,9 @@ namespace OpenRA.Mods.Common.Scripting
 
 			try
 			{
+				player.DrawBackdrop = true;
+				player.SkipOnSpace = true;
+				player.SkipOnMouseClick = true;
 				player.LoadAndPlay(videoFileName);
 			}
 			catch (FileNotFoundException)
@@ -34,13 +37,18 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 			}
 
+			if (player.Video == null)
+			{
+				Ui.CloseWindow();
+				onComplete();
+				return;
+			}
+
 			w.SetPauseState(true);
 
-			// Mute world sounds
+			// Mute world sounds while preserving FMV audio track volume
 			var oldModifier = Game.Sound.SoundVolumeModifier;
-
-			// TODO: this also modifies vqa audio
-			// Game.Sound.SoundVolumeModifier = 0f;
+			Game.Sound.SoundVolumeModifier = 0f;
 
 			// Stop music while fmv plays
 			var music = Game.Sound.MusicPlaying;
@@ -49,6 +57,7 @@ namespace OpenRA.Mods.Common.Scripting
 
 			player.PlayThen(() =>
 			{
+				player.CloseVideo();
 				if (music)
 					Game.Sound.PlayMusic();
 
@@ -68,6 +77,7 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 			}
 
+			player.DrawBackdrop = true;
 			player.LoadAndPlayAsync(videoFileName, onComplete);
 		}
 	}

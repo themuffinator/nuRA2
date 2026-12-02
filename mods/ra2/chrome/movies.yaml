@@ -2,8 +2,8 @@ Background@MOVIES_PANEL:
 	Logic: RA2MoviesLogic
 	X: (WINDOW_WIDTH - WIDTH) / 2
 	Y: (WINDOW_HEIGHT - HEIGHT) / 2
-	Width: 740
-	Height: 500
+	Width: 860
+	Height: 560
 	Children:
 		Label@MOVIES_TITLE:
 			Y: 18
@@ -15,8 +15,8 @@ Background@MOVIES_PANEL:
 		ScrollPanel@MOVIE_LIST:
 			X: 20
 			Y: 54
-			Width: 260
-			Height: PARENT_HEIGHT - 114
+			Width: 285
+			Height: PARENT_HEIGHT - 122
 			Children:
 				ScrollItem@HEADER:
 					Background: scrollheader
@@ -43,10 +43,10 @@ Background@MOVIES_PANEL:
 							TooltipContainer: TOOLTIP_CONTAINER
 							TooltipTemplate: SIMPLE_TOOLTIP
 		Background@VIDEO_CONTAINER:
-			X: 295
+			X: 320
 			Y: 54
-			Width: 425
-			Height: PARENT_HEIGHT - 114
+			Width: PARENT_WIDTH - 340
+			Height: PARENT_HEIGHT - 122
 			Background: dialog3
 			Children:
 				VideoPlayer@MOVIE_VIDEO:
@@ -54,11 +54,13 @@ Background@MOVIES_PANEL:
 					Y: 2
 					Width: PARENT_WIDTH - 4
 					Height: PARENT_HEIGHT - 4
+					DrawBackdrop: true
+					SkipOnSpace: true
 				Container@MOVIE_INFO:
-					X: 16
-					Y: 16
-					Width: PARENT_WIDTH - 32
-					Height: PARENT_HEIGHT - 32
+					X: 18
+					Y: 18
+					Width: PARENT_WIDTH - 36
+					Height: PARENT_HEIGHT - 36
 					Children:
 						Label@MOVIE_NAME:
 							Y: 0
@@ -70,10 +72,15 @@ Background@MOVIES_PANEL:
 							Width: PARENT_WIDTH
 							Height: 20
 							Font: Bold
-						Label@MOVIE_DESC:
-							Y: 64
+						Label@MOVIE_SPECS:
+							Y: 54
 							Width: PARENT_WIDTH
-							Height: 190
+							Height: 20
+							Font: Small
+						Label@MOVIE_DESC:
+							Y: 84
+							Width: PARENT_WIDTH
+							Height: 195
 							VAlign: Top
 							Font: Regular
 						Background@MOVIE_STATUS_BOX:
@@ -89,28 +96,65 @@ Background@MOVIES_PANEL:
 									Height: PARENT_HEIGHT - 16
 									VAlign: Top
 									Font: Small
-		Button@PLAY_BUTTON:
-			X: PARENT_WIDTH - 140 - 130
+		Button@SCALE_BUTTON:
+			X: 20
+			Y: PARENT_HEIGHT - 48
+			Width: 155
+			Height: 25
+			Font: Regular
+		Checkbox@SUBTITLES_CHECKBOX:
+			X: 188
 			Y: PARENT_HEIGHT - 45
-			Width: 120
+			Width: 115
+			Height: 20
+			Font: Regular
+			Text: checkbox-ra2-movies-subtitles
+		Button@PLAY_BUTTON:
+			X: 320
+			Y: PARENT_HEIGHT - 48
+			Width: 110
 			Height: 25
 			Text: button-missionbrowser-panel-play
 			Font: Bold
 			Key: return
+		Button@PAUSE_BUTTON:
+			X: 320
+			Y: PARENT_HEIGHT - 48
+			Width: 110
+			Height: 25
+			Text: button-ra2-movies-pause
+			Font: Bold
+			Visible: false
+		Button@RESUME_BUTTON:
+			X: 320
+			Y: PARENT_HEIGHT - 48
+			Width: 110
+			Height: 25
+			Text: button-ra2-movies-resume
+			Font: Bold
+			Visible: false
 		Button@STOP_BUTTON:
-			X: PARENT_WIDTH - 140 - 130
-			Y: PARENT_HEIGHT - 45
-			Width: 120
+			X: 438
+			Y: PARENT_HEIGHT - 48
+			Width: 100
 			Height: 25
 			Text: button-ra2-movies-stop
 			Font: Bold
 			Visible: false
+		Button@FULLSCREEN_BUTTON:
+			X: 546
+			Y: PARENT_HEIGHT - 48
+			Width: 140
+			Height: 25
+			Text: button-ra2-movies-fullscreen
+			Font: Bold
 		Button@BACK_BUTTON:
 			X: PARENT_WIDTH - 140
-			Y: PARENT_HEIGHT - 45
+			Y: PARENT_HEIGHT - 48
 			Width: 120
 			Height: 25
 			Text: button-back
 			Font: Bold
 			Key: escape
+		LogicKeyListener@MOVIES_KEYHANDLER:
 		TooltipContainer@TOOLTIP_CONTAINER:

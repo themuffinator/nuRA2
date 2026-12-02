@@ -21,23 +21,68 @@ using OpenRA.Widgets;
 
 namespace OpenRA.Mods.Common.Widgets
 {
+	public enum VideoScaleMode
+	{
+		Bilinear,
+		Integer,
+		Nearest
+	}
+
 	public class VideoPlayerWidget : Widget
 	{
 		public Hotkey CancelKey = new(Keycode.ESCAPE, Modifiers.None);
 		public float AspectRatio = 1.2f;
 		public bool DrawOverlay = true;
+		public bool DrawBackdrop = false;
 		public bool Skippable = true;
+		public bool SkipOnSpace = false;
+		public bool SkipOnMouseClick = false;
+		public VideoScaleMode ScaleMode = VideoScaleMode.Bilinear;
+		public bool ShowSubtitles = true;
+		public string SubtitleFont = "Regular";
 
 		public bool Paused => !playTime.IsRunning;
 		public IVideo Video { get; private set; } = null;
+		public VideoSubtitleTrack Subtitles { get; set; }
+
+		public int TotalFrames => (Video as IVideoMetadata)?.TotalFrames ?? Video?.FrameCount ?? 0;
+		public double ExactFramerate => (Video as IVideoMetadata)?.ExactFramerate ?? Video?.Framerate ?? 0;
+		public double TotalDurationSeconds => ExactFramerate > 0 ? TotalFrames / ExactFramerate : 0;
+		public double CurrentTimeSeconds
+		{
+			get
+			{
+				if (Video == null)
+					return 0;
+
+				if (!Paused && useAudioClock)
+				{
+					var seek = Game.Sound.VideoSeekPosition;
+					if (!float.IsNaN(seek) && seek > 0)
+						return seek;
+				}
+
+				if (!Paused)
+					return playTime.Elapsed.TotalSeconds;
+
+				return ExactFramerate > 0 ? Video.CurrentFrameIndex / ExactFramerate : 0;
+			}
+		}
 
 		Sprite videoSprite, overlaySprite;
 		Sheet overlaySheet;
 		string cachedVideoFileName;
-		float invLength;
+		double exactFramerate;
+		int totalFrames;
+		float effectiveAspectRatio;
+		bool useOverlay;
+		bool useSubDataUpload;
+		bool useAudioClock;
 		Vector2 videoOrigin, videoSize;
 		Vector2 overlayOrigin, overlaySize;
 		float overlayScale;
+		Rectangle lastLayoutBounds;
+		VideoScaleMode lastScaleMode;
 		readonly Stopwatch playTime = new();
 		int textureWidth;
 		int textureHeight;
@@ -51,12 +96,21 @@ namespace OpenRA.Mods.Common.Widgets
 		/// <param name="filename">Name of the file, including the extension.</param>
 		public void LoadAndPlay(string filename)
 		{
-			if (filename == cachedVideoFileName)
+			if (filename == cachedVideoFileName && Video != null)
 				return;
 
+			CloseVideo();
 			cachedVideoFileName = filename;
 			var stream = Game.ModData.DefaultFileSystem.Open(filename);
 			var video = VideoLoader.GetVideo(stream, true, Game.ModData.VideoLoaders);
+			if (video == null)
+			{
+				stream.Dispose();
+				cachedVideoFileName = null;
+				return;
+			}
+
+			Subtitles = VideoSubtitleTrack.TryLoadForVideo(Game.ModData.DefaultFileSystem, filename);
 			Play(video);
 		}
 
@@ -67,13 +121,13 @@ namespace OpenRA.Mods.Common.Widgets
 		/// <param name="after">Action to perform after the video ends.</param>
 		public void LoadAndPlayAsync(string filename, Action after)
 		{
-			if (filename == cachedVideoFileName)
+			if (filename == cachedVideoFileName && Video != null)
 				return;
-
-			cachedVideoFileName = filename;
 
 			if (Video != null)
 				CloseVideo();
+
+			cachedVideoFileName = filename;
 
 			Task.Run(() =>
 			{
@@ -81,27 +135,68 @@ namespace OpenRA.Mods.Common.Widgets
 				{
 					var stream = Game.ModData.DefaultFileSystem.Open(filename);
 					var video = VideoLoader.GetVideo(stream, true, Game.ModData.VideoLoaders);
+					if (video == null)
+					{
+						stream.Dispose();
+						Game.RunAfterTick(() =>
+						{
+							if (filename == cachedVideoFileName)
+								cachedVideoFileName = null;
+							after?.Invoke();
+						});
+						return;
+					}
+
+					// Pre-decode audio on background thread so playback starts smoothly without UI hitching.
+					if (video.HasAudio)
+						_ = video.AudioData;
+
+					var subtitles = VideoSubtitleTrack.TryLoadForVideo(Game.ModData.DefaultFileSystem, filename);
 
 					// Safeguard against race conditions with two videos being loaded at the same time - prefer to play only the last one.
 					if (filename != cachedVideoFileName)
 					{
-						after();
+						(video as IDisposable)?.Dispose();
+						Game.RunAfterTick(() => after?.Invoke());
 						return;
 					}
 
 					Game.RunAfterTick(() =>
 					{
+						if (filename != cachedVideoFileName)
+						{
+							(video as IDisposable)?.Dispose();
+							after?.Invoke();
+							return;
+						}
+
+						Subtitles = subtitles;
 						Play(video);
 						PlayThen(() =>
 						{
-							after();
 							CloseVideo();
+							after?.Invoke();
 						});
 					});
 				}
 				catch (FileNotFoundException)
 				{
-					after();
+					Game.RunAfterTick(() =>
+					{
+						if (filename == cachedVideoFileName)
+							cachedVideoFileName = null;
+						after?.Invoke();
+					});
+				}
+				catch (Exception ex)
+				{
+					Log.Write("debug", $"{nameof(VideoPlayerWidget)}: Failed to load '{filename}': {ex.Message}");
+					Game.RunAfterTick(() =>
+					{
+						if (filename == cachedVideoFileName)
+							cachedVideoFileName = null;
+						after?.Invoke();
+					});
 				}
 			});
 		}
@@ -112,6 +207,13 @@ namespace OpenRA.Mods.Common.Widgets
 		/// <param name="video">An <see cref="IVideo"/> instance.</param>
 		public void Play(IVideo video)
 		{
+			if (!ReferenceEquals(Video, video))
+			{
+				var previous = Video;
+				Video = null;
+				(previous as IDisposable)?.Dispose();
+			}
+
 			Video = video;
 
 			if (video == null)
@@ -120,16 +222,26 @@ namespace OpenRA.Mods.Common.Widgets
 			playTime.Reset();
 			Game.Sound.StopVideo();
 			onComplete = () => { };
+			useAudioClock = false;
 
-			invLength = video.Framerate * 1f / video.FrameCount;
+			var metadata = video as IVideoMetadata;
+			totalFrames = metadata?.TotalFrames ?? video.FrameCount;
+			exactFramerate = metadata?.ExactFramerate ?? video.Framerate;
+			if (exactFramerate <= 0)
+				exactFramerate = 15.0;
+
+			effectiveAspectRatio = metadata?.PixelAspectRatio ?? AspectRatio;
+			useOverlay = DrawOverlay && (metadata?.PreferScanlines ?? true);
+			useSubDataUpload = metadata?.UseSubDataUpload ?? false;
 
 			textureWidth = Exts.NextPowerOf2(video.Width);
 			textureHeight = Exts.NextPowerOf2(video.Height);
 			videoSheet?.Dispose();
 			videoSheet = new Sheet(SheetType.BGRA, new Size(textureWidth, textureHeight));
 
-			videoSheet.GetTexture().ScaleFilter = TextureScaleFilter.Linear;
-			videoSheet.GetTexture().SetData(video.CurrentFrameData, textureWidth, textureHeight);
+			var texture = videoSheet.GetTexture();
+			texture.ScaleFilter = ScaleMode == VideoScaleMode.Bilinear ? TextureScaleFilter.Linear : TextureScaleFilter.Nearest;
+			texture.SetData(video.CurrentFrameData, textureWidth, textureHeight);
 
 			videoSprite = new Sprite(videoSheet,
 				new Rectangle(
@@ -139,13 +251,48 @@ namespace OpenRA.Mods.Common.Widgets
 					video.Height),
 				TextureChannel.RGBA);
 
-			var scale = Math.Min((float)RenderBounds.Width / video.Width, RenderBounds.Height / (video.Height * AspectRatio));
-			videoOrigin = new Vector2(
-				RenderBounds.X + (RenderBounds.Width - scale * video.Width) / 2,
-				RenderBounds.Y + (RenderBounds.Height - scale * video.Height * AspectRatio) / 2);
+			overlaySheet?.Dispose();
+			overlaySheet = null;
+			UpdateVideoLayout();
+		}
 
-			// Round size to integer pixels. Round up to be consistent with the scale calculation.
-			videoSize = new Vector2((int)Math.Ceiling(video.Width * scale), (int)Math.Ceiling(video.Height * AspectRatio * scale));
+		void UpdateVideoLayout()
+		{
+			if (Video == null)
+				return;
+
+			lastLayoutBounds = RenderBounds;
+			lastScaleMode = ScaleMode;
+
+			var texture = videoSheet?.GetTexture();
+			if (texture != null)
+				texture.ScaleFilter = ScaleMode == VideoScaleMode.Bilinear ? TextureScaleFilter.Linear : TextureScaleFilter.Nearest;
+
+			var fitScale = Math.Min((float)RenderBounds.Width / Video.Width, RenderBounds.Height / (Video.Height * effectiveAspectRatio));
+			float scale;
+			if (ScaleMode == VideoScaleMode.Integer && fitScale >= 1f)
+				scale = MathF.Floor(fitScale);
+			else
+				scale = fitScale;
+
+			var scaledW = (int)Math.Ceiling(Video.Width * scale);
+			var scaledH = (int)Math.Ceiling(Video.Height * effectiveAspectRatio * scale);
+			videoSize = new Vector2(scaledW, scaledH);
+			videoOrigin = new Vector2(
+				RenderBounds.X + (RenderBounds.Width - scaledW) / 2,
+				RenderBounds.Y + (RenderBounds.Height - scaledH) / 2);
+		}
+
+		void UploadCurrentFrame()
+		{
+			if (videoSprite == null || Video == null)
+				return;
+
+			var texture = videoSprite.Sheet.GetTexture();
+			if (useSubDataUpload)
+				texture.SetSubData(Video.CurrentFrameData, 0, 0, Video.Width, Video.Height);
+			else
+				texture.SetData(Video.CurrentFrameData, textureWidth, textureHeight);
 		}
 
 		public override void Draw()
@@ -153,16 +300,46 @@ namespace OpenRA.Mods.Common.Widgets
 			if (Video == null)
 				return;
 
+			if (RenderBounds != lastLayoutBounds || ScaleMode != lastScaleMode)
+			{
+				UpdateVideoLayout();
+				overlaySheet?.Dispose();
+				overlaySheet = null;
+			}
+
+			var playbackSeconds = 0.0;
 			if (!Paused)
 			{
 				int nextFrame;
-				if (Video.HasAudio && !Game.Sound.DummyEngine)
-					nextFrame = (int)OpenRA.Graphics.Util.Lerp(0, Video.FrameCount, Game.Sound.VideoSeekPosition * invLength);
+				if (useAudioClock)
+				{
+					var seekPos = Game.Sound.VideoSeekPosition;
+					if (float.IsNaN(seekPos))
+					{
+						Stop();
+						return;
+					}
+
+					// If OpenAL failed to advance audio after startup grace period, fall back cleanly to wall clock.
+					if (seekPos <= 0f && Video.CurrentFrameIndex == 0 && playTime.Elapsed.TotalSeconds > 0.35)
+					{
+						useAudioClock = false;
+						playbackSeconds = playTime.Elapsed.TotalSeconds;
+					}
+					else
+					{
+						playbackSeconds = seekPos;
+					}
+				}
 				else
-					nextFrame = (int)OpenRA.Graphics.Util.Lerp(0, Video.FrameCount, (float)playTime.Elapsed.TotalSeconds * invLength);
+				{
+					playbackSeconds = playTime.Elapsed.TotalSeconds;
+				}
+
+				nextFrame = (int)(playbackSeconds * exactFramerate);
 
 				// Without the 2nd check the sound playback sometimes ends before the final frame is displayed which causes the player to be stuck on the first frame
-				if (nextFrame > Video.FrameCount || nextFrame < Video.CurrentFrameIndex)
+				if (nextFrame >= totalFrames || nextFrame < Video.CurrentFrameIndex)
 				{
 					Stop();
 					return;
@@ -176,66 +353,113 @@ namespace OpenRA.Mods.Common.Widgets
 				}
 
 				if (skippedFrames > 0)
-					videoSprite.Sheet.GetTexture().SetData(Video.CurrentFrameData, textureWidth, textureHeight);
+					UploadCurrentFrame();
 
 				if (skippedFrames > 1)
 					Log.Write("perf", $"{nameof(VideoPlayerWidget)}: {cachedVideoFileName} skipped {skippedFrames} frames at position {Video.CurrentFrameIndex}");
 			}
+			else
+			{
+				playbackSeconds = exactFramerate > 0 ? Video.CurrentFrameIndex / exactFramerate : 0.0;
+			}
+
+			if (DrawBackdrop)
+				Game.Renderer.RgbaColorRenderer.FillRect(
+					new Vector3(RenderBounds.Left, RenderBounds.Top, 0),
+					new Vector3(RenderBounds.Right, RenderBounds.Bottom, 0),
+					Color.Black);
 
 			WidgetUtils.DrawSprite(videoSprite, videoOrigin, videoSize);
 
-			if (DrawOverlay)
+			if (useOverlay)
 			{
 				// Create the scan line grid to render over the video
 				// To avoid aliasing, this must be an integer number of screen pixels.
-				// A few complications to be aware of:
-				// - The video may have a different aspect ratio to the widget RenderBounds
-				// - The RenderBounds coordinates may be a non-integer scale of the screen pixel size
-				// - The screen pixel size may change while the video is playing back
-				//   (user moves a window between displays with different DPI on macOS)
 				var scale = Game.Renderer.WindowScale;
 				if (overlaySheet == null || overlayScale != scale)
 				{
 					overlaySheet?.Dispose();
 
-					// Calculate the scan line height by converting the video scale (copied from Open()) to screen
-					// pixels, halving it (scan lines cover half the pixel height), and rounding to the nearest integer.
-					var videoScale = Math.Min((float)RenderBounds.Width / Video.Width, RenderBounds.Height / (Video.Height * AspectRatio));
+					var videoScale = Math.Min((float)RenderBounds.Width / Video.Width, RenderBounds.Height / (Video.Height * effectiveAspectRatio));
 					var halfRowHeight = (int)(videoScale * scale / 2 + 0.5f);
 
 					// If the video is "too tightly packed" into the player and there is no room for drawing an overlay disable it.
 					if (halfRowHeight == 0)
 					{
-						DrawOverlay = false;
-						return;
+						useOverlay = false;
 					}
+					else
+					{
+						var overlayHeight = (int)(RenderBounds.Height * scale / halfRowHeight);
+						var overlaySheetSize = new Size(1, Exts.NextPowerOf2(overlayHeight));
+						var overlay = new byte[4 * Exts.NextPowerOf2(overlayHeight)];
+						overlaySheet = new Sheet(SheetType.BGRA, overlaySheetSize);
 
-					// The overlay can be minimally stored in a 1px column which is stretched to cover the full screen
-					var overlayHeight = (int)(RenderBounds.Height * scale / halfRowHeight);
-					var overlaySheetSize = new Size(1, Exts.NextPowerOf2(overlayHeight));
-					var overlay = new byte[4 * Exts.NextPowerOf2(overlayHeight)];
-					overlaySheet = new Sheet(SheetType.BGRA, overlaySheetSize);
+						// Every second pixel is the scan line - set alpha to 128 to make the lines less harsh
+						for (var i = 3; i < 4 * overlayHeight; i += 8)
+							overlay[i] = 128;
 
-					// Every second pixel is the scan line - set alpha to 128 to make the lines less harsh
-					for (var i = 3; i < 4 * overlayHeight; i += 8)
-						overlay[i] = 128;
+						overlaySheet.GetTexture().SetData(overlay, overlaySheetSize.Width, overlaySheetSize.Height);
+						overlaySprite = new Sprite(overlaySheet, new Rectangle(0, 0, 1, overlayHeight), TextureChannel.RGBA);
 
-					overlaySheet.GetTexture().SetData(overlay, overlaySheetSize.Width, overlaySheetSize.Height);
-					overlaySprite = new Sprite(overlaySheet, new Rectangle(0, 0, 1, overlayHeight), TextureChannel.RGBA);
-
-					// Overlay origin must be rounded to the nearest screen pixel to prevent aliasing
-					overlayOrigin = new Vector2((int)(RenderBounds.X * scale + 0.5f), (int)(RenderBounds.Y * scale + 0.5f)) / scale;
-					overlaySize = new Vector2(RenderBounds.Width, overlayHeight * halfRowHeight / scale);
-					overlayScale = scale;
+						overlayOrigin = new Vector2((int)(RenderBounds.X * scale + 0.5f), (int)(RenderBounds.Y * scale + 0.5f)) / scale;
+						overlaySize = new Vector2(RenderBounds.Width, overlayHeight * halfRowHeight / scale);
+						overlayScale = scale;
+					}
 				}
 
-				WidgetUtils.DrawSprite(overlaySprite, overlayOrigin, overlaySize);
+				if (useOverlay && overlaySprite != null)
+					WidgetUtils.DrawSprite(overlaySprite, overlayOrigin, overlaySize);
+			}
+
+			if (ShowSubtitles && Subtitles != null)
+				DrawSubtitle(playbackSeconds);
+		}
+
+		void DrawSubtitle(double playbackSeconds)
+		{
+			var text = Subtitles.GetTextAt(playbackSeconds);
+			if (string.IsNullOrWhiteSpace(text))
+				return;
+
+			if (!Game.Renderer.Fonts.TryGetValue(SubtitleFont, out var font))
+				return;
+
+			var maxWidth = Math.Max((int)videoSize.X - 32, 120);
+			var wrapped = WidgetUtils.WrapText(text, maxWidth, font);
+			var textSize = font.Measure(wrapped);
+
+			const int PaddingX = 12;
+			const int PaddingY = 6;
+			var boxWidth = textSize.X + PaddingX * 2;
+			var boxHeight = textSize.Y + PaddingY * 2;
+			var boxX = (int)(videoOrigin.X + (videoSize.X - boxWidth) / 2);
+			var boxY = (int)(videoOrigin.Y + videoSize.Y - boxHeight - 16);
+
+			Game.Renderer.RgbaColorRenderer.FillRect(
+				new Vector3(boxX, boxY, 0),
+				new Vector3(boxX + boxWidth, boxY + boxHeight, 0),
+				Color.FromArgb(196, 0, 0, 0));
+
+			var lines = wrapped.Split('\n');
+			var lineHeight = lines.Length > 0 ? textSize.Y / lines.Length : textSize.Y;
+			var y = boxY + PaddingY;
+			foreach (var line in lines)
+			{
+				var lineWidth = font.Measure(line).X;
+				var lineX = boxX + (boxWidth - lineWidth) / 2;
+				font.DrawTextWithContrast(line, new Vector2(lineX, y), Color.White, Color.Black, 1);
+				y += lineHeight;
 			}
 		}
 
 		public override bool HandleKeyPress(KeyInput e)
 		{
-			if (Hotkey.FromKeyInput(e) != CancelKey || e.Event != KeyInputEvent.Down || !Skippable)
+			if (e.Event != KeyInputEvent.Down || !Skippable)
+				return false;
+
+			var hotkey = Hotkey.FromKeyInput(e);
+			if (hotkey != CancelKey && (!SkipOnSpace || e.Key != Keycode.SPACE || e.Modifiers != Modifiers.None))
 				return false;
 
 			Stop();
@@ -244,7 +468,13 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
-			return RenderBounds.Contains(mi.Location) && Skippable;
+			if (!RenderBounds.Contains(mi.Location) || !Skippable)
+				return false;
+
+			if (SkipOnMouseClick && mi.Event == MouseInputEvent.Down && mi.Button == MouseButton.Left && Video != null)
+				Stop();
+
+			return true;
 		}
 
 		public override string GetCursor(int2 pos)
@@ -264,9 +494,22 @@ namespace OpenRA.Mods.Common.Widgets
 
 			onComplete = after;
 			if (playTime.ElapsedTicks == 0 && Video.HasAudio)
-				Game.Sound.PlayVideo(Video.AudioData, Video.AudioChannels, Video.SampleBits, Video.SampleRate);
+			{
+				var audioData = Video.AudioData;
+				if (audioData != null && audioData.Length > 0)
+				{
+					Game.Sound.PlayVideo(audioData, Video.AudioChannels, Video.SampleBits, Video.SampleRate);
+					useAudioClock = !Game.Sound.DummyEngine;
+				}
+				else
+				{
+					useAudioClock = false;
+				}
+			}
 			else
+			{
 				Game.Sound.PlayVideo();
+			}
 
 			playTime.Start();
 		}
@@ -286,29 +529,40 @@ namespace OpenRA.Mods.Common.Widgets
 				return;
 
 			playTime.Reset();
+			useAudioClock = false;
 			Game.Sound.StopVideo();
 			Video.Reset();
-			videoSprite.Sheet.GetTexture().SetData(Video.CurrentFrameData, textureWidth, textureHeight);
-			Game.RunAfterTick(() =>
-			{
-				if (onComplete != null)
-				{
-					onComplete();
-					onComplete = null;
-				}
-			});
+			UploadCurrentFrame();
+			var callback = onComplete;
+			onComplete = null;
+			if (callback != null)
+				Game.RunAfterTick(callback);
 		}
 
 		public void CloseVideo()
 		{
-			Stop();
-			Video = null;
+			var videoToDispose = Video;
+			if (videoToDispose != null)
+			{
+				playTime.Reset();
+				useAudioClock = false;
+				Game.Sound.StopVideo();
+				onComplete = null;
+				Video = null;
+				(videoToDispose as IDisposable)?.Dispose();
+			}
+
+			cachedVideoFileName = null;
+			Subtitles = null;
 		}
 
 		public override void Removed()
 		{
+			CloseVideo();
 			videoSheet?.Dispose();
+			videoSheet = null;
 			overlaySheet?.Dispose();
+			overlaySheet = null;
 		}
 	}
 }

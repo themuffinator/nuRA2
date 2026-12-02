@@ -8,3 +8,6 @@ Background@FMVPLAYER:
 			Y: 0
 			Width: WINDOW_WIDTH
 			Height: WINDOW_HEIGHT
+			DrawBackdrop: true
+			SkipOnSpace: true
+			SkipOnMouseClick: true

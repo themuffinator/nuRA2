@@ -51,6 +51,8 @@ Container@OBSERVER_WIDGETS:
 					Width: PARENT_WIDTH - 20
 					Height: PARENT_HEIGHT - 20
 					Skippable: false
+					DrawOverlay: false
+					DrawBackdrop: true
 		Background@OBSERVER_CONTROL_BG:
 			X: WINDOW_WIDTH - 255
 			Y: 260

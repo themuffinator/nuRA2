@@ -33,4 +33,17 @@ namespace OpenRA.Video
 
 		void Reset();
 	}
+
+	/// <summary>
+	/// Optional extended timing and presentation metadata for video formats that
+	/// exceed legacy VQA/WSA constraints (rational framerates, >65535 frames, square pixels).
+	/// </summary>
+	public interface IVideoMetadata
+	{
+		int TotalFrames { get; }
+		double ExactFramerate { get; }
+		float PixelAspectRatio { get; }
+		bool PreferScanlines { get; }
+		bool UseSubDataUpload { get; }
+	}
 }

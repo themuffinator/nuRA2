@@ -17,6 +17,12 @@ origin: Command & Conquer The Ultimate Collection (EA App / Origin)
 			Actions:
 				Copy: .
 					^SupportDir|Content/ra2/theme.mix: theme.mix
+		ContentPackage@movies:
+			Name: movies
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/movies01.mix: movies01.mix
+					^SupportDir|Content/ra2/movies02.mix: movies02.mix
 		ContentPackage@yr:
 			Name: yr
 			Actions:
@@ -28,3 +34,8 @@ origin: Command & Conquer The Ultimate Collection (EA App / Origin)
 			Actions:
 				Copy: .
 					^SupportDir|Content/ra2/thememd.mix: thememd.mix
+		ContentPackage@yr-movies:
+			Name: yr-movies
+			Actions:
+				Copy: .
+					^SupportDir|Content/ra2/movmd03.mix: movmd03.mix

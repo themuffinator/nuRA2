@@ -17,8 +17,8 @@ FileSystem: RA2FileSystem
 	ContentPackages:
 		ra2.mix
 		~ra2md.mix
-		~language.mix
-		~langmd.mix
+		~language.mix: language
+		~langmd.mix: langmd
 		~audio.mix
 		~audiomd.mix
 		~cache.mix
@@ -36,6 +36,9 @@ FileSystem: RA2FileSystem
 		~loadmd.mix
 		~local.mix
 		~localmd.mix
+		~movmd03.mix: movmd03
+		~movies02.mix: movies02
+		~movies01.mix: movies01
 		~neutral.mix
 		~sidec01.mix
 		~sidec02.mix
@@ -297,7 +300,7 @@ SoundFormats: Aud, Wav
 
 SpriteFormats: ShpTS, TmpTS, ShpTD, PngSheet
 
-VideoFormats: Vqa
+VideoFormats: Bink, Vqa
 
 TerrainFormat: DefaultTerrain
 
@@ -307,7 +310,7 @@ AssetBrowser:
 	SpriteExtensions: .shp, .tem, .urb, .sno
 	ModelExtensions: .vxl
 	AudioExtensions: .aud, .wav
-	VideoExtensions: .vqa
+	VideoExtensions: .bik, .vqa
 
 GameSpeeds:
 	DefaultSpeed: default

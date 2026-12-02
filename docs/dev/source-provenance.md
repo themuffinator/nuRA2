@@ -8,6 +8,7 @@ This document records the exact upstream repositories, revisions, licences, and 
 | --- | --- | --- | --- | --- |
 | Core OpenRA engine, shared mods, C&C loaders, shaders, tests | [OpenRA/OpenRA](https://github.com/OpenRA/OpenRA) (`bleed`) | `b70cab2` ("Fix the RenameMapGeneratorParameters update rule name", imported 1 December 2026) | GNU GPL v3.0 | `OpenRA.Game/`, `OpenRA.Launcher/`, `OpenRA.WindowsLauncher/`, `OpenRA.Server/`, `OpenRA.Utility/`, `OpenRA.Platforms.Default/`, `OpenRA.Mods.Common/`, `OpenRA.Mods.Cnc/`, `OpenRA.Test/`, `glsl/`, `mods/common/`, `mods/common-content/`, `mods/all/`, `global mix database.dat`, `Directory.Build.props`, `.editorconfig` |
 | Red Alert 2 mod code and YAML definitions | [OpenRA/ra2](https://github.com/OpenRA/ra2) (`master`) | `61e24e3` ("Fix to stop IFV + engineer targeting enemies in aggressive stances (#822)", imported 1 December 2026) | GNU GPL v3.0 | `OpenRA.Mods.RA2/`, `mods/ra2/` |
+| Bink 1 video & audio codec specification and lookup tables (C# adaptation) | [FFmpeg/FFmpeg](https://github.com/FFmpeg/FFmpeg) (`libavformat/bink.c`, `libavcodec/bink.c`, `binkdata.h`, `binkdsp.c`, `binkaudio.c`, `wma_freqs.c`, `libavutil/tx_template.c`) | Reference adapted 2 December 2026 | GNU LGPL v2.1+ (compatible with GPL v3.0) | `OpenRA.Mods.Cnc/FileFormats/Bink*.cs`, `OpenRA.Mods.Cnc/VideoLoaders/BinkLoader.cs` |
 
 Upstream author and contributor records are preserved verbatim in:
 - [LICENSES/OpenRA-AUTHORS.txt](../../LICENSES/OpenRA-AUTHORS.txt) (also copied to root `AUTHORS` for in-game credits)

@@ -14,12 +14,12 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **6 / 34** (28 open) |
+| Roadmap tasks closed | **7 / 34** (27 open) |
 | Categories | 11: 1 complete, 6 partial, 4 not started; the 4 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `643 / 645` tests passing (2 upstream skipped), including `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, and `RA2EngineAndFormatRegressionTest` |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `650 / 652` tests passing (2 upstream skipped), including `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, `RA2EngineAndFormatRegressionTest`, and `BinkVideoTest` (all 142 retail RA2 & YR `.bik` movies) |
 | `ra2 --check-yaml` baseline | `0` errors, `0` warnings across all rules, sequences, chrome, hotkeys, tilesets, and 28 system maps (`ENG-01` closed; Fluent migration complete under `UI-03`); `ra2-content` clean (`0` errors, `0` warnings) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 5 / 28 gate tasks closed (proposed, awaiting owner review) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 6 / 28 gate tasks closed (proposed, awaiting owner review) |
 
 Completion estimates are engineering judgments, accurate to roughly ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -31,7 +31,7 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
 | [UI and QoL (UI)](#user-interface-and-quality-of-life) | 50% | 0 / 3 | Authentic RA2/YR in-game sidebars & HUDs, full modern RTS QoL suite, accessibility controls (retail menu tree & Fluent migration done) |
-| [Audio and video (AV)](#audio-and-fmv-playback) | 20% | 0 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline, Bink `.bik` FMV playback |
+| [Audio and video (AV)](#audio-and-fmv-playback) | 65% | 1 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline (`AV-01`); native Bink `.bik` FMV playback closed (`AV-02`) |
 | [Multiplayer and replays (MP)](#multiplayer-and-replays) | 5% | 0 / 3 | Cross-platform lockstep verification, replay & observer tools, dedicated server & discovery |
 | [Modding and tools (TOOL)](#modding-and-map-tools) | 15% | 0 / 2 | Map Editor & Westwood `.map`/`.mpr`/`.yrm` parity, community modding SDK |
 | [Platforms and packaging (PLAT)](#platforms-and-packaging) | 20% | 0 / 2 | Cross-platform desktop CI & runtime verification (Windows, Linux, macOS), release packaging |
@@ -51,7 +51,7 @@ Full dependencies between workstreams live in [baseline and dependencies](roadma
 
 ## The road to 1.0
 
-Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (5 closed, 23 open); 5 open tasks continue after 1.0.
+Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (6 closed, 22 open); 5 open tasks continue after 1.0.
 
 Gate, decisions, and version-number policy: [roadmap/version-1.md](roadmap/version-1.md).
 
@@ -121,10 +121,11 @@ Checkpoints, acceptance, and evidence: [roadmap/ui-and-qol.md](roadmap/ui-and-qo
 
 ## Audio and FMV playback
 
-`AudioBagLoader` builds and reads `.bag`/`.idx` banks, and OpenAL Soft is integrated. Open: complete retail RA2 & YR sound/EVA/jukebox music coverage and native Bink (`.bik`) FMV playback for campaign briefings and radar cameos.
+Native Bink (`.bik`) FMV playback (`AV-02`) is complete with a pure managed C# Bink 1 video & RDFT/DCT audio decoder, aspect-ratio-preserving scaling (`Bilinear`/`Integer`/`Nearest`), `.srt` subtitle overlays, in-sidebar radar video feeds, and the categorized **Play Movies** browser verified across all 142 retail RA2 and Yuri's Revenge `.bik` movies. `AudioBagLoader` and OpenAL Soft are verified for base RA2 `audio.bag` and `theme.mix`. Open: Yuri's Revenge `audiomd.bag`/`thememd.mix`, faction announcers, and jukebox/positional audio polish.
 
 - **AV-01** Complete retail Red Alert 2 and Yuri's Revenge audio, EVA, and jukebox music pipeline. *P1, partial.*
-- **AV-02** Native Bink (`.bik`) FMV playback for briefings, cinematics, and radar cameos. *P1, not started.*
+
+Closed: AV-02.
 
 Checkpoints, acceptance, and evidence: [roadmap/audio-and-video.md](roadmap/audio-and-video.md).
 
