@@ -73,6 +73,13 @@ Inspecting `gtpowrmk.shp` (build animation) alongside `ggpowr.shp` (`base[0]` id
 
 Enforcing pure 3-fold symmetry not only delivered a coherent 360° Rear 3/4 view — it also outperformed the earlier asymmetric 2-wall build on every isometric metric, lifting `gapowr` under strict zero-shift evaluation from `75.6% → 95.2%` Silhouette IoU (`(-0.04, -0.08) px` centroid drift, `0` spatial gap regions), `32.2% → 67.6%` Team-Color Remap IoU, `36.4% → 61.5%` Cast Shadow IoU, `75.8% → 82.3%` Color Parity, `60.2% → 67.3%` Sobel Edge Correlation, and `63.2% → 82.8%` Composite Locked Parity (`84,142` tris, `1,261 KB` `.glb`).
 
+## Case Study: 8-Angle VXL Tank Rebuilds (`mtnk` & `apoc`)
+
+Running `extract_reference.py` (with Z-occluded reference remap rasterization) + 6-view millimeter VXL/HVA ortho blueprints across all 8 RA2 compass headings (`0°..315°`) exposed dimensional, mast, fender, and team-color discrepancies hidden by single-angle checks:
+
+- **Allied Grizzly Battle Tank (`mtnk` / `gtnk.vxl`, `gtnktur.vxl`, `gtnkbarl.vxl`):** Rebuilt with stepped low-profile sponsons (`|Y| = 0.335` rear → `0.314` front, `Z_max = 0.204`), raised twin rear engine intake bays (`Z_max = 0.248`), deep rear U-notch with the rear transom team-color cross-bar (closing the `0.0%` `N 135°` rear remap gap), exact mid-rear sponson & narrow bow glacis team-color stripes, forward-widest faceted low turret with cantilevered commander optics pod, and slim 105mm main gun (`14,416` tris, `355 KB` `.glb`). Improved across all 8 angles from `85.4% → 93.1%` Mean Silhouette IoU (`84.3% → 91.3%` Worst Angle), `14.4% → 65.9%` Mean Remap IoU (`4.6×`; `N 135°: 0.0% → 65.0%`), and `80.6% → 86.3%` Mean Color Parity.
+- **Soviet Apocalypse Tank (`apoc` / `mtnk.vxl`, `mtnktur.vxl`, `mtnkbarl.vxl`):** Rebuilt with asymmetric-width quad tracks (`|Y| = 0.336` rear pods under `0.358` haunches stepping inward to `|Y| = 0.290` front pods under `0.312` fenders with open center waist arch), 4 low-embedded ribbed team-color rear fuel drums (`Z = 0.176..0.294`), twin square rear engine hatches + vertical-slatted rear transom grille, seamless curved spiked ramming cowcatcher, rear-notched khaki-olive turret cap over full-wrap team collar, inboard rear-leaning twin comm masts (`Y = ±0.098`, `Z_tip = 0.624`), compact octagonal Mammoth Tusk AA pods, and parallel twin 120mm barrels with separate mantlet sleeves preserving the exposed central red collar (`22,292` tris, `529 KB` `.glb`). Improved across all 8 angles from `81.6% → 91.5%` Mean Silhouette IoU (`78.6% → 90.8%` Worst Angle), `38.9% → 69.9%` Mean Remap IoU, and `85.7% → 89.7%` Mean Color Parity.
+
 ## Engine-Ready glTF 2.0 / PBR Contract (`R3D-03` / `TOOL-02`)
 
 1. **Articulated Node Hierarchy:**

@@ -698,6 +698,8 @@ def render_voxel_iso_views(
             img[py - splat_r:py + splat_r + 1, px - splat_r:px + splat_r + 1, 3] = 255
             if REMAP_INDEX_START <= cidx <= REMAP_INDEX_END:
                 rm[py - splat_r:py + splat_r + 1, px - splat_r:px + splat_r + 1] = 255
+            else:
+                rm[py - splat_r:py + splat_r + 1, px - splat_r:px + splat_r + 1] = 0
         return Image.fromarray(img), Image.fromarray(rm)
 
     out_dir.mkdir(parents=True, exist_ok=True)
