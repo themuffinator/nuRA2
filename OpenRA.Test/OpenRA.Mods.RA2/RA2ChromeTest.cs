@@ -16,6 +16,7 @@ using System.Linq;
 using NUnit.Framework;
 using OpenRA.FileFormats;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common;
 using OpenRA.Primitives;
 
 namespace OpenRA.Test
@@ -104,16 +105,31 @@ namespace OpenRA.Test
 			Assert.That(flagRegions, Does.ContainKey("random"));
 		}
 
-		[TestCase(TestName = "RA2 ChromeLayout registers all Settings and in-game menu panels")]
+		static void CollectWidgetIds(IEnumerable<MiniYamlNode> nodes, HashSet<string> ids)
+		{
+			foreach (var node in nodes)
+			{
+				var atIndex = node.Key.IndexOf('@');
+				if (atIndex >= 0)
+					ids.Add(node.Key[(atIndex + 1)..]);
+
+				var children = node.Value.Nodes.FirstOrDefault(n => n.Key == "Children");
+				if (children != null)
+					CollectWidgetIds(children.Value.Nodes, ids);
+			}
+		}
+
+		[TestCase(TestName = "RA2 ChromeLayout registers full retail menu tree, settings, and in-game panels")]
 		public void ModChromeLayoutRegistersAllSettingsAndMenuPanels()
 		{
 			var root = FindRepoRoot();
 			Assert.That(root, Is.Not.Null, "Could not locate repository root from test runner.");
 
-			var modNodes = MiniYaml.FromFile(Path.Combine(root, "mods", "ra2", "mod.yaml"));
+			var modNodes = MiniYaml.FromFile(Path.Combine(root, "mods", "ra2", "mod.yaml")).ToList();
 			var chromeLayoutNode = modNodes.Single(n => n.Key == "ChromeLayout");
 
 			var definedTopLevelWidgets = new HashSet<string>();
+			var allDefinedWidgets = new HashSet<string>();
 			foreach (var entry in chromeLayoutNode.Value.Nodes)
 			{
 				var key = entry.Key;
@@ -126,16 +142,19 @@ namespace OpenRA.Test
 					continue;
 
 				Assert.That(File.Exists(fullPath), Is.True, $"ChromeLayout file `{key}` does not exist at {fullPath}.");
-				foreach (var widgetNode in MiniYaml.FromFile(fullPath))
+				var fileNodes = MiniYaml.FromFile(fullPath).ToList();
+				foreach (var widgetNode in fileNodes)
 				{
 					var atIndex = widgetNode.Key.IndexOf('@');
 					if (atIndex >= 0)
 						definedTopLevelWidgets.Add(widgetNode.Key[(atIndex + 1)..]);
 				}
+
+				CollectWidgetIds(fileNodes, allDefinedWidgets);
 			}
 
-			// Verify every panel configured in settings.yaml is registered in RA2 ChromeLayout.
-			var settingsNodes = MiniYaml.FromFile(Path.Combine(root, "mods", "common", "chrome", "settings.yaml"));
+			// Verify every panel configured in RA2 settings.yaml is registered in RA2 ChromeLayout.
+			var settingsNodes = MiniYaml.FromFile(Path.Combine(root, "mods", "ra2", "chrome", "settings.yaml"));
 			var settingsPanelNode = settingsNodes.Single(n => n.Key == "Background@SETTINGS_PANEL");
 			var logicNode = settingsPanelNode.Value.Nodes.Single(n => n.Key == "Logic");
 			var panelsNode = logicNode.Value.Nodes.Single(n => n.Key == "Panels");
@@ -150,6 +169,19 @@ namespace OpenRA.Test
 
 			foreach (var requiredWidget in new[]
 			{
+				"MAINMENU",
+				"MAINMENU_INTRODUCTION_PROMPT",
+				"CAMPAIGN_PANEL",
+				"MOVIES_PANEL",
+				"MULTIPLAYER_PANEL",
+				"MULTIPLAYER_CREATESERVER_PANEL",
+				"DIRECTCONNECT_PANEL",
+				"CREDITS_PANEL",
+				"MUSIC_PANEL",
+				"MISSIONBROWSER_PANEL",
+				"REPLAYBROWSER_PANEL",
+				"ASSETBROWSER_PANEL",
+				"MAPCHOOSER_PANEL",
 				"INGAME_MENU",
 				"GAME_INFO_PANEL",
 				"SKIRMISH_STATS",
@@ -165,6 +197,101 @@ namespace OpenRA.Test
 					Does.Contain(requiredWidget),
 					$"Required menu widget `{requiredWidget}` is missing from mods/ra2/mod.yaml ChromeLayout.");
 			}
+
+			foreach (var requiredNestedWidget in new[]
+			{
+				"MAIN_MENU",
+				"SINGLEPLAYER_MENU",
+				"MOVIES_CREDITS_MENU",
+				"EXTRAS_MENU",
+				"MAP_EDITOR_MENU",
+				"STATUS_BAR",
+				"EXIT_KEYHANDLER"
+			})
+			{
+				Assert.That(
+					allDefinedWidgets,
+					Does.Contain(requiredNestedWidget),
+					$"Required RA2 menu node `{requiredNestedWidget}` is missing from RA2 ChromeLayout.");
+			}
+		}
+
+		[TestCase(TestName = "RA2 menu tree and manifest exclude OpenRA project-specific services and forum UI")]
+		public void RA2MenuTreeExcludesOpenRAProjectFeatures()
+		{
+			var root = FindRepoRoot();
+			Assert.That(root, Is.Not.Null, "Could not locate repository root from test runner.");
+
+			var modNodes = MiniYaml.FromFile(Path.Combine(root, "mods", "ra2", "mod.yaml")).ToList();
+			var chromeLayoutNode = modNodes.Single(n => n.Key == "ChromeLayout");
+
+			var allDefinedWidgets = new HashSet<string>();
+			foreach (var entry in chromeLayoutNode.Value.Nodes)
+			{
+				var key = entry.Key;
+				string fullPath;
+				if (key.StartsWith("common|", StringComparison.Ordinal))
+					fullPath = Path.Combine(root, "mods", "common", key["common|".Length..]);
+				else if (key.StartsWith("ra2|", StringComparison.Ordinal))
+					fullPath = Path.Combine(root, "mods", "ra2", key["ra2|".Length..]);
+				else
+					continue;
+
+				CollectWidgetIds(MiniYaml.FromFile(fullPath), allDefinedWidgets);
+			}
+
+			foreach (var forbiddenWidget in new[]
+			{
+				"NEWS_BG",
+				"NEWS_PANEL",
+				"UPDATE_NOTICE",
+				"PLAYER_PROFILE_CONTAINER",
+				"LOCAL_PROFILE_PANEL",
+				"FORUM_SECTION_HEADER",
+				"FORUM_BUTTON",
+				"MAINMENU_SYSTEM_INFO_PROMPT",
+				"FETCH_NEWS_CHECKBOX",
+				"CHECK_VERSION_CHECKBOX",
+				"SENDSYSINFO_CHECKBOX",
+				"NOTICE_CONTAINER",
+				"NOTICE_WATCHER",
+				"REQUIRES_AUTHENTICATION"
+			})
+			{
+				Assert.That(
+					allDefinedWidgets,
+					Does.Not.Contain(forbiddenWidget),
+					$"OpenRA project-specific widget `{forbiddenWidget}` should not appear in RA2 ChromeLayout.");
+			}
+
+			var creditsPath = Path.Combine(root, "mods", "ra2", "CREDITS");
+			Assert.That(File.Exists(creditsPath), Is.True, "mods/ra2/CREDITS should exist for View Credits.");
+
+			var webServicesNode = modNodes.Single(n => n.Key == "WebServices");
+			var webServices = FieldLoader.Load<WebServices>(webServicesNode.Value);
+			Assert.That(string.IsNullOrEmpty(webServices.ServerList), Is.True);
+			Assert.That(string.IsNullOrEmpty(webServices.ServerAdvertise), Is.True);
+			Assert.That(string.IsNullOrEmpty(webServices.MapRepository), Is.True);
+			Assert.That(string.IsNullOrEmpty(webServices.GameNews), Is.True);
+			Assert.That(string.IsNullOrEmpty(webServices.VersionCheck), Is.True);
+
+			var defaultWebServices = new WebServices();
+			Assert.That(string.IsNullOrEmpty(defaultWebServices.ServerList), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultWebServices.ServerAdvertise), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultWebServices.MapRepository), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultWebServices.GameNews), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultWebServices.VersionCheck), Is.True);
+
+			var playerDatabaseNode = modNodes.Single(n => n.Key == "PlayerDatabase");
+			var playerDatabase = FieldLoader.Load<PlayerDatabase>(playerDatabaseNode.Value);
+			Assert.That(string.IsNullOrEmpty(playerDatabase.Forum), Is.True);
+			Assert.That(string.IsNullOrEmpty(playerDatabase.Profile), Is.True);
+			Assert.That(string.IsNullOrEmpty(playerDatabase.Link), Is.True);
+
+			var defaultPlayerDatabase = new PlayerDatabase();
+			Assert.That(string.IsNullOrEmpty(defaultPlayerDatabase.Forum), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultPlayerDatabase.Profile), Is.True);
+			Assert.That(string.IsNullOrEmpty(defaultPlayerDatabase.Link), Is.True);
 		}
 	}
 }

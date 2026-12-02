@@ -16,7 +16,7 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 | --- | --- |
 | Roadmap tasks closed | **6 / 34** (28 open) |
 | Categories | 11: 1 complete, 6 partial, 4 not started; the 4 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `640 / 642` tests passing (2 upstream skipped), including `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, and `RA2EngineAndFormatRegressionTest` |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `643 / 645` tests passing (2 upstream skipped), including `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, and `RA2EngineAndFormatRegressionTest` |
 | `ra2 --check-yaml` baseline | `0` errors, `0` warnings across all rules, sequences, chrome, hotkeys, tilesets, and 28 system maps (`ENG-01` closed; Fluent migration complete under `UI-03`); `ra2-content` clean (`0` errors, `0` warnings) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
 | [1.0 gate](roadmap/version-1.md#the-10-gate) | 5 / 28 gate tasks closed (proposed, awaiting owner review) |
@@ -30,7 +30,7 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 | [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 100% | 4 / 4 | Complete; all classic RA2 parity tasks closed |
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
-| [UI and QoL (UI)](#user-interface-and-quality-of-life) | 40% | 0 / 3 | Authentic RA2/YR sidebars & chrome, full modern RTS QoL suite, accessibility controls (Fluent migration done) |
+| [UI and QoL (UI)](#user-interface-and-quality-of-life) | 50% | 0 / 3 | Authentic RA2/YR in-game sidebars & HUDs, full modern RTS QoL suite, accessibility controls (retail menu tree & Fluent migration done) |
 | [Audio and video (AV)](#audio-and-fmv-playback) | 20% | 0 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline, Bink `.bik` FMV playback |
 | [Multiplayer and replays (MP)](#multiplayer-and-replays) | 5% | 0 / 3 | Cross-platform lockstep verification, replay & observer tools, dedicated server & discovery |
 | [Modding and tools (TOOL)](#modding-and-map-tools) | 15% | 0 / 2 | Map Editor & Westwood `.map`/`.mpr`/`.yrm` parity, community modding SDK |
@@ -111,9 +111,9 @@ Checkpoints, acceptance, and evidence: [roadmap/campaigns-and-missions.md](roadm
 
 ## User interface and quality of life
 
-OpenRA provides a functional baseline lobby, settings, and sidebar chrome, and all inherited hardcoded strings in `mods/ra2/` have been migrated to Fluent `.ftl` bundles (`ra2 --check-yaml`: `0` errors, `0` warnings). Open: authentic faction-themed RA2/YR sidebars and menus, the complete modern RTS QoL control/indicator suite, and UI accessibility controls (subtitles, font tiers, colorblind palettes).
+The full retail *Red Alert 2* menu tree (main menu, Single Player, Select Campaign, Play Movies, Internet & Network LAN browsers, Options, Movies & Credits, Extras, bottom hover status bar, and nuRA2 credits without OpenRA project-specific forum/news/telemetry UI) is implemented, and all inherited hardcoded strings in `mods/ra2/` have been migrated to Fluent `.ftl` bundles (`ra2 --check-yaml`: `0` errors, `0` warnings). Open: authentic faction-themed RA2/YR in-game sidebars and HUDs, the complete modern RTS QoL control/indicator suite, and UI accessibility controls (subtitles, font tiers, colorblind palettes).
 
-- **UI-01** Authentic Red Alert 2 and Yuri's Revenge sidebars, HUD, and menu chrome. *P1, not started.*
+- **UI-01** Authentic Red Alert 2 and Yuri's Revenge sidebars, HUD, and menu chrome. *P1, partial.*
 - **UI-02** Modern RTS quality-of-life controls, queuing, indicators, and spectator HUD. *P1, not started.*
 - **UI-03** Fluent localization migration and accessibility controls. *P1, partial.*
 

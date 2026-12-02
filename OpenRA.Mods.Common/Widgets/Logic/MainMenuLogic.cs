@@ -353,6 +353,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				{ "onStart", RemoveShellmapUI },
 				{ "onExit", () => SwitchMenu(MenuType.Main) },
 				{ "directConnectEndPoint", endpoint },
+				{ "lanOnly", false },
 			});
 		}
 
@@ -496,6 +497,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				{ "onStart", () => { RemoveShellmapUI(); lastGameState = MenuPanel.Multiplayer; } },
 				{ "onExit", () => SwitchMenu(MenuType.Main) },
 				{ "directConnectEndPoint", null },
+				{ "lanOnly", false },
 			});
 		}
 

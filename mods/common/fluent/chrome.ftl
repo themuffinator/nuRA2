@@ -134,7 +134,7 @@ label-load-game-browser-panel-title = Load Game
 label-load-game-browser-panel-choose-save = Choose Save
 label-load-game-browser-panel-incompatible-title = Incompatible Savegame
 label-load-game-browser-panel-incompatible-a = This savegame is not compatible
-label-load-game-browser-panel-incompatible-b = with this version of OpenRA
+label-load-game-browser-panel-incompatible-b = with this version of nuRA2
 label-load-game-browser-panel-human-player = Player
 button-load-game-browser-panel-load = Load
 tooltip-savegame-date-created = Date Created
@@ -168,7 +168,7 @@ label-stats-score = Score
 label-stats-actions = Actions
 
 ## ingame-menu.yaml
-label-menu-buttons-title = Options
+label-menu-buttons-title = Game Menu
 
 ## lobby-kickdialogs.yaml
 label-kick-client-dialog-text-a = You may also apply a temporary ban, preventing
@@ -186,15 +186,15 @@ button-force-start-dialog-start = Start
 
 ## lobby-mappreview.yaml
 label-map-incompatible-status-a = This map is not compatible
-label-map-incompatible-status-b = with this version of OpenRA
+label-map-incompatible-status-b = with this version of nuRA2
 label-map-validating-status = Validating...
 label-map-generating-status = Generating...
 button-map-download-available-install = Install Map
 button-map-preview-update = Update Map
 button-map-update-download-available-install = Install Map
-label-map-preview-searching = Searching OpenRA Resource Center...
-label-map-unavailable-a = This map was not found on the
-label-map-unavailable-b = OpenRA Resource Center
+label-map-preview-searching = Searching map repository...
+label-map-unavailable-a = This map is not installed
+label-map-unavailable-b = on this computer
 label-map-generation-error-a = This map was generated with an
 label-map-generation-error-b = incompatible version
 label-map-preview-error = An error occurred during installation
@@ -214,7 +214,7 @@ checkbox-music-controls-loop = Loop
 label-container-title = Track
 label-no-music-title = Music Not Installed
 label-no-music-desc-a = The game music can be installed
-label-no-music-desc-b = from the "Manage Content" menu.
+label-no-music-desc-b = from Extras > Manage Content.
 
 ## ingame-observer.yaml
 button-replay-pause-tooltip = Pause
@@ -374,7 +374,6 @@ button-lobby-players-spectate = Spectate
 
 ## lobby-servers.yaml
 image-lobby-servers-bin-password-protected-tooltip = Requires Password
-image-lobby-servers-bin-requires-authentication-tooltip = Requires OpenRA forum account
 dropdownbutton-lobby-servers-bin-filters = Filter Games
 
 ## lobby-servers.yaml, multiplayer-browser.yaml
@@ -382,9 +381,6 @@ label-container-server = Server
 label-container-players = Players
 label-container-location = Location
 label-container-status = Status
-label-notice-container-outdated-version = You are running an outdated version of OpenRA. Download the latest version from www.openra.net
-label-notice-container-unknown-version = You are running an unrecognized version of OpenRA. Download the latest version from www.openra.net
-label-notice-container-playtest-available = A preview of the next OpenRA release is available for testing. Download the playtest from www.openra.net
 
 ## lobby.yaml
 dropdownbutton-server-lobby-slots = Slot Admin
@@ -406,11 +402,7 @@ button-server-lobby-disconnect = Leave Game
 ## mainmenu-prompts.yaml
 label-mainmenu-introduction-prompt-title = Establishing Battlefield Control
 label-mainmenu-introduction-prompt-desc-a = Welcome back Commander! Initialize combat parameters using the options below.
-label-mainmenu-introduction-prompt-desc-b = Additional options can be configured later from the Settings menu.
-label-mainmenu-system-info-prompt-title = Establishing Battlefield Control
-label-mainmenu-system-info-prompt-text-a = We would like to collect some system details that will help us optimize OpenRA.
-label-mainmenu-system-info-prompt-text-b = With your permission, the following anonymous data will be sent each game launch:
-checkbox-mainmenu-system-info-prompt-sysinfo = Send System Information
+label-mainmenu-introduction-prompt-desc-b = Additional options can be configured later from the Options menu.
 
 ## mainmenu-prompts.yaml, settings-display.yaml, settings-gameplay.yaml
 label-profile-section-header = Profile
@@ -457,29 +449,21 @@ label-mouse-control-desc-modern-edgescroll = or by moving the cursor to the edge
 checkbox-edgescroll-container = Screen Edge Panning
 
 ## mainmenu.yaml
-label-main-menu-title = OpenRA
-label-singleplayer-title = Singleplayer
 button-extras-title = Extras
 button-main-menu-content = Manage Content
 button-singleplayer-menu-skirmish = Skirmish
-button-singleplayer-menu-load = Load
 button-extras-menu-replays = Replays
 label-map-editor-title = Map Editor
 button-extras-menu-assetbrowser = Asset Browser
 button-map-editor-new-map = New Map
 button-map-editor-load-map = Load Map
-dropdownbutton-news-bg-button = Battlefield News
-label-update-notice-a = You are running an outdated version of OpenRA.
-label-update-notice-b = Download the latest version from www.openra.net
 
 ## mainmenu.yaml, missionbrowser.yaml
 label-missions-title = Missions
 
-## mainmenu.yaml, multiplayer-browser.yaml
-label-multiplayer-title = Multiplayer
-
-## mainmenu.yaml, settings.yaml
-button-settings-title = Settings
+## multiplayer-browser.yaml
+label-internet-title = Internet
+label-network-title = Network
 
 ## map-chooser.yaml
 label-mapchooser-panel-title = Choose Map
@@ -520,7 +504,6 @@ label-missionbrowser-normal-difficulty = Normal
 
 ## multiplayer-browser.yaml
 image-multiplayer-panel-password-protected-tooltip = Requires Password
-image-multiplayer-panel-requires-authentication-tooltip = Requires OpenRA forum account
 button-selected-server-join = Join
 dropdownbutton-multiplayer-panel-filters = Filter Games
 button-multiplayer-panel-directconnect = Direct IP
@@ -549,11 +532,11 @@ label-notices-no-upnp-firewall = - You must manually configure your firewall to 
 label-notices-no-upnp-portforward-a = - You must manually configure your router to allow and forward
 label-notices-no-upnp-portforward-b = connections to your local IP and Port.
 label-notices-no-upnp-settings-a = - You can enable UPnP/NAT-PMP (if supported by your router)
-label-notices-no-upnp-settings-b = in the Advanced tab of the settings menu.
+label-notices-no-upnp-settings-b = in the Advanced tab of the Options menu.
 label-notices-upnp-advertising = - Game will be advertised to the Local Area Network and Internet.
 label-notices-upnp-firewall = - You must manually configure your firewall to allow connections.
 label-notices-upnp-portforward-a = - Game will automatically configure port forwarding.
-label-notices-upnp-settings-a = - You can disable UPnP/NAT-PMP in the settings menu.
+label-notices-upnp-settings-a = - You can disable UPnP/NAT-PMP in the Options menu.
 button-multiplayer-createserver-panel-change-map = Change Map
 button-multiplayer-createserver-panel-create = Create
 
@@ -562,17 +545,6 @@ label-directconnect-panel-title = Connect to Server
 label-directconnect-panel-address = Server Address:
 label-directconnect-panel-port = :
 button-directconnect-panel-join = Join
-
-## playerprofile.yaml
-label-profile-link-desc-a = Link to a forum account to identify
-label-profile-link-desc-b = yourself to other players, join private
-label-profile-link-desc-c = servers, and display badges.
-button-profile-link = Link to an OpenRA forum account
-button-profile-unlink = Unlink
-label-checking-fingerprint-desc-a = Querying account details from
-label-checking-fingerprint-desc-b = the OpenRA forum...
-label-connection-error-desc-a = Failed to connect to the OpenRA forum.
-label-connection-error-desc-b = Please check your internet connection.
 
 ## replaybrowser.yaml
 label-replaybrowser-panel-title = Replay Viewer
@@ -599,13 +571,8 @@ button-replaybrowser-panel-watch = Watch
 ## settings-advanced.yaml
 label-network-section-header = Advanced
 checkbox-nat-discovery-container = Enable UPnP/NAT-PMP Discovery
-checkbox-fetch-news-container = Fetch Community News
 checkbox-perfgraph-container = Show Performance Graph
-checkbox-check-version-container = Check for Updates
 checkbox-perftext-container = Show Performance Text
-checkbox-sendsysinfo-container = Send System Information
-label-sendsysinfo-checkbox-container-desc = Your Operating System, OpenGL and .NET runtime versions, and language settings will be sent along with an anonymous ID to help prioritize future development.
-checkbox-enable-discord-service-container = Enable Discord Rich Presence
 label-debug-section-header = Developer
 label-debug-hidden-container-a = Additional developer-specific options can be enabled via the
 label-debug-hidden-container-b = Debug.DisplayDeveloperSettings setting or launch flag
@@ -637,34 +604,6 @@ label-gameplay-section-header = Gameplay
 label-auto-save-interval = Auto-save frequency:
 label-auto-save-max-file-number = Auto-save limit:
 checkbox-hide-replay-chat-container = Hide Chat in Replays
-
-label-forum-profile-section-header = OpenRA Forum Account
-label-forum-profile-description = Link a forum account to identify yourself to other players, join private servers, and display badges.
-label-forum-profile-checking-fingerprint = Querying account details from the OpenRA forum...
-label-forum-profile-connection-error = Failed to connect to the OpenRA forum.
-
-label-forum-profile-result-unlinked =
-   Your password is used to add an authentication key
-   to your OpenRA forum account. It will not be saved.
-label-forum-profile-result-linked =
-   Authentication keys can be managed and revoked
-   from your User Control Panel on the OpenRA forum.
-label-forum-profile-result-auth-failure =
-   Authentication failed. Please check your username
-   and password and try again.
-label-forum-profile-result-login-attempts =
-   You have exceeded the allowed number of login
-   attempts. Please try again later.
-label-forum-profile-result-banned = You have been banned from the OpenRA forum.
-label-forum-profile-result-connection-failed = Failed to connect to the OpenRA forum.
-label-forum-profile-result-error = An error has occurred. Please try again.
-
-label-forum-profile-username = Username:
-label-forum-profile-password = Password:
-button-forum-profile-link = Link Account
-button-forum-profile-unlink = Unlink Account
-button-forum-profile-retry = Retry
-button-forum-visit-forum = Visit Forum
 
 ## settings-display.yaml
 label-target-lines-dropdown-container = Target Lines:
@@ -735,10 +674,8 @@ label-ui-scrollspeed-slider-container-scroll-speed = UI Scroll Speed:
 ## settings.yaml
 button-settings-panel-reset = Reset
 button-panel-gameplay = Gameplay
-button-panel-input = Input
 button-panel-display = Display
 button-panel-audio = Audio
-button-panel-hotkeys = Hotkeys
 button-panel-advanced = Advanced
 
 ## tooltips.yaml

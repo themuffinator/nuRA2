@@ -115,7 +115,7 @@ namespace OpenRA
 
 		public void RefreshPlayerData()
 		{
-			if (refreshing || State == LinkState.Unlinked)
+			if (refreshing || State == LinkState.Unlinked || string.IsNullOrEmpty(playerDatabase?.Profile))
 				return;
 
 			refreshing = true;
@@ -166,6 +166,12 @@ namespace OpenRA
 		{
 			if (State != LinkState.Unlinked)
 				return;
+
+			if (string.IsNullOrEmpty(playerDatabase?.Link))
+			{
+				onComplete?.Invoke(LinkResult.ConnectionFailed);
+				return;
+			}
 
 			State = LinkState.Linking;
 

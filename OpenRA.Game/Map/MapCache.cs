@@ -236,6 +236,14 @@ namespace OpenRA
 				.Select(p => p.Uid)
 				.ToList();
 
+			if (string.IsNullOrEmpty(repositoryUrl))
+			{
+				foreach (var uid in queryUids)
+					mapQueryFailed?.Invoke(previews[uid]);
+
+				return;
+			}
+
 			foreach (var uid in queryUids)
 				previews[uid].BeginRemoteSearch();
 

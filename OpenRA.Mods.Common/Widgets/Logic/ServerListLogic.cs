@@ -32,6 +32,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		[FluentReference]
 		const string SearchStatusNoGames = "label-search-status-no-games";
 
+		[FluentReference]
+		const string SearchStatusNoLanGames = "label-search-status-no-lan-games";
+
+		[FluentReference]
+		const string SearchStatusNoMasterServer = "label-search-status-no-master-server";
+
 		[FluentReference("players")]
 		const string PlayersOnline = "label-players-online-count";
 
@@ -122,6 +128,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		readonly int joinButtonY;
 
 		readonly Action<GameServer> onJoin;
+		readonly bool lanOnly;
 
 		GameServer currentServer;
 		MapPreview currentMap;
@@ -150,16 +157,27 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			switch (searchStatus)
 			{
 				case SearchStatus.Failed: return FluentProvider.GetMessage(SearchStatusFailed);
-				case SearchStatus.NoGames: return FluentProvider.GetMessage(SearchStatusNoGames);
+				case SearchStatus.NoGames:
+					if (lanOnly)
+						return FluentProvider.GetMessage(SearchStatusNoLanGames);
+					if (string.IsNullOrEmpty(services.ServerList))
+						return FluentProvider.GetMessage(SearchStatusNoMasterServer);
+					return FluentProvider.GetMessage(SearchStatusNoGames);
 				default: return "";
 			}
 		}
 
 		[ObjectCreator.UseCtor]
 		public ServerListLogic(Widget widget, ModData modData, Action<GameServer> onJoin)
+			: this(widget, modData, onJoin, false)
+		{
+		}
+
+		public ServerListLogic(Widget widget, ModData modData, Action<GameServer> onJoin, bool lanOnly)
 		{
 			this.modData = modData;
 			this.onJoin = onJoin;
+			this.lanOnly = lanOnly;
 
 			playing = FluentProvider.GetMessage(Playing);
 			waiting = FluentProvider.GetMessage(Waiting);
@@ -202,7 +220,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				noticeContainer.Get("PLAYTEST_AVAILABLE_LABEL").IsVisible = () => services.ModVersionStatus == ModVersionStatus.PlaytestAvailable;
 			}
 
-			var noticeWatcher = widget.Get<LogicTickerWidget>("NOTICE_WATCHER");
+			var noticeWatcher = widget.GetOrNull<LogicTickerWidget>("NOTICE_WATCHER");
 			if (noticeWatcher != null && noticeContainer != null)
 			{
 				var containerHeight = noticeContainer.Bounds.Height;
@@ -408,7 +426,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			lanGameLocations = [];
 			try
 			{
-				lanGameProbe = new Probe("OpenRALANGame");
+				lanGameProbe = new Probe("nuRA2LANGame");
 				lanGameProbe.BeaconsUpdated += locations => lanGameLocations = locations;
 				lanGameProbe.Start();
 			}
@@ -441,45 +459,51 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			searchStatus = SearchStatus.Fetching;
 
-			var queryURL = new HttpQueryBuilder(services.ServerList)
-			{
-				{ "protocol", GameServer.ProtocolVersion },
-				{ "engine", Game.EngineVersion },
-				{ "mod", Game.ModData.Manifest.Id },
-				{ "version", Game.ModData.Manifest.Metadata.Version }
-			}.ToString();
+			var queryRemote = !lanOnly && !string.IsNullOrEmpty(services.ServerList);
+			var queryURL = queryRemote
+				? new HttpQueryBuilder(services.ServerList)
+				{
+					{ "protocol", GameServer.ProtocolVersion },
+					{ "engine", Game.EngineVersion },
+					{ "mod", Game.ModData.Manifest.Id },
+					{ "version", Game.ModData.Manifest.Metadata.Version }
+				}.ToString()
+				: null;
 
 			Task.Run(async () =>
 			{
-				List<GameServer> games = null;
+				List<GameServer> games = queryRemote ? null : [];
 				activeQuery = true;
 
-				try
+				if (queryRemote)
 				{
-					var client = HttpClientFactory.Create();
-					var httpResponseMessage = await client.GetAsync(queryURL);
-					var result = await httpResponseMessage.Content.ReadAsStreamAsync();
-
-					var yaml = MiniYaml.FromStream(result, queryURL);
-					games = [];
-					foreach (var node in yaml)
+					try
 					{
-						try
+						var client = HttpClientFactory.Create();
+						var httpResponseMessage = await client.GetAsync(queryURL);
+						var result = await httpResponseMessage.Content.ReadAsStreamAsync();
+
+						var yaml = MiniYaml.FromStream(result, queryURL);
+						games = [];
+						foreach (var node in yaml)
 						{
-							var gs = new GameServer(node.Value);
-							if (gs.Address != null)
-								games.Add(gs);
-						}
-						catch
-						{
-							// Ignore any invalid games advertised.
+							try
+							{
+								var gs = new GameServer(node.Value);
+								if (gs.Address != null)
+									games.Add(gs);
+							}
+							catch
+							{
+								// Ignore any invalid games advertised.
+							}
 						}
 					}
-				}
-				catch (Exception e)
-				{
-					searchStatus = SearchStatus.Failed;
-					Log.Write("debug", $"Failed to query server list with exception: {e}");
+					catch (Exception e)
+					{
+						searchStatus = SearchStatus.Failed;
+						Log.Write("debug", $"Failed to query server list with exception: {e}");
+					}
 				}
 
 				var lanGames = new List<GameServer>();
@@ -674,7 +698,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				searchStatus = SearchStatus.Hidden;
 
 				// Search for any unknown maps
-				if (Game.Settings.Game.AllowDownloading)
+				if (Game.Settings.Game.AllowDownloading && !string.IsNullOrEmpty(services.MapRepository))
 					modData.MapCache.QueryRemoteMapDetails(services.MapRepository, games.Where(g => !Filtered(g)).Select(g => g.Map));
 
 				foreach (var row in rows)

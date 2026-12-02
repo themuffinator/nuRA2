@@ -25,7 +25,7 @@ notification-player-disconnected = { $player } has disconnected.
 notification-team-player-disconnected = { $player } (Team { $team }) has disconnected.
 notification-observer-disconnected = { $player } (Spectator) has disconnected.
 notification-unknown-map = Map was not found on server.
-notification-searching-map = Searching for map on the Resource Center...
+notification-searching-map = Searching map repository...
 notification-admin-change-configuration = Only the host can change the configuration.
 notification-changed-map = { $player } changed the map to { $map }.
 notification-hidden-map-has-been-previewed = This generated map has been previewed by the admin during creation.
@@ -77,7 +77,7 @@ notification-master-server-error = Master server communication failed.
 notification-game-offline = Game has not been advertised online.
 notification-no-port-forward = Server port is not accessible from the internet.
 notification-blacklisted-server-name = Server name contains a blacklisted word.
-notification-requires-authentication = Server requires players to have an OpenRA forum account.
+notification-requires-authentication = Server requires player authentication.
 notification-no-permission-to-join = You do not have permission to join this server.
 notification-slot-closed = Your slot was closed by the host.
 
@@ -215,9 +215,9 @@ menu-ingame =
     .load-game = Load Game
     .save-game = Save Game
     .music = Music
-    .settings = Settings
+    .settings = Options
     .return-to-map = Return to map
-    .resume = Resume
+    .resume = Resume Mission
     .save-map = Save Map
     .exit-map = Exit Map Editor
 
@@ -465,12 +465,6 @@ dialog-overwrite-save =
     .prompt = Overwrite { $file }?
     .confirm = Overwrite
 
-## MainMenuLogic
-label-loading-news = Loading news
-label-news-retrieval-failed = Failed to retrieve news: { $message }
-label-news-parsing-failed = Failed to parse news: { $message }
-label-author-datetime = by { $author } at { $datetime }
-
 ## MapChooserLogic
 label-all-maps = All Maps
 label-no-matches = No matches
@@ -485,13 +479,13 @@ label-map-size-medium = Medium
 label-map-size-small = Small
 label-map-searching-count =
     { $count ->
-        [one] Searching the OpenRA Resource Center for { $count } map...
-       *[other] Searching the OpenRA Resource Center for { $count } maps...
+        [one] Searching the map repository for { $count } map...
+       *[other] Searching the map repository for { $count } maps...
     }
 label-map-unavailable-count =
     { $count ->
-        [one] { $count } map was not found on the OpenRA Resource Center
-       *[other] { $count } maps were not found on the OpenRA Resource Center
+        [one] { $count } map was not found in the map repository
+       *[other] { $count } maps were not found in the map repository
     }
 
 notification-map-deletion-failed = Failed to delete map '{ $map }'. See the debug.log file for details.
@@ -521,8 +515,8 @@ button-mapchooser-generated-maps-tab = Generate Map
 dialog-no-video =
     .title = Video not installed
     .prompt =
-        The game videos can be installed from the
-        "Manage Content" menu.
+        The game videos can be installed from
+        Extras > Manage Content.
     .cancel = Back
 
 dialog-cant-play-video =
@@ -649,6 +643,8 @@ label-players-online-count =
 
 label-search-status-failed = Failed to query server list.
 label-search-status-no-games = No games found. Try changing filters.
+label-search-status-no-lan-games = No local network games found.
+label-search-status-no-master-server = No online master server is configured. Use Direct IP or Create Server.
 label-no-server-selected = No Server Selected
 
 label-map-status-searching = Searching...

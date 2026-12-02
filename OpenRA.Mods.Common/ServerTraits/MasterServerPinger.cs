@@ -144,14 +144,25 @@ namespace OpenRA.Mods.Common.Server
 
 		void UpdateMasterServer(S server, string postData)
 		{
+			var endpoint = server.ModData.GetOrCreate<WebServices>().ServerAdvertise;
+			if (string.IsNullOrEmpty(endpoint))
+			{
+				if (isInitialPing)
+				{
+					isInitialPing = false;
+					lock (masterServerMessagesLock)
+						masterServerMessages.Enqueue(GameOffline);
+				}
+
+				return;
+			}
+
 			isBusy = true;
 
 			Task.Run(async () =>
 			{
 				try
 				{
-					var endpoint = server.ModData.GetOrCreate<WebServices>().ServerAdvertise;
-
 					var client = HttpClientFactory.Create();
 					var response = await client.PostAsync(endpoint, new StringContent(postData));
 
@@ -207,7 +218,7 @@ namespace OpenRA.Mods.Common.Server
 			try
 			{
 				lanGameBeacon?.Stop();
-				lanGameBeacon = new Beacon("OpenRALANGame", LanAdvertisePort);
+				lanGameBeacon = new Beacon("nuRA2LANGame", LanAdvertisePort);
 			}
 			catch (Exception ex)
 			{

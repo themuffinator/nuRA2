@@ -118,8 +118,10 @@ Assemblies: OpenRA.Mods.Common.dll, OpenRA.Mods.Cnc.dll, OpenRA.Mods.RA2.dll
 ChromeLayout:
 	common|chrome/assetbrowser.yaml
 	ra2|chrome/ingame-player.yaml
-	common|chrome/mainmenu.yaml
-	common|chrome/mainmenu-prompts.yaml
+	ra2|chrome/mainmenu.yaml
+	ra2|chrome/mainmenu-prompts.yaml
+	ra2|chrome/campaign.yaml
+	ra2|chrome/movies.yaml
 	common|chrome/ingame-infoobjectives.yaml
 	common|chrome/ingame-infostats.yaml
 	common|chrome/musicplayer.yaml
@@ -129,7 +131,7 @@ ChromeLayout:
 	common|chrome/ingame-chat.yaml
 	common|chrome/ingame-transients.yaml
 	common|chrome/ingame-fmvplayer.yaml
-	common|chrome/ingame-menu.yaml
+	ra2|chrome/ingame-menu.yaml
 	common|chrome/ingame-info.yaml
 	common|chrome/ingame-info-lobby-options.yaml
 	common|chrome/ingame-infoscripterror.yaml
@@ -138,24 +140,24 @@ ChromeLayout:
 	common|chrome/ingame-debug-hpf.yaml
 	common|chrome/ingame-perf.yaml
 	common|chrome/ingame-infochat.yaml
-	common|chrome/settings.yaml
-	common|chrome/settings-gameplay.yaml
+	ra2|chrome/settings.yaml
+	ra2|chrome/settings-gameplay.yaml
 	common|chrome/settings-display.yaml
 	common|chrome/settings-audio.yaml
 	common|chrome/settings-input.yaml
 	common|chrome/settings-hotkeys.yaml
-	common|chrome/settings-advanced.yaml
+	ra2|chrome/settings-advanced.yaml
 	common|chrome/credits.yaml
 	common|chrome/lobby.yaml
 	common|chrome/lobby-players.yaml
 	common|chrome/lobby-options.yaml
 	common|chrome/lobby-music.yaml
 	common|chrome/lobby-mappreview.yaml
-	common|chrome/lobby-servers.yaml
+	ra2|chrome/lobby-servers.yaml
 	common|chrome/lobby-kickdialogs.yaml
-	common|chrome/multiplayer-browser.yaml
+	ra2|chrome/multiplayer-browser.yaml
 	common|chrome/multiplayer-browserpanels.yaml
-	common|chrome/multiplayer-createserver.yaml
+	ra2|chrome/multiplayer-createserver.yaml
 	common|chrome/multiplayer-directconnect.yaml
 	common|chrome/map-chooser.yaml
 	common|chrome/connection.yaml
@@ -163,14 +165,30 @@ ChromeLayout:
 	common|chrome/missionbrowser.yaml
 	common|chrome/confirmation-dialogs.yaml
 	common|chrome/color-picker.yaml
-	common|chrome/dropdowns.yaml
+	ra2|chrome/dropdowns.yaml
 	common|chrome/editor.yaml
-	common|chrome/playerprofile.yaml
 	common|chrome/gamesave-browser.yaml
-	common|chrome/load-game-browser.yaml
+	ra2|chrome/load-game-browser.yaml
 	common|chrome/gamesave-loading.yaml
 	common|chrome/ingame-debuginfo.yaml
 	common|chrome/text-notifications.yaml
+
+ModCredits:
+	ModTabTitle: nuRA2
+	ModCreditsFile: ra2|CREDITS
+	EngineCreditsFile: ^EngineDir|AUTHORS
+
+WebServices:
+	ServerList:
+	ServerAdvertise:
+	MapRepository:
+	GameNews:
+	VersionCheck:
+
+PlayerDatabase:
+	Forum:
+	Profile:
+	Link:
 
 Weapons:
 	ra2|weapons/bullets.yaml

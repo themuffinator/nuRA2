@@ -256,6 +256,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			gameTemplate = panel.Get<ScrollItemWidget>("GAME_TEMPLATE");
 			dateHeaderTemplate = panel.Get<ScrollItemWidget>("DATE_HEADER");
 
+			var noSavesLabel = panel.GetOrNull<LabelWidget>("NO_SAVES_LABEL");
+			if (noSavesLabel != null)
+				noSavesLabel.IsVisible = () => saves.Count == 0;
+
 			SetupFilters();
 			SetupManagement(onExit);
 
@@ -706,6 +710,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				var saveListLabel = saveListContainer.GetOrNull<LabelWidget>("SAVE_LIST_LABEL");
 				if (saveListLabel != null)
 					saveListLabel.Bounds.Width += widthDelta;
+
+				var noSavesLabel = saveListContainer.GetOrNull<LabelWidget>("NO_SAVES_LABEL");
+				if (noSavesLabel != null)
+					noSavesLabel.Bounds.Width += widthDelta;
 
 				gameList.Bounds.Width += widthDelta;
 

@@ -1,0 +1,203 @@
+Background@CAMPAIGN_PANEL:
+	Logic: RA2CampaignLogic
+	X: (WINDOW_WIDTH - WIDTH) / 2
+	Y: (WINDOW_HEIGHT - HEIGHT) / 2
+	Width: 740
+	Height: 500
+	Children:
+		Label@CAMPAIGN_TITLE:
+			Y: 18
+			Width: PARENT_WIDTH
+			Height: 25
+			Text: label-ra2-campaign-title
+			Align: Center
+			Font: Bold
+		Container@CAMPAIGN_SELECTOR:
+			X: 20
+			Y: 54
+			Width: 235
+			Height: PARENT_HEIGHT - 114
+			Children:
+				Button@ALLIED_CAMPAIGN_BUTTON:
+					Y: 0
+					Width: PARENT_WIDTH
+					Height: 44
+					IgnoreChildMouseOver: true
+					Children:
+						Image@FLAG:
+							X: 12
+							Y: 14
+							Width: 30
+							Height: 15
+							ImageCollection: flags
+							ImageName: america
+						Label@LABEL:
+							X: 52
+							Width: PARENT_WIDTH - 60
+							Height: PARENT_HEIGHT
+							Font: Bold
+							Text: button-ra2-campaign-allied
+				Button@SOVIET_CAMPAIGN_BUTTON:
+					Y: 54
+					Width: PARENT_WIDTH
+					Height: 44
+					IgnoreChildMouseOver: true
+					Children:
+						Image@FLAG:
+							X: 12
+							Y: 14
+							Width: 30
+							Height: 15
+							ImageCollection: flags
+							ImageName: russia
+						Label@LABEL:
+							X: 52
+							Width: PARENT_WIDTH - 60
+							Height: PARENT_HEIGHT
+							Font: Bold
+							Text: button-ra2-campaign-soviet
+				Button@BOOTCAMP_BUTTON:
+					Y: 108
+					Width: PARENT_WIDTH
+					Height: 44
+					IgnoreChildMouseOver: true
+					Children:
+						Image@FLAG:
+							X: 12
+							Y: 14
+							Width: 30
+							Height: 15
+							ImageCollection: flags
+							ImageName: random-allies
+						Label@LABEL:
+							X: 52
+							Width: PARENT_WIDTH - 60
+							Height: PARENT_HEIGHT
+							Font: Bold
+							Text: button-ra2-campaign-bootcamp
+				Background@DIFFICULTY_HEADER:
+					Y: 174
+					Width: PARENT_WIDTH
+					Height: 13
+					Background: separator
+					ClickThrough: true
+					Children:
+						Label@LABEL:
+							Width: PARENT_WIDTH
+							Height: PARENT_HEIGHT
+							Font: TinyBold
+							Align: Center
+							Text: label-ra2-campaign-difficulty
+				Button@DIFFICULTY_EASY:
+					X: 0
+					Y: 196
+					Width: 75
+					Height: 26
+					Font: Bold
+					Text: button-ra2-difficulty-easy
+				Button@DIFFICULTY_NORMAL:
+					X: 80
+					Y: 196
+					Width: 75
+					Height: 26
+					Font: Bold
+					Text: button-ra2-difficulty-normal
+				Button@DIFFICULTY_HARD:
+					X: 160
+					Y: 196
+					Width: 75
+					Height: 26
+					Font: Bold
+					Text: button-ra2-difficulty-hard
+				Background@MISSIONS_HEADER:
+					Y: 244
+					Width: PARENT_WIDTH
+					Height: 13
+					Background: separator
+					ClickThrough: true
+					Children:
+						Label@LABEL:
+							Width: PARENT_WIDTH
+							Height: PARENT_HEIGHT
+							Font: TinyBold
+							Align: Center
+							Text: label-missions-title
+				Button@MISSION_BROWSER_BUTTON:
+					Y: 266
+					Width: PARENT_WIDTH
+					Height: 30
+					Font: Bold
+					Text: button-ra2-campaign-mission-browser
+					TooltipContainer: TOOLTIP_CONTAINER
+					TooltipTemplate: SIMPLE_TOOLTIP
+		Background@CAMPAIGN_DETAILS:
+			X: 270
+			Y: 54
+			Width: 450
+			Height: PARENT_HEIGHT - 114
+			Background: dialog3
+			Children:
+				Image@CAMPAIGN_FLAG:
+					X: 16
+					Y: 19
+					Width: 30
+					Height: 15
+					ImageCollection: flags
+					ImageName: america
+				Label@SELECTED_CAMPAIGN_NAME:
+					X: 56
+					Y: 14
+					Width: PARENT_WIDTH - 72
+					Height: 25
+					Font: MediumBold
+				Label@SELECTED_CAMPAIGN_SUBTITLE:
+					X: 16
+					Y: 48
+					Width: PARENT_WIDTH - 32
+					Height: 20
+					Font: Bold
+				ScrollPanel@BRIEFING_SCROLLPANEL:
+					X: 14
+					Y: 76
+					Width: PARENT_WIDTH - 28
+					Height: 212
+					TopBottomSpacing: 6
+					Children:
+						Label@CAMPAIGN_BRIEFING:
+							X: 8
+							Width: PARENT_WIDTH - 40
+							VAlign: Top
+							Font: Regular
+				Background@STATUS_BOX:
+					X: 14
+					Y: 298
+					Width: PARENT_WIDTH - 28
+					Height: 74
+					Background: dialog4
+					Children:
+						Label@CAMPAIGN_STATUS:
+							X: 10
+							Y: 8
+							Width: PARENT_WIDTH - 20
+							Height: PARENT_HEIGHT - 16
+							VAlign: Top
+							Font: Small
+		Button@START_CAMPAIGN_BUTTON:
+			X: PARENT_WIDTH - 140 - 150
+			Y: PARENT_HEIGHT - 45
+			Width: 140
+			Height: 25
+			Text: button-ra2-campaign-start
+			Font: Bold
+			Key: return
+			TooltipContainer: TOOLTIP_CONTAINER
+			TooltipTemplate: SIMPLE_TOOLTIP
+		Button@BACK_BUTTON:
+			X: PARENT_WIDTH - 140
+			Y: PARENT_HEIGHT - 45
+			Width: 120
+			Height: 25
+			Text: button-back
+			Font: Bold
+			Key: escape
+		TooltipContainer@TOOLTIP_CONTAINER:

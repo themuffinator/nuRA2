@@ -623,7 +623,7 @@ namespace OpenRA.Server
 					client.Fingerprint = handshake.Fingerprint;
 					CompleteConnection();
 				}
-				else if (!string.IsNullOrEmpty(handshake.Fingerprint) && !string.IsNullOrEmpty(handshake.AuthSignature))
+				else if (!string.IsNullOrEmpty(playerDatabase?.Profile) && !string.IsNullOrEmpty(handshake.Fingerprint) && !string.IsNullOrEmpty(handshake.AuthSignature))
 				{
 					Task.Run(async () =>
 					{

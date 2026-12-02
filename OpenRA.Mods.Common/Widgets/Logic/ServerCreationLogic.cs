@@ -57,16 +57,18 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		readonly LabelWidget noticesLabelA, noticesLabelB, noticesLabelC;
 		readonly Action onCreate;
 		readonly Action onExit;
+		readonly bool canAdvertiseOnline;
 		MapPreview map = MapCache.UnknownMap;
 		bool advertiseOnline;
 
 		[ObjectCreator.UseCtor]
-		public ServerCreationLogic(Widget widget, ModData modData, Action onExit, Action openLobby)
+		public ServerCreationLogic(Widget widget, ModData modData, Action onExit, Action openLobby, bool lanOnly)
 		{
 			panel = widget;
 			this.modData = modData;
 			onCreate = openLobby;
 			this.onExit = onExit;
+			canAdvertiseOnline = !lanOnly && !string.IsNullOrEmpty(modData.GetOrCreate<WebServices>().ServerAdvertise);
 
 			var settings = Game.Settings;
 
@@ -121,15 +123,23 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			panel.Get<TextFieldWidget>("LISTEN_PORT").Text = settings.Server.ListenPort.ToString(NumberFormatInfo.CurrentInfo);
 
-			advertiseOnline = Game.Settings.Server.AdvertiseOnline;
+			advertiseOnline = canAdvertiseOnline && Game.Settings.Server.AdvertiseOnline;
 
-			var advertiseCheckbox = panel.Get<CheckboxWidget>("ADVERTISE_CHECKBOX");
-			advertiseCheckbox.IsChecked = () => advertiseOnline;
-			advertiseCheckbox.OnClick = () =>
+			var advertiseCheckbox = panel.GetOrNull<CheckboxWidget>("ADVERTISE_CHECKBOX");
+			if (advertiseCheckbox != null)
 			{
-				advertiseOnline ^= true;
-				BuildNotices();
-			};
+				advertiseCheckbox.IsVisible = () => canAdvertiseOnline;
+				advertiseCheckbox.IsDisabled = () => !canAdvertiseOnline;
+				advertiseCheckbox.IsChecked = () => advertiseOnline;
+				advertiseCheckbox.OnClick = () =>
+				{
+					if (!canAdvertiseOnline)
+						return;
+
+					advertiseOnline ^= true;
+					BuildNotices();
+				};
+			}
 
 			var passwordField = panel.GetOrNull<PasswordFieldWidget>("PASSWORD");
 			if (passwordField != null)
@@ -223,13 +233,15 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			// Save new settings.
 			Game.Settings.Server.Name = name;
 			Game.Settings.Server.ListenPort = listenPort;
-			Game.Settings.Server.AdvertiseOnline = advertiseOnline;
+			if (canAdvertiseOnline)
+				Game.Settings.Server.AdvertiseOnline = advertiseOnline;
 			Game.Settings.Server.Map = map.Uid;
 			Game.Settings.Server.Password = password;
 			Game.Settings.Save();
 
 			// Take a copy so that subsequent changes don't affect the server.
 			var settings = Game.Settings.Server.Clone();
+			settings.AdvertiseOnline = advertiseOnline;
 
 			// Create and join the server.
 			try

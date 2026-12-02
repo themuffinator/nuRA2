@@ -707,7 +707,9 @@ namespace OpenRA
 
 		public void Install(string mapRepositoryUrl)
 		{
-			if ((Status != MapStatus.DownloadError && Status != MapStatus.DownloadAvailable) || !Game.Settings.Game.AllowDownloading)
+			if (string.IsNullOrEmpty(mapRepositoryUrl)
+				|| (Status != MapStatus.DownloadError && Status != MapStatus.DownloadAvailable)
+				|| !Game.Settings.Game.AllowDownloading)
 				return;
 
 			innerData.Status = MapStatus.Downloading;

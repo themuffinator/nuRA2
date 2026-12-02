@@ -16,6 +16,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 {
 	public class AdvancedSettingsLogic : ChromeLogic
 	{
+		readonly ModData modData;
 		readonly DebugSettings debugSettings;
 		readonly GameSettings gameSettings;
 		readonly ServerSettings serverSettings;
@@ -24,6 +25,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		[ObjectCreator.UseCtor]
 		public AdvancedSettingsLogic(ModData modData, SettingsLogic settingsLogic, string panelID, string label)
 		{
+			this.modData = modData;
 			debugSettings = modData.GetSettings<DebugSettings>();
 			gameSettings = modData.GetSettings<GameSettings>();
 			serverSettings = modData.GetSettings<ServerSettings>();
@@ -39,13 +41,27 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			SettingsUtils.BindCheckboxPref(panel, "NAT_DISCOVERY", serverSettings, "DiscoverNatDevices");
 			SettingsUtils.BindCheckboxPref(panel, "PERFTEXT_CHECKBOX", debugSettings, "PerfText");
 			SettingsUtils.BindCheckboxPref(panel, "PERFGRAPH_CHECKBOX", debugSettings, "PerfGraph");
-			SettingsUtils.BindCheckboxPref(panel, "FETCH_NEWS_CHECKBOX", gameSettings, "FetchNews");
-			SettingsUtils.BindCheckboxPref(panel, "SENDSYSINFO_CHECKBOX", debugSettings, "SendSystemInformation");
-			SettingsUtils.BindCheckboxPref(panel, "CHECK_VERSION_CHECKBOX", debugSettings, "CheckVersion");
-			SettingsUtils.BindCheckboxPref(panel, "ENABLE_DISCORD_SERVICE", gameSettings, "EnableDiscordService");
 
-			var ssi = panel.Get<CheckboxWidget>("SENDSYSINFO_CHECKBOX");
-			ssi.IsDisabled = () => !gameSettings.FetchNews;
+			if (panel.GetOrNull<CheckboxWidget>("FETCH_NEWS_CHECKBOX") != null)
+				SettingsUtils.BindCheckboxPref(panel, "FETCH_NEWS_CHECKBOX", gameSettings, "FetchNews");
+
+			var ssi = panel.GetOrNull<CheckboxWidget>("SENDSYSINFO_CHECKBOX");
+			if (ssi != null)
+			{
+				SettingsUtils.BindCheckboxPref(panel, "SENDSYSINFO_CHECKBOX", debugSettings, "SendSystemInformation");
+				ssi.IsDisabled = () => !gameSettings.FetchNews;
+			}
+
+			if (panel.GetOrNull<CheckboxWidget>("CHECK_VERSION_CHECKBOX") != null)
+				SettingsUtils.BindCheckboxPref(panel, "CHECK_VERSION_CHECKBOX", debugSettings, "CheckVersion");
+
+			var discordContainer = panel.GetOrNull("ENABLE_DISCORD_SERVICE_CONTAINER");
+			if (panel.GetOrNull<CheckboxWidget>("ENABLE_DISCORD_SERVICE") != null)
+			{
+				SettingsUtils.BindCheckboxPref(panel, "ENABLE_DISCORD_SERVICE", gameSettings, "EnableDiscordService");
+				if (discordContainer != null)
+					discordContainer.IsVisible = () => modData.GetOrNull<DiscordService>() != null;
+			}
 
 			// Developer
 			SettingsUtils.BindCheckboxPref(panel, "BOTDEBUG_CHECKBOX", debugSettings, "BotDebug");

@@ -1,0 +1,314 @@
+Container@MAINMENU:
+	Logic: RA2MainMenuLogic
+	Children:
+		LogicKeyListener@GLOBAL_KEYHANDLER:
+			Logic: MusicHotkeyLogic, ScreenshotHotkeyLogic, MuteHotkeyLogic
+				StopMusicKey: StopMusic
+				PauseMusicKey: PauseMusic
+				PrevMusicKey: PrevMusic
+				NextMusicKey: NextMusic
+				TakeScreenshotKey: TakeScreenshot
+				MuteAudioKey: ToggleMute
+		LogicKeyListener@EXIT_KEYHANDLER:
+		Background@BORDER:
+			Background: mainmenu-border
+			X: 0 - 15
+			Y: 0 - 15
+			Width: WINDOW_WIDTH + 30
+			Height: WINDOW_HEIGHT + 30
+		Container@BRAND_HEADER:
+			X: 40
+			Y: 36
+			Width: 256
+			Height: 320
+			Children:
+				Image@LOGO:
+					X: 0
+					Y: 0
+					ImageCollection: logos
+					ImageName: logo
+				Label@GAME_TITLE:
+					X: 0
+					Y: 262
+					Width: 256
+					Height: 26
+					Align: Center
+					Font: MediumBold
+					Contrast: true
+					Text: label-ra2-mainmenu-subtitle
+				Label@VERSION_LABEL:
+					Logic: VersionLabelLogic
+					X: 0
+					Y: 290
+					Width: 256
+					Height: 22
+					Align: Center
+					Font: Small
+					Contrast: true
+		Container@MENUS:
+			X: WINDOW_WIDTH - WIDTH - 45
+			Y: (WINDOW_HEIGHT - HEIGHT) / 2
+			Width: 230
+			Height: 366
+			Children:
+				Background@MAIN_MENU:
+					Width: PARENT_WIDTH
+					Height: PARENT_HEIGHT
+					Children:
+						Label@MAINMENU_LABEL_TITLE:
+							X: 0
+							Y: 18
+							Width: PARENT_WIDTH
+							Height: 28
+							Text: label-ra2-main-menu-title
+							Align: Center
+							Font: Bold
+						Button@SINGLEPLAYER_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 54
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-singleplayer
+							Font: Bold
+						Button@INTERNET_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 92
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-internet
+							Font: Bold
+						Button@NETWORK_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 130
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-network
+							Font: Bold
+						Button@SETTINGS_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 168
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-options
+							Font: Bold
+						Button@MOVIES_CREDITS_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 206
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-movies-credits
+							Font: Bold
+						Button@EXTRAS_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 244
+							Width: 180
+							Height: 30
+							Text: button-extras-title
+							Font: Bold
+						Button@QUIT_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 310
+							Width: 180
+							Height: 30
+							Text: button-ra2-main-exit
+							Font: Bold
+				Background@SINGLEPLAYER_MENU:
+					Width: PARENT_WIDTH
+					Height: PARENT_HEIGHT
+					Children:
+						Label@SINGLEPLAYER_MENU_TITLE:
+							X: 0
+							Y: 18
+							Width: PARENT_WIDTH
+							Height: 28
+							Text: button-ra2-main-singleplayer
+							Align: Center
+							Font: Bold
+						Button@NEW_CAMPAIGN_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 54
+							Width: 180
+							Height: 30
+							Text: button-ra2-single-new-campaign
+							Font: Bold
+						Button@LOAD_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 92
+							Width: 180
+							Height: 30
+							Text: button-ra2-single-load-saved-game
+							Font: Bold
+						Button@SKIRMISH_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 130
+							Width: 180
+							Height: 30
+							Text: button-singleplayer-menu-skirmish
+							Font: Bold
+						Button@REPLAYS_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 168
+							Width: 180
+							Height: 30
+							Text: button-extras-menu-replays
+							Font: Bold
+						Button@BACK_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Key: escape
+							Y: 310
+							Width: 180
+							Height: 30
+							Text: button-back
+							Font: Bold
+				Background@MOVIES_CREDITS_MENU:
+					Width: PARENT_WIDTH
+					Height: PARENT_HEIGHT
+					Children:
+						Label@MOVIES_CREDITS_MENU_TITLE:
+							X: 0
+							Y: 18
+							Width: PARENT_WIDTH
+							Height: 28
+							Text: button-ra2-main-movies-credits
+							Align: Center
+							Font: Bold
+						Button@PLAY_MOVIES_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 54
+							Width: 180
+							Height: 30
+							Text: button-ra2-movies-play-movies
+							Font: Bold
+						Button@MUSIC_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 92
+							Width: 180
+							Height: 30
+							Text: label-music-title
+							Font: Bold
+						Button@CREDITS_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 130
+							Width: 180
+							Height: 30
+							Text: button-ra2-movies-view-credits
+							Font: Bold
+						Button@BACK_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Key: escape
+							Y: 310
+							Width: 180
+							Height: 30
+							Text: button-back
+							Font: Bold
+				Background@EXTRAS_MENU:
+					Width: PARENT_WIDTH
+					Height: PARENT_HEIGHT
+					Children:
+						Label@EXTRAS_MENU_TITLE:
+							X: 0
+							Y: 18
+							Width: PARENT_WIDTH
+							Height: 28
+							Text: button-extras-title
+							Align: Center
+							Font: Bold
+						Button@MAP_EDITOR_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 54
+							Width: 180
+							Height: 30
+							Text: label-map-editor-title
+							Font: Bold
+						Button@ASSETBROWSER_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 92
+							Width: 180
+							Height: 30
+							Text: button-extras-menu-assetbrowser
+							Font: Bold
+						Button@CONTENT_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 130
+							Width: 180
+							Height: 30
+							Text: button-main-menu-content
+							Font: Bold
+						Button@BACK_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Key: escape
+							Y: 310
+							Width: 180
+							Height: 30
+							Text: button-back
+							Font: Bold
+				Background@MAP_EDITOR_MENU:
+					Width: PARENT_WIDTH
+					Height: PARENT_HEIGHT
+					Children:
+						Label@MAP_EDITOR_MENU_TITLE:
+							X: 0
+							Y: 18
+							Width: PARENT_WIDTH
+							Height: 28
+							Text: label-map-editor-title
+							Align: Center
+							Font: Bold
+						Button@NEW_MAP_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 54
+							Width: 180
+							Height: 30
+							Text: button-map-editor-new-map
+							Font: Bold
+						Button@LOAD_MAP_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 92
+							Width: 180
+							Height: 30
+							Text: button-map-editor-load-map
+							Font: Bold
+						Button@BACK_BUTTON:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Key: escape
+							Y: 310
+							Width: 180
+							Height: 30
+							Text: button-back
+							Font: Bold
+		Background@STATUS_BAR:
+			Background: dialog4
+			X: 40
+			Y: WINDOW_HEIGHT - 48
+			Width: WINDOW_WIDTH - 80
+			Height: 28
+			Children:
+				Label@STATUS_TEXT:
+					X: 14
+					Y: 2
+					Width: PARENT_WIDTH - 28
+					Height: 24
+					Align: Left
+					Font: Regular
+		Container@PERFORMANCE_INFO:
+			Logic: PerfDebugLogic
+			Children:
+				Label@PERF_TEXT:
+					X: 40
+					Y: WINDOW_HEIGHT - 96
+					Width: 170
+					Height: 40
+					Contrast: true
+				Background@GRAPH_BG:
+					ClickThrough: true
+					Background: dialog4
+					X: 40
+					Y: WINDOW_HEIGHT - 314
+					Width: 210
+					Height: 210
+					Children:
+						PerfGraph@GRAPH:
+							X: 5
+							Y: 5
+							Width: 200
+							Height: 200

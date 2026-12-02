@@ -18,21 +18,36 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 {
 	public class MultiplayerLogic : ChromeLogic
 	{
+		[FluentReference]
+		const string InternetTitle = "label-internet-title";
+
+		[FluentReference]
+		const string NetworkTitle = "label-network-title";
+
 		static readonly Action DoNothing = () => { };
 
 		readonly Action onStart;
 		readonly Action onExit;
+		readonly bool lanOnly;
 		readonly ServerListLogic serverListLogic;
 
 		[ObjectCreator.UseCtor]
-		public MultiplayerLogic(Widget widget, ModData modData, Action onStart, Action onExit, ConnectionTarget directConnectEndPoint)
+		public MultiplayerLogic(Widget widget, ModData modData, Action onStart, Action onExit, ConnectionTarget directConnectEndPoint, bool lanOnly)
 		{
 			// MultiplayerLogic is a superset of the ServerListLogic
 			// but cannot be a direct subclass because it needs to pass object-level state to the constructor
-			serverListLogic = new ServerListLogic(widget, modData, Join);
+			serverListLogic = new ServerListLogic(widget, modData, Join, lanOnly);
 
 			this.onStart = onStart;
 			this.onExit = onExit;
+			this.lanOnly = lanOnly;
+
+			var title = widget.GetOrNull<LabelWidget>("TITLE");
+			if (title != null)
+			{
+				var titleText = FluentProvider.GetMessage(lanOnly ? NetworkTitle : InternetTitle);
+				title.GetText = () => titleText;
+			}
 
 			var directConnectButton = widget.Get<ButtonWidget>("DIRECTCONNECT_BUTTON");
 			directConnectButton.OnClick = () =>
@@ -51,7 +66,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				Ui.OpenWindow("MULTIPLAYER_CREATESERVER_PANEL", new WidgetArgs
 				{
 					{ "openLobby", OpenLobby },
-					{ "onExit", DoNothing }
+					{ "onExit", DoNothing },
+					{ "lanOnly", lanOnly }
 				});
 			};
 
@@ -92,6 +108,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					{ "onStart", onStart },
 					{ "onExit", onExit },
 					{ "directConnectEndPoint", null },
+					{ "lanOnly", lanOnly },
 				});
 
 				Game.Disconnect();

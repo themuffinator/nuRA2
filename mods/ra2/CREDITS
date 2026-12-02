@@ -1,30 +1,17 @@
-nuRA2 is created and maintained by:
-* themuffinator (DarkMatter Productions)
+nuRA2 — Command & Conquer: Red Alert 2 & Yuri's Revenge
 
-Built on the open-source engine and Red Alert 2 foundation by:
-* The OpenRA Developers and Contributors
-* The OpenRA Red Alert 2 Mod Authors:
-  * Lukas Franke (abcdefg30)
-  * Taryn Hill (Phrohdoh)
-  * Matthias Mailänder (Mailaender)
-  * 4StarGeneral
-  * Atomic_Noodles
-  * bvandenbogaard
-  * cookgreen
-  * Dasfonia
-  * DnAp
-  * drifthat
-  * EngineGuy
-  * forcecore
-  * GrayHatter
-  * Gyula Zimmermann (Graion Dilach)
-  * Iamgoofball (AndrewJacksonThe2nd)
-  * Mustafa Alperen Seki (MustaphaTR)
-  * Sean Hunt (coppro)
-  * Sebastien Kerguen (xanax)
-  * ShikiSuen
-  * tomsons26
-  * torleif
+Project Author & Maintainer:
+    * themuffinator (DarkMatter Productions)
 
-Original game:
-* Westwood Studios & Electronic Arts — Command & Conquer: Red Alert 2 (2000) and Yuri's Revenge (2001)
+Original Game:
+    * Westwood Studios and Electronic Arts
+    Creators of Command & Conquer: Red Alert 2 (2000) and Yuri's Revenge (2001).
+
+Upstream Engine & Mod Foundations:
+    * The OpenRA Developers and Contributors
+    Core engine, C&C file format loaders, platform backend, and tooling. See the OpenRA tab for the complete upstream contributor list.
+
+    * The OpenRA Red Alert 2 Mod Authors
+    Foundational Red Alert 2 traits, rules, sequences, palettes, audio mappings, and map importer.
+
+nuRA2 is free software licensed under the GNU General Public License v3.0. Retail Red Alert 2 and Yuri's Revenge game assets are never shipped and are loaded locally from your owned installation.
