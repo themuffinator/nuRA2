@@ -903,6 +903,61 @@ def main() -> int:
         asset_id="apoc",
     )
 
+    # Unit 3: Soviet Rhino Heavy Tank (htnk -> htnk/htnktur/htnkbarl)
+    if (ref_dir / "htnk.vxl").exists():
+        results["htnk"] = extract_unit_reference(
+            ref_dir=ref_dir,
+            parts=[("body", "htnk"), ("turret", "htnktur"), ("barrel", "htnkbarl")],
+            pal_path=pal,
+            team_name="soviet_red",
+            out_dir=out_dir / "htnk",
+            asset_id="htnk",
+        )
+
+    # Unit 4: Allied Prism Tank (sref -> sref/sreftur)
+    if (ref_dir / "sref.vxl").exists():
+        results["sref"] = extract_unit_reference(
+            ref_dir=ref_dir,
+            parts=[("body", "sref"), ("turret", "sreftur")],
+            pal_path=pal,
+            team_name="allied_blue",
+            out_dir=out_dir / "sref",
+            asset_id="sref",
+        )
+
+    # Unit 5: Allied Infantry Fighting Vehicle (fv -> fv/fvtur)
+    if (ref_dir / "fv.vxl").exists():
+        results["fv"] = extract_unit_reference(
+            ref_dir=ref_dir,
+            parts=[("body", "fv"), ("turret", "fvtur")],
+            pal_path=pal,
+            team_name="allied_blue",
+            out_dir=out_dir / "fv",
+            asset_id="fv",
+        )
+
+    # Unit 6: Soviet V3 Rocket Launcher (v3 -> v3)
+    if (ref_dir / "v3.vxl").exists():
+        results["v3"] = extract_unit_reference(
+            ref_dir=ref_dir,
+            parts=[("body", "v3")],
+            pal_path=pal,
+            team_name="soviet_red",
+            out_dir=out_dir / "v3",
+            asset_id="v3",
+        )
+
+    # Unit 7: Soviet Kirov Airship (zep -> zep)
+    if (ref_dir / "zep.vxl").exists():
+        results["zep"] = extract_unit_reference(
+            ref_dir=ref_dir,
+            parts=[("body", "zep")],
+            pal_path=pal,
+            team_name="soviet_red",
+            out_dir=out_dir / "zep",
+            asset_id="zep",
+        )
+
     # Civilian Building 1: Barn (cabarn02, 2x2 — uses unittem.pal neutral)
     if (ref_dir / "ctbarn02.shp").exists():
         results["cabarn02"] = composite_building_reference(
