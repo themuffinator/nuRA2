@@ -31,6 +31,7 @@ This file describes project goals, engineering rules, local references, and upst
 - **Optional 3D mode must never break Classic mode.** Classic 2D/isometric rendering remains a first-class, switchable presentation mode. Any 3D renderer work must keep classic presentation intact and verifiable.
 - **Never commit retail assets or proprietary code.** Do not commit `.mix`, `.bag`, `.idx`, `.bik`, extracted `.shp`/`.vxl`/`.wav`/`.aud` retail assets, original campaign maps, or decompiled/leaked proprietary code. Local retail installations and reverse-engineering repositories are reference-only.
 - **No AI attribution in git history.** Never include an AI, agent, or assistant as a co-author (`Co-Authored-By:`) or attribute authorship to an AI/agent in git commits, comments, or PRs.
+- **Commit your hunks after each major task completion.** After finishing and verifying each major task, stage and commit only the hunks/files belonging to that task (never sweeping in unrelated or in-progress working-tree changes) with a clear commit message.
 - Always consider cross-platform compatibility (Windows x64, Linux x64, macOS arm64/x64) for all engine, shader, audio, path, and script changes.
 
 ### Code Quality & Localization
