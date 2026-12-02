@@ -37,3 +37,11 @@ shad:
 zep:
 	icon:
 		Filename: zepicon.shp
+
+v3rocket:
+	icon:
+		Filename: xxicon.shp
+
+dmisl:
+	icon:
+		Filename: xxicon.shp

@@ -25,6 +25,7 @@ engineer:
 	InstantlyRepairs:
 	RepairsBridges:
 		RepairNotification: BridgeRepaired
+	DefusesIvanBomb:
 	Captures:
 		CaptureTypes: building, husk
 	RevealsShroud:
@@ -87,6 +88,7 @@ dog:
 	AttackLeap:
 		Voice: Attack
 		PauseOnCondition: attacking || attack-cooldown
+	ClearsGarrison:
 	AutoTarget:
 		InitialStance: AttackAnything
 	AutoTargetPriority@DEFAULT:
@@ -153,9 +155,11 @@ e1:
 		CustomPipType: green
 	Armament@garrison:
 		Name: garrison
-		Turret: garrison
 		Weapon: AlliedOccupyW
 		RequiresCondition: in-garrison
+	DamageMultiplier@deployed:
+		Modifier: 50
+		RequiresCondition: deployed
 	RevealsShroud:
 		Range: 5c0
 	AttackFrontal:
@@ -293,7 +297,9 @@ spy:
 	Selectable:
 		Bounds: 579, 1351, -24, -386
 	Health:
-		HP: 25
+		HP: 100
+	Armor:
+		Type: Flak
 	RevealsShroud:
 		Range: 9c0
 	Passenger:
@@ -301,6 +307,7 @@ spy:
 	TakeCover:
 	Disguise:
 		DisguisedCondition: disguise
+		Cursor: disguise
 	Infiltrates:
 		Types: SpyInfiltrate
 		Notification: BuildingInfiltrated
@@ -378,7 +385,8 @@ ghost:
 		Sequence: stand
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
-	-TakeCover: # TODO: needs to be conditional so we can disable in water
+	TakeCover:
+		RequiresCondition: !swimming
 
 ccomand:
 	Inherits: ghost
@@ -397,16 +405,25 @@ ccomand:
 		PlayerExperience: 100
 	Health:
 		HP: 100
+	Armor:
+		Type: None
 	Mobile:
 		Locomotor: foot
 	-Crushable:
-	PortableChrono:
-		ChronoshiftSound: ichrmova.wav
+	ChronoTeleport:
+		TeleportSound: ichrmova.wav
 		DeployCursor: chronosphere
-		DeployBlockedCursor: chronosphere
+		DeployBlockedCursor: move-blocked
 		Voice: Move
-		ChargeDelay: 300
 		TargetCursor: chronosphere
+		PhaseCondition: chronodisable
+	ChronoshiftableWithSpriteEffect:
+		Image: chrono
+		WarpInSequence: warpin
+		WarpOutSequence: warpout
+		ChronoshiftSound: schrmov.wav
+		ReturnToOrigin: false
+		ExplodeInstead: false
 	WithInfantryBody:
 		-RequiresCondition:
 	WithDeathAnimation@normal:
@@ -418,6 +435,7 @@ ccomand:
 	-WithDeathAnimation@Water:
 	-Targetable@WaterBorne:
 	TakeCover:
+		-RequiresCondition:
 		DamageModifiers:
 			Prone50Percent: 50
 			Prone70Percent: 70
@@ -441,7 +459,9 @@ ptroop:
 		PlayerExperience: 50
 	Tooltip:
 		Name: Psi Commando
-	-PortableChrono:
+	-ChronoTeleport:
+	ChronoshiftableWithSpriteEffect:
+		ExplodeInstead: true
 	Armament@primary:
 		Weapon: MindControl
 		MuzzleSequence: muzzle
@@ -527,7 +547,9 @@ tany:
 		Sequence: stand
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
-	-TakeCover: # TODO: needs to be conditional so we can disable in water
+	-Cloneable:
+	TakeCover:
+		RequiresCondition: !swimming
 
 jumpjet:
 	Inherits: ^Infantry
@@ -554,6 +576,9 @@ jumpjet:
 	-ExternalCondition@CHRONODISABLE:
 	-Mobile:
 	-ChronoshiftableWithSpriteEffect:
+	TemporalErasable:
+		-FreezeCondition:
+		ErasingCondition: erasing
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition
@@ -568,6 +593,7 @@ jumpjet:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+		PauseOnCondition: erasing
 	Aircraft:
 		CruiseAltitude: 3072
 		InitialFacing: 80
@@ -664,21 +690,27 @@ cleg:
 		CustomPipType: red
 	-Crushable:
 	-TakeCover:
-	PortableChrono:
-		ChronoshiftSound: ichrmova.wav
+	ChronoTeleport:
+		TeleportSound: ichrmova.wav
 		DeployCursor: chronosphere
-		DeployBlockedCursor: chronosphere
+		DeployBlockedCursor: move-blocked
 		Voice: Move
-		ChargeDelay: 300
 		TargetCursor: chronosphere
+		PhaseCondition: chronodisable
 	Voiced:
 		VoiceSet: ChronoLegionnaireVoice
 	Armament@Temporal:
 		Weapon: NeutronRifle
 		LocalOffset: 320,128,1024
+		RequiresCondition: !rank-elite
+	Armament@TemporalElite:
+		Weapon: NeutronRifleE
+		LocalOffset: 320,128,1024
+		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+		PauseOnCondition: chronodisable
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
 	ChronoshiftableWithSpriteEffect:

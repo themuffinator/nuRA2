@@ -19,6 +19,28 @@ options-starting-units =
 options-difficulty =
     .normal = Normal
 
+## Actors
+actor-v3-name = V3 Launcher
+actor-v3-description =
+    Long-range ballistic rocket artillery.
+      Strong vs Structures, Slow Vehicles
+      Weak vs Fast Units, Aircraft
+
+actor-v3rocket-name = V3 Rocket
+
+actor-dred-name = Dreadnought
+actor-dred-description =
+    Heavy missile battleship.
+      Strong vs Structures, Slow Vehicles
+      Weak vs Aircraft, Submarines
+
+actor-dmisl-name = Dreadnought Missile
+
+actor-sqd-description =
+    Ocean creature that grapples enemy ships
+    and punches other sea targets.
+      Strong vs Ships
+
 ## Bridges, Crates & Environment
 actor-dead-elevated-bridge =
     .name = Dead Elevated Bridge

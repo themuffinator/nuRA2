@@ -98,7 +98,12 @@ namespace OpenRA.Mods.RA2.Traits
 			controlChanging = true;
 
 			if (creatorOwner.WinState == WinState.Lost)
-				self.ChangeOwner(self.World.Players.First(p => p.InternalName == info.FallbackOwner));
+			{
+				var fallback = self.World.Players.FirstOrDefault(p => p.InternalName == info.FallbackOwner)
+					?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
+					?? self.Owner;
+				self.ChangeOwner(fallback);
+			}
 			else
 				self.ChangeOwner(creatorOwner);
 

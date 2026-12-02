@@ -152,6 +152,12 @@ crate:
 		Units: htk
 		Sound: gcrafree.wav
 		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-v3:
+		SelectionShares: 3
+		ValidFactions: cuba, libya, iraq, russia
+		Units: v3
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
 	GiveUnitCrateAction@soviet-ttnk:
 		SelectionShares: 3
 		ValidFactions: cuba, libya, iraq, russia

@@ -115,6 +115,7 @@ gapowr:
 		RequiresCondition: !power-outage
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
+		Duration: 1000
 		InfiltrationNotification: BuildingInfiltratedPowerSabotaged
 		InfiltratedNotification: PowerSabotaged
 	AffectedByPowerOutage:
@@ -374,7 +375,7 @@ amradr:
 	ParatroopersPower@paratroopers:
 		OrderName: AmericanParatroopers
 		Icon: airborne
-		ChargeInterval: 9000
+		ChargeInterval: 6000
 		Name: American Paratroopers
 		Description: A Cargo Plane drops eight GIs\nanywhere on the map.
 		DropItems: e1,e1,e1,e1,e1,e1,e1,e1
@@ -595,7 +596,7 @@ gayard:
 	ProductionBar:
 		ProductionType: Ship
 	Power:
-		Amount: -20
+		Amount: -25
 	WithIdleOverlay@crane:
 		Sequence: idle-crane
 		RequiresCondition: !build-incomplete
@@ -1073,20 +1074,19 @@ gacsph:
 		Types: SpyInfiltrate
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
-	ChronoshiftPower@chronoshift:
+	RA2ChronoshiftPower@chronoshift:
 		OrderName: Chronoshift
 		Icon: chrono
-		ChargeInterval: 7500
+		ChargeInterval: 10500
 		Name: Chronosphere
 		Description: Teleports a group of units across\nthe map.
-		# Those sounds don't work: OpenRA/OpenRA#10540
-		# They also want to be played successive
-		#SelectTargetSound: schrlo1.wav, schrlo2a.wav schrlo2b.wav, schrlo2c.wav, schrlo3.wav
 		EndChargeSound: schropen.wav
 		EndChargeSpeechNotification: ChronosphereReady
+		LaunchSpeechNotification: ChronosphereActivated
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
 		KillCargo: False
+		KillOnInvalidTerrain: True
 		SelectionCursor: chronosphere
 		TargetCursor: chronosphere
 		TargetOverlayPalette: effect75alpha
@@ -1124,11 +1124,21 @@ atesla:
 	Armament:
 		Weapon: PrismShot
 		LocalOffset: 0,0,2500
+	PrismSupport:
+		SupportRange: 8c0
+		SupportBonusPercent: 150
+		MaxSupportTowers: 8
+		SupportCooldown: 60
+		BeamDuration: 15
+		BeamOffset: 0,0,2500
+		CooldownCondition: prism-cooldown
+		PauseOnCondition: lowpower
+		RequiresCondition: !build-incomplete
 	AttackTesla:
 		Voice: Attack
 		ReloadDelay: 60
 		ChargeAudio: bpripow.wav
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || prism-cooldown
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: -75

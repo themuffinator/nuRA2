@@ -26,6 +26,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Corresponds to `Type` from `WeatherEffectPaletteEffect` on the world actor.")]
 		public readonly string PaletteEffectType = null;
 
+		[Desc("Delay in ticks after activation before lightning strikes start (retail RA2 LightningDeferment = 250).")]
+		public readonly int Deferment = 250;
+
 		[Desc("Active duration during the time clouds can spawn.")]
 		public readonly int Duration = 180;
 
@@ -39,10 +42,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		public readonly int ScatterCount = 1;
 
 		[Desc("Spawn offset interval for the clouds relative to the target in X direction.")]
-		public int2 OffsetsX = new(-5120, 5120);
+		public readonly int2 OffsetsX = new(-5120, 5120);
 
 		[Desc("Spawn offset interval for the clouds relative to the target in Y direction.")]
-		public int2 OffsetsY = new(-5120, 5120);
+		public readonly int2 OffsetsY = new(-5120, 5120);
 
 		public override object Create(ActorInitializer init)
 		{
@@ -63,14 +66,26 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		}
 	}
 
-	public class WeatherControlSupportPower : SupportPower, ITick
+	public class WeatherControlSupportPower : SupportPower, ITick, ISync
 	{
 		readonly WeatherControlSupportPowerInfo info;
 
+		[VerifySync]
+		int deferment;
+
+		[VerifySync]
 		int hitDelay;
+
+		[VerifySync]
 		int scatterDelay;
+
+		[VerifySync]
 		int duration;
-		bool launched;
+
+		[VerifySync]
+		public bool IsStormActive { get; private set; }
+
+		[VerifySync]
 		WPos targetPos;
 
 		public WeatherControlSupportPower(Actor self, WeatherControlSupportPowerInfo info)
@@ -98,34 +113,46 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			{
 				PlayLaunchSounds();
 
-				launched = true;
+				IsStormActive = true;
+				deferment = info.Deferment;
 				duration = info.Duration;
+				hitDelay = 0;
+				scatterDelay = 0;
 
 				if (!string.IsNullOrEmpty(info.PaletteEffectType))
 				{
+					var paletteDuration = info.Deferment + info.Duration + 60;
 					var paletteEffects = w.WorldActor.TraitsImplementing<WeatherPaletteEffect>().Where(p => p.Info.Type == info.PaletteEffectType);
 					foreach (var paletteEffect in paletteEffects)
-						paletteEffect.Enable(info.Duration + 80);
+						paletteEffect.Enable(paletteDuration);
 				}
 			});
 		}
 
 		void ITick.Tick(Actor self)
 		{
-			if (!launched)
+			if (!IsStormActive)
 				return;
 
+			if (deferment > 0)
+			{
+				deferment--;
+				return;
+			}
+
 			if (--duration < 0)
-				launched = false;
+			{
+				IsStormActive = false;
+				return;
+			}
 
 			var struck = false;
-
 			if (--hitDelay < 0)
 			{
 				hitDelay = info.HitDelay;
 				struck = true;
 
-				var warheadArgs = new WarheadArgs()
+				var warheadArgs = new WarheadArgs
 				{
 					SourceActor = self
 				};
@@ -144,7 +171,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var newPos = targetPos + offset;
 					var scatterTarget = Target.FromPos(newPos);
 
-					var warheadArgs = new WarheadArgs()
+					var warheadArgs = new WarheadArgs
 					{
 						SourceActor = self
 					};
@@ -155,10 +182,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			if (struck && !string.IsNullOrEmpty(info.PaletteEffectType))
 			{
-				var paletteEffects = self.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>()
-					.Where(p => p.Info.Type == info.PaletteEffectType);
-				foreach (var paletteEffect in paletteEffects)
-					paletteEffect.Flash(3);
+				foreach (var paletteEffect in self.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
+					if (paletteEffect.Info.Type == info.PaletteEffectType)
+						paletteEffect.Flash(3);
 			}
 		}
 	}

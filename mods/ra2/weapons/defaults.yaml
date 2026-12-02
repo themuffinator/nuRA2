@@ -112,7 +112,7 @@
 		DamageTypes: BulletDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: small_bang
-		ImpactSounds: gexp10a.wav
+		ImpactSounds: gexp11a.wav
 		ValidTargets: Ground, Air
 	Warhead@3EffWater: CreateEffect
 		Explosions: small_watersplash

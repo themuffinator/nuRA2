@@ -48,6 +48,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			public int RearmTicks = 0;
 			public bool IsLaunched = false;
+			public int SyncedExperience = 0;
 			public new CarrierChild SpawnerChild;
 		}
 
@@ -56,6 +57,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly Stack<int> loadedTokens = new();
 
 		CarrierChildEntry[] childEntries;
+		GainsExperience parentExperience;
 
 		int respawnTicks = 0;
 
@@ -71,6 +73,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			base.Created(self);
+			parentExperience = self.TraitOrDefault<GainsExperience>();
 
 			var burst = Info.InitialActorCount == -1 ? Info.Actors.Length : Info.InitialActorCount;
 			for (var i = 0; i < burst; i++)
@@ -94,7 +97,34 @@ namespace OpenRA.Mods.RA2.Traits
 
 			carrierChildEntry.RearmTicks = 0;
 			carrierChildEntry.IsLaunched = false;
+			carrierChildEntry.SyncedExperience = 0;
 			carrierChildEntry.SpawnerChild = child.Trait<CarrierChild>();
+			SyncChildRank(carrierChildEntry);
+		}
+
+		void SyncChildRank(CarrierChildEntry entry)
+		{
+			if (parentExperience == null || !entry.IsValid)
+				return;
+
+			var childExp = entry.Actor.TraitOrDefault<GainsExperience>();
+			if (childExp == null)
+				return;
+
+			// Forward newly earned child XP back to parent carrier
+			if (childExp.Experience > entry.SyncedExperience)
+			{
+				var delta = childExp.Experience - entry.SyncedExperience;
+				entry.SyncedExperience = childExp.Experience;
+				parentExperience.GiveExperience(delta);
+			}
+
+			// Propagate parent carrier veterancy rank to its spawned aircraft (e.g. Elite Hornets)
+			if (childExp.Level < parentExperience.Level)
+			{
+				childExp.GiveLevels(parentExperience.Level - childExp.Level, silent: true);
+				entry.SyncedExperience = childExp.Experience;
+			}
 		}
 
 		public int GetChildrenInsideCount()
@@ -235,8 +265,12 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			foreach (var carrierChildEntry in childEntries)
+			{
 				if (carrierChildEntry.RearmTicks > 0)
 					carrierChildEntry.RearmTicks--;
+
+				SyncChildRank(carrierChildEntry);
+			}
 		}
 	}
 }

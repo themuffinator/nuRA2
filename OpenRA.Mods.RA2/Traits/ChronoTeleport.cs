@@ -1,0 +1,384 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenRA.Activities;
+using OpenRA.Graphics;
+using OpenRA.Mods.Common.Effects;
+using OpenRA.Mods.Common.Orders;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Traits
+{
+	[Desc("RA2 chrono-locomotor teleportation with unlimited explored range and distance-proportional chrono phase-in freeze.")]
+	public class ChronoTeleportInfo : PausableConditionalTraitInfo, Requires<IPositionableInfo>
+	{
+		[Desc("Minimum distance (in cells) before a normal Move order uses chrono teleport instead of walking.")]
+		public readonly int MinMoveTeleportDistance = 1;
+
+		[Desc("Minimum phase-in freeze duration (in ticks) after teleporting.")]
+		public readonly int MinPhaseDelay = 16;
+
+		[Desc("Maximum phase-in freeze duration (in ticks) after teleporting.")]
+		public readonly int MaxPhaseDelay = 250;
+
+		[Desc("Phase-in freeze ticks added per cell of teleport distance.")]
+		public readonly int PhaseDelayPerCell = 6;
+
+		[Desc("Condition granted during the post-teleport phase-in freeze.")]
+		[GrantedConditionReference]
+		public readonly string PhaseCondition = "chronodisable";
+
+		[Desc("Sound played at origin and destination when teleporting.")]
+		public readonly string TeleportSound = "ichrmova.wav";
+
+		[Desc("Image used for warp in/out effects.")]
+		public readonly string EffectImage = "chrono";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		public readonly string WarpInSequence = "warpin";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		public readonly string WarpOutSequence = "warpout";
+
+		[PaletteReference]
+		public readonly string EffectPalette = "effect";
+
+		[CursorReference]
+		public readonly string DeployCursor = "chronosphere";
+
+		[CursorReference]
+		public readonly string DeployBlockedCursor = "move-blocked";
+
+		[CursorReference]
+		public readonly string TargetCursor = "chronosphere";
+
+		[CursorReference]
+		public readonly string TargetBlockedCursor = "move-blocked";
+
+		[VoiceReference]
+		public readonly string Voice = "Move";
+
+		public override object Create(ActorInitializer init) { return new ChronoTeleport(init.Self, this); }
+	}
+
+	public class ChronoTeleport : PausableConditionalTrait<ChronoTeleportInfo>,
+		IIssueOrder, IResolveOrder, IOrderVoice, ITick, ISync, ISelectionBar
+	{
+		public const string TeleportOrderID = "ChronoTeleport";
+		public const string DeployOrderID = "ChronoTeleportDeploy";
+
+		readonly Actor self;
+		int phaseToken = Actor.InvalidConditionToken;
+
+		[VerifySync]
+		public int PhaseRemaining { get; private set; }
+
+		[VerifySync]
+		int phaseDuration;
+
+		public bool IsPhasing => PhaseRemaining > 0;
+		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0;
+
+		public ChronoTeleport(Actor self, ChronoTeleportInfo info)
+			: base(info)
+		{
+			this.self = self;
+		}
+
+		public int ComputePhaseDelay(CPos from, CPos to)
+		{
+			var distCells = (to - from).Length;
+			var delay = Info.MinPhaseDelay + distCells * Info.PhaseDelayPerCell;
+			return Math.Clamp(delay, Info.MinPhaseDelay, Info.MaxPhaseDelay);
+		}
+
+		public bool TryTeleportTo(Actor self, CPos destination)
+		{
+			if (!CanTeleport || !self.IsInWorld || self.IsDead || self.Disposed)
+				return false;
+
+			if (!self.Owner.Shroud.IsExplored(destination))
+				return false;
+
+			var pos = self.Trait<IPositionable>();
+			var bestCell = FindBestLandingCell(self, pos, destination);
+			if (bestCell == null || bestCell.Value == self.Location)
+				return false;
+
+			var originCell = self.Location;
+			var originPos = self.CenterPosition;
+			var targetCell = bestCell.Value;
+
+			var delay = ComputePhaseDelay(originCell, targetCell);
+
+			if (!string.IsNullOrEmpty(Info.TeleportSound))
+				Game.Sound.Play(SoundType.World, Info.TeleportSound, originPos);
+
+			var subCell = pos.GetAvailableSubCell(targetCell);
+			pos.SetPosition(self, targetCell, subCell);
+			self.Generation++;
+
+			var destPos = self.CenterPosition;
+
+			if (!string.IsNullOrEmpty(Info.TeleportSound))
+				Game.Sound.Play(SoundType.World, Info.TeleportSound, destPos);
+
+			self.World.AddFrameEndTask(w =>
+			{
+				if (!string.IsNullOrEmpty(Info.EffectImage))
+				{
+					if (!string.IsNullOrEmpty(Info.WarpInSequence) && w.Map.Sequences.HasSequence(Info.EffectImage, Info.WarpInSequence))
+						w.Add(new SpriteEffect(originPos, w, Info.EffectImage, Info.WarpInSequence, Info.EffectPalette));
+
+					if (!string.IsNullOrEmpty(Info.WarpOutSequence) && w.Map.Sequences.HasSequence(Info.EffectImage, Info.WarpOutSequence))
+						w.Add(new SpriteEffect(destPos, w, Info.EffectImage, Info.WarpOutSequence, Info.EffectPalette));
+				}
+			});
+
+			StartPhaseFreeze(delay);
+			return true;
+		}
+
+		void StartPhaseFreeze(int ticks)
+		{
+			if (ticks <= 0)
+				return;
+
+			phaseDuration = ticks;
+			PhaseRemaining = ticks;
+
+			if (phaseToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.PhaseCondition))
+				phaseToken = self.GrantCondition(Info.PhaseCondition);
+		}
+
+		static CPos? FindBestLandingCell(Actor self, IPositionable pos, CPos destination)
+		{
+			if (self.Owner.Shroud.IsExplored(destination) && pos.CanEnterCell(destination))
+				return destination;
+
+			foreach (var tile in self.World.Map.FindTilesInCircle(destination, 4))
+			{
+				if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
+					return tile;
+			}
+
+			return null;
+		}
+
+		void ITick.Tick(Actor self)
+		{
+			if (PhaseRemaining > 0)
+			{
+				PhaseRemaining--;
+				if (PhaseRemaining <= 0 && phaseToken != Actor.InvalidConditionToken)
+					phaseToken = self.RevokeCondition(phaseToken);
+			}
+		}
+
+		protected override void TraitDisabled(Actor self)
+		{
+			PhaseRemaining = 0;
+			if (phaseToken != Actor.InvalidConditionToken)
+				phaseToken = self.RevokeCondition(phaseToken);
+		}
+
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders
+		{
+			get
+			{
+				if (IsTraitDisabled)
+					yield break;
+
+				yield return new ChronoTeleportOrderTargeter(Info);
+				yield return new DeployOrderTargeter(DeployOrderID, 5,
+					() => CanTeleport ? Info.DeployCursor : Info.DeployBlockedCursor);
+			}
+		}
+
+		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
+		{
+			if (order.OrderID == DeployOrderID)
+			{
+				if (CanTeleport)
+					self.World.OrderGenerator = new ChronoTeleportOrderGenerator(self, this);
+
+				return new Order(order.OrderID, self, Target.Invalid, queued);
+			}
+
+			if (order.OrderID == TeleportOrderID)
+				return new Order(order.OrderID, self, target, queued);
+
+			return null;
+		}
+
+		void IResolveOrder.ResolveOrder(Actor self, Order order)
+		{
+			if (IsTraitDisabled || IsTraitPaused || order.Target.Type == TargetType.Invalid)
+				return;
+
+			if (order.OrderString == TeleportOrderID)
+			{
+				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+				if (!order.Queued)
+					self.CancelActivity();
+
+				self.QueueActivity(new ChronoTeleportActivity(this, cell));
+				self.ShowTargetLines();
+			}
+			else if (order.OrderString == "Move" && CanTeleport)
+			{
+				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
+					&& self.Owner.Shroud.IsExplored(cell)
+					&& self.Trait<IPositionable>().CanEnterCell(cell))
+				{
+					if (!order.Queued)
+						self.CancelActivity();
+
+					self.QueueActivity(new ChronoTeleportActivity(this, cell));
+					self.ShowTargetLines();
+				}
+			}
+		}
+
+		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)
+		{
+			return order.OrderString == TeleportOrderID ? Info.Voice : null;
+		}
+
+		float ISelectionBar.GetValue()
+		{
+			if (PhaseRemaining <= 0 || phaseDuration <= 0)
+				return 0f;
+
+			return (float)PhaseRemaining / phaseDuration;
+		}
+
+		Color ISelectionBar.GetColor() { return Color.White; }
+		bool ISelectionBar.DisplayWhenEmpty => false;
+
+		sealed class ChronoTeleportActivity : Activity
+		{
+			readonly ChronoTeleport chrono;
+			readonly CPos destination;
+
+			public ChronoTeleportActivity(ChronoTeleport chrono, CPos destination)
+			{
+				this.chrono = chrono;
+				this.destination = destination;
+			}
+
+			public override bool Tick(Actor self)
+			{
+				if (IsCanceling)
+					return true;
+
+				if (!chrono.CanTeleport)
+					return false;
+
+				chrono.TryTeleportTo(self, destination);
+				return true;
+			}
+		}
+
+		sealed class ChronoTeleportOrderTargeter : IOrderTargeter
+		{
+			readonly ChronoTeleportInfo info;
+
+			public ChronoTeleportOrderTargeter(ChronoTeleportInfo info)
+			{
+				this.info = info;
+			}
+
+			public string OrderID => TeleportOrderID;
+			public int OrderPriority => 5;
+			public bool IsQueued { get; private set; }
+			public bool TargetOverridesSelection(Actor self, in Target target, List<Actor> actorsAt, CPos xy, TargetModifiers modifiers) { return true; }
+
+			public bool CanTarget(Actor self, in Target target, ref TargetModifiers modifiers, ref string cursor)
+			{
+				if (modifiers.HasModifier(TargetModifiers.ForceAttack))
+					return false;
+
+				var isForceMove = modifiers.HasModifier(TargetModifiers.ForceMove);
+				if (!isForceMove && target.Type != TargetType.Terrain)
+					return false;
+
+				var xy = self.World.Map.CellContaining(target.CenterPosition);
+				IsQueued = modifiers.HasModifier(TargetModifiers.ForceQueue);
+
+				if (self.IsInWorld && self.Owner.Shroud.IsExplored(xy)
+					&& (xy - self.Location).Length >= info.MinMoveTeleportDistance
+					&& self.Trait<IPositionable>().CanEnterCell(xy))
+				{
+					cursor = info.TargetCursor;
+					return true;
+				}
+
+				return false;
+			}
+		}
+
+		sealed class ChronoTeleportOrderGenerator : UnitOrderGenerator
+		{
+			readonly Actor self;
+			readonly ChronoTeleport chrono;
+
+			protected override MouseActionType ActionType => MouseActionType.ConfirmOrder;
+			public override bool ClearSelectionOnLeftClick => false;
+
+			public ChronoTeleportOrderGenerator(Actor self, ChronoTeleport chrono)
+				: base(self.World)
+			{
+				this.self = self;
+				this.chrono = chrono;
+			}
+
+			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				if (self.IsInWorld && self.Location != cell && chrono.CanTeleport && self.Owner.Shroud.IsExplored(cell))
+				{
+					world.CancelInputMode();
+					yield return new Order(TeleportOrderID, self, Target.FromCell(world, cell), mi.Modifiers.HasModifier(Modifiers.Shift));
+				}
+			}
+
+			public override void SelectionChanged(World world, IEnumerable<Actor> selected)
+			{
+				if (!selected.Contains(self))
+					world.CancelInputMode();
+			}
+
+			public override void Tick(World world)
+			{
+				if (chrono.IsTraitDisabled || chrono.IsTraitPaused)
+					world.CancelInputMode();
+			}
+
+			public override IEnumerable<IRenderable> Render(WorldRenderer wr, World world) { yield break; }
+			public override IEnumerable<IRenderable> RenderAboveShroud(WorldRenderer wr, World world) { yield break; }
+			public override IEnumerable<IRenderable> RenderAnnotations(WorldRenderer wr, World world) { yield break; }
+
+			public override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				if (self.IsInWorld && self.Location != cell && chrono.CanTeleport && self.Owner.Shroud.IsExplored(cell))
+					return chrono.Info.TargetCursor;
+
+				return chrono.Info.TargetBlockedCursor;
+			}
+		}
+	}
+}

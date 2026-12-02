@@ -55,8 +55,17 @@ namespace OpenRA
 
 			if (!ResolvedAssemblies.TryGetValue(hash, out var assembly))
 			{
-				var loader = new Support.AssemblyLoader(resolvedPath);
-				assembly = loader.LoadDefaultAssembly();
+				var fullPath = Path.GetFullPath(resolvedPath);
+				assembly = AppDomain.CurrentDomain.GetAssemblies()
+					.FirstOrDefault(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location)
+						&& string.Equals(Path.GetFullPath(a.Location), fullPath, StringComparison.OrdinalIgnoreCase));
+
+				if (assembly == null)
+				{
+					var loader = new Support.AssemblyLoader(resolvedPath);
+					assembly = loader.LoadDefaultAssembly();
+				}
+
 				ResolvedAssemblies.Add(hash, assembly);
 			}
 

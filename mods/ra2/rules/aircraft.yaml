@@ -54,6 +54,8 @@ shad:
 		UnloadVoice: Move
 	SpawnActorOnDeath:
 		Actor: shadhusk
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -109,6 +111,11 @@ zep:
 		CanSlide: True
 	Health:
 		HP: 2000
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Light
 	RevealsShroud:
@@ -139,6 +146,8 @@ zep:
 		VoiceSet: KirovVoice
 	SpawnActorOnDeath:
 		Actor: zephusk
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 
 zephusk:
@@ -184,9 +193,14 @@ orca:
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition
-	Armament:
+	Armament@primary:
 		Weapon: Maverick
 		PauseOnCondition: !ammo
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: MaverickE
+		PauseOnCondition: !ammo
+		RequiresCondition: rank-elite
 	AttackAircraft:
 		FacingTolerance: 80
 		Voice: Attack
@@ -231,8 +245,10 @@ beag:
 		Prerequisites: ~aircraft.korea
 	SpawnActorOnDeath:
 		Actor: beaghusk
-	Armament:
+	Armament@primary:
 		Weapon: Maverick2
+	Armament@elite:
+		Weapon: Maverick2E
 	Health:
 		HP: 200
 	Voiced:
@@ -430,3 +446,59 @@ aswhusk:
 	RenderVoxels:
 		Image: asw
 		NormalsPalette: ts-normals
+
+v3rocket:
+	Inherits: ^NeutralAircraft
+	-Selectable:
+	-ActorLostNotification:
+	-DeathSounds:
+	-MustBeDestroyed:
+	-Guard:
+	-Guardable:
+	-Targetable@REPAIR:
+	-GrantConditionOnDamageState@DAMAGED:
+	Interactable:
+	RejectsOrders:
+	Tooltip:
+		Name: actor-v3rocket-name
+	Health:
+		HP: 50
+	Armor:
+		Type: Rocket
+	RevealsShroud:
+		Range: 1c0
+		Type: CenterPosition
+	Aircraft:
+		CruiseAltitude: 4608
+		MinAirborneAltitude: 128
+		IdleBehavior: None
+		Repulsable: false
+		TakeOffOnCreation: false
+		TurnSpeed: 60
+		Speed: 220
+	Targetable@airborne:
+		TargetTypes: Air, Missile
+		RequiresCondition: airborne
+	Targetable@ground:
+		TargetTypes: Air, Missile
+		RequiresCondition: !airborne
+	SpawnedBallisticMissile:
+		Speed: 220
+		CruiseAltitude: 4608
+	FireWarheadsOnDeath:
+		Weapon: V3AmmunitionExplode
+		EmptyWeapon: V3AmmunitionExplode
+	WithVoxelBody:
+	RenderSprites:
+	HitShape:
+
+dmisl:
+	Inherits: v3rocket
+	Tooltip:
+		Name: actor-dmisl-name
+	-RevealsShroud:
+	Aircraft:
+		Speed: 280
+	SpawnedBallisticMissile:
+		Speed: 280
+		CruiseAltitude: 4608

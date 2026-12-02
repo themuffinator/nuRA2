@@ -8,6 +8,9 @@
 		<ProjectReference Include="..\OpenRA.Mods.Common\OpenRA.Mods.Common.csproj">
 			<Private>True</Private>
 		</ProjectReference>
+		<ProjectReference Include="..\OpenRA.Mods.Cnc\OpenRA.Mods.Cnc.csproj">
+			<Private>True</Private>
+		</ProjectReference>
 		<ProjectReference Include="..\OpenRA.Mods.RA2\OpenRA.Mods.RA2.csproj">
 			<Private>True</Private>
 		</ProjectReference>

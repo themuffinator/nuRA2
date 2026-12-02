@@ -898,3 +898,9 @@ ucflash:
 		Filename: ucflash.shp
 		Length: *
 		Tick: 40
+
+sqdg:
+	idle:
+		Filename: sqdg_s.shp
+		Length: *
+		Tick: 60

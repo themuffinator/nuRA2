@@ -18,14 +18,14 @@ python tools/ra2_parity_audit.py --retail-dir .tmp/retail --markdown .tmp/retail
 
 > Never commit `.tmp/retail/` or any extracted retail files.
 
-## Roster Coverage Snapshot (1 December 2026)
+## Roster Coverage Snapshot (2 December 2026)
 
 | Category | Playable Present / Retail | All Present / Retail | Notes |
 | --- | ---: | ---: | --- |
-| Infantry | 19 / 21 | 41 / 45 | `SENGINEER` and `ADOG` are currently merged via faction images on `engineer` and `dog` (verify faction parity under `RA2-02`) |
-| Vehicles | 26 / 28 | 45 / 55 | `V3` and `DRED` use distinct internal IDs (`v3`/`dred` vs `v3rl`/`dred` — verify under `RA2-02`) |
-| Aircraft | 2 / 2 | 5 / 8 | Harrier & Black Eagle present; spawned/support aircraft to verify |
-| Buildings | 36 / 36 | 250 / 296 | All playable Allied/Soviet structures present; 120/120 retail garrisonable civilian buildings now wired |
+| Infantry | 19 / 21 | 41 / 45 | `SENGINEER` and `ADOG` share `engineer` and `dog` with faction images/voices (`CAMP-01` map alias tracking) |
+| Vehicles | 28 / 28 | 47 / 55 | All playable Allied/Soviet land and naval vehicles wired, including `v3` (`v3rocket`) and `dred` (`dmisl`) |
+| Aircraft | 2 / 2 | 7 / 8 | Harrier, Black Eagle, Hornet, ASW Osprey, Nighthawk, Kirov, V3 Rocket, and Dreadnought Missile wired |
+| Buildings | 36 / 36 | 264 / 296 | All playable Allied/Soviet structures, 120/120 garrisonable civilian buildings, and all retail theater lamps wired |
 
 ## Resolved P0 Discrepancies (1 December 2026)
 
@@ -44,44 +44,25 @@ python tools/ra2_parity_audit.py --retail-dir .tmp/retail --markdown .tmp/retail
 - Added retail `AlliedOccupyW` (`Damage: 30`, `ReloadDelay: 15`, `Range: 7c0`, `Blockable: false`) and `SovietOccupyW` (`Damage: 20`, `ReloadDelay: 20`, `Range: 7c0`, `Blockable: false`) with retail `baocatta/b/c.wav` fire reports, `ugarris.wav` enter/exit audio, and `ucflash.shp` window muzzle flashes.
 - Wired `e1` (GI) and `e2` (Conscript) as `Garrisoner` actors and updated all **120 / 120** retail `CanBeOccupied=yes` civilian structures in `mods/ra2/rules/civilian-structures.yaml` and `mods/ra2/rules/civilian-props.yaml` with their exact retail `MaxOccupants`, critical-health auto-evacuation, radiation clearing, and neutral ownership reversion.
 
-## Remaining Tracked Parity Backlog
+## Resolved Unit, Ability, & Weapon Parity (`RA2-02` — Closed 2 December 2026)
 
-### Playable Actor Stat Mismatches (`RA2-02`) — 11 Actors
+### Resolved Playable Actor Stat Mismatches (`10 / 10` Defects Closed)
+- Aligned `E2` (Armor `flak`), `SPY` (HP `100`, Armor `flak`), `CCOMAND` (Armor `none`), `PTROOP` (Armor `none`), `TERROR` (HP `50`), `SREF` (Armor `light`), `HYD` (Cost `600`, HP `400`), `NAPSIS` (Power `-50`), `GAYARD` (Power `-25`), and `NADEPT` (Power `-20`) to retail `rules.ini`.
+- Wired `V3` (`v3` -> `v3rocket`, `Sight: 1c0`) and `DRED` (`dred` -> `dmisl`) as interceptable ballistic missile spawners (`28 / 28` playable vehicle parity).
 
-| Actor | Discrepancy vs Retail `rules.ini` | Classification |
+### Resolved Weapon Stat Mismatches (`20 / 20` Real Defects Closed)
+- Aligned `M60`, `CRM60`, `BlackHawkCannon`, `MammothTusk`, `HornetBomb`/`HornetBombE`, `CoilBolt`/`OPCoilBolt`, `CRNeutronRifle`, `IvanBomber`/`IvanBomberE`, `CRNuke`, `TerrorBomb`/`CRTerrorBomb`, `demobomb`, `BlimpBomb`/`BlimpBombE`, `FlakGuyAAGunE`, `FlakTrackAAGunE`, `FlakWeaponE`, `MaverickE`, `Maverick2E`, and `CRMindControl` (retail `PsiPulse`) to retail `rules.ini`.
+
+### Remaining Intentional Engine Mappings
+| Entry | OpenRA Representation vs Retail `rules.ini` | Rationale |
 | --- | --- | --- |
-| `E2` (Conscript) | Armor `none` vs retail `flak` | Parity defect (`RA2-02`) |
-| `SPY` (Spy) | HP `25` vs `100`; Armor `none` vs `flak` | Parity defect (`RA2-02`) |
-| `CCOMAND` (Chrono Commando) | Armor `flak` vs `none` | Parity defect (`RA2-02`) |
-| `PTROOP` (Psi-Corp Trooper) | Armor `flak` vs `none` | Parity defect (`RA2-02`) |
-| `TERROR` (Terrorist) | HP `75` vs `50` | Parity defect (`RA2-02`) |
-| `DRON` (Terror Drone) | Armor `drone` vs `special_1` | Mapping check (`RA2-02`) |
-| `SREF` (Prism Tank) | Armor `heavy` vs `light` | Parity defect (`RA2-02`) |
-| `HYD` (Sea Scorpion) | Cost `900` vs `600`; HP `300` vs `400` | Parity defect (`RA2-02`) |
-| `NAPSIS` (Psychic Sensor) | Power `-100` vs `-50` | Parity defect (`RA2-02`) |
-| `GAYARD` (Allied Shipyard) | Power `-20` vs `-25` | Parity defect (`RA2-02`) |
-| `NADEPT` (Soviet Service Depot) | Power `-25` vs `-20` | Parity defect (`RA2-02`) |
+| `DRON` (Terror Drone) | Armor `drone` vs retail `special_1` | Dedicated `drone` armor class preserves retail anti-drone warhead multipliers (`Versus.Drone`) cleanly |
+| `DroneJump` | `AttachParasiteWarhead` trigger weapon | Drives `Parasiteable` internal damage (`50` per cycle) and `50%` slowdown |
+| `MindControl` / `SuperMindControl` | Damage `0` vs `10` | Dedicated OpenRA mind-control warhead (`Captures`) without dealing spurious HP damage |
+| `ASWLauncher`, `V3Launcher`, `DredLauncher` | OpenRA spawner trigger wrappers | Retail uses negative/marker ranges; actual warheads live on `asw`, `v3rocket`, and `dmisl` |
 
-### Weapon Stat Mismatches (`RA2-02`) — 20 Weapons
-
-| Weapon | Discrepancy vs Retail `rules.ini` | Classification |
-| --- | --- | --- |
-| `M60` | Damage `20` vs `15` | Parity defect (`RA2-02`) |
-| `BlackHawkCannon` | Damage `25` vs `35` | Parity defect (`RA2-02`) |
-| `MammothTusk` | Damage `80` vs `50` | Parity defect (`RA2-02`) |
-| `HornetBomb` / `HornetBombE` | Damage `80`/`140` vs `40`/`80` | Parity defect (`RA2-02`) |
-| `CoilBolt` / `OPCoilBolt` | Range `8.0c`/`8.5c` vs `7.0c`/`8.0c` | Parity defect (`RA2-02`) |
-| `CRNeutronRifle` | Damage `8` vs `5` | Parity defect (`RA2-02`) |
-| `IvanBomber` / `IvanBomberE` | Range `1.83c` vs `1.50c`; Elite Damage `400` vs `600` | Parity defect (`RA2-02`) |
-| `CRNuke` | Range `1.83c` vs `1.00c`; Damage `200` vs `600` | Parity defect (`RA2-02`) |
-| `TerrorBomb` / `CRTerrorBomb` | Range `4.00c` vs `1.50c`; Damage `400`/`425` vs `225`/`250` | Parity defect (`RA2-02`) |
-| `demobomb` | Damage `150` vs `400` | Parity defect (`RA2-02`) |
-| `DroneJump` | Range `3.00c` vs `1.83c`; Damage `200` vs `50` | Parity defect (`RA2-02`) |
-| `BlimpBomb` / `BlimpBombE` | Range `0.25c` vs `1.50c` | Mechanics check (`RA2-02`) |
-| `MindControl` / `SuperMindControl` | Damage `0` vs `10` (OpenRA uses dedicated MindControl warhead) | Engine mapping (`RA2-02`) |
-| `ASWLauncher` | Range `8.00c` vs `-2.00c` (retail uses special negative-range marker) | Engine mapping (`RA2-02`) |
-
-### Non-Playable Minor Discrepancies (`RA2-03`)
-- `CAKRMW` (Kremlin Walls): Cost `100` vs retail `25`; Armor `concrete` vs retail `wood` (verify map balance before changing).
-- Two non-playable actors still have minor `Sight=` discrepancies (tracked under `RA2-03`).
-- `SENGINEER`, `ADOG`, `V3`, and `DRED` ID aliasing vs retail map/trigger compatibility (`RA2-02`, `CAMP-01`).
+### Resolved Non-Playable & Environmental Discrepancies (`RA2-03` — Closed 1 December 2026)
+- `CAKRMW` (Kremlin Walls): aligned to retail `Cost: 25` and `Armor: Wood` (`0` wall discrepancies remaining).
+- `TRUCKA` and `TRUCKB`: aligned to retail `Sight: 5c0`, `Cost: 500`, `HP: 200`, and `TRUCKB` crate drop (`CarriesCrate=yes`) (`0` total sight mismatches remaining).
+- Added all 14 missing retail light posts and time-of-day theater lamps (`redlamp`, `negred`, `grenlamp`, `bluelamp`, `yelwlamp`, `purplamp`, `TEM*LAMP`, `SNO*LAMP`) plus `galite` `TerrainLightSource`.
+- `SENGINEER` and `ADOG` retail map/trigger ID aliasing continues under `CAMP-01`.

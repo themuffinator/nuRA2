@@ -1,6 +1,6 @@
 BlimpBomb:
 	ReloadDelay: 50
-	Range: 0c256
+	Range: 1c512
 	MinRange: 0c001
 	Report: vkiratta.wav
 	Projectile: GravityBomb
@@ -53,6 +53,28 @@ RepairBullet:
 		Spread: 213
 		Damage: -50
 		ValidTargets: Repair
+	Warhead@2PurgeDrone: RemoveParasite
+		Range: 256
+		ParasiteTypes: TerrorDrone
+		ReleaseInsteadOfKill: false
+		ValidRelationships: Ally
+		ValidTargets: Repair, Vehicle
+
+CRMindControl:
+	ReloadDelay: 10
+	Range: 1c0
+	Report: iyurat2a.wav
+	ValidTargets: Infantry
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 3c0
+		Falloff: 100, 100
+		Damage: 200
+		ValidTargets: Infantry
+		DamageTypes: PsychicDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: psi_wave
 
 MindControl:
 	ReloadDelay: 200
@@ -105,3 +127,27 @@ ASWLauncher:
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage
 		ValidTargets: Underwater
+
+V3Launcher:
+	ReloadDelay: 150
+	Range: 18c0
+	MinRange: 5c0
+	ValidTargets: Ground, Water
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: TargetDamage
+		Damage: 0
+		ValidTargets: Ground, Water
+
+DredLauncher:
+	ReloadDelay: 50
+	Burst: 2
+	BurstDelays: 12
+	Range: 25c0
+	MinRange: 8c0
+	ValidTargets: Ground, Water
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: TargetDamage
+		Damage: 0
+		ValidTargets: Ground, Water

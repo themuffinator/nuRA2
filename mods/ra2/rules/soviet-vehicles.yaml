@@ -103,6 +103,8 @@ harv:
 	WithVoxelUnloadBody:
 	Voiced:
 		VoiceSet: SovietVehicleVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithStoresResourcesPipsDecoration:
 		Position: BottomLeft
@@ -139,6 +141,10 @@ dron:
 		HP: 100
 	Armor:
 		Type: Drone
+	-Parasiteable:
+	-Targetable@PARASITEVEHICLE:
+	Targetable@REPAIR:
+		RequiresCondition: damaged
 	Targetable@RadiationImmunity:
 		TargetTypes: ImmuneToRadiation
 	RevealsShroud:
@@ -151,16 +157,24 @@ dron:
 	WithInfantryBody:
 		StandSequences: stand
 		DefaultAttackSequence: shoot
-	Armament:
+	Armament@primary:
 		Weapon: DroneJump
 		ReloadingCondition: attack-cooldown
+	Armament@infect:
+		Name: infect
+		Weapon: DroneInfect
 	AttackLeap:
 		Voice: Attack
+		Armaments: primary
 		PauseOnCondition: attacking || attack-cooldown
+	AttackFrontal@infect:
+		Voice: Attack
+		Armaments: infect
+		FacingTolerance: 64
 	AutoTarget:
 		InitialStance: AttackAnything
 	AutoTargetPriority@DEFAULT:
-		ValidTargets: Infantry
+		ValidTargets: ParasiteVehicle, Infantry
 	Voiced:
 		VoiceSet: TerrorDroneVoice
 	HitShape:
@@ -207,10 +221,22 @@ htk:
 		Weapon: FlakTrackGun
 		LocalOffset: 256,0,1536
 		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@primary-elite:
+		Weapon: FlakTrackGunE
+		LocalOffset: 256,0,1536
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite
 	Armament@secondary:
 		Weapon: FlakTrackAAGun
 		LocalOffset: 256,0,1536
 		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@secondary-elite:
+		Weapon: FlakTrackAAGunE
+		LocalOffset: 256,0,1536
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite
 	WithMuzzleOverlay:
 	Turreted:
 		TurnSpeed: 60
@@ -310,6 +336,11 @@ apoc:
 		Locomotor: heavytracked
 	Health:
 		HP: 800
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Heavy
 	RevealsShroud:
@@ -404,7 +435,7 @@ dtruck:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 60
-		Prerequisites: naradr, ~vehicles.libya
+		Prerequisites: radar, ~vehicles.libya
 		Description: Demolition Truck, actively armed with nuclear explosives.
 	Valued:
 		Cost: 1500
@@ -421,7 +452,7 @@ dtruck:
 	Mobile:
 		Speed: 75
 		TurnSpeed: 20
-		Locomotor: heavytracked
+		Locomotor: wheeled
 	RevealsShroud:
 		Range: 5c0
 	FireWarheadsOnDeath:
@@ -448,4 +479,61 @@ dtruck:
 		Voice: Build
 	Voiced:
 		VoiceSet: DemolitionTruckVoice
+	HitShape:
+
+v3:
+	Inherits: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		BuildPaletteOrder: 55
+		Prerequisites: ~naweap, radar
+		Description: actor-v3-description
+	Valued:
+		Cost: 800
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-v3-name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
+	Health:
+		HP: 150
+	Armor:
+		Type: Light
+	Mobile:
+		Speed: 60
+		TurnSpeed: 20
+		Locomotor: heavytracked
+	RevealsShroud:
+		Range: 7c0
+	Armament:
+		Weapon: V3Launcher
+		RequiresCondition: loaded
+	MissileSpawnerParent:
+		MissileActor: v3rocket
+		ImpactWeapon: V3Impact
+		EliteImpactWeapon: V3EliteImpact
+		MaxMissiles: 1
+		RegenTicks: 400
+		LaunchOffsets: -160,0,512
+		LaunchSound: vv3latta.wav
+		LoadedCondition: loaded
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 64
+	AutoTarget:
+		ScanRadius: 18
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody@FULL:
+		RequiresCondition: loaded
+	WithVoxelBody@EMPTY:
+		Sequence: empty
+		RequiresCondition: !loaded
+	Voiced:
+		VoiceSet: SovietVehicleVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	HitShape:

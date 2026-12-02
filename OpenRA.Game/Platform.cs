@@ -268,6 +268,19 @@ namespace OpenRA
 			engineDir = path;
 		}
 
+		internal static string SetEngineDirForTests(string path)
+		{
+			var previous = engineDir;
+			if (!string.IsNullOrEmpty(path)
+				&& !path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+				&& !path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+				path += Path.DirectorySeparatorChar;
+
+			engineDir = path;
+			engineDirAccessed = !string.IsNullOrEmpty(path);
+			return previous;
+		}
+
 		public static string BinDir
 		{
 			get

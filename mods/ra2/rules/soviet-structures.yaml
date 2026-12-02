@@ -106,6 +106,7 @@ napowr:
 		RequiresCondition: !power-outage
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
+		Duration: 1000
 		InfiltrationNotification: BuildingInfiltratedPowerSabotaged
 		InfiltratedNotification: PowerSabotaged
 	AffectedByPowerOutage:
@@ -604,7 +605,7 @@ nadept:
 		Sequence: repair
 		RequiresCondition: !build-incomplete
 	Power:
-		Amount: -25
+		Amount: -20
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e2, e2, e2
@@ -646,6 +647,7 @@ nanrct:
 		RequiresCondition: !power-outage
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
+		Duration: 1000
 		InfiltrationNotification: BuildingInfiltratedPowerSabotaged
 		InfiltratedNotification: PowerSabotaged
 	AffectedByPowerOutage:
@@ -801,13 +803,16 @@ napsis:
 		Range: 10c0
 	RenderDetectionCircle:
 	DetectCloaked:
-		Range: 6c0
+		Range: 15c0
+	RevealsDisguise:
+		Range: 15c0
+		PauseOnCondition: lowpower
 	WithIdleOverlay@spin:
 		Sequence: idle-spin
 		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	Power:
-		Amount: -100
+		Amount: -50
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -841,15 +846,15 @@ nairon:
 		Range: 4c0
 	Power:
 		Amount: -200
-	GrantExternalConditionPower@IRONCURTAIN:
+	IronCurtainPower@IRONCURTAIN:
 		Icon: invuln
 		ChargeInterval: 7500
 		Name: Iron Curtain
-		Description: Makes a group of units invulnerable\nfor 20 seconds.
-		Duration: 500
-		# TODO: These are actually no speech notifications
+		Description: Makes armored units invulnerable\nand fries infantry.
+		Duration: 750
 		EndChargeSound: siroread.wav
 		EndChargeSpeechNotification: IronCurtainReady
+		LaunchSpeechNotification: IronCurtainActivated
 		OnFireSound: siroon.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
@@ -857,6 +862,7 @@ nairon:
 		PauseOnCondition: lowpower
 		Dimensions: 3, 3
 		Footprint: xxx xxx xxx
+		Cursor: iron-curtain
 		BlockedCursor: move-blocked
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
@@ -1056,7 +1062,7 @@ tesla:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	WithRangeCircle:
-		Range: 8c0
+		Range: 7c0
 		Type: teslacoil
 	Power:
 		Amount: -75

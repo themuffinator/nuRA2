@@ -1,10 +1,10 @@
 ^InfantryDeath:
+	DisablePrefixes: Zapped, Burned, Melted, PsyCrush
 	Voices:
 		Zapped: igenzapa
 		Burned: ienadia #gotta put something as temp else game crashes
 		Melted: igenmela, igenmelb, igenmelc
 		PsyCrush: igenexpa
-		DisablePrefixes: Zapped, Burned, Melted, PsyCrush
 
 EngineerVoice:
 	Inherits@death: ^InfantryDeath

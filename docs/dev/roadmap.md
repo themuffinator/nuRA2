@@ -14,12 +14,12 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **4 / 39** (35 open) |
+| Roadmap tasks closed | **5 / 39** (34 open) |
 | Categories | 12: 0 complete, 4 partial, 8 not started; the 5 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors; `554 / 556` tests passing (2 upstream skipped), including `RA2ParityRulesTest` and `RA2EnvironmentParityTest` |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors; `575 / 577` tests passing (2 upstream skipped), including `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, and `RA2MechanicsTest` |
 | `ra2 --check-yaml` baseline | `0` errors across all rules, sequences, and 28 system maps (`ENG-01` closed); `ra2-content` clean (`0` errors, `0` warnings); Fluent localization warnings remain (`UI-03`) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 3 / 32 gate tasks closed (proposed, awaiting owner review) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 4 / 32 gate tasks closed (proposed, awaiting owner review) |
 
 Completion estimates are engineering judgments, accurate to roughly ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -27,7 +27,7 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 | --- | ---: | ---: | --- |
 | [Governance (GOV)](#governance-and-retail-baseline) | 60% | 1 / 3 | Live intact retail RA2/YR qualification (`GOV-02`), regression & determinism harness (`GOV-03`) |
 | [Engine (ENG)](#engine-modernization-and-performance) | 30% | 1 / 4 | High-refresh interpolation, modern GPU pipeline, save reliability |
-| [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 55% | 2 / 4 | Remaining unit/weapon stat parity, special abilities & superweapons, skirmish modes & AI |
+| [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 80% | 3 / 4 | Classic skirmish modes and skirmish AI personalities |
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
 | [Full 3D rendition (R3D)](#optional-full-3d-rendition) | 0% | 0 / 5 | Dual-presentation toggle, 3D terrain & lighting, 3D voxel/PBR unit & structure pipeline, 3D camera, VFX |
@@ -82,12 +82,11 @@ Checkpoints, acceptance, and evidence: [roadmap/engine-modernization.md](roadmap
 
 ## Classic Red Alert 2 parity
 
-Retail v1.006 automated parity auditing (`tools/ra2_parity_audit.py`) and the full [RA2 parity ledger](ra2-parity-ledger.md) are complete (`RA2-01` closed), and Temperate/Snow/Urban theater fidelity, destructible/repairable high and low bridges with Bridge Repair Huts, retail lamps & Lightning Storm darkening, the full mystery crate table, linear radiation decay, building damage overlays, amphibious/naval transitions, and urban garrisoning across all 120 retail `CanBeOccupied` civilian buildings are complete (`RA2-03` closed). Open: remaining unit/weapon stat adjustments and special abilities, and authentic skirmish modes and AI.
+Retail v1.006 automated parity auditing (`tools/ra2_parity_audit.py`) and the full [RA2 parity ledger](ra2-parity-ledger.md) are complete (`RA2-01` closed); core Red Alert 2 unit, sub-faction, special-ability, garrison, veterancy, tech-building, and superweapon parity — Chrono Legionnaire erasure & teleport, Prism Tower chaining & Prism Tank dispersal, Crazy Ivan bombs & Engineer defusal, Terror Drone & Giant Squid parasites with Dolphin detach, V3 & Dreadnought interceptable missiles, Iron Curtain frying & Chronosphere terrain kills, IFV passenger variants, Psychic Sensor reveal, 3-tier veterancy, and full retail actor/weapon stat parity — is implemented and verified (`RA2-02` closed); and Temperate/Snow/Urban theater fidelity, destructible/repairable high and low bridges, retail lamps & Lightning Storm darkening, the full mystery crate table, linear radiation decay, building damage overlays, naval transitions, and urban garrisoning across all 120 civilian structures are complete (`RA2-03` closed). Open: authentic skirmish game modes and RA2-faithful skirmish AI.
 
-- **RA2-02** Core RA2 unit, sub-faction, garrison, veterancy, and superweapon mechanics. *P1, partial.*
 - **RA2-04** Classic RA2 skirmish game modes and skirmish AI parity. *P1, not started.*
 
-Closed: RA2-01, RA2-03.
+Closed: RA2-01, RA2-02, RA2-03.
 
 Checkpoints, acceptance, and evidence: [roadmap/classic-ra2-parity.md](roadmap/classic-ra2-parity.md).
 

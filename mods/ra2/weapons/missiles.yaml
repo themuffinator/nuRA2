@@ -8,7 +8,7 @@ MammothTusk:
 	Inherits: ^AAMissile
 	ReloadDelay: 80
 	Range: 8c0
-	Report: vapoat2a.wav, vapoar2b.wav, vapoat2c.wav
+	Report: vapoat2a.wav, vapoat2b.wav, vapoat2c.wav
 	Burst: 2
 	Projectile: Missile
 		ContrailLength: 8
@@ -17,7 +17,7 @@ MammothTusk:
 		TrailImage: smokey2
 	Warhead@1Dam: SpreadDamage
 		Spread: 171
-		Damage: 80
+		Damage: 50
 		Versus:
 			Flak: 90
 			Plate: 80
@@ -66,6 +66,22 @@ Maverick2:
 	Report: vbleatta.wav, vbleattb.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 200
+
+MaverickE:
+	Inherits: Maverick
+	Range: 9c0
+	Burst: 4
+	BurstDelays: 6
+	Warhead@1Dam: SpreadDamage
+		Damage: 300
+
+Maverick2E:
+	Inherits: Maverick2
+	Range: 9c0
+	Burst: 2
+	BurstDelays: 6
+	Warhead@1Dam: SpreadDamage
+		Damage: 400
 
 Medusa:
 	Inherits: ^AAMissile
@@ -196,7 +212,7 @@ HornetBomb:
 	Warhead@1Dam: SpreadDamage
 		Spread: 0c410
 		Falloff: 100, 0
-		Damage: 80
+		Damage: 40
 		ValidTargets: Ground, Water
 		Versus:
 			None: 100
@@ -229,7 +245,7 @@ HornetBombE:
 	Warhead@1Dam: SpreadDamage
 		Spread: 0c512
 		Falloff: 100, 0
-		Damage: 140
+		Damage: 80
 	Warhead@2Eff: CreateEffect
 		Explosions: small_grey_explosion
 		ImpactSounds: gexpapoa.wav

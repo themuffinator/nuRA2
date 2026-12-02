@@ -22,13 +22,14 @@ e2:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 125
+	Armor:
+		Type: Flak
 	Passenger:
 		CustomPipType: green
 	Garrisoner:
 		CustomPipType: red
 	Armament@garrison:
 		Name: garrison
-		Turret: garrison
 		Weapon: SovietOccupyW
 		RequiresCondition: in-garrison
 	RevealsShroud:
@@ -199,7 +200,7 @@ terror:
 	Selectable:
 		Bounds: 482, 1448, 0, -530
 	Health:
-		HP: 75
+		HP: 50
 	Mobile:
 		Speed: 90
 	RevealsShroud:
@@ -256,6 +257,11 @@ deso:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 150
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	RevealsShroud:
 		Range: 6c0
 	Armor:
@@ -340,15 +346,20 @@ ivan:
 		EmptyWeapon: IvanDeath
 	Armament@primary:
 		Weapon: IvanBomber
+		TargetRelationships: Ally, Neutral, Enemy
+		ForceTargetRelationships: Ally, Neutral, Enemy
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: IvanBomberE
+		TargetRelationships: Ally, Neutral, Enemy
+		ForceTargetRelationships: Ally, Neutral, Enemy
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		Cursor: bomb
 		OutsideRangeCursor: bomb
 		FacingTolerance: 0
+		PauseOnCondition: chronodisable
 	TakeCover:
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
@@ -376,13 +387,20 @@ civan:
 		HP: 100
 	RevealsShroud:
 		Range: 8c0
-	PortableChrono:
-		ChronoshiftSound: ichrmova.wav
+	ChronoTeleport:
+		TeleportSound: ichrmova.wav
 		DeployCursor: chronosphere
-		DeployBlockedCursor: chronosphere
+		DeployBlockedCursor: move-blocked
 		Voice: Move
-		ChargeDelay: 300
 		TargetCursor: chronosphere
+		PhaseCondition: chronodisable
+	ChronoshiftableWithSpriteEffect:
+		Image: chrono
+		WarpInSequence: warpin
+		WarpOutSequence: warpout
+		ChronoshiftSound: schrmov.wav
+		ReturnToOrigin: false
+		ExplodeInstead: false
 	-FireWarheadsOnDeath:
 
 yuri:
@@ -464,9 +482,13 @@ yuri:
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: MindControl
 		RequiresCondition: !controlling
+	IgnoresDisguise:
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
 
 yuripr:
 	Inherits: yuri
+	-Cloneable:
 	Buildable:
 		BuildLimit: 1
 		BuildPaletteOrder: 290

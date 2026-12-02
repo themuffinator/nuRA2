@@ -24,7 +24,28 @@ DogJaw:
 
 DroneJump:
 	Inherits: DogJaw
+	Range: 1c849
 	Report: vteratta.wav
+
+DroneInfect:
+	ValidTargets: ParasiteVehicle
+	ReloadDelay: 60
+	Range: 1c849
+	Report: vteratta.wav
+	TargetActorCenter: true
+	Projectile: InstantHit
+	Warhead@Parasite: AttachParasite
+		ParasiteType: TerrorDrone
+		DamagePerTick: 50
+		DamageInterval: 25
+		SpeedModifier: 50
+		Paralyze: false
+		SurviveExternalKill: false
+		DamageTypes: ExplosionDeath
+		TickSound: vteratta.wav
+		TickEffectImage: explosion
+		TickEffectSequence: tesla_impact
+		ValidTargets: ParasiteVehicle
 
 AlligatorBite:
 	ReloadDelay: 30
@@ -45,12 +66,44 @@ ChimpBite:
 	Inherits: AlligatorBite
 	Report: gchiatta.wav, gchiattb.wav, gchiattc.wav
 
+SquidGrab:
+	ValidTargets: GrappleableShip
+	ReloadDelay: 99
+	Range: 1c512
+	Report: vsquat1a.wav
+	TargetActorCenter: true
+	Projectile: InstantHit
+	Warhead@Parasite: AttachParasite
+		ParasiteType: GiantSquid
+		DamagePerTick: 15
+		DamageInterval: 25
+		SpeedModifier: 0
+		Paralyze: true
+		SurviveExternalKill: true
+		DamageTypes: ExplosionDeath
+		TickSound: vsquat1a.wav
+		OverlayImage: sqdg
+		OverlaySequence: idle
+		OverlayPalette: effect
+		ValidTargets: GrappleableShip
+
+SquidGrabE:
+	Inherits: SquidGrab
+	Warhead@Parasite: AttachParasite
+		DamagePerTick: 40
+
 SquidPunch:
 	Inherits: AlligatorBite
 	ReloadDelay: 32
 	Range: 1c856
 	Report: vsquat1a.wav
 	ValidTargets: Water, Underwater
+	InvalidTargets: GrappleableShip
 	Warhead@1Dam: SpreadDamage
 		Damage: 50
 		ValidTargets: Water, Underwater
+
+SquidPunchE:
+	Inherits: SquidPunch
+	Warhead@1Dam: SpreadDamage
+		Damage: 200

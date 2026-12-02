@@ -94,12 +94,8 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			var mindControllable = target.Actor.TraitOrDefault<MindControllable>();
-
 			if (mindControllable == null)
-			{
-				throw new InvalidOperationException(
-					$"`{self.Info.Name}` tried to mindcontrol `{target.Actor.Info.Name}`, but the latter does not have the necessary trait!");
-			}
+				return;
 
 			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused)
 				return;

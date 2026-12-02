@@ -34,6 +34,9 @@ sapc:
 	Targetable@LAND:
 		RequiresCondition: !on-water
 		TargetTypes: Ground, Vehicle, DetonateAttack
+	Targetable@GRAPPLEABLE:
+		RequiresCondition: !parasitized && on-water
+		TargetTypes: GrappleableShip
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -137,7 +140,7 @@ hyd:
 		Prerequisites: naradr, ~nayard
 		Description: Anti-Air/Anti-Infantry naval unit.\n  Strong vs Aircraft, Infantry\n  Weak vs Vehicles, Naval Units
 	Valued:
-		Cost: 900
+		Cost: 600
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	Tooltip:
@@ -145,7 +148,7 @@ hyd:
 	Selectable:
 		Bounds: 1206, 1448, 0, -289
 	Health:
-		HP: 300
+		HP: 400
 	Armor:
 		Type: Heavy
 	Mobile:
@@ -160,10 +163,22 @@ hyd:
 		Weapon: FlakTrackGun
 		LocalOffset: 256,0,1408
 		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@primary-elite:
+		Weapon: FlakTrackGunE
+		LocalOffset: 256,0,1408
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite
 	Armament@secondary:
 		Weapon: FlakWeapon
 		LocalOffset: 256,0,1408
 		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@secondary-elite:
+		Weapon: FlakWeaponE
+		LocalOffset: 256,0,1408
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite
 	WithMuzzleOverlay:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
@@ -182,7 +197,7 @@ sqd:
 		Queue: Ship
 		BuildPaletteOrder: 40
 		Prerequisites: natech, ~nayard
-		Description: Ocean creature\npunches enemies in close combat.\n  Strong vs Ships
+		Description: actor-sqd-description
 	Valued:
 		Cost: 1000
 	UpdatesPlayerStatistics:
@@ -207,12 +222,27 @@ sqd:
 		Bounds: 1930, 1448
 	Voiced:
 		VoiceSet: GiantSquidVoice
-	Armament:
+	TemporalErasable:
+	IvanBombable:
+	Armament@grab:
+		Weapon: SquidGrab
+		RequiresCondition: !rank-elite
+	Armament@grab-elite:
+		Weapon: SquidGrabE
+		RequiresCondition: rank-elite
+	Armament@punch:
 		Weapon: SquidPunch
+		RequiresCondition: !rank-elite
+	Armament@punch-elite:
+		Weapon: SquidPunchE
+		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
 	AutoTarget:
+	AutoTargetPriority@SHIPS:
+		Priority: 2
+		ValidTargets: GrappleableShip
 	RevealsShroud:
 		Range: 5c0
 	Cloak:
@@ -230,6 +260,8 @@ sqd:
 	Targetable@underwater:
 		TargetTypes: Underwater, Submergeable
 		RequiresCondition: underwater
+	Targetable@ORGANIC:
+		TargetTypes: Organic
 	DetectCloaked:
 		DetectionTypes: Underwater
 		Range: 5c0
@@ -256,3 +288,57 @@ sqd:
 	HitShape:
 	OwnerLostAction:
 		Action: Kill
+
+dred:
+	Inherits: ^Ship
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Ship
+		BuildPaletteOrder: 60
+		Prerequisites: natech, ~nayard
+		Description: actor-dred-description
+	Valued:
+		Cost: 2000
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-dred-name
+	Selectable:
+		Bounds: 1930, 3861, 0, -289
+	Health:
+		HP: 800
+	Armor:
+		Type: Heavy
+	Mobile:
+		TurnSpeed: 4
+		Speed: 60
+	RevealsShroud:
+		Range: 7c0
+	Armament:
+		Weapon: DredLauncher
+		RequiresCondition: loaded
+	MissileSpawnerParent:
+		MissileActor: dmisl
+		ImpactWeapon: DredImpact
+		EliteImpactWeapon: DredEliteImpact
+		MaxMissiles: 2
+		RegenTicks: 80
+		LaunchOffsets: 256,256,768, 256,-256,768
+		LaunchSound: vdreatta.wav
+		LoadedCondition: loaded
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 512
+	AutoTarget:
+		ScanRadius: 25
+	FireWarheadsOnDeath:
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
+	WithVoxelBody@FULL:
+		RequiresCondition: loaded
+	WithVoxelBody@EMPTY:
+		Sequence: empty
+		RequiresCondition: !loaded
+	RenderSprites:
+	HitShape:

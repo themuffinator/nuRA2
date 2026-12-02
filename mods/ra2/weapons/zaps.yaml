@@ -32,7 +32,7 @@ AssaultBolt:
 CoilBolt:
 	Inherits: ^TeslaZap
 	ReloadDelay: 3
-	Range: 8c0
+	Range: 7c0
 	Report: btesat1a.wav
 	Warhead@1Dam: SpreadDamage
 		Spread: 42
@@ -40,7 +40,7 @@ CoilBolt:
 
 OPCoilBolt:
 	Inherits: CoilBolt
-	Range: 8c512
+	Range: 8c0
 	Report: btesat2a.wav
 	Projectile: ElectricBolt
 		Colors: FFFF54, FFFF54, FFFFFF
@@ -104,6 +104,29 @@ SonicZap:
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 		ValidTargets: Water, Underwater
 		InvalidTargets: ImmuneToAllySonic
+	Warhead@3DetachSquid: RemoveParasite
+		Range: 0c512
+		ParasiteTypes: GiantSquid
+		ReleaseInsteadOfKill: true
+		DamageToParasite: 50
+		ValidRelationships: Ally, Neutral, Enemy
+		ValidTargets: Water, Underwater, GrappledShip
+
+SonicZapE:
+	Inherits: SonicZap
+	ReloadDelay: 80
+	Burst: 2
+	Warhead@1Dam: SpreadDamage
+		Damage: 8
+	Warhead@2Dam: SpreadDamage
+		Damage: 8
+
+SonicZapDetach:
+	Inherits: SonicZap
+	ReloadDelay: 80
+	ValidTargets: GrappledShip
+	-Warhead@1Dam:
+	-Warhead@2Dam:
 
 PrismShot:
 	ReloadDelay: 1
@@ -166,11 +189,36 @@ Comet:
 		ValidTargets: Water
 	Warhead@4Smu: LeaveSmudge
 		SmudgeType: SmallCrater, SmallScorch
+	Warhead@5Dispersal: PrismDispersal
+		MaxTargets: 5
+		DispersalRange: 3c0
+		Damage: 50
+		BeamWidth: 42
+		BeamDuration: 12
+		UsePlayerColor: true
+		ValidRelationships: Enemy, Neutral
+		ValidTargets: Ground, Water
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 75
+			Medium: 50
+			Heavy: 50
+			Wood: 200
+			Steel: 200
+			Concrete: 200
+			Drone: 200
+			Rocket: 100
+		DamageTypes: ElectroDeath
 
 SuperComet:
 	Inherits: Comet
 	Warhead@1Dam: SpreadDamage
 		Damage: 150
+	Warhead@5Dispersal: PrismDispersal
+		MaxTargets: 9
+		Damage: 75
 
 RadBeamWeapon:
 	ValidTargets: Ground
@@ -222,8 +270,8 @@ RadEruptionWeapon:
 		MaxLevel: 500
 
 NeutronRifle:
-	ValidTargets: Ground
-	ReloadDelay: 120
+	ValidTargets: Ground, Water
+	ReloadDelay: 15
 	Range: 5c0
 	Report: ichratta.wav
 	Projectile: RadBeam
@@ -231,22 +279,25 @@ NeutronRifle:
 		WaveLength: 384
 		Color: 80C8FF
 		ZOffset: 2047
-	Warhead@Damage: SpreadDamage
-		Spread: 64
-		Damage: 8
-	Warhead@Disable: GrantExternalCondition
-		Range: 64
-		Duration: 250
-		Condition: chronodisable, notmobile
+	Warhead@Temporal: TemporalErase
+		PowerPerTick: 8
+		HoldTicks: 25
+		Range: 128
+		ValidTargets: Ground, Water
 	Warhead@Stars: CreateEffect
 		Explosions: chronosk
 		ValidTargets: Ground, Water
 
+NeutronRifleE:
+	Inherits: NeutronRifle
+	Warhead@Temporal: TemporalErase
+		PowerPerTick: 16
+
 CRNeutronRifle:
 	Inherits: NeutronRifle
 	Range: 6c0
-	Warhead@Disable: GrantExternalCondition
-		Duration: 350
+	Warhead@Temporal: TemporalErase
+		PowerPerTick: 5
 
 LightningStorm:
 	ReloadDelay: 0
@@ -263,7 +314,7 @@ LightningStorm:
 	Warhead@2Dam: SpreadDamage
 		Delay: 56
 		Spread: 3c0
-		Damage: 165
+		Damage: 250
 		AffectsParent: true
 		Versus:
 			None: 100

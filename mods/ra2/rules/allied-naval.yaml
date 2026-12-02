@@ -34,6 +34,9 @@ lcrf:
 	Targetable@LAND:
 		RequiresCondition: !on-water
 		TargetTypes: Ground, Vehicle, DetonateAttack
+	Targetable@GRAPPLEABLE:
+		RequiresCondition: !parasitized && on-water
+		TargetTypes: GrappleableShip
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -209,10 +212,24 @@ dlph:
 		Bounds: 965, 1930
 	Voiced:
 		VoiceSet: DolphinVoice
-	Armament:
+	TemporalErasable:
+	IvanBombable:
+	Armament@primary:
 		Weapon: SonicZap
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: SonicZapE
+		RequiresCondition: rank-elite
+	Armament@detach:
+		Name: detach
+		Weapon: SonicZapDetach
+		TargetRelationships: Ally
+		ForceTargetRelationships: Ally
+		Cursor: remove-squid
+		OutsideRangeCursor: remove-squid
 	AttackFrontal:
 		Voice: Attack
+		Armaments: primary, detach
 		FacingTolerance: 0
 	AutoTarget:
 	RevealsShroud:
@@ -232,6 +249,8 @@ dlph:
 	Targetable@underwater:
 		TargetTypes: Underwater, ImmuneToAllySonic, Submergeable
 		RequiresCondition: underwater
+	Targetable@ORGANIC:
+		TargetTypes: Organic
 	DetectCloaked:
 		DetectionTypes: Underwater
 		Range: 4c0
@@ -289,8 +308,6 @@ carrier:
 	Mobile:
 		TurnSpeed: 4
 		Speed: 60
-	RevealsShroud:
-		Range: 7c0
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 512
@@ -304,7 +321,7 @@ carrier:
 	HitShape:
 	CarrierParent:
 		Actors: hornet, hornet, hornet
-		RespawnTicks: 300
+		RespawnTicks: 600
 		SpawnAllAtOnce: true
 	WithCarrierParentPipsDecoration:
 		Position: BottomLeft

@@ -65,7 +65,7 @@ caairp:
 	ParatroopersPower@Allies:
 		OrderName: AlliedParatroopers
 		Icon: paradrop
-		ChargeInterval: 9000
+		ChargeInterval: 6000
 		Name: Allied Paratroopers
 		Description: A Cargo Plane drops six GIs\nanywhere on the map.
 		DropItems: e1,e1,e1,e1,e1,e1
@@ -77,7 +77,7 @@ caairp:
 	ParatroopersPower@Soviets:
 		OrderName: SovietParatroopers
 		Icon: paradrop
-		ChargeInterval: 9000
+		ChargeInterval: 6000
 		Name: Soviet Paratroopers
 		Description: A Cargo Plane drops nine conscripts\nanywhere on the map.
 		DropItems: e2,e2,e2,e2,e2,e2,e2,e2,e2
@@ -118,6 +118,9 @@ cahosp:
 		Range: 6c0
 	Armor:
 		Type: Concrete
+	ProvidesPrerequisite@hospital:
+		Prerequisite: hospital
+		ResetOnOwnerChange: true
 	RepairsUnits:
 		StartRepairingNotification:
 	RallyPoint:
@@ -150,6 +153,7 @@ cathosp:
 caoutp:
 	Inherits: ^TechBuilding
 	Inherits@shape: ^4x3Shape
+	Inherits@AUTOTARGET: ^AutoTargetAll
 	IsometricSelectable:
 		Height: 90
 	Tooltip:
@@ -158,6 +162,8 @@ caoutp:
 		Type: Concrete
 	Health:
 		HP: 2000
+	RevealsShroud:
+		Range: 8c0
 	Building:
 		Dimensions: 4,3
 		Footprint: xx== xx== xx==

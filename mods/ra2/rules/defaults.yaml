@@ -173,8 +173,8 @@
 ^GainsExperience:
 	GainsExperience:
 		Conditions:
-			500: rank-veteran
-			1000: rank-elite
+			300: rank-veteran
+			600: rank-elite
 		LevelUpImage: crate-effects
 		LevelUpNotification: LevelUp
 	FirepowerMultiplier@VETERAN:
@@ -206,7 +206,7 @@
 		Delay: 100
 		StartIfBelow: 100
 		DamageCooldown: 125
-		RequiresCondition: rank-veteran && !rank-elite
+		RequiresCondition: rank-elite
 	InaccuracyMultiplier@ELITE:
 		RequiresCondition: rank-elite
 		Modifier: 50
@@ -401,6 +401,8 @@
 		MinimumDamageState: Critical
 		LoopCount: 2, 4
 	CaptureManager:
+	TemporalErasable:
+	IvanBombable:
 	FootprintPlaceBuildingPreview:
 		Palette: effect75alpha
 
@@ -448,7 +450,10 @@
 	Garrisonable:
 		MaxOccupants: 10
 		GarrisonedCondition: garrisoned
-		ClearDamageTypes: RadiationDeath
+		ClearDamageTypes: RadiationDeath, FlameDeath
+	RevealsShroud@garrisoned:
+		Range: 8c0
+		RequiresCondition: garrisoned
 	AttackGarrison:
 		Armaments: garrison
 		Voice: Attack
@@ -632,6 +637,18 @@
 	Inherits@6: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
 	Health:
+	TemporalErasable:
+		FreezeCondition: chronodisable
+	IvanBombable:
+	GrantConditionOnPrerequisite@HOSPITAL:
+		Condition: hospital-heal
+		Prerequisites: hospital
+	ChangesHealth@HOSPITAL:
+		Step: 5
+		Delay: 50
+		StartIfBelow: 100
+		DamageCooldown: 125
+		RequiresCondition: hospital-heal
 	OwnerLostAction:
 		Action: Kill
 		DeathTypes: BulletDeath
@@ -898,6 +915,13 @@
 	Inherits@6: ^ParachutableVehicle
 	Inherits@7: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
+	TemporalErasable:
+		FreezeCondition: chronodisable
+	IvanBombable:
+	Parasiteable:
+		AcceptedTypes: TerrorDrone
+		ParasitizedCondition: parasitized
+		PurgeOnRepair: true
 	OwnerLostAction:
 		Action: Kill
 		DeathTypes: BulletDeath
@@ -911,8 +935,11 @@
 		Bounds: 772, 1544
 	Targetable:
 		TargetTypes: Ground, Vehicle, DetonateAttack
+	Targetable@PARASITEVEHICLE:
+		RequiresCondition: !parasitized
+		TargetTypes: ParasiteVehicle
 	Targetable@REPAIR:
-		RequiresCondition: damaged
+		RequiresCondition: damaged || parasitized
 		TargetTypes: Repair
 	GrantConditionOnDamageState@DAMAGED:
 		Condition: damaged
@@ -1110,6 +1137,13 @@
 	Inherits@4: ^ChronoDisable
 	Inherits@5: ^CrateStatModifiers
 	Inherits@handicaps: ^PlayerHandicaps
+	TemporalErasable:
+		FreezeCondition: chronodisable
+	IvanBombable:
+	Parasiteable:
+		AcceptedTypes: GiantSquid
+		ParasitizedCondition: parasitized
+		PurgeOnRepair: false
 	OwnerLostAction:
 		Action: Kill
 		DeathTypes: BulletDeath
@@ -1128,6 +1162,12 @@
 		Bounds: 772, 1544
 	Targetable:
 		TargetTypes: Ground, Water
+	Targetable@GRAPPLEABLE:
+		RequiresCondition: !parasitized
+		TargetTypes: GrappleableShip
+	Targetable@GRAPPLED:
+		RequiresCondition: parasitized
+		TargetTypes: GrappledShip
 	Targetable@REPAIR:
 		RequiresCondition: damaged
 		TargetTypes: Repair

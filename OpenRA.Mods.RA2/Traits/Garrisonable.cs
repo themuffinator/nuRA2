@@ -60,10 +60,27 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Damage types that clear (kill) occupants inside without destroying the structure.")]
 		public readonly BitSet<DamageType> ClearDamageTypes = default;
 
+		[Desc("Name of the TintedCellsLayer (radiation) that clears occupants inside when active on/adjacent to the structure.")]
+		public readonly string RadiationLayerName = "radioactivity";
+
+		[Desc("Minimum radiation level required to clear garrisoned occupants.")]
+		public readonly int RadiationClearThreshold = 1;
+
+		[Desc("Damage types inflicted on occupants cleared by radiation cells.")]
+		public readonly BitSet<DamageType> RadiationClearDamageTypes = new("RadiationDeath");
+
+		[NotificationReference("Speech")]
+		[Desc("EVA speech notification played when the building is first garrisoned.")]
+		public readonly string GarrisonedNotification = "StructureGarrisoned";
+
+		[NotificationReference("Speech")]
+		[Desc("EVA speech notification played when the building is evacuated.")]
+		public readonly string AbandonedNotification = "StructureAbandoned";
+
 		public override object Create(ActorInitializer init) { return new Garrisonable(init.Self, this); }
 	}
 
-	public class Garrisonable : ConditionalTrait<GarrisonableInfo>, ISync,
+	public class Garrisonable : ConditionalTrait<GarrisonableInfo>, ISync, ITick,
 		IIssueOrder, IResolveOrder, IIssueDeployOrder, IOrderVoice,
 		INotifyDamage, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing
 	{
@@ -73,9 +90,10 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly List<Actor> occupants = [];
 		IHealth health;
 		INotifyGarrisonChanged[] notifyGarrisonChanged;
+		TintedCellsLayer radiationLayer;
 		Player originalOwner;
+		Player occupantOwner;
 		int garrisonedToken = Actor.InvalidConditionToken;
-		bool changingOwner;
 
 		[VerifySync]
 		public int OccupantCount => occupants.Count;
@@ -94,9 +112,28 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			health = self.TraitOrDefault<IHealth>();
 			notifyGarrisonChanged = self.TraitsImplementing<INotifyGarrisonChanged>().ToArray();
+			if (!string.IsNullOrEmpty(Info.RadiationLayerName))
+				radiationLayer = self.World.WorldActor.TraitsImplementing<TintedCellsLayer>()
+					.FirstOrDefault(l => l.Info.Name == Info.RadiationLayerName);
 			originalOwner = self.Owner;
 
 			base.Created(self);
+		}
+
+		void ITick.Tick(Actor self)
+		{
+			if (occupants.Count == 0 || radiationLayer == null || Info.RadiationClearThreshold <= 0 || self.IsDead || self.Disposed)
+				return;
+
+			// Clear occupants when deployed Desolator or Nuclear radiation blankets the building
+			foreach (var kv in self.OccupiesSpace.OccupiedCells())
+			{
+				if (radiationLayer.GetLevel(kv.Cell) >= Info.RadiationClearThreshold)
+				{
+					KillOccupants(self.World.WorldActor, Info.RadiationClearDamageTypes);
+					return;
+				}
+			}
 		}
 
 		public bool IsTooDamagedToOccupy()
@@ -112,7 +149,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (occupants.Count == 0)
 				return self.Owner.NonCombatant || self.Owner == unit.Owner;
 
-			return self.Owner == unit.Owner;
+			return (occupantOwner ?? self.Owner) == unit.Owner;
 		}
 
 		public bool CanEnter(Actor unit)
@@ -137,15 +174,15 @@ namespace OpenRA.Mods.RA2.Traits
 			if (occupants.Count == 0)
 			{
 				originalOwner ??= self.Owner;
+				occupantOwner = unit.Owner;
 				if (self.Owner != unit.Owner)
-				{
-					changingOwner = true;
 					self.ChangeOwner(unit.Owner);
-					changingOwner = false;
-				}
 
 				if (garrisonedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.GarrisonedCondition))
 					garrisonedToken = self.GrantCondition(Info.GarrisonedCondition);
+
+				if (!string.IsNullOrEmpty(Info.GarrisonedNotification))
+					Game.Sound.PlayNotification(self.World.Map.Rules, unit.Owner, "Speech", Info.GarrisonedNotification, unit.Owner.Faction.InternalName);
 			}
 
 			occupants.Add(unit);
@@ -211,7 +248,11 @@ namespace OpenRA.Mods.RA2.Traits
 				});
 			}
 
+			var previousOwner = self.Owner;
 			ResetEmptyState();
+
+			if (!string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
+				Game.Sound.PlayNotification(self.World.Map.Rules, previousOwner, "Speech", Info.AbandonedNotification, previousOwner.Faction.InternalName);
 
 			if (!string.IsNullOrEmpty(Info.ExitSound))
 				Game.Sound.Play(SoundType.World, Info.ExitSound, self.CenterPosition);
@@ -242,17 +283,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ResetEmptyState()
 		{
+			occupantOwner = null;
+
 			if (garrisonedToken != Actor.InvalidConditionToken)
 				garrisonedToken = self.RevokeCondition(garrisonedToken);
 
 			self.CancelActivity();
 
 			if (!self.IsDead && !self.Disposed && originalOwner != null && self.Owner != originalOwner)
-			{
-				changingOwner = true;
 				self.ChangeOwner(originalOwner);
-				changingOwner = false;
-			}
 		}
 
 		(CPos Cell, SubCell SubCell)? ChooseExitSubCell(IPositionable pos, List<CPos> adjacentCells)
@@ -348,10 +387,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
-			if (changingOwner)
+			if (occupants.Count == 0)
 				return;
 
-			if (occupants.Count > 0 && newOwner != occupants[0].Owner)
+			if (newOwner != occupantOwner && newOwner != occupants[0].Owner)
 				Evacuate();
 		}
 

@@ -1,0 +1,372 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using OpenRA.Graphics;
+using OpenRA.Mods.Cnc.Traits;
+using OpenRA.Mods.Common.Effects;
+using OpenRA.Mods.Common.Orders;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Traits.SupportPowers
+{
+	[Desc("RA2 Chronosphere support power: permanently teleports armored units in a 3x3 area,",
+		"kills organic infantry, and destroys vehicles/ships shifted onto lethal terrain.")]
+	public class RA2ChronoshiftPowerInfo : SupportPowerInfo
+	{
+		[FieldLoader.Require]
+		public readonly CVec Dimensions = new(3, 3);
+
+		[FieldLoader.Require]
+		public readonly string Footprint = "xxx xxx xxx";
+
+		[Desc("Ticks until return-to-origin (ignored when Chronoshiftable.ReturnToOrigin is false).")]
+		public readonly int Duration = 0;
+
+		[Desc("Kill cargo inside chronoshifted transports?")]
+		public readonly bool KillCargo = false;
+
+		[Desc("Destroy units shifted onto incompatible terrain (e.g. ground tanks into water, ships onto land).")]
+		public readonly bool KillOnInvalidTerrain = true;
+
+		[PaletteReference]
+		public readonly string TargetOverlayPalette = TileSet.TerrainPaletteInternalName;
+
+		public readonly string FootprintImage = "overlay";
+
+		[SequenceReference(nameof(FootprintImage), prefix: true)]
+		public readonly string ValidFootprintSequence = "target-valid";
+
+		[SequenceReference(nameof(FootprintImage))]
+		public readonly string InvalidFootprintSequence = "target-invalid";
+
+		[SequenceReference(nameof(FootprintImage))]
+		public readonly string SourceFootprintSequence = "target-select";
+
+		[CursorReference]
+		public readonly string SelectionCursor = "chronosphere";
+
+		[CursorReference]
+		public readonly string TargetCursor = "chronosphere";
+
+		[CursorReference]
+		public readonly string TargetBlockedCursor = "move-blocked";
+
+		[Desc("Sprite image for lethal-terrain chronoshift warp effects.")]
+		public readonly string EffectImage = "chrono";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		public readonly string WarpInSequence = "warpin";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		public readonly string WarpOutSequence = "warpout";
+
+		[PaletteReference]
+		public readonly string EffectPalette = "effect";
+
+		public override object Create(ActorInitializer init) { return new RA2ChronoshiftPower(init.Self, this); }
+	}
+
+	public class RA2ChronoshiftPower : SupportPower
+	{
+		readonly RA2ChronoshiftPowerInfo info;
+		readonly char[] footprint;
+		readonly CVec dimensions;
+
+		public RA2ChronoshiftPower(Actor self, RA2ChronoshiftPowerInfo info)
+			: base(self, info)
+		{
+			this.info = info;
+			footprint = info.Footprint.Where(c => !char.IsWhiteSpace(c)).ToArray();
+			dimensions = info.Dimensions;
+		}
+
+		public override void SelectTarget(Actor self, string order, SupportPowerManager manager)
+		{
+			self.World.OrderGenerator = new SelectChronoshiftSource(Self.World, order, manager, this);
+		}
+
+		public override void Activate(Actor self, Order order, SupportPowerManager manager)
+		{
+			base.Activate(self, order, manager);
+			PlayLaunchSounds();
+
+			var destinationOrigin = self.World.Map.CellContaining(order.Target.CenterPosition);
+			var targetDelta = destinationOrigin - order.ExtraLocation;
+
+			foreach (var target in UnitsInRange(order.ExtraLocation))
+			{
+				var cs = target.TraitsImplementing<Chronoshiftable>()
+					.FirstEnabledConditionalTraitOrDefault();
+
+				if (cs == null || target.IsDead || target.Disposed)
+					continue;
+
+				var targetCell = target.Location + targetDelta;
+				if (!self.World.Map.Contains(targetCell) || !self.Owner.Shroud.IsExplored(targetCell))
+					continue;
+
+				// Infantry / organic actors with ExplodeInstead die immediately on chronoshift
+				if (cs.Info.ExplodeInstead)
+				{
+					cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
+					continue;
+				}
+
+				if (cs.CanChronoshiftTo(target, targetCell))
+				{
+					cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
+				}
+				else if (info.KillOnInvalidTerrain)
+				{
+					// RA2 lethal chronoshift: tanks dropped in water or ships dropped on land are destroyed
+					var sourcePos = target.CenterPosition;
+					var destPos = self.World.Map.CenterOfCell(targetCell);
+
+					var parasiteable = target.TraitOrDefault<Parasiteable>();
+					if (parasiteable != null && parasiteable.IsParasitized)
+						parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
+
+					if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
+					{
+						Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, sourcePos);
+						Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, destPos);
+					}
+
+					var victim = target;
+					self.World.AddFrameEndTask(w =>
+					{
+						if (!string.IsNullOrEmpty(info.EffectImage))
+						{
+							if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpInSequence))
+								w.Add(new SpriteEffect(sourcePos, w, info.EffectImage, info.WarpInSequence, info.EffectPalette));
+
+							if (!string.IsNullOrEmpty(info.WarpOutSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpOutSequence))
+								w.Add(new SpriteEffect(destPos, w, info.EffectImage, info.WarpOutSequence, info.EffectPalette));
+						}
+
+						if (!victim.Disposed && !victim.IsDead)
+							victim.Kill(self, cs.Info.DamageTypes);
+					});
+				}
+			}
+		}
+
+		public IEnumerable<Actor> UnitsInRange(CPos xy)
+		{
+			var tiles = CellsMatching(xy, footprint, dimensions);
+			var units = new HashSet<Actor>();
+			foreach (var t in tiles)
+				units.UnionWith(Self.World.ActorMap.GetActorsAt(t));
+
+			return units.Where(a => a.TraitsImplementing<Chronoshiftable>().Any(cs => !cs.IsTraitDisabled));
+		}
+
+		sealed class SelectChronoshiftSource : OrderGenerator
+		{
+			readonly RA2ChronoshiftPower power;
+			readonly char[] footprint;
+			readonly CVec dimensions;
+			readonly Sprite tile;
+			readonly float alpha;
+			readonly SupportPowerManager manager;
+			readonly string order;
+
+			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+
+			public SelectChronoshiftSource(World world, string order, SupportPowerManager manager, RA2ChronoshiftPower power)
+				: base(world)
+			{
+				this.manager = manager;
+				this.order = order;
+				this.power = power;
+
+				var s = world.Map.Sequences.GetSequence(power.info.FootprintImage, power.info.SourceFootprintSequence);
+				footprint = power.footprint;
+				dimensions = power.dimensions;
+				tile = s.GetSprite(0);
+				alpha = s.GetAlpha(0);
+			}
+
+			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				world.CancelInputMode();
+				world.OrderGenerator = new SelectChronoshiftDestination(world, order, manager, power, cell);
+				yield break;
+			}
+
+			protected override void Tick(World world)
+			{
+				if (!manager.Powers.TryGetValue(order, out var p) || !p.Active || !p.Ready)
+					world.CancelInputMode();
+			}
+
+			protected override IEnumerable<IRenderable> RenderAboveShroud(WorldRenderer wr, World world) { yield break; }
+
+			protected override IEnumerable<IRenderable> RenderAnnotations(WorldRenderer wr, World world)
+			{
+				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
+				var targetUnits = power.UnitsInRange(xy).Where(a => !world.FogObscures(a));
+
+				foreach (var unit in targetUnits)
+				{
+					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
+					{
+						var decorations = unit.TraitsImplementing<ISelectionDecorations>().FirstEnabledTraitOrDefault();
+						if (decorations != null)
+							foreach (var d in decorations.RenderSelectionAnnotations(unit, wr, Color.Red))
+								yield return d;
+					}
+				}
+			}
+
+			protected override IEnumerable<IRenderable> Render(WorldRenderer wr, World world)
+			{
+				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
+				var tiles = power.CellsMatching(xy, footprint, dimensions);
+				var palette = wr.Palette(power.info.TargetOverlayPalette);
+				foreach (var t in tiles)
+					yield return new SpriteRenderable(
+						tile, wr.World.Map.CenterOfCell(t), WVec.Zero, -511, palette, 1f, alpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+			}
+
+			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				return power.info.SelectionCursor;
+			}
+		}
+
+		sealed class SelectChronoshiftDestination : OrderGenerator
+		{
+			readonly RA2ChronoshiftPower power;
+			readonly CPos sourceLocation;
+			readonly char[] footprint;
+			readonly CVec dimensions;
+			readonly Sprite validTile, invalidTile, sourceTile;
+			readonly float validAlpha, invalidAlpha, sourceAlpha;
+			readonly SupportPowerManager manager;
+			readonly string order;
+
+			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+
+			public SelectChronoshiftDestination(World world, string order, SupportPowerManager manager, RA2ChronoshiftPower power, CPos sourceLocation)
+				: base(world)
+			{
+				this.manager = manager;
+				this.order = order;
+				this.power = power;
+				this.sourceLocation = sourceLocation;
+
+				footprint = power.footprint;
+				dimensions = power.dimensions;
+
+				var sequences = world.Map.Sequences;
+				var tilesetValid = power.info.ValidFootprintSequence + "-" + world.Map.Tileset.ToLowerInvariant();
+				var validSequence = sequences.HasSequence(power.info.FootprintImage, tilesetValid)
+					? sequences.GetSequence(power.info.FootprintImage, tilesetValid)
+					: sequences.GetSequence(power.info.FootprintImage, power.info.ValidFootprintSequence);
+				validTile = validSequence.GetSprite(0);
+				validAlpha = validSequence.GetAlpha(0);
+
+				var invalidSequence = sequences.GetSequence(power.info.FootprintImage, power.info.InvalidFootprintSequence);
+				invalidTile = invalidSequence.GetSprite(0);
+				invalidAlpha = invalidSequence.GetAlpha(0);
+
+				var sourceSequence = sequences.GetSequence(power.info.FootprintImage, power.info.SourceFootprintSequence);
+				sourceTile = sourceSequence.GetSprite(0);
+				sourceAlpha = sourceSequence.GetAlpha(0);
+			}
+
+			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				if (!IsValidTarget(cell))
+					yield break;
+
+				world.CancelInputMode();
+				yield return new Order(order, manager.Self, Target.FromCell(manager.Self.World, cell), false)
+				{
+					ExtraLocation = sourceLocation,
+					SuppressVisualFeedback = true
+				};
+			}
+
+			protected override void Tick(World world)
+			{
+				if (!manager.Powers.TryGetValue(order, out var p) || !p.Active || !p.Ready)
+					world.CancelInputMode();
+			}
+
+			protected override IEnumerable<IRenderable> RenderAboveShroud(WorldRenderer wr, World world)
+			{
+				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
+				var palette = wr.Palette(power.info.TargetOverlayPalette);
+
+				var delta = xy - sourceLocation;
+				foreach (var t in power.CellsMatching(sourceLocation, footprint, dimensions))
+				{
+					var destCell = t + delta;
+					var isValid = world.Map.Contains(destCell) && manager.Self.Owner.Shroud.IsExplored(destCell);
+					var tile = isValid ? validTile : invalidTile;
+					var alpha = isValid ? validAlpha : invalidAlpha;
+					yield return new SpriteRenderable(
+						tile, wr.World.Map.CenterOfCell(destCell), WVec.Zero, -511, palette, 1f, alpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+				}
+
+				foreach (var unit in power.UnitsInRange(sourceLocation))
+				{
+					var offset = world.Map.CenterOfCell(xy) - world.Map.CenterOfCell(sourceLocation);
+					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
+						foreach (var r in unit.Render(wr))
+							yield return r.OffsetBy(offset);
+				}
+			}
+
+			protected override IEnumerable<IRenderable> RenderAnnotations(WorldRenderer wr, World world)
+			{
+				foreach (var unit in power.UnitsInRange(sourceLocation))
+				{
+					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
+					{
+						var decorations = unit.TraitsImplementing<ISelectionDecorations>().FirstEnabledTraitOrDefault();
+						if (decorations != null)
+							foreach (var d in decorations.RenderSelectionAnnotations(unit, wr, Color.Red))
+								yield return d;
+					}
+				}
+			}
+
+			protected override IEnumerable<IRenderable> Render(WorldRenderer wr, World world)
+			{
+				var palette = wr.Palette(power.info.TargetOverlayPalette);
+				foreach (var t in power.CellsMatching(sourceLocation, footprint, dimensions))
+					yield return new SpriteRenderable(
+						sourceTile, wr.World.Map.CenterOfCell(t), WVec.Zero, -511, palette, 1f, sourceAlpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+			}
+
+			bool IsValidTarget(CPos xy)
+			{
+				if (!manager.Self.World.Map.Contains(xy) || !manager.Self.Owner.Shroud.IsExplored(xy))
+					return false;
+
+				return power.UnitsInRange(sourceLocation).Any();
+			}
+
+			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				return IsValidTarget(cell) ? power.info.TargetCursor : power.info.TargetBlockedCursor;
+			}
+		}
+	}
+}
