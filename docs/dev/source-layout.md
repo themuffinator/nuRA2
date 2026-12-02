@@ -21,7 +21,7 @@ This document defines where code, assets, documentation, tests, and build artifa
 | `mods/common-content/` | Shared content-installer UI assets |
 | `mods/all/` | Meta-mod registering all assemblies for cross-assembly static checks |
 | `mods/ra2/` | Base Red Alert 2 MiniYAML rules, weapons, sequences, tilesets, chrome, maps, and Fluent localization (`languages/`) |
-| `mods/yr/` | Hidden companion Yuri's Revenge overlay manifest (`mod.yaml`), Yuri/YR rules, weapons, sequences, Desert/Lunar/New Urban tilesets, original purple Yuri chrome (`uibits/`), YR skirmish maps, and Fluent localization (`languages/`) |
+| `mods/yr/` | Hidden companion Yuri's Revenge overlay manifest (`mod.yaml`), Yuri/YR rules, weapons, sequences, Desert/Lunar/New Urban tilesets, Yuri emblem/flag/radar chrome overrides (`chrome.yaml`, `uibits/`), YR skirmish maps, and Fluent localization (`languages/`) |
 | `mods/ra2-content/` | Retail Red Alert 2 & Yuri's Revenge onboarding content-installer definitions (`installer/`, `fluent/`) |
 | `archive/` | Archived exploratory prototypes retained for future reference (not part of active build or roadmap) |
 | `docs/user/` | End-user setup, retail asset, and gameplay guides |

@@ -189,7 +189,7 @@ namespace OpenRA.Test
 			}
 		}
 
-		[TestCase(TestName = "YR-02: Complete Yuri faction roster, structures, voices, music, and purple chrome assets are configured")]
+		[TestCase(TestName = "YR-02: Complete Yuri faction roster, structures, voices, music, and Yuri HUD chrome assets are configured")]
 		public void CompleteYuriFactionRosterAndAudioConfigured()
 		{
 			var yuriActors = new[]

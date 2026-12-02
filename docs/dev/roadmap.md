@@ -88,7 +88,7 @@ Checkpoints, acceptance, and evidence: [roadmap/classic-ra2-parity.md](roadmap/c
 
 ## Yuri's Revenge expansion
 
-Complete. Seamless in-process `[ Red Alert 2 | Yuri's Revenge ]` mode toggling and unified retail expansion mounting (`YR-01`), the complete Yuri faction roster, purple sidebar chrome, voices/EVA/music, psychic/genetic/grinder/slave-miner/gatling/chaos/magnetron/mastermind/floating-disc/boomer mechanics, and Easy/Medium/Brutal AI (`YR-02`), all Allied, Soviet, and Tech Building expansion additions and v1.001 balance rules (`YR-03`), and full Desert, Lunar, and New Urban theaters, `.yrm` map import parity, and 3 playable YR skirmish maps (`YR-04`) are implemented and verified.
+Complete. Seamless in-process `[ Red Alert 2 | Yuri's Revenge ]` mode toggling and unified retail expansion mounting (`YR-01`), the complete Yuri faction roster, authentic gold/crimson `sidec02` sidebar chrome with Yuri radar insignia, voices/EVA/music, psychic/genetic/grinder/slave-miner/gatling/chaos/magnetron/mastermind/floating-disc/boomer mechanics, and Easy/Medium/Brutal AI (`YR-02`), all Allied, Soviet, and Tech Building expansion additions and v1.001 balance rules (`YR-03`), and full Desert, Lunar, and New Urban theaters, `.yrm` map import parity, and 3 playable YR skirmish maps (`YR-04`) are implemented and verified.
 
 Closed: YR-01, YR-02, YR-03, YR-04.
 
