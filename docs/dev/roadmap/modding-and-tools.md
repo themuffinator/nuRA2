@@ -6,11 +6,11 @@ Part of the [nuRA2 development roadmap](../roadmap.md). This document holds chec
 
 ## TOOL completion checkpoints
 
-**Estimate: 5%; 0/2 tasks closed.** `ImportRA2MapCommand` and OpenRA's built-in map editor compile in-tree; full RA2 & Yuri's Revenge `.map`/`.mpr`/`.yrm` import/export parity and the 3D PBR asset-pack SDK remain open.
+**Estimate: 15%; 0/2 tasks closed.** `ImportRA2MapCommand` and OpenRA's built-in Map Editor compile in-tree with original GPL v3.0 RA2 editor icons (`mods/ra2/uibits/editor-icons.png`); full RA2 & Yuri's Revenge `.map`/`.mpr`/`.yrm` import/export parity and the 3D PBR asset-pack SDK remain open.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| TOOL-01 — Not started | `ImportRA2MapCommand.cs` updated for `.NET 10` OpenRA `bleed`. | Extend map importer and Map Editor for all RA2 and YR theaters (including Lunar, Desert, New Urban), bridges, height cliffs, lighting, triggers/waypoints, and live 3D editor preview. |
+| TOOL-01 — Partial | `ImportRA2MapCommand.cs` updated for `.NET 10` OpenRA `bleed` with `[Map]` validation, cordon padding, and out-of-bounds filtering; authored original GPL v3.0 `mods/ra2/uibits/editor-icons.png` (11 toolbar icons) and wired `editor:` in `mods/ra2/chrome.yaml` verified by unit tests (2 December 2026). | Extend map importer and Map Editor for all RA2 and YR theaters (including Lunar, Desert, New Urban), bridges, height cliffs, lighting, triggers/waypoints, and live 3D editor preview. |
 | TOOL-02 — Not started | 3D asset override architecture outlined in [architecture-3d.md](../architecture-3d.md). | Specify and test a declarative glTF 2.0 / PBR 3D asset-pack and gameplay mod overlay format with validation CLI tools in `OpenRA.Utility`. |
 
 ## TOOL task evidence and acceptance

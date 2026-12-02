@@ -11,38 +11,38 @@ sidebar-allies:
 		background-supportoverlay: 250, 20, 64, 48
 		background-commandbar: 559, 278, 459, 31
 
-# These coordinates point to an empty area of the chrome.png file to make the background of these buttons empty
+# These coordinates point to a transparent 30x32 area inside chrome.png to keep the button background empty
 sidebar-button-allies:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-hover:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-pressed:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-highlighted:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-highlighted-hover:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-highlighted-pressed:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 sidebar-button-allies-disabled:
 	Image: chrome.png
-	PanelRegion: 5370, 15, 0, 0, 30, 32, 0, 0
+	PanelRegion: 990, 990, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 
 scrollup-buttons-allies:
@@ -558,28 +558,28 @@ stats-button-allies-disabled:
 	PanelRegion: 985, 710, 0, 0, 30, 32, 0, 0
 	PanelSides: Center
 
-# These coordinates point to an empty area of the chrome.png file to make the glyph of these buttons not appear
+# These coordinates point to a transparent 19x19 area inside chrome.png to suppress the overlay glyph
 production-icons-allies:
 	Image: chrome.png
 	Regions:
-		building: 5250, 110, 19, 19
-		building-disabled: 5269, 110, 19, 19
-		building-alert: 5288, 110, 19, 19
-		support: 5250, 129, 19, 19
-		support-disabled: 5269, 129, 19, 19
-		support-alert: 5288, 129, 19, 19
-		infantry: 5250, 148, 19, 19
-		infantry-disabled: 5269, 148, 19, 19
-		infantry-alert: 5288, 148, 19, 19
-		vehicle: 5250, 167, 19, 19
-		vehicle-disabled: 5269, 167, 19, 19
-		vehicle-alert: 5288, 167, 19, 19
-		aircraft: 5250, 186, 19, 19
-		aircraft-disabled: 5269, 186, 19, 19
-		aircraft-alert: 5288, 186, 19, 19
-		ship: 5250, 205, 19, 19
-		ship-disabled: 5269, 205, 19, 19
-		ship-alert: 5288, 205, 19, 19
+		building: 1000, 1000, 19, 19
+		building-disabled: 1000, 1000, 19, 19
+		building-alert: 1000, 1000, 19, 19
+		support: 1000, 1000, 19, 19
+		support-disabled: 1000, 1000, 19, 19
+		support-alert: 1000, 1000, 19, 19
+		infantry: 1000, 1000, 19, 19
+		infantry-disabled: 1000, 1000, 19, 19
+		infantry-alert: 1000, 1000, 19, 19
+		vehicle: 1000, 1000, 19, 19
+		vehicle-disabled: 1000, 1000, 19, 19
+		vehicle-alert: 1000, 1000, 19, 19
+		aircraft: 1000, 1000, 19, 19
+		aircraft-disabled: 1000, 1000, 19, 19
+		aircraft-alert: 1000, 1000, 19, 19
+		ship: 1000, 1000, 19, 19
+		ship-disabled: 1000, 1000, 19, 19
+		ship-alert: 1000, 1000, 19, 19
 
 command-icons-allies:
 	Image: chrome.png
@@ -1238,24 +1238,24 @@ stats-button-soviets-disabled:
 production-icons-soviets:
 	Image: chrome.png
 	Regions:
-		building: 5250, 622, 19, 19
-		building-disabled: 5269, 622, 19, 19
-		building-alert: 5288, 622, 19, 19
-		support: 5250, 641, 19, 19
-		support-disabled: 5269, 641, 19, 19
-		support-alert: 5288, 641, 19, 19
-		infantry: 5250, 660, 19, 19
-		infantry-disabled: 5269, 660, 19, 19
-		infantry-alert: 5288, 660, 19, 19
-		vehicle: 5250, 679, 19, 19
-		vehicle-disabled: 5269, 679, 19, 19
-		vehicle-alert: 5288, 679, 19, 19
-		aircraft: 5250, 698, 19, 19
-		aircraft-disabled: 5269, 698, 19, 19
-		aircraft-alert: 5288, 698, 19, 19
-		ship: 5250, 717, 19, 19
-		ship-disabled: 5269, 717, 19, 19
-		ship-alert: 5288, 717, 19, 19
+		building: 1000, 1000, 19, 19
+		building-disabled: 1000, 1000, 19, 19
+		building-alert: 1000, 1000, 19, 19
+		support: 1000, 1000, 19, 19
+		support-disabled: 1000, 1000, 19, 19
+		support-alert: 1000, 1000, 19, 19
+		infantry: 1000, 1000, 19, 19
+		infantry-disabled: 1000, 1000, 19, 19
+		infantry-alert: 1000, 1000, 19, 19
+		vehicle: 1000, 1000, 19, 19
+		vehicle-disabled: 1000, 1000, 19, 19
+		vehicle-alert: 1000, 1000, 19, 19
+		aircraft: 1000, 1000, 19, 19
+		aircraft-disabled: 1000, 1000, 19, 19
+		aircraft-alert: 1000, 1000, 19, 19
+		ship: 1000, 1000, 19, 19
+		ship-disabled: 1000, 1000, 19, 19
+		ship-alert: 1000, 1000, 19, 19
 
 command-icons-soviets:
 	Image: chrome.png
@@ -1374,15 +1374,15 @@ order-icons:
 		diplomacy: 250, 433, 19, 19
 		diplomacy-disabled: 269, 433, 19, 19
 		diplomacy-active: 288, 433, 19, 19
-		sell: 5250, 281, 19, 19
-		sell-disabled: 5269, 281, 19, 19
-		sell-active: 5288, 281, 19, 19
-		repair: 5250, 262, 19, 19
-		repair-disabled: 5269, 262, 19, 19
-		repair-active: 5288, 262, 19, 19
-		beacon: 5250, 319, 19, 19
-		beacon-disabled: 5269, 319, 19, 19
-		beacon-active: 5288, 319, 19, 19
+		sell: 1000, 1000, 19, 19
+		sell-disabled: 1000, 1000, 19, 19
+		sell-active: 1000, 1000, 19, 19
+		repair: 1000, 1000, 19, 19
+		repair-disabled: 1000, 1000, 19, 19
+		repair-active: 1000, 1000, 19, 19
+		beacon: 1000, 1000, 19, 19
+		beacon-disabled: 1000, 1000, 19, 19
+		beacon-active: 1000, 1000, 19, 19
 		stats: 250, 414, 19, 19
 		stats-disabled: 269, 414, 19, 19
 		stats-active: 288, 414, 19, 19

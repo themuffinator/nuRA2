@@ -19,7 +19,22 @@ namespace OpenRA.Test
 	[TestFixture]
 	sealed class RA2Wave4RegressionTest
 	{
-		static string RepoRoot => Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, ".."));
+		static string RepoRoot => FindRepoRoot();
+
+		static string FindRepoRoot()
+		{
+			var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+			while (dir != null)
+			{
+				if (File.Exists(Path.Combine(dir.FullName, "mods", "ra2", "mod.yaml")))
+					return dir.FullName;
+
+				dir = dir.Parent;
+			}
+
+			Assert.Fail("Could not locate repository root containing mods/ra2/mod.yaml.");
+			return null;
+		}
 
 		[TestCase(TestName = "Wave 4: Harrier and Black Eagle use fixed-wing strafing flight instead of hovering")]
 		public void HarrierAndBlackEagleUseStrafeFlight()

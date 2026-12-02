@@ -28,8 +28,21 @@ def slug(heading: str) -> str:
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
+def strip_code_blocks(text: str) -> str:
+    out = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            out.append(line)
+    return "\n".join(out)
+
+
 def headings(text: str) -> set[str]:
-    return {slug(line.lstrip("#")) for line in text.split("\n") if re.match(r"#{1,6} ", line)}
+    clean = strip_code_blocks(text)
+    return {slug(line.lstrip("#")) for line in clean.splitlines() if re.match(r"#{1,6} ", line)}
 
 
 def sections(text: str) -> dict[str, str]:
@@ -39,7 +52,7 @@ def sections(text: str) -> dict[str, str]:
 
 
 def check_links(path: Path, text: str) -> None:
-    for target in LINK.findall(text):
+    for target in LINK.findall(strip_code_blocks(text)):
         if re.match(r"[a-z][a-z0-9+.-]*:", target):
             continue
         base, _, anchor = target.partition("#")

@@ -32,6 +32,8 @@ namespace OpenRA.Test
 	{
 		string engineDir;
 		string previousEngineDir;
+		string previousSupportDir;
+		string tempSupportDir;
 		string mapTemplateDir;
 		ModData modData;
 		Ruleset rules;
@@ -43,6 +45,8 @@ namespace OpenRA.Test
 			Assert.That(engineDir, Is.Not.Null, "Could not locate repository root containing mods/ra2.");
 
 			previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-skirmish-support-" + Guid.NewGuid().ToString("N"));
+			previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
 
 			Log.AddChannel("perf", null);
 			Log.AddChannel("debug", null);
@@ -75,13 +79,18 @@ namespace OpenRA.Test
 		public void OneTimeTearDown()
 		{
 			modData?.Dispose();
+			Game.ModData = null;
 			Game.Sound?.Dispose();
+			Game.Sound = null;
+			Platform.SetSupportDirForTests(previousSupportDir);
 			Platform.SetEngineDirForTests(previousEngineDir);
 
 			try
 			{
 				if (!string.IsNullOrEmpty(mapTemplateDir) && Directory.Exists(mapTemplateDir))
 					Directory.Delete(mapTemplateDir, true);
+				if (!string.IsNullOrEmpty(tempSupportDir) && Directory.Exists(tempSupportDir))
+					Directory.Delete(tempSupportDir, true);
 			}
 			catch
 			{
@@ -102,7 +111,7 @@ namespace OpenRA.Test
 			return null;
 		}
 
-		[TestCase(TestName = "All 7 classic RA2 skirmish game modes and 11 lobby options are exposed with authentic defaults")]
+		[TestCase(TestName = "All 7 classic RA2 skirmish game modes and 12 lobby options are exposed with authentic defaults")]
 		public void ClassicRA2LobbyOptionsAndGameModesConfigured()
 		{
 			var worldInfo = rules.Actors[SystemActors.World];
@@ -768,6 +777,118 @@ namespace OpenRA.Test
 				$"Brutal Allied AI must advance past Barracks to War Factory / unit production in Megawealth (actors: {string.Join(", ", alliedActors)}).");
 		}
 
+		[TestCase(TestName = "GOV-03: All bundled RA2 system maps parse cleanly with valid bounds, tileset, players, and actors")]
+		public void AllBundledSystemMapsLoadCleanly()
+		{
+			var systemMaps = modData.MapCache
+				.Where(m => m.Class == MapClassification.System)
+				.OrderBy(m => m.Title, StringComparer.Ordinal)
+				.ToList();
+
+			Assert.That(systemMaps.Count, Is.GreaterThanOrEqualTo(28),
+				"Expected at least 28 bundled RA2 system maps under mods/ra2/maps/.");
+
+			var failures = new List<string>();
+			foreach (var preview in systemMaps)
+			{
+				if (preview.Status != MapStatus.Available)
+				{
+					failures.Add($"{preview.Uid}: status={preview.Status}");
+					continue;
+				}
+
+				try
+				{
+					using var map = preview.ToMap();
+					if (map.InvalidCustomRules)
+						failures.Add($"{preview.Title}: InvalidCustomRules ({map.InvalidCustomRulesException?.Message})");
+					if (map.Bounds.Width <= 0 || map.Bounds.Height <= 0)
+						failures.Add($"{preview.Title}: invalid Bounds {map.Bounds}");
+					if (string.IsNullOrWhiteSpace(map.Tileset))
+						failures.Add($"{preview.Title}: empty Tileset");
+					if (map.PlayerDefinitions.Count == 0)
+						failures.Add($"{preview.Title}: empty PlayerDefinitions");
+				}
+				catch (Exception ex)
+				{
+					failures.Add($"{preview.Title}: {ex.GetType().Name}: {ex.Message}");
+				}
+			}
+
+			Assert.That(failures, Is.Empty, $"Bundled system map load failures:\n{string.Join("\n", failures)}");
+		}
+
+		[TestCase(TestName = "GOV-03: Lockstep replay of a 750-tick AI-vs-AI skirmish soak produces identical SyncHash despite divergent LocalRandom")]
+		public void DeterministicAiVsAiSkirmishSoakMatchesSyncHash()
+		{
+			const int TotalTicks = 750;
+			const int CheckpointInterval = 150;
+
+			var soakOptions = new Dictionary<string, string>
+			{
+				{ "gamemode", "battle" },
+				{ "startingunits", "medium" },
+				{ "startingcash", "10000" }
+			};
+
+			// Run 1: Host simulation with active Allied & Soviet Medium AI bots, recording wire-serialized order packets.
+			var recordingConn = new RecordingEchoConnection();
+			var run1Hashes = new List<int>();
+			bool deployedAllied1, deployedSoviet1;
+			int actors1;
+			using (var sim1 = new SkirmishSim(modData, mapTemplateDir,
+				options: soakOptions,
+				factions: ["america", "russia"],
+				bots: ["medium", "medium"],
+				connection: recordingConn,
+				activateBots: true))
+			{
+				for (var elapsed = 0; elapsed < TotalTicks; elapsed += CheckpointInterval)
+				{
+					sim1.Tick(CheckpointInterval);
+					run1Hashes.Add(sim1.World.SyncHash());
+				}
+
+				var alliedBot = sim1.Players[0];
+				var sovietBot = sim1.Players[1];
+				deployedAllied1 = sim1.World.Actors.Any(a => a.Owner == alliedBot && a.Info.Name == "gacnst" && !a.IsDead);
+				deployedSoviet1 = sim1.World.Actors.Any(a => a.Owner == sovietBot && a.Info.Name == "nacnst" && !a.IsDead);
+				actors1 = sim1.World.Actors.Count(a => !a.IsDead);
+			}
+
+			Assert.That(deployedAllied1, Is.True, "Allied Medium AI must deploy Construction Yard during soak.");
+			Assert.That(deployedSoviet1, Is.True, "Soviet Medium AI must deploy Construction Yard during soak.");
+			Assert.That(recordingConn.RecordedFrames, Is.Not.Empty, "Soak must record wire-serialized AI order packets.");
+
+			// Run 2: Peer/replay simulation replaying Run 1's exact wire order stream without local bots and
+			// with deliberately perturbed World.LocalRandom to catch any accidental LocalRandom simulation leakage.
+			var playbackConn = new PlaybackConnection(recordingConn.RecordedFrames);
+			var run2Hashes = new List<int>();
+			int actors2;
+			using (var sim2 = new SkirmishSim(modData, mapTemplateDir,
+				options: soakOptions,
+				factions: ["america", "russia"],
+				bots: ["medium", "medium"],
+				connection: playbackConn,
+				activateBots: false))
+			{
+				for (var i = 0; i < 37; i++)
+					sim2.World.LocalRandom.Next();
+
+				for (var elapsed = 0; elapsed < TotalTicks; elapsed += CheckpointInterval)
+				{
+					sim2.Tick(CheckpointInterval);
+					run2Hashes.Add(sim2.World.SyncHash());
+				}
+
+				actors2 = sim2.World.Actors.Count(a => !a.IsDead);
+			}
+
+			Assert.That(actors2, Is.EqualTo(actors1), "Final live actor count must match between host AI soak and lockstep replay.");
+			Assert.That(run2Hashes, Is.EqualTo(run1Hashes),
+				"Host AI skirmish soak and lockstep replay must produce bit-identical World.SyncHash() at every checkpoint.");
+		}
+
 		static void GiveFullBase(SkirmishSim sim, Player p, bool isAllied)
 		{
 			var origin = isAllied ? sim.Cell(4, 4) : sim.Cell(20, 4);
@@ -1106,7 +1227,9 @@ PlayerReference@Multi2:
 				Dictionary<string, string> options = null,
 				string[] factions = null,
 				int[] teams = null,
-				string[] bots = null)
+				string[] bots = null,
+				IConnection connection = null,
+				bool activateBots = true)
 			{
 				factions ??= ["america", "russia"];
 				teams ??= new int[factions.Length];
@@ -1116,7 +1239,7 @@ PlayerReference@Multi2:
 				Assert.That(reloaded.InvalidCustomRules, Is.False,
 					$"Skirmish test map custom rules failed: {reloaded.InvalidCustomRulesException}");
 
-				orderManager = new OrderManager(new EchoConnection());
+				orderManager = new OrderManager(connection ?? new EchoConnection());
 				previousOrderManager = (OrderManager)GameOrderManagerField.GetValue(null);
 				GameOrderManagerField.SetValue(null, orderManager);
 
@@ -1189,10 +1312,13 @@ PlayerReference@Multi2:
 					orderManager.ReceiveOrders(clientId, (1, new OrderPacket([])));
 
 				// Enable bots directly in headless test (normally driven by OrderManager client sync)
-				foreach (var p in World.Players.Where(p => p.IsBot))
+				if (activateBots)
 				{
-					var bot = p.PlayerActor.TraitsImplementing<IBot>().FirstOrDefault(b => b.Info.Type == p.BotType);
-					bot?.Activate(p);
+					foreach (var p in World.Players.Where(p => p.IsBot))
+					{
+						var bot = p.PlayerActor.TraitsImplementing<IBot>().FirstOrDefault(b => b.Info.Type == p.BotType);
+						bot?.Activate(p);
+					}
 				}
 
 				Neutral = World.Players.First(p => p.InternalName == "Neutral");
@@ -1264,6 +1390,105 @@ PlayerReference@Multi2:
 				orderManager?.Dispose();
 				GameOrderManagerField.SetValue(null, previousOrderManager);
 			}
+		}
+
+		sealed class RecordingEchoConnection : IConnection
+		{
+			const int LocalClientId = 1;
+			readonly Queue<(int Frame, int SyncHash, ulong DefeatState)> sync = [];
+			readonly Queue<(int Frame, OrderPacket Orders)> orders = [];
+			readonly Queue<OrderPacket> immediateOrders = [];
+			bool disposed;
+
+			public List<(int Frame, byte[] Data)> RecordedFrames { get; } = [];
+
+			int IConnection.LocalClientId => LocalClientId;
+
+			void IConnection.StartGame()
+			{
+				var empty = new OrderPacket([]);
+				orders.Enqueue((0, empty));
+				RecordedFrames.Add((1, empty.Serialize(1)));
+			}
+
+			void IConnection.Send(int frame, IEnumerable<Order> o)
+			{
+				var packet = new OrderPacket(o);
+				orders.Enqueue((frame, packet));
+				RecordedFrames.Add((frame + 1, packet.Serialize(frame + 1)));
+			}
+
+			void IConnection.SendImmediate(IEnumerable<Order> o)
+			{
+				immediateOrders.Enqueue(new OrderPacket(o));
+			}
+
+			void IConnection.SendSync(int frame, int syncHash, ulong defeatState)
+			{
+				sync.Enqueue((frame, syncHash, defeatState));
+			}
+
+			void IConnection.Receive(OrderManager orderManager)
+			{
+				while (immediateOrders.TryDequeue(out var i))
+				{
+					orderManager.ReceiveImmediateOrders(LocalClientId, i);
+					if (disposed)
+						break;
+				}
+
+				while (orders.TryDequeue(out var o))
+					orderManager.ReceiveOrders(LocalClientId, (o.Frame + 1, o.Orders));
+
+				while (sync.TryDequeue(out var s))
+					orderManager.ReceiveSync(s);
+			}
+
+			void IDisposable.Dispose()
+			{
+				disposed = true;
+			}
+		}
+
+		sealed class PlaybackConnection : IConnection
+		{
+			const int LocalClientId = 1;
+			readonly Queue<(int Frame, byte[] Data)> frames;
+			readonly Queue<(int Frame, int SyncHash, ulong DefeatState)> sync = [];
+
+			public PlaybackConnection(IEnumerable<(int Frame, byte[] Data)> recordedFrames)
+			{
+				frames = new Queue<(int Frame, byte[] Data)>(recordedFrames);
+			}
+
+			int IConnection.LocalClientId => LocalClientId;
+
+			void IConnection.StartGame() { }
+
+			void IConnection.Send(int frame, IEnumerable<Order> orders) { }
+
+			void IConnection.SendImmediate(IEnumerable<Order> orders) { }
+
+			void IConnection.SendSync(int frame, int syncHash, ulong defeatState)
+			{
+				sync.Enqueue((frame, syncHash, defeatState));
+			}
+
+			void IConnection.Receive(OrderManager orderManager)
+			{
+				while (frames.TryDequeue(out var f))
+				{
+					if (!OrderIO.TryParseOrderPacket(f.Data, out var parsed))
+						throw new InvalidDataException($"Failed to parse recorded order packet for frame {f.Frame}.");
+
+					orderManager.ReceiveOrders(LocalClientId, parsed);
+				}
+
+				while (sync.TryDequeue(out var s))
+					orderManager.ReceiveSync(s);
+			}
+
+			void IDisposable.Dispose() { }
 		}
 
 		sealed class HeadlessPlatform : IPlatform

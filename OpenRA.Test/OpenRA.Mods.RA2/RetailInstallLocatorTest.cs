@@ -35,10 +35,17 @@ namespace OpenRA.Test
 		];
 
 		string tempRoot;
+		string savedNuRa2RetailDir;
+		string savedRa2Path;
 
 		[SetUp]
 		public void SetUp()
 		{
+			savedNuRa2RetailDir = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			savedRa2Path = Environment.GetEnvironmentVariable("RA2_PATH");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", null);
+			Environment.SetEnvironmentVariable("RA2_PATH", null);
+
 			tempRoot = Path.Combine(Path.GetTempPath(), "nura2-locator-test-" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(tempRoot);
 		}
@@ -46,6 +53,9 @@ namespace OpenRA.Test
 		[TearDown]
 		public void TearDown()
 		{
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", savedNuRa2RetailDir);
+			Environment.SetEnvironmentVariable("RA2_PATH", savedRa2Path);
+
 			if (Directory.Exists(tempRoot))
 				Directory.Delete(tempRoot, true);
 		}
@@ -127,6 +137,56 @@ namespace OpenRA.Test
 			var found = RetailInstallLocator.FindInstallation(supportDir, [extraDir]);
 			Assert.That(found, Is.Not.Null);
 			Assert.That(found.RootDirectory, Is.EqualTo(Path.GetFullPath(extraDir)));
+		}
+
+		[TestCase(TestName = "NURA2_RETAIL_DIR takes precedence over RA2_PATH and extra search paths")]
+		public void EnvVarPrecedence()
+		{
+			var envPrimary = Path.Combine(tempRoot, "env-primary");
+			var envSecondary = Path.Combine(tempRoot, "env-secondary");
+			var extraDir = Path.Combine(tempRoot, "extra");
+			Directory.CreateDirectory(envPrimary);
+			Directory.CreateDirectory(envSecondary);
+			Directory.CreateDirectory(extraDir);
+
+			foreach (var dir in new[] { envPrimary, envSecondary, extraDir })
+			{
+				File.WriteAllBytes(Path.Combine(dir, "ra2.mix"), ValidRa2MixHeader);
+				File.WriteAllBytes(Path.Combine(dir, "language.mix"), ValidRa2MixHeader);
+			}
+
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", envPrimary);
+			Environment.SetEnvironmentVariable("RA2_PATH", envSecondary);
+
+			var found = RetailInstallLocator.FindInstallation(tempRoot, [extraDir]);
+			Assert.That(found, Is.Not.Null);
+			Assert.That(found.RootDirectory, Is.EqualTo(Path.GetFullPath(envPrimary)));
+			Assert.That(found.SourceName, Does.Contain("NURA2_RETAIL_DIR"));
+		}
+
+		[TestCase(TestName = "Encrypted Blowfish MIX header requires 84+ bytes with non-zero key block")]
+		public void EncryptedMixHeaderValidation()
+		{
+			// Flags = 0x0002 (encrypted), 92 bytes with non-zero key block bytes -> valid
+			var validEncrypted = new byte[92];
+			validEncrypted[2] = 0x02;
+			validEncrypted[10] = 0xAB;
+			File.WriteAllBytes(Path.Combine(tempRoot, "ra2.mix"), validEncrypted);
+			File.WriteAllBytes(Path.Combine(tempRoot, "language.mix"), ValidRa2MixHeader);
+			Assert.That(RetailInstallLocator.ProbeDirectory(tempRoot, "Encrypted"), Is.Not.Null);
+
+			// Truncated encrypted header (< 84 bytes) -> invalid
+			var truncatedEncrypted = new byte[32];
+			truncatedEncrypted[2] = 0x02;
+			truncatedEncrypted[10] = 0xAB;
+			File.WriteAllBytes(Path.Combine(tempRoot, "ra2.mix"), truncatedEncrypted);
+			Assert.That(RetailInstallLocator.ProbeDirectory(tempRoot, "Truncated"), Is.Null);
+
+			// All-zero keyblock -> invalid
+			var zeroKeyEncrypted = new byte[92];
+			zeroKeyEncrypted[2] = 0x02;
+			File.WriteAllBytes(Path.Combine(tempRoot, "ra2.mix"), zeroKeyEncrypted);
+			Assert.That(RetailInstallLocator.ProbeDirectory(tempRoot, "ZeroKey"), Is.Null);
 		}
 	}
 }

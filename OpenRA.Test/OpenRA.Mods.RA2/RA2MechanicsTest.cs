@@ -35,6 +35,8 @@ namespace OpenRA.Test
 	{
 		string engineDir;
 		string previousEngineDir;
+		string previousSupportDir;
+		string tempSupportDir;
 		string headlessMapDir;
 		ModData modData;
 		Ruleset rules;
@@ -46,6 +48,8 @@ namespace OpenRA.Test
 			Assert.That(engineDir, Is.Not.Null, "Could not locate repository root containing mods/ra2.");
 
 			previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-mechanics-support-" + Guid.NewGuid().ToString("N"));
+			previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
 
 			Log.AddChannel("perf", null);
 			Log.AddChannel("debug", null);
@@ -79,12 +83,17 @@ namespace OpenRA.Test
 		public void OneTimeTearDown()
 		{
 			modData?.Dispose();
+			Game.ModData = null;
 			Game.Sound?.Dispose();
+			Game.Sound = null;
+			Platform.SetSupportDirForTests(previousSupportDir);
 			Platform.SetEngineDirForTests(previousEngineDir);
 			try
 			{
 				if (!string.IsNullOrEmpty(headlessMapDir) && Directory.Exists(headlessMapDir))
 					Directory.Delete(headlessMapDir, true);
+				if (!string.IsNullOrEmpty(tempSupportDir) && Directory.Exists(tempSupportDir))
+					Directory.Delete(tempSupportDir, true);
 			}
 			catch
 			{

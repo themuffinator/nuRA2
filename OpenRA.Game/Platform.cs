@@ -281,6 +281,29 @@ namespace OpenRA
 			return previous;
 		}
 
+		internal static string SetSupportDirForTests(string path)
+		{
+			var previous = supportDirInitialized ? userSupportPath : null;
+			if (string.IsNullOrEmpty(path))
+			{
+				userSupportPath = null;
+				supportDirInitialized = false;
+				return previous;
+			}
+
+			path = Path.GetFullPath(path);
+			Directory.CreateDirectory(path);
+			if (!path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+				&& !path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+				path += Path.DirectorySeparatorChar;
+
+			if (!supportDirInitialized)
+				InitializeSupportDir();
+
+			userSupportPath = path;
+			return previous;
+		}
+
 		public static string BinDir
 		{
 			get

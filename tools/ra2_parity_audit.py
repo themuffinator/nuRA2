@@ -121,14 +121,16 @@ def parse_miniyaml_file(path: Path) -> List[YamlNode]:
         if not stripped_leading or stripped_leading.startswith("#"):
             continue
         # Count leading tabs (MiniYAML indents with tabs; fall back to 4 spaces if any)
-        indent = 0
+        tabs = 0
+        spaces = 0
         for ch in raw_line:
             if ch == "\t":
-                indent += 1
+                tabs += 1
             elif ch == " ":
-                indent += 1
+                spaces += 1
             else:
                 break
+        indent = tabs + spaces // 4
 
         content = raw_line.strip()
         if "#" in content:
@@ -595,7 +597,7 @@ def run_audit(repo_root: Path, retail_dir: Path) -> dict:
         wh_nodes = get_traits_prefix(wnode, "Warhead")
         y_dmgs = []
         for wh in wh_nodes:
-            if wh.value in ("SpreadDamage", "TargetDamage", "CreateEffect"):
+            if wh.value in ("SpreadDamage", "TargetDamage", "HealthPercentageDamage"):
                 d = ini_int(get_field(wh, "Damage"))
                 if d is not None:
                     y_dmgs.append(d)
@@ -754,6 +756,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Audit nuRA2 YAML rules against retail RA2 rules.ini/art.ini.")
     parser.add_argument("--retail-dir", type=Path, default=Path(".tmp/retail"), help="Directory containing extracted rules.ini and art.ini")
     parser.add_argument("--markdown", type=Path, default=None, help="Optional path to write full Markdown report")
+    parser.add_argument("--fail-on-diff", action="store_true", help="Exit with code 1 if playable roster/stat/sight/wall/garrison discrepancies exist")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
@@ -785,6 +788,17 @@ def main() -> int:
     print(f"  Playable stat diffs: {len(report['stat_mismatches'])} actors")
     print(f"  Weapon stat diffs  : {len(report['weapon_mismatches'])} weapons")
     print(f"  Missing playable   : {len(report['missing_playable'])} actors")
+    if args.fail_on_diff:
+        has_diff = any([
+            report["missing_playable"],
+            any(x["playable"] for x in report["sight_missing"]),
+            any(x["playable"] for x in report["sight_mismatch"]),
+            report["garrison_buildings_missing_in_yaml"],
+            report["wall_issues"],
+            report["stat_mismatches"],
+        ])
+        if has_diff:
+            return 1
     return 0
 
 

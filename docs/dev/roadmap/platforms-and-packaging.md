@@ -6,11 +6,11 @@ Part of the [nuRA2 development roadmap](../roadmap.md). This document holds chec
 
 ## PLAT completion checkpoints
 
-**Estimate: 10%; 0/2 tasks closed.** Windows x64 builds and passes unit tests locally; GitHub Actions CI is configured for Windows x64 and Ubuntu 24.04 x64. Verified Linux/macOS runtime testing and release packaging remain open.
+**Estimate: 20%; 0/2 tasks closed.** Windows x64 builds with `0` warnings/errors under `Debug -warnaserror` and `Release` and passes `640 / 642` tests locally; cross-platform build scripts (`Makefile`, `make.ps1`, `Directory.Build.props`, executable `.sh` launchers) and GitHub Actions CI are configured for Windows x64, Ubuntu 24.04 x64, and macOS (`osx-arm64`). Verified Linux/macOS runtime testing and release packaging remain open.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| PLAT-01 — Partial | Windows x64 local build & `OpenRA.Test` verified (`509 / 511`); GitHub Actions workflow added for Windows x64 and Ubuntu 24.04 x64 (1 December 2026). | Verify CI green on GitHub, add macOS (`osx-arm64` / `osx-x64`) CI builds, and record real desktop runtime smoke runs (Classic & 3D) on Windows, Linux, and macOS. |
+| PLAT-01 — Partial | Windows x64 local `Debug -warnaserror` + `Release` builds (`0` warnings/errors) and `OpenRA.Test` (`640 / 642`) verified; hardened cross-platform `Makefile`/`make.ps1`/`Directory.Build.props`/executable `.sh` launchers and expanded `.github/workflows/commit-validation.yml` to Windows x64, Ubuntu 24.04 x64, and `macos-15` (`osx-arm64`) (1–2 December 2026). | Verify CI green across all 3 OS runners on GitHub and record real desktop runtime smoke runs (Classic & 3D) on Windows, Linux, and macOS. |
 | PLAT-02 — Not started | `.install/` staging convention defined in `AGENTS.md`. | Build reproducible staging and release packaging scripts producing self-contained Windows (ZIP/installer), Linux (AppImage/tar.gz), and macOS (`.app`/DMG) packages with SHA-256 manifests. |
 
 ## PLAT task evidence and acceptance

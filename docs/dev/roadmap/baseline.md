@@ -11,7 +11,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md): the verified bootstrap b
 | Unified solution (`nuRA2.slnx`) | Imports OpenRA `bleed` (`b70cab2`) core + `OpenRA/ra2` (`61e24e3`) in-tree on `.NET 10` / C# 13. Builds with `0` warnings and `0` errors on Windows x64 (`dotnet build nuRA2.slnx -c Release`). |
 | Engine unit & static checks | `OpenRA.Test`: `509` passed, `0` failed, `2` upstream skipped. `OpenRA.Utility all --check-explicit-interfaces` and `--check-conditional-trait-interface-overrides` pass cleanly. |
 | RA2 MiniYAML & maps | `OpenRA.Utility ra2 --update-mod release-20231010 --apply --yes` completed and the 4 deprecated `Refinery` fields were removed. Remaining `--check-yaml` findings: `26` legacy map binary load errors (`ENG-01`) and `795` Fluent localization key warnings (`UI-03`). |
-| Retail installation reference | Local developer install confirmed at `E:\Games\RA2` containing both base Red Alert 2 (`ra2.mix`, `theme.mix`, `movies01.mix`, `movies02.mix`, `multi.mix`) and Yuri's Revenge (`ra2md.mix`, `thememd.mix`, `movmd03.mix`, `multimd.mix`, `langmd.mix`, `expandmd06.mix`). No retail files are committed. |
+| Retail installation reference | Local developer media confirmed at `E:\Games\Red Alert 2` (original 3-disc Allied, Soviet, and Yuri's Revenge images; extracted read-only into gitignored `.home/Content/ra2/` with base RA2 and Yuri's Revenge `.mix` archives). No retail files are committed. |
 | Governance & CI | GPL v3.0 `LICENSE`, `LICENSING.md`, `AGENTS.md`, `BUILDING.md`, `TECHNICAL.md`, `CONTRIBUTORS.md`, `source-provenance.md`, GitHub Actions CI, and Python contract tests (`roadmap_index_contract.py`, `docs_link_integrity.py`) active. |
 
 ## Core invariants to preserve

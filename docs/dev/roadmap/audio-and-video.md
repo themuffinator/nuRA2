@@ -6,11 +6,11 @@ Part of the [nuRA2 development roadmap](../roadmap.md). This document holds chec
 
 ## AV completion checkpoints
 
-**Estimate: 5%; 0/2 tasks closed.** OpenAL Soft audio output and `OpenRA.Mods.RA2`'s `AudioBagLoader` (`.bag`/`.idx`) compile in-tree; complete RA2 & YR sound/EVA/music coverage and native Bink (`.bik`) FMV playback remain open.
+**Estimate: 20%; 0/2 tasks closed.** OpenAL Soft audio output, `AudioBagLoader` (`.bag`/`.idx`), `WavReader` partial-block IMA ADPCM decoding, and base RA2 `voices.yaml`/`notifications.yaml` are verified against retail `audio.bag` and `theme.mix`; Yuri's Revenge audio banks and native Bink (`.bik`) FMV playback remain open.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| AV-01 — Partial | Fixed 64-bit `byteRate` WAV header overflow in `BagFile.cs`, fixed `MergedStream` `Seek`/`Read` cross-boundary bugs, and fixed `SegmentStream.Seek` returning non-zero `BaseOffset` on nested `.mix` -> `.bag` streams; verified all `2,285 / 2,285` retail `audio.bag` entries and `14` `theme.mix` music tracks decode cleanly, plus live `south-pacific` skirmish audio/speech/music playback with zero exceptions and 5 unit tests (`AudioBagLoaderTest`, `MergedStreamTest`) (1 December 2026). | Complete Yuri's Revenge `audiomd.bag` / `thememd.mix` wiring, faction-specific EVA/Sofia/Yuri announcer coverage, full in-game music jukebox controls, and positional audio panning/distance mix for 3D camera mode. |
+| AV-01 — Partial | Fixed 64-bit `byteRate` WAV header overflow, clamped chunks, and case-insensitive lookup in `BagFile.cs`; fixed `IdxEntry` 16-char filename decoding, `WavReader` partial trailing IMA ADPCM blocks, `OpenAlSoundEngine` volume scaling, `MergedStream`/`SegmentStream` seeks, and 20 missing `.wav` refs plus `DogVoice` death sounds in `voices.yaml`; verified all `2,285 / 2,285` retail `audio.bag` entries, `14` `theme.mix` music tracks, live `south-pacific` skirmish audio with `0`-byte `sound.log`, and unit tests (`AudioBagLoaderTest`, `MergedStreamTest`, `RA2EngineAndFormatRegressionTest`) (1–2 December 2026). | Complete Yuri's Revenge `audiomd.bag` / `thememd.mix` wiring, faction-specific EVA/Sofia/Yuri announcer coverage, full in-game music jukebox controls, and positional audio panning/distance mix for 3D camera mode. |
 | AV-02 — Not started | OpenRA provides `.vqa` video playback only; RA2 and Yuri's Revenge ship Bink (`.bik`) movies in `movies01.mix`, `movies02.mix`, and `movmd03.mix`. | Integrate an open-source GPL-compatible Bink decoder (e.g., FFmpeg/libavcodec or clean managed/native decoder) into `VideoFormats` for intro movies, campaign briefings, win/loss cinematics, and radar cameos. |
 
 ## AV task evidence and acceptance

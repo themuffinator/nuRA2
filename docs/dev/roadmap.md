@@ -15,9 +15,9 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 | Measure | Result |
 | --- | --- |
 | Roadmap tasks closed | **6 / 39** (33 open) |
-| Categories | 12: 1 complete, 3 partial, 8 not started; the 5 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors; `628 / 630` tests passing (2 upstream skipped), including `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, and `RA2SkirmishAndAITest` |
-| `ra2 --check-yaml` baseline | `0` errors across all rules, sequences, and 28 system maps (`ENG-01` closed); `ra2-content` clean (`0` errors, `0` warnings); Fluent localization warnings remain (`UI-03`) |
+| Categories | 12: 1 complete, 6 partial, 5 not started; the 5 OPT decisions are not scored |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `640 / 642` tests passing (2 upstream skipped), including `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, and `RA2EngineAndFormatRegressionTest` |
+| `ra2 --check-yaml` baseline | `0` errors, `0` warnings across all rules, sequences, chrome, hotkeys, tilesets, and 28 system maps (`ENG-01` closed; Fluent migration complete under `UI-03`); `ra2-content` clean (`0` errors, `0` warnings) |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
 | [1.0 gate](roadmap/version-1.md#the-10-gate) | 5 / 32 gate tasks closed (proposed, awaiting owner review) |
 
@@ -25,17 +25,17 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 
 | Category | Estimate | Closed | Main remaining work |
 | --- | ---: | ---: | --- |
-| [Governance (GOV)](#governance-and-retail-baseline) | 60% | 1 / 3 | Live intact retail RA2/YR qualification (`GOV-02`), regression & determinism harness (`GOV-03`) |
+| [Governance (GOV)](#governance-and-retail-baseline) | 75% | 1 / 3 | Linux/macOS retail discovery qualification (`GOV-02`), Classic-vs-3D & visual capture harness (`GOV-03`) |
 | [Engine (ENG)](#engine-modernization-and-performance) | 30% | 1 / 4 | High-refresh interpolation, modern GPU pipeline, save reliability |
 | [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 100% | 4 / 4 | Complete; all classic RA2 parity tasks closed |
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
 | [Full 3D rendition (R3D)](#optional-full-3d-rendition) | 0% | 0 / 5 | Dual-presentation toggle, 3D terrain & lighting, 3D voxel/PBR unit & structure pipeline, 3D camera, VFX |
-| [UI and QoL (UI)](#user-interface-and-quality-of-life) | 5% | 0 / 3 | Authentic RA2/YR sidebars & chrome, full modern RTS QoL suite, Fluent localization migration |
-| [Audio and video (AV)](#audio-and-fmv-playback) | 5% | 0 / 2 | Full retail `audio.bag`/EVA/music pipeline, Bink `.bik` FMV playback |
+| [UI and QoL (UI)](#user-interface-and-quality-of-life) | 40% | 0 / 3 | Authentic RA2/YR sidebars & chrome, full modern RTS QoL suite, accessibility controls (Fluent migration done) |
+| [Audio and video (AV)](#audio-and-fmv-playback) | 20% | 0 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline, Bink `.bik` FMV playback |
 | [Multiplayer and replays (MP)](#multiplayer-and-replays) | 5% | 0 / 3 | Cross-presentation Classic/3D lockstep verification, replay & observer tools, dedicated server & discovery |
-| [Modding and tools (TOOL)](#modding-and-map-tools) | 5% | 0 / 2 | Map Editor & Westwood `.map`/`.mpr`/`.yrm` parity, 3D PBR asset-pack SDK |
-| [Platforms and packaging (PLAT)](#platforms-and-packaging) | 10% | 0 / 2 | Cross-platform desktop CI & verification (Windows, Linux, macOS), release packaging |
+| [Modding and tools (TOOL)](#modding-and-map-tools) | 15% | 0 / 2 | Map Editor & Westwood `.map`/`.mpr`/`.yrm` parity, 3D PBR asset-pack SDK |
+| [Platforms and packaging (PLAT)](#platforms-and-packaging) | 20% | 0 / 2 | Cross-platform desktop CI & runtime verification (Windows, Linux, macOS), release packaging |
 | [Deferred decisions (OPT)](#deferred-design-decisions) | Not scored | 5 decisions | Settle scope before any implementation |
 | [Release (REL)](#release-qualification) | 0% | 0 / 2 | Exact-package matrix, human playtest & visual/audio signoff |
 
@@ -53,16 +53,16 @@ Full dependencies between workstreams live in [baseline and dependencies](roadma
 
 ## The road to 1.0
 
-Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, offering authentic Classic 2D/isometric play and the optional full 3D rendition seamlessly over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 32 of the 38 open tasks form the proposed 1.0 gate; 6 tasks continue after 1.0.
+Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, offering authentic Classic 2D/isometric play and the optional full 3D rendition seamlessly over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 32 of the 39 roadmap tasks form the proposed 1.0 gate (5 closed, 27 open); 6 open tasks continue after 1.0.
 
 Gate, decisions, and version-number policy: [roadmap/version-1.md](roadmap/version-1.md).
 
 ## Governance and retail baseline
 
-Bootstrap (`GOV-01`) is closed, and automatic read-only retail discovery (`RetailInstallLocator`, `RA2FileSystemLoader`, `mods/ra2-content/`) is implemented with MIX header validation and unit tests. Open: live qualification against an intact retail RA2/YR installation and the automated regression/determinism harness.
+Bootstrap (`GOV-01`) is closed; automatic read-only retail discovery (`GOV-02`) is verified live on Windows x64; and the 28-map load sweep, 750-tick lockstep AI replay soak, and engine/format regression tests are active (`GOV-03`). Open: Linux/macOS retail discovery qualification, Classic-vs-3D sync verification once `R3D-01` lands, and deterministic visual frame captures.
 
 - **GOV-02** Retail asset audit and automatic installation discovery. *P0, partial.*
-- **GOV-03** Automated regression, determinism, and visual verification harness. *P0, not started.*
+- **GOV-03** Automated regression, determinism, and visual verification harness. *P0, partial.*
 
 Closed: GOV-01.
 
@@ -125,11 +125,11 @@ Checkpoints, acceptance, and evidence: [roadmap/full-3d-rendition.md](roadmap/fu
 
 ## User interface and quality of life
 
-OpenRA provides a functional baseline lobby, settings, and sidebar chrome. Open: authentic faction-themed RA2/YR sidebars and menus, the complete modern RTS QoL control/indicator suite across both Classic and 3D modes, and migrating all ~795 inherited hardcoded strings to Fluent `.ftl` bundles.
+OpenRA provides a functional baseline lobby, settings, and sidebar chrome, and all inherited hardcoded strings in `mods/ra2/` have been migrated to Fluent `.ftl` bundles (`ra2 --check-yaml`: `0` errors, `0` warnings). Open: authentic faction-themed RA2/YR sidebars and menus, the complete modern RTS QoL control/indicator suite across both Classic and 3D modes, and UI accessibility controls (subtitles, font tiers, colorblind palettes).
 
 - **UI-01** Authentic Red Alert 2 and Yuri's Revenge sidebars, HUD, and menu chrome. *P1, not started.*
 - **UI-02** Modern RTS quality-of-life controls, queuing, indicators, and spectator HUD. *P1, not started.*
-- **UI-03** Fluent localization migration and accessibility controls. *P1, not started.*
+- **UI-03** Fluent localization migration and accessibility controls. *P1, partial.*
 
 Checkpoints, acceptance, and evidence: [roadmap/ui-and-qol.md](roadmap/ui-and-qol.md).
 
@@ -154,16 +154,16 @@ Checkpoints, acceptance, and evidence: [roadmap/multiplayer-and-replays.md](road
 
 ## Modding and map tools
 
-`ImportRA2MapCommand` builds in-tree alongside OpenRA's map editor. Open: full RA2 & YR `.map`/`.mpr`/`.yrm` editor and import/export parity and a clean SDK for optional 3D PBR asset packs and gameplay mods.
+`ImportRA2MapCommand` and OpenRA's Map Editor build in-tree with original GPL v3.0 RA2 editor toolbar icons (`mods/ra2/uibits/editor-icons.png`). Open: full RA2 & YR `.map`/`.mpr`/`.yrm` editor and import/export parity and a clean SDK for optional 3D PBR asset packs and gameplay mods.
 
-- **TOOL-01** Map Editor and Westwood `.map`/`.mpr`/`.yrm` import and export parity. *P1, not started.*
+- **TOOL-01** Map Editor and Westwood `.map`/`.mpr`/`.yrm` import and export parity. *P1, partial.*
 - **TOOL-02** Community 3D PBR asset-pack and modding SDK. *P2, not started.*
 
 Checkpoints, acceptance, and evidence: [roadmap/modding-and-tools.md](roadmap/modding-and-tools.md).
 
 ## Platforms and packaging
 
-Windows x64 builds locally and GitHub Actions CI is configured for Windows x64 and Ubuntu 24.04 x64. Open: verified Linux and macOS runtime testing and portable release packaging/installers.
+Windows x64 builds locally with `0` warnings/errors under `Debug -warnaserror` and `Release`, and GitHub Actions CI is configured for Windows x64, Ubuntu 24.04 x64, and macOS (`osx-arm64`). Open: verified Linux and macOS runtime testing and portable release packaging/installers.
 
 - **PLAT-01** Cross-platform desktop build and runtime verification (Windows, Linux, macOS). *P1, partial.*
 - **PLAT-02** Release packaging, installers, AppImage/DMG bundles, and `.install/` staging. *P2, not started.*
