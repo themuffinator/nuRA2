@@ -293,5 +293,70 @@ namespace OpenRA.Test
 			Assert.That(string.IsNullOrEmpty(defaultPlayerDatabase.Profile), Is.True);
 			Assert.That(string.IsNullOrEmpty(defaultPlayerDatabase.Link), Is.True);
 		}
+
+		static MiniYamlNode FindWidgetNodeById(IEnumerable<MiniYamlNode> nodes, string id)
+		{
+			foreach (var node in nodes)
+			{
+				var atIndex = node.Key.IndexOf('@');
+				if (atIndex >= 0 && node.Key[(atIndex + 1)..] == id)
+					return node;
+
+				var children = node.Value.Nodes.FirstOrDefault(n => n.Key == "Children");
+				if (children != null)
+				{
+					var found = FindWidgetNodeById(children.Value.Nodes, id);
+					if (found != null)
+						return found;
+				}
+			}
+
+			return null;
+		}
+
+		[TestCase(TestName = "RA2 observer chrome matches ObserverShroudSelectorLogic and ObserverStatsLogic widget types")]
+		public void ObserverChromeMatchesObserverLogicWidgetTypes()
+		{
+			var root = FindRepoRoot();
+			Assert.That(root, Is.Not.Null, "Could not locate repository root from test runner.");
+
+			var observerPath = Path.Combine(root, "mods", "ra2", "chrome", "ingame-observer.yaml");
+			var observerNodes = MiniYaml.FromFile(observerPath).ToList();
+
+			var shroudSelector = FindWidgetNodeById(observerNodes, "SHROUD_SELECTOR");
+			Assert.That(shroudSelector, Is.Not.Null);
+			var shroudLabel = FindWidgetNodeById(shroudSelector.Value.Nodes.Single(n => n.Key == "Children").Value.Nodes, "LABEL");
+			Assert.That(shroudLabel, Is.Not.Null);
+			Assert.That(shroudLabel.Key, Is.EqualTo("LabelWithTooltip@LABEL"));
+			Assert.That(shroudLabel.Value.ToDictionary(), Does.ContainKey("TooltipContainer"));
+			Assert.That(shroudLabel.Value.ToDictionary(), Does.ContainKey("TooltipTemplate"));
+
+			foreach (var templateId in new[]
+			{
+				"BASIC_PLAYER_TEMPLATE",
+				"ECONOMY_PLAYER_TEMPLATE",
+				"PRODUCTION_PLAYER_TEMPLATE",
+				"SUPPORT_POWERS_PLAYER_TEMPLATE",
+				"ARMY_PLAYER_TEMPLATE",
+				"COMBAT_PLAYER_TEMPLATE"
+			})
+			{
+				var template = FindWidgetNodeById(observerNodes, templateId);
+				Assert.That(template, Is.Not.Null, $"Missing observer template `{templateId}`.");
+				var playerLabel = FindWidgetNodeById(template.Value.Nodes.Single(n => n.Key == "Children").Value.Nodes, "PLAYER");
+				Assert.That(playerLabel, Is.Not.Null, $"Missing PLAYER label in `{templateId}`.");
+				Assert.That(playerLabel.Key, Is.EqualTo("LabelWithTooltip@PLAYER"), $"`{templateId}` must use LabelWithTooltip@PLAYER.");
+				Assert.That(playerLabel.Value.ToDictionary(), Does.ContainKey("TooltipContainer"));
+				Assert.That(playerLabel.Value.ToDictionary(), Does.ContainKey("TooltipTemplate"));
+			}
+
+			var incomeGraph = FindWidgetNodeById(observerNodes, "INCOME_GRAPH");
+			Assert.That(incomeGraph, Is.Not.Null);
+			Assert.That(incomeGraph.Key, Is.EqualTo("ScrollableLineGraph@INCOME_GRAPH"));
+
+			var armyValueGraph = FindWidgetNodeById(observerNodes, "ARMY_VALUE_GRAPH");
+			Assert.That(armyValueGraph, Is.Not.Null);
+			Assert.That(armyValueGraph.Key, Is.EqualTo("ScrollableLineGraph@ARMY_VALUE_GRAPH"));
+		}
 	}
 }
