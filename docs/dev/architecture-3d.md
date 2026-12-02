@@ -42,6 +42,7 @@ flowchart LR
   - Infantry: crisp camera-facing billboarded/depth-correct sprites with dynamic lighting and ground shadows when no 3D infantry mesh is loaded, upgrading seamlessly when 3D infantry meshes are installed.
 - **Tier 2 (Full 3D PBR Replacement Pipeline):**
   - Load optional open-format 3D models (glTF 2.0 / GLB) with albedo, normal, roughness/metallic, emissive, and faction team-color masks, mapped declaratively per actor/sequence/state in YAML (`TOOL-02`).
+  - See [2D-to-3D Asset Recreation Pipeline](pipeline-2d-to-3d.md) for the Blender 4.5 / glTF 2.0 authoring workflow, isometric camera calibration standard, and closed-loop visual-diff verification tooling under `tools/asset3d/`.
 
 ### 3. Camera, Readability, and Controls (`R3D-04`)
 - **Classic Locked Perspective / Ortho-3D:** Matches the familiar RA2 viewing angle and zoom scale so muscle memory transfers immediately.
