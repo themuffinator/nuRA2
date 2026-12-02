@@ -6,7 +6,7 @@ smcv:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 80
-		Prerequisites: ~naweap, repairpad
+		Prerequisites: ~naweap, repairpad, ~techlevel.10, ~!mode.meatgrinder
 		Description: Deploys into a Construction Yard.
 	Valued:
 		Cost: 3000
@@ -50,7 +50,7 @@ harv:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 10
-		Prerequisites: ~naweap, refinery
+		Prerequisites: ~naweap, refinery, ~techlevel.1, ~!mode.megawealth
 		Description: Gathers Ore.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
 	Valued:
 		Cost: 1400
@@ -135,7 +135,7 @@ dron:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 40
-		Prerequisites: ~naweap
+		Prerequisites: ~naweap, ~techlevel.4
 		Description: \n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
 	Mobile:
 		Speed: 150
@@ -198,7 +198,7 @@ htk:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 30
-		Prerequisites: ~naweap
+		Prerequisites: ~naweap, ~techlevel.3
 		Description: Infantry Transport and Anti-Air/Anti-Infantry vehicle.\n  Strong vs Aircraft, Infantry\n  Weak vs Vehicles
 	Mobile:
 		Speed: 120
@@ -279,7 +279,7 @@ htnk:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 20
-		Prerequisites: ~naweap
+		Prerequisites: ~naweap, ~techlevel.2, ~!mode.navalwar
 		Description: Soviet Main Battle Tank.\n  Strong vs Vehicles\n  Weak vs Infantry, Aircraft
 	Mobile:
 		Speed: 90
@@ -336,7 +336,7 @@ apoc:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 70
-		Prerequisites: ~naweap, natech
+		Prerequisites: ~naweap, natech, ~techlevel.7, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: Soviet Advanced Battle Tank with Double Barrel\nand Anti-Aircraft Missile Launcher.\n  Strong vs Vehicles, Aircraft\n  Weak vs Infantry
 	Mobile:
 		Speed: 60
@@ -403,7 +403,7 @@ ttnk:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 50
-		Prerequisites: ~naweap, naradr, ~vehicles.russia
+		Prerequisites: ~naweap, naradr, ~vehicles.russia, ~techlevel.10
 		Description: Russian special tank armed with dual small Tesla Coils.\n  Strong vs Vehicles, Infantry\n  Weak vs Aircraft
 	Mobile:
 		Speed: 90
@@ -447,7 +447,7 @@ dtruck:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 60
-		Prerequisites: radar, ~vehicles.libya
+		Prerequisites: radar, ~vehicles.libya, ~techlevel.10
 		Description: Demolition Truck, actively armed with nuclear explosives.
 	Valued:
 		Cost: 1500
@@ -502,7 +502,7 @@ v3:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 55
-		Prerequisites: ~naweap, radar
+		Prerequisites: ~naweap, radar, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: actor-v3-description
 	Valued:
 		Cost: 800

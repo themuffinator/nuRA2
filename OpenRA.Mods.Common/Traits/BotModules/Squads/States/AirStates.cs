@@ -19,6 +19,17 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	{
 		protected const int MissileUnitMultiplier = 3;
 
+		protected static bool IsHeavyAssaultAir(Squad owner)
+		{
+			// Heavy bombers without external rearm limits (e.g. RA2 Kirov Airships) press home attacks
+			// rather than aborting at the sight of light AA.
+			return owner.Units.Any(a =>
+			{
+				var health = a.TraitOrDefault<IHealth>();
+				return health != null && health.MaxHP >= 1000 && a.TraitOrDefault<Rearmable>() == null;
+			});
+		}
+
 		protected static int CountAntiAirUnits(Squad owner, IReadOnlyCollection<Actor> units)
 		{
 			if (units.Count == 0)
@@ -64,7 +75,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (unitsAroundPos.Count == 0)
 				return true;
 
-			if (CountAntiAirUnits(owner, unitsAroundPos) * MissileUnitMultiplier < owner.Units.Count)
+			if (IsHeavyAssaultAir(owner) || CountAntiAirUnits(owner, unitsAroundPos) * MissileUnitMultiplier < owner.Units.Count)
 			{
 				detectedEnemyTarget = unitsAroundPos.Random(owner.Random);
 				return true;
@@ -76,6 +87,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		// Checks the number of anti air enemies around units
 		protected virtual bool ShouldFlee(Squad owner)
 		{
+			if (IsHeavyAssaultAir(owner))
+				return false;
+
 			return ShouldFlee(owner, enemies => CountAntiAirUnits(owner, enemies) * MissileUnitMultiplier > owner.Units.Count);
 		}
 	}
@@ -90,19 +104,19 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		int[] airStrikeCheckIndices = null;
 		int checkedIndex = 0;
+		int idleScansWithoutTarget = 0;
 
 		public void Activate(Squad owner)
 		{
 			map = owner.World.Map;
 			dangerRadius = owner.SquadManager.Info.DangerScanRadius;
-			var dangerIndiceSideLength = dangerRadius * 141 / 100; // ¡Ö DangerScanRadius * sqrt(2)
+			var dangerIndiceSideLength = dangerRadius * 141 / 100; // approx. DangerScanRadius * sqrt(2)
 
 			columnCount = (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength;
 			rowCount = (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength;
-			var xoffset = map.Bounds.X;
-			var yoffset = map.Bounds.Y;
 
 			airStrikeCheckIndices ??= Exts.MakeArray(columnCount * rowCount, i => i).Shuffle(owner.World.LocalRandom).ToArray();
+			idleScansWithoutTarget = 0;
 		}
 
 		Actor FindDefenselessTarget(Squad owner)
@@ -119,8 +133,10 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 				var wpos = map.CenterOfCell(pos);
 
-				if (CountAntiAirUnits(owner, owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius))
-					.Where(owner.SquadManager.IsPreferredEnemyUnit).ToList()) * MissileUnitMultiplier
+				// Skip corridors saturated with enemy anti-air unless flying heavy assault air
+				if (!IsHeavyAssaultAir(owner) &&
+					CountAntiAirUnits(owner, owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius))
+						.Where(owner.SquadManager.IsPreferredEnemyUnit).ToList()) * MissileUnitMultiplier
 					>= owner.Units.Count)
 					continue;
 
@@ -150,7 +166,24 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			var e = FindDefenselessTarget(owner);
 			if (e == null)
+			{
+				idleScansWithoutTarget++;
+
+				// Once an air wing has massed (or is flying heavy bombers), commit to a strike
+				// on a reachable enemy target even if the enemy maintains baseline AA.
+				if (IsHeavyAssaultAir(owner) || (owner.Units.Count >= 2 && idleScansWithoutTarget >= 4))
+				{
+					var leader = owner.CenterUnit();
+					var fallback = owner.SquadManager.FindClosestEnemy(leader);
+					if (fallback.Actor != null)
+					{
+						owner.SetActorToTarget(fallback);
+						owner.FuzzyStateMachine.ChangeState(owner, new AirAttackState());
+					}
+				}
+
 				return;
+			}
 
 			owner.SetActorToTarget((e, WVec.Zero));
 			owner.FuzzyStateMachine.ChangeState(owner, new AirAttackState());
@@ -180,7 +213,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				}
 			}
 
-			if (!NearToPosSafely(owner, owner.Units.ClosestToIgnoringPath(owner.TargetActor).CenterPosition))
+			if (!IsHeavyAssaultAir(owner) && owner.Units.Count < 3 &&
+				!NearToPosSafely(owner, owner.Units.ClosestToIgnoringPath(owner.TargetActor).CenterPosition))
 			{
 				owner.FuzzyStateMachine.ChangeState(owner, new AirFleeState());
 				return;

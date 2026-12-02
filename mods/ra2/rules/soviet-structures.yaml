@@ -79,7 +79,7 @@ napowr:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 10
-		Prerequisites: ~structures.soviets
+		Prerequisites: ~structures.soviets, ~techlevel.1
 		Description: Provides power for other structures.
 	Valued:
 		Cost: 600
@@ -127,7 +127,7 @@ nahand:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 20
-		Prerequisites: power, ~structures.soviets
+		Prerequisites: power, ~structures.soviets, ~techlevel.2
 		Description: Produces infantry.
 	Valued:
 		Cost: 500
@@ -141,6 +141,12 @@ nahand:
 	ProvidesPrerequisite@iraq:
 		Prerequisite: infantry.iraq
 		Factions: iraq
+	ProvidesPrerequisite@megawealth-refinery:
+		Prerequisite: refinery
+		RequiresPrerequisites: mode.megawealth
+	ProvidesPrerequisite@megawealth-narefn:
+		Prerequisite: narefn
+		RequiresPrerequisites: mode.megawealth
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xx xx
@@ -227,7 +233,7 @@ narefn:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 30
-		Prerequisites: power, ~structures.soviets
+		Prerequisites: power, ~structures.soviets, ~techlevel.1, ~!mode.megawealth
 		Description: Processes ore into credits.
 	IsometricSelectable:
 		Height: 90
@@ -237,6 +243,9 @@ narefn:
 		Name: Ore Refinery
 	ProvidesPrerequisite:
 		Prerequisite: refinery
+	ProvidesPrerequisite@unholy-garefn:
+		Prerequisite: garefn
+		RequiresPrerequisites: mode.unholy
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xxx= xxx= xxx=
@@ -288,7 +297,7 @@ naradr:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 60
-		Prerequisites: power, narefn, ~structures.soviets
+		Prerequisites: power, narefn, ~structures.soviets, ~techlevel.3
 		Description: Provides radar.
 	Valued:
 		Cost: 1000
@@ -337,7 +346,7 @@ naweap:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 40
-		Prerequisites: refinery, nahand, ~structures.soviets
+		Prerequisites: refinery, nahand, ~structures.soviets, ~techlevel.2
 		Description: Produces vehicles.
 	IsometricSelectable:
 		Height: 90
@@ -434,7 +443,7 @@ nayard:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 50
-		Prerequisites: power, refinery, ~structures.soviets
+		Prerequisites: power, refinery, ~structures.soviets, ~techlevel.2, ~!mode.meatgrinder
 		Description: Produces and repairs ships,\nsubmarines, transports, and other naval units.
 	Targetable:
 		TargetTypes: Ground, Water, C4
@@ -567,7 +576,7 @@ nadept:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 70
-		Prerequisites: naweap, ~structures.soviets
+		Prerequisites: naweap, ~structures.soviets, ~techlevel.6
 		Description: Repairs vehicles and removes Terror Drones (for a price).
 	IsometricSelectable:
 		Height: 90
@@ -619,7 +628,7 @@ nanrct:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 90
-		Prerequisites: natech, ~structures.soviets
+		Prerequisites: natech, ~structures.soviets, ~techlevel.9, ~!mode.meatgrinder
 		Description: Provides power for other structures.
 	Valued:
 		Cost: 1000
@@ -671,7 +680,7 @@ natech:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 80
-		Prerequisites: naweap, naradr, ~structures.soviets
+		Prerequisites: naweap, naradr, ~structures.soviets, ~techlevel.7, ~!mode.meatgrinder
 		Description: Allows deployment of advanced units.
 	Valued:
 		Cost: 2000
@@ -708,7 +717,7 @@ naclon:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 100
-		Prerequisites: natech, ~structures.soviets
+		Prerequisites: natech, ~structures.soviets, ~techlevel.9, ~!mode.meatgrinder
 		BuildLimit: 1
 		Description: Clones most trained infantry.
 	Valued:
@@ -787,7 +796,7 @@ napsis:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 60
-		Prerequisites: natech, ~structures.soviets
+		Prerequisites: natech, ~structures.soviets, ~techlevel.10, ~!mode.meatgrinder
 		Description: Detects enemy units and strikepoints
 	Valued:
 		Cost: 1000
@@ -830,7 +839,7 @@ nairon:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 80
-		Prerequisites: natech, ~structures.soviets, ~techlevel.unrestricted
+		Prerequisites: natech, ~structures.soviets, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		BuildLimit: 1
 		Description: Grants invulnerability to armored units.\nFries fleshy units.
 	Valued:
@@ -888,7 +897,7 @@ namisl:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 90
-		Prerequisites: natech, ~structures.soviets, ~techlevel.unrestricted
+		Prerequisites: natech, ~structures.soviets, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		BuildLimit: 1
 		Description: Provides an atomic bomb.\nRequires power to operate.\n  Special Ability: Atom Bomb\nMaximum 1 can be built.
 	Valued:
@@ -960,7 +969,7 @@ nawall:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 10
-		Prerequisites: barracks, ~structures.soviets
+		Prerequisites: barracks, ~structures.soviets, ~techlevel.1
 		Description: Light wall.\nCrushable by vehicles.
 	Tooltip:
 		Name: Soviet Wall
@@ -979,7 +988,7 @@ naflak:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 30
-		Prerequisites: barracks, ~structures.soviets
+		Prerequisites: barracks, ~structures.soviets, ~techlevel.4
 		Description: Automated anti-aircraft defense.
 	Valued:
 		Cost: 1000
@@ -1033,7 +1042,7 @@ tesla:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 40
-		Prerequisites: naradr, ~structures.soviets
+		Prerequisites: naradr, ~structures.soviets, ~techlevel.5, ~!mode.meatgrinder
 		Description: Advanced base defense.\nRequires power to operate.\n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
 	Valued:
 		Cost: 1500
@@ -1090,7 +1099,7 @@ nalasr:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 20
-		Prerequisites: barracks, ~structures.soviets
+		Prerequisites: barracks, ~structures.soviets, ~techlevel.1
 		Description: Automated anti-infantry defense.
 	Valued:
 		Cost: 500

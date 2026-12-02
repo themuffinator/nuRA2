@@ -406,7 +406,7 @@ namespace OpenRA.Test
 
 			// Engineer capture/repair/bridge-repair/bomb-defusal + Dog garrison clearing
 			var eng = Actor("engineer");
-			Assert.That(eng.TraitInfoOrDefault<CapturesInfo>(), Is.Not.Null);
+			Assert.That(eng.TraitInfos<CapturesInfo>().Count, Is.GreaterThanOrEqualTo(1));
 			Assert.That(eng.TraitInfoOrDefault<RepairsBridgesInfo>(), Is.Not.Null);
 			Assert.That(eng.TraitInfoOrDefault<DefusesIvanBombInfo>(), Is.Not.Null);
 			Assert.That(Actor("dog").TraitInfoOrDefault<ClearsGarrisonInfo>(), Is.Not.Null);
@@ -1004,7 +1004,7 @@ World:
 	-StartGameNotification:
 	-MusicPlaylist:
 	-CrateSpawner:
-	-SpawnStartingUnits:
+	-RA2SpawnStartingUnits:
 	-SpawnMapActors:
 	-LoadWidgetAtGameStart:
 	-ColorPickerManager:

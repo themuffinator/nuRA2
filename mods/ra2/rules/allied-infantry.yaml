@@ -3,7 +3,7 @@ engineer:
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
-		Prerequisites: ~barracks
+		Prerequisites: ~barracks, ~techlevel.1
 		BuildPaletteOrder: 30
 		Description: Captures enemy structures.\n  Unarmed
 	Valued:
@@ -26,8 +26,19 @@ engineer:
 	RepairsBridges:
 		RepairNotification: BridgeRepaired
 	DefusesIvanBomb:
-	Captures:
+	GrantConditionOnPrerequisite@MULTIENGINEER:
+		Condition: multi-engineer
+		Prerequisites: global-multi-engineer
+	Captures@standard:
 		CaptureTypes: building, husk
+		RequiresCondition: !multi-engineer
+	Captures@multi:
+		CaptureTypes: building, husk
+		SabotageThreshold: 25
+		SabotageHPRemoval: 38
+		SabotageCanKill: false
+		SabotageCursor: capture
+		RequiresCondition: multi-engineer
 	RevealsShroud:
 		Range: 4c0
 	Voiced:
@@ -46,7 +57,7 @@ dog:
 	Inherits: ^Infantry
 	Buildable:
 		Queue: Infantry
-		Prerequisites: ~barracks
+		Prerequisites: ~barracks, ~techlevel.2
 		BuildPaletteOrder: 40
 		Description: Anti-infantry unit.\nCan detect cloaked units and spies.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
 	Valued:
@@ -130,7 +141,7 @@ e1:
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
-		Prerequisites: ~gapile
+		Prerequisites: ~gapile, ~techlevel.1
 		BuildPaletteOrder: 10
 		Description: General-purpose infantry.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
 	Valued:
@@ -248,7 +259,7 @@ snipe:
 	Buildable:
 		Queue: Infantry
 		BuildPaletteOrder: 80
-		Prerequisites: radar, ~infantry.england
+		Prerequisites: radar, ~infantry.england, ~techlevel.1
 		Description: Special anti-infantry unit.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
 	Selectable:
 		Bounds: 482, 1448, 0, -530
@@ -282,7 +293,7 @@ spy:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
 		BuildPaletteOrder: 130
-		Prerequisites: gatech, ~gapile
+		Prerequisites: gatech, ~gapile, ~techlevel.5, ~!mode.meatgrinder
 		Description: Infiltrates enemy structures for intel or\nsabotage. Exact effect depends on the\nbuilding infiltrated.\n  Unarmed\nSpecial Ability: Disguises
 	Valued:
 		Cost: 1000
@@ -393,7 +404,7 @@ ccomand:
 	Inherits: ghost
 	Buildable:
 		BuildPaletteOrder: 170
-		Prerequisites: ~gapile, ~allies.tech.infiltrated
+		Prerequisites: ~gapile, ~allies.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
 		Description: Elite commando infantry, armed with\na sub machine gun and C4.\n  Strong vs Infantry, Buildings\n  Weak vs Vehicles, Aircraft\nSpecial Ability: Destroy Building with C4
 	Tooltip:
 		Name: Chrono Commando
@@ -449,7 +460,7 @@ ptroop:
 	Inherits: ccomand
 	Buildable:
 		BuildPaletteOrder: 180
-		Prerequisites: ~gapile, ~soviets.tech.infiltrated
+		Prerequisites: ~gapile, ~soviets.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
 		Description: Psychic infantry. Can mind control enemy units.\n  Strong vs Infantry, Vehicles, Buildings\n  Weak vs Dogs, Terror Drones, Aircraft\nSpecial Ability: Destroy Building with C4
 	Valued:
 		Cost: 1000
@@ -501,7 +512,7 @@ tany:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
 		BuildPaletteOrder: 140
-		Prerequisites: gatech, ~gapile
+		Prerequisites: gatech, ~gapile, ~techlevel.9, ~!mode.meatgrinder
 		BuildLimit: 1
 		Description: Elite commando infantry, armed with \ndual pistols and C4.\n  Strong vs Infantry, Buildings\n  Weak vs Vehicles, Aircraft\nSpecial Ability: Destroy Building with C4\n\nMaximum 1 can be trained.
 	Valued:
@@ -561,7 +572,7 @@ jumpjet:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
 		BuildPaletteOrder: 60
-		Prerequisites: ~gapile, radar
+		Prerequisites: ~gapile, radar, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: Airborne soldier.\n  Strong vs Infantry, Aircraft\n  Weak vs Vehicles
 	Valued:
 		Cost: 600
@@ -671,7 +682,7 @@ cleg:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
 		BuildPaletteOrder: 150
-		Prerequisites: ~gapile, gatech
+		Prerequisites: ~gapile, gatech, ~techlevel.10, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: High-tech soldier.\n Strong vs Infantry, Vehicles\n Weak vs Aircraft
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated

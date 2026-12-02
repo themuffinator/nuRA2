@@ -1,55 +1,302 @@
 Player:
-	ModularBot@testai:
-		Name: Test AI
-		Type: test
-	GrantConditionOnBotOwner@test:
-		Condition: enable-test-ai
-		Bots: test
-	SupportPowerBotModule@test:
-		RequiresCondition: enable-test-ai
-		Decisions:
-			airborne:
-				OrderName: AmericanParatroopers
-				MinimumAttractiveness: 5
-				Consideration@1:
-					Against: Enemy
-					Types: Structure
-					Attractiveness: 1
-					TargetMetric: None
-					CheckRadius: 8c0
-				Consideration@2:
-					Against: Enemy
-					Types: Water
-					Attractiveness: -5
-					TargetMetric: None
-					CheckRadius: 8c0
-			nukepower:
-				OrderName: NukePowerInfoOrder
-				MinimumAttractiveness: 3000
-				Consideration@1:
-					Against: Enemy
-					Types: Structure
-					Attractiveness: 1
-					TargetMetric: Value
-					CheckRadius: 5c0
-				Consideration@2:
-					Against: Ally
-					Types: Air, Ground, Water
-					Attractiveness: -10
-					TargetMetric: Value
-					CheckRadius: 7c0
-	BaseBuilderBotModule@test:
-		RequiresCondition: enable-test-ai
+	ModularBot@easy:
+		Name: bot-easy.name
+		Type: easy
+	ModularBot@medium:
+		Name: bot-medium.name
+		Type: medium
+	ModularBot@brutal:
+		Name: bot-brutal.name
+		Type: brutal
+	GrantConditionOnBotOwner@all:
+		Condition: enable-ra2-ai
+		Bots: easy, medium, brutal
+	GrantConditionOnBotOwner@easy:
+		Condition: enable-easy-ai
+		Bots: easy
+	GrantConditionOnBotOwner@medium:
+		Condition: enable-medium-ai
+		Bots: medium
+	GrantConditionOnBotOwner@brutal:
+		Condition: enable-brutal-ai
+		Bots: brutal
+	RA2AIBonus@medium:
+		RequiresCondition: enable-medium-ai
+		RefineryBonusPercent: 50
+		PeriodicBonusCash: 0
+	RA2AIBonus@brutal:
+		RequiresCondition: enable-brutal-ai
+		RefineryBonusPercent: 100
+		PeriodicBonusCash: 400
+		PeriodicBonusInterval: 1500
+	ResourceMapBotModule:
+		RequiresCondition: enable-ra2-ai
+		ValuableResourceTypes: Ore, Gems
+		ResourceCreatorTypes: tibtre01, tibtre02, tibtre03
+		RefineryTypes: garefn, narefn
+		HarvesterTypes: cmin, harv
+		EnemyBaseBuildingTypes: gacnst, nacnst, garefn, narefn, gaweap, naweap, gapile, nahand, gayard, nayard, gatech, natech, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan
+	McvManagerBotModule:
+		RequiresCondition: enable-ra2-ai
+		McvTypes: amcv, smcv
+		ConstructionYardTypes: gacnst, nacnst
+		McvFactoryTypes: gaweap, naweap
+		MinimumConstructionYardCount: 1
+		MaxBaseRadius: 35
+	BuildingRepairBotModule:
+		RequiresCondition: enable-ra2-ai
+	HarvesterBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		InitialHarvesters: 1
+		ScanForIdleHarvestersInterval: 80
+	HarvesterBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		InitialHarvesters: 2
+		ScanForIdleHarvestersInterval: 50
+	HarvesterBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		InitialHarvesters: 4
+		ScanForIdleHarvestersInterval: 35
+	CaptureManagerBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		CapturingActorTypes: engineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		MinimumCaptureDelay: 750
+		CheckCaptureTargetsForVisibility: false
+		CapturableRelationships: Neutral
+	CaptureManagerBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		CapturingActorTypes: engineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		MinimumCaptureDelay: 400
+		CheckCaptureTargetsForVisibility: false
+		CapturableRelationships: Neutral, Enemy
+	CaptureManagerBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		CapturingActorTypes: engineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		MinimumCaptureDelay: 225
+		CheckCaptureTargetsForVisibility: false
+		CapturableRelationships: Neutral, Enemy
+	GarrisonBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		GarrisonerTypes: e1, e2
+		ScanInterval: 350
+		MaxGarrisonedBuildings: 1
+		TargetOccupantsPerBuilding: 3
+		MaxSearchRadius: 20
+		MinIdleInfantryReserve: 3
+	GarrisonBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		GarrisonerTypes: e1, e2
+		ScanInterval: 200
+		MaxGarrisonedBuildings: 3
+		TargetOccupantsPerBuilding: 4
+		MaxSearchRadius: 28
+		MinIdleInfantryReserve: 2
+	GarrisonBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		GarrisonerTypes: e1, e2
+		ScanInterval: 120
+		MaxGarrisonedBuildings: 5
+		TargetOccupantsPerBuilding: 6
+		MaxSearchRadius: 36
+		MinIdleInfantryReserve: 2
+	RA2SuperweaponBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		ScanInterval: 150
+		RetryInterval: 300
+		MinimumOffenseValue: 2500
+		MinimumIronCurtainValue: 2000
+		MinimumChronoshiftUnits: 3
+		EnableOffensiveSuperweapons: true
+		EnableParatroopers: true
+		EnableIronCurtain: true
+		EnableChronosphere: true
+		EnableLethalChronoshift: false
+	RA2SuperweaponBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		ScanInterval: 75
+		RetryInterval: 150
+		MinimumOffenseValue: 1800
+		MinimumIronCurtainValue: 1500
+		MinimumChronoshiftUnits: 2
+		EnableOffensiveSuperweapons: true
+		EnableParatroopers: true
+		EnableIronCurtain: true
+		EnableChronosphere: true
+		EnableLethalChronoshift: true
+	RA2SuperweaponBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		ScanInterval: 35
+		RetryInterval: 75
+		MinimumOffenseValue: 1200
+		MinimumIronCurtainValue: 1200
+		MinimumChronoshiftUnits: 2
+		EnableOffensiveSuperweapons: true
+		EnableParatroopers: true
+		EnableIronCurtain: true
+		EnableChronosphere: true
+		EnableLethalChronoshift: true
+	RA2TacticsBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		ScanInterval: 250
+		StandardEngineerTarget: 1
+		MegawealthEngineerTarget: 2
+		EnableDesolatorDeploy: false
+		EnableGIDeploy: false
+		SubFactionRequestInterval: 2400
+	RA2TacticsBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		ScanInterval: 125
+		StandardEngineerTarget: 1
+		MegawealthEngineerTarget: 2
+		EnableDesolatorDeploy: true
+		EnableGIDeploy: true
+		SubFactionRequestInterval: 1200
+	RA2TacticsBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		ScanInterval: 75
+		StandardEngineerTarget: 2
+		MegawealthEngineerTarget: 3
+		EnableDesolatorDeploy: true
+		EnableGIDeploy: true
+		SubFactionRequestInterval: 750
+	BaseBuilderBotModule@easy:
+		RequiresCondition: enable-easy-ai
 		DefenseQueues: Support
 		ConstructionYardTypes: gacnst, nacnst
 		RefineryTypes: garefn, narefn
 		PowerTypes: gapowr, napowr, nanrct
 		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
 		NavalProductionTypes: nayard, gayard
-		MaxBaseRadius: 50
+		TechTypes: naradr, gatech, natech, gadept, nadept
+		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
+		MaxBaseRadius: 35
+		CheckForWaterRadius: 13
+		MinimumExcessPower: 50
+		MaximumExcessPower: 150
+		InititalMinimumRefineryCount: 1
+		AdditionalMinimumRefineryCount: 0
+		StructureProductionInactiveDelay: 250
+		StructureProductionActiveDelay: 75
+		StructureProductionRandomBonusDelay: 40
+		NewProductionCashThreshold: 7000
+		NewProductionChance: 25
+		SellRefineryInterval: -1
+		BuildingDelays:
+			gatech: 7500
+			natech: 7500
+			gaweat: 15000
+			gacsph: 15000
+			nairon: 15000
+			namisl: 15000
 		BuildingLimits:
-			garefn: 4
-			narefn: 4
+			garefn: 2
+			narefn: 2
+			gapowr: 6
+			napowr: 6
+			nanrct: 1
+			gapile: 1
+			nahand: 1
+			gaweap: 1
+			naweap: 1
+			nayard: 1
+			gayard: 1
+			gadept: 1
+			nadept: 1
+			gaairc: 1
+			amradr: 1
+			naradr: 1
+			gatech: 1
+			natech: 1
+			gaorep: 1
+			gaspysat: 1
+			gagap: 1
+			naclon: 1
+			napsis: 1
+			gapill: 2
+			nalasr: 2
+			nasam: 2
+			naflak: 2
+			tesla: 1
+			atesla: 1
+			gtgcan: 1
+			gaweat: 1
+			gacsph: 1
+			nairon: 1
+			namisl: 1
+		BuildingFractions:
+			garefn: 20
+			narefn: 20
+			gapowr: 30
+			napowr: 25
+			nanrct: 5
+			gapile: 12
+			nahand: 12
+			gaweap: 12
+			naweap: 12
+			gaairc: 8
+			amradr: 10
+			naradr: 8
+			gayard: 8
+			nayard: 8
+			gadept: 4
+			nadept: 4
+			gatech: 5
+			natech: 5
+			gaorep: 2
+			gaspysat: 2
+			gagap: 2
+			naclon: 2
+			napsis: 2
+			gapill: 8
+			nalasr: 8
+			nasam: 4
+			naflak: 4
+			tesla: 4
+			atesla: 4
+			gtgcan: 5
+			gaweat: 2
+			gacsph: 2
+			nairon: 2
+			namisl: 2
+	BaseBuilderBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		DefenseQueues: Support
+		ConstructionYardTypes: gacnst, nacnst
+		RefineryTypes: garefn, narefn
+		PowerTypes: gapowr, napowr, nanrct
+		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
+		NavalProductionTypes: nayard, gayard
+		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
+		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
+		MaxBaseRadius: 45
+		CheckForWaterRadius: 13
+		MinimumExcessPower: 50
+		MaximumExcessPower: 250
+		InititalMinimumRefineryCount: 1
+		AdditionalMinimumRefineryCount: 1
+		StructureProductionInactiveDelay: 100
+		StructureProductionActiveDelay: 25
+		StructureProductionRandomBonusDelay: 15
+		NewProductionCashThreshold: 4000
+		NewProductionChance: 50
+		SellRefineryInterval: 6000
+		BuildingDelays:
+			gaweat: 4500
+			gacsph: 4500
+			nairon: 4500
+			namisl: 4500
+		BuildingLimits:
+			garefn: 3
+			narefn: 3
 			gapowr: 8
 			napowr: 8
 			nanrct: 1
@@ -61,93 +308,355 @@ Player:
 			gayard: 1
 			gadept: 1
 			nadept: 1
-			gaairc: 2
-			amradr: 2
-			naradr: 1
-			gatech: 1
-			natech: 1
-			gagap: 2
-		BuildingFractions:
-			garefn: 30
-			narefn: 30
-			gapowr: 35
-			napowr: 25
-			nanrct: 10
-			gapile: 1
-			nahand: 1
-			gaweap: 1
-			naweap: 1
-			nayard: 1
-			gayard: 1
 			gaairc: 1
 			amradr: 1
 			naradr: 1
 			gatech: 1
 			natech: 1
+			gaorep: 1
+			gaspysat: 1
+			gagap: 1
 			naclon: 1
-			gadept: 1
-			nadept: 1
-			gapill: 10
-			nalasr: 10
+			napsis: 1
+			gapill: 5
+			nalasr: 5
 			nasam: 4
 			naflak: 4
 			tesla: 4
 			atesla: 4
-			gtgcan: 1
-			gagap: 1
+			gtgcan: 2
+			gaweat: 1
+			gacsph: 1
+			nairon: 1
 			namisl: 1
-		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
-	SquadManagerBotModule@test:
-		RequiresCondition: enable-test-ai
-		SquadSize: 5
-		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv
+		BuildingFractions:
+			garefn: 25
+			narefn: 25
+			gapowr: 30
+			napowr: 25
+			nanrct: 8
+			gapile: 12
+			nahand: 12
+			gaweap: 15
+			naweap: 15
+			gaairc: 10
+			amradr: 14
+			naradr: 10
+			gayard: 10
+			nayard: 10
+			gadept: 5
+			nadept: 5
+			gatech: 8
+			natech: 8
+			gaorep: 5
+			gaspysat: 4
+			gagap: 4
+			naclon: 5
+			napsis: 4
+			gapill: 10
+			nalasr: 10
+			nasam: 6
+			naflak: 6
+			tesla: 8
+			atesla: 8
+			gtgcan: 8
+			gaweat: 5
+			gacsph: 5
+			nairon: 5
+			namisl: 5
+	BaseBuilderBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		DefenseQueues: Support
 		ConstructionYardTypes: gacnst, nacnst
-		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd
+		RefineryTypes: garefn, narefn
+		PowerTypes: gapowr, napowr, nanrct
+		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
+		NavalProductionTypes: nayard, gayard
+		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
+		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
+		MaxBaseRadius: 50
+		CheckForWaterRadius: 13
+		MinimumExcessPower: 100
+		MaximumExcessPower: 400
+		InititalMinimumRefineryCount: 1
+		AdditionalMinimumRefineryCount: 1
+		StructureProductionInactiveDelay: 40
+		StructureProductionActiveDelay: 15
+		StructureProductionRandomBonusDelay: 8
+		NewProductionCashThreshold: 2500
+		NewProductionChance: 75
+		SellRefineryInterval: 5000
+		BuildingLimits:
+			garefn: 4
+			narefn: 4
+			gapowr: 10
+			napowr: 10
+			nanrct: 2
+			gapile: 2
+			nahand: 2
+			gaweap: 3
+			naweap: 3
+			nayard: 2
+			gayard: 2
+			gadept: 1
+			nadept: 1
+			gaairc: 2
+			amradr: 2
+			naradr: 1
+			gatech: 1
+			natech: 1
+			gaorep: 1
+			gaspysat: 1
+			gagap: 2
+			naclon: 1
+			napsis: 1
+			gapill: 6
+			nalasr: 6
+			nasam: 5
+			naflak: 5
+			tesla: 6
+			atesla: 6
+			gtgcan: 3
+			gaweat: 1
+			gacsph: 1
+			nairon: 1
+			namisl: 1
+		BuildingFractions:
+			garefn: 30
+			narefn: 30
+			gapowr: 30
+			napowr: 25
+			nanrct: 10
+			gapile: 15
+			nahand: 15
+			gaweap: 20
+			naweap: 20
+			gaairc: 12
+			amradr: 16
+			naradr: 12
+			gayard: 12
+			nayard: 12
+			gadept: 6
+			nadept: 6
+			gatech: 10
+			natech: 10
+			gaorep: 8
+			gaspysat: 6
+			gagap: 5
+			naclon: 8
+			napsis: 6
+			gapill: 10
+			nalasr: 10
+			nasam: 8
+			naflak: 8
+			tesla: 10
+			atesla: 10
+			gtgcan: 10
+			gaweat: 8
+			gacsph: 8
+			nairon: 8
+			namisl: 8
+	SquadManagerBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		SquadSize: 5
+		SquadSizeRandomBonus: 4
+		AssignRolesInterval: 100
+		AttackForceInterval: 150
+		RushInterval: 2400
+		MinimumAttackForceDelay: 1500
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ConstructionYardTypes: gacnst, nacnst
+		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
 		AirUnitsTypes: jumpjet, shad, zep, orca, beag
 		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
-	UnitBuilderBotModule@test:
-		RequiresCondition: enable-test-ai
+	SquadManagerBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		SquadSize: 7
+		SquadSizeRandomBonus: 6
+		AssignRolesInterval: 50
+		AttackForceInterval: 75
+		RushInterval: 900
+		MinimumAttackForceDelay: 450
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ConstructionYardTypes: gacnst, nacnst
+		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
+		NavalProductionTypes: nayard, gayard
+		AirUnitsTypes: jumpjet, shad, zep, orca, beag
+		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
+	SquadManagerBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		SquadSize: 10
+		SquadSizeRandomBonus: 8
+		AssignRolesInterval: 30
+		AttackForceInterval: 45
+		RushInterval: 500
+		MinimumAttackForceDelay: 200
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ConstructionYardTypes: gacnst, nacnst
+		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
+		NavalProductionTypes: nayard, gayard
+		AirUnitsTypes: jumpjet, shad, zep, orca, beag
+		ProtectionTypes: gacnst, gapowr, gapile, garefn, gaairc, amradr, gaweap, gayard, gadept, gatech, gapill, nasam, gtgcan, gaorep, gaspysat, gagap, gaweat, gacsph, atesla, nacnst, napowr, nahand, narefn, naradr, naweap, nayard, nadept, nanrct, natech, naclon, napsis, nairon, namisl, naflak, tesla, nalasr, amcv, cmin, smcv, harv
+	UnitBuilderBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		IdleBaseUnitsMaximum: 14
+		ProductionMinCashRequirement: 750
+		UnitQueues: Vehicle, Infantry, Aircraft, Ship
 		UnitsToBuild:
-			e1: 90
-			e2: 90
-			dog: 1
-			flakt: 10
-			shk: 10
-			ivan: 3
-			jumpjet: 2
-			deso: 1
-			tany: 1
-			yuri: 1
-			snipe: 5
-			cmin: 10
-			harv: 10
-			htnk: 50
-			htk: 20
-			mtnk: 50
-			fv: 20
-			sref: 10
-			mgtk: 10
-			apoc: 10
-			tnkd: 15
-			ttnk: 15
-			dest: 20
-			aegis: 20
-			dlph: 5
-			carrier: 3
-			sub: 20
-			hyd: 20
-			sqd: 5
-		UnitLimits:
+			e1: 50
+			e2: 50
 			dog: 4
+			flakt: 12
+			shk: 8
+			ivan: 2
+			jumpjet: 6
+			deso: 8
+			terror: 6
+			snipe: 8
+			tany: 2
+			yuri: 2
+			cleg: 2
 			cmin: 8
 			harv: 8
-	McvManagerBotModule@test:
-		RequiresCondition: enable-test-ai
-		McvTypes: amcv, smcv
-		ConstructionYardTypes: gacnst, nacnst
-		McvFactoryTypes: gaweap, naweap
-	HarvesterBotModule:
-		RequiresCondition: enable-test-ai
-	BuildingRepairBotModule:
-		RequiresCondition: enable-test-ai
+			mtnk: 40
+			htnk: 40
+			fv: 15
+			htk: 15
+			dron: 4
+			tnkd: 18
+			ttnk: 18
+			dtruck: 4
+			v3: 6
+			sref: 8
+			mgtk: 8
+			apoc: 8
+			orca: 10
+			beag: 16
+			zep: 4
+			dest: 20
+			aegis: 12
+			dlph: 6
+			carrier: 4
+			sub: 20
+			hyd: 12
+			sqd: 6
+			dred: 4
+		UnitLimits:
+			dog: 2
+			engineer: 2
+			cmin: 2
+			harv: 2
+			tany: 1
+			dtruck: 1
+			zep: 1
+			carrier: 1
+			dred: 1
+	UnitBuilderBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		IdleBaseUnitsMaximum: 24
+		ProductionMinCashRequirement: 500
+		UnitQueues: Vehicle, Infantry, Aircraft, Ship
+		UnitsToBuild:
+			e1: 45
+			e2: 45
+			dog: 5
+			flakt: 15
+			shk: 12
+			ivan: 4
+			jumpjet: 10
+			deso: 14
+			terror: 10
+			snipe: 14
+			tany: 3
+			yuri: 4
+			cleg: 4
+			cmin: 10
+			harv: 10
+			mtnk: 45
+			htnk: 45
+			fv: 20
+			htk: 20
+			dron: 8
+			tnkd: 25
+			ttnk: 25
+			dtruck: 8
+			v3: 10
+			sref: 16
+			mgtk: 14
+			apoc: 14
+			orca: 16
+			beag: 24
+			zep: 8
+			dest: 25
+			aegis: 18
+			dlph: 10
+			carrier: 8
+			sub: 25
+			hyd: 18
+			sqd: 10
+			dred: 8
+		UnitLimits:
+			dog: 4
+			engineer: 3
+			cmin: 5
+			harv: 5
+			tany: 1
+			dtruck: 2
+			zep: 3
+			carrier: 2
+			dred: 2
+	UnitBuilderBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		IdleBaseUnitsMaximum: 36
+		ProductionMinCashRequirement: 300
+		UnitQueues: Vehicle, Infantry, Aircraft, Ship
+		UnitsToBuild:
+			e1: 40
+			e2: 40
+			dog: 6
+			flakt: 16
+			shk: 14
+			ivan: 5
+			jumpjet: 14
+			deso: 18
+			terror: 12
+			snipe: 18
+			tany: 4
+			yuri: 6
+			cleg: 6
+			cmin: 12
+			harv: 12
+			mtnk: 45
+			htnk: 45
+			fv: 22
+			htk: 22
+			dron: 12
+			tnkd: 30
+			ttnk: 30
+			dtruck: 10
+			v3: 14
+			sref: 22
+			mgtk: 18
+			apoc: 20
+			orca: 20
+			beag: 30
+			zep: 12
+			dest: 28
+			aegis: 20
+			dlph: 12
+			carrier: 12
+			sub: 28
+			hyd: 20
+			sqd: 12
+			dred: 12
+		UnitLimits:
+			dog: 6
+			engineer: 4
+			cmin: 8
+			harv: 8
+			tany: 1
+			dtruck: 3
+			zep: 5
+			carrier: 4
+			dred: 4

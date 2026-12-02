@@ -266,14 +266,25 @@ World:
 		Darkest: 24
 		Brightest: 128
 	SpawnMapActors:
+	RA2GameMode:
+		DropdownDisplayOrder: 0
+		DefaultMode: battle
+	DestroyableBridges:
+		CheckboxDisplayOrder: 7
+		CheckboxEnabled: true
 	MapBuildRadius:
-		AllyBuildRadiusCheckboxDisplayOrder: 4
+		AllyBuildRadiusCheckboxLabel: checkbox-build-off-ally.label
+		AllyBuildRadiusCheckboxDescription: checkbox-build-off-ally.description
+		AllyBuildRadiusCheckboxEnabled: true
+		AllyBuildRadiusCheckboxDisplayOrder: 6
 		BuildRadiusCheckboxVisible: false
 	MapOptions:
 		ShortGameCheckboxDisplayOrder: 2
+		ShortGameCheckboxEnabled: true
 		TechLevelDropdownDisplayOrder: 3
+		TechLevel: unrestricted
 		GameSpeedDropdownDisplayOrder: 4
-	CreateMapPlayers:
+	RA2CreateMapPlayers:
 	StartingUnits@amcv:
 		Class: none
 		ClassName: options-starting-units.mcv-only
@@ -356,8 +367,8 @@ World:
 		InitialSpawnDelay: 1000
 		CheckboxDisplayOrder: 1
 	MapStartingLocations:
-		SeparateTeamSpawnsCheckboxDisplayOrder: 6
-	SpawnStartingUnits:
+		SeparateTeamSpawnsCheckboxDisplayOrder: 10
+	RA2SpawnStartingUnits:
 		DropdownDisplayOrder: 2
 	PathFinder:
 	ValidateOrder:
@@ -369,7 +380,7 @@ World:
 	LoadWidgetAtGameStart:
 		ShellmapRoot: MAINMENU_PRERELEASE_NOTIFICATION
 	TimeLimitManager:
-		TimeLimitDisplayOrder: 1
+		TimeLimitDisplayOrder: 5
 		TimeLimitWarnings:
 			1: OneMinuteRemaining
 			2: TwoMinutesRemaining

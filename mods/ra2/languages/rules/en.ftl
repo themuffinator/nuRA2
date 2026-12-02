@@ -1,15 +1,64 @@
 ## Player
 options-tech-level =
-    .infantry-only = Infantry Only
-    .low = Low
-    .medium = Medium
-    .unrestricted = Unrestricted
+    .level-1 = 1 - Basic
+    .level-2 = 2 - Barracks & Tanks
+    .level-3 = 3 - Radar & Air
+    .level-4 = 4 - Shipyard & Anti-Air
+    .level-5 = 5 - Special Forces & Tesla
+    .level-6 = 6 - Service Depot & Prism
+    .level-7 = 7 - Soviet Battle Lab
+    .level-8 = 8 - Allied Battle Lab
+    .level-9 = 9 - Commandos & Support
+    .level-10 = 10 - Unrestricted
+
+dropdown-starting-cash =
+    .label = Starting Cash
+    .description = Credits available to each player at the start of the match
+
+checkbox-superweapons =
+    .label = Superweapons
+    .description = Allow building Weather Controller, Chronosphere, Iron Curtain, and Nuclear Missile Silo
 
 checkbox-redeployable-mcvs =
-    .label = Redeployable MCVs
-    .description = Allow undeploying Construction Yard
+    .label = MCV Repacks
+    .description = Allow Construction Yards to pack back into MCVs
+
+checkbox-multi-engineer =
+    .label = Multi-Engineer
+    .description = Enemy buildings must be heavily damaged before an Engineer can capture them
+
+## Bots
+bot-easy =
+    .name = Easy AI
+
+bot-medium =
+    .name = Medium AI
+
+bot-brutal =
+    .name = Brutal AI
 
 ## World
+dropdown-game-mode =
+    .label = Game Mode
+    .description = Select classic Red Alert 2 skirmish rules
+
+options-game-mode =
+    .battle = Battle
+    .freeforall = Free for All
+    .meatgrinder = Meat Grinder
+    .navalwar = Naval War
+    .megawealth = Megawealth
+    .unholy = Unholy Alliance
+    .landrush = Land Rush
+
+checkbox-build-off-ally =
+    .label = Build Off Ally ConYard
+    .description = Allow placing structures adjacent to allied Construction Yards and bases
+
+checkbox-destroyable-bridges =
+    .label = Destroyable Bridges
+    .description = Allow low and elevated bridges to be damaged, demolished, and repaired
+
 options-starting-units =
     .mcv-only = MCV Only
     .light = Light

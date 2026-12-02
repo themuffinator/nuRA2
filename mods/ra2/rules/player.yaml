@@ -86,22 +86,43 @@ Player:
 		SpeechNotification: LowPower
 	AllyRepair:
 	PlayerResources:
+		DefaultCashDropdownLabel: dropdown-starting-cash.label
+		DefaultCashDropdownDescription: dropdown-starting-cash.description
+		DefaultCashDropdownDisplayOrder: 1
+		SelectableCash: 2500, 5000, 10000, 15000, 20000, 30000, 50000
+		DefaultCash: 10000
 		CashTickUpNotification: CashTickUp
 		CashTickDownNotification: CashTickDown
 	DeveloperMode:
 		CheckboxEnabled: true
-		CheckboxDisplayOrder: 5
+		CheckboxDisplayOrder: 11
 	GpsWatcher:
 	Shroud:
 		FogCheckboxEnabled: false
-		FogCheckboxDisplayOrder: 3
+		FogCheckboxDisplayOrder: 8
+		ExploredMapCheckboxDisplayOrder: 9
+	RA2GameModePrerequisites:
+	LobbyPrerequisiteCheckbox@GLOBALSUPERWEAPONS:
+		ID: superweapons
+		Label: checkbox-superweapons.label
+		Description: checkbox-superweapons.description
+		Enabled: true
+		DisplayOrder: 3
+		Prerequisites: global-superweapons
 	LobbyPrerequisiteCheckbox@GLOBALFACTUNDEPLOY:
 		ID: factundeploy
 		Label: checkbox-redeployable-mcvs.label
 		Description: checkbox-redeployable-mcvs.description
-		Enabled: True
-		DisplayOrder: 7
+		Enabled: true
+		DisplayOrder: 4
 		Prerequisites: global-factundeploy
+	LobbyPrerequisiteCheckbox@GLOBALMULTIENGINEER:
+		ID: multiengineer
+		Label: checkbox-multi-engineer.label
+		Description: checkbox-multi-engineer.description
+		Enabled: false
+		DisplayOrder: 5
+		Prerequisites: global-multi-engineer
 	FrozenActorLayer:
 	DamageNotifier:
 		AllyNotification: OurAllyIsUnderAttack
@@ -116,21 +137,45 @@ Player:
 		BeaconSequence: idle
 		ArrowSequence:
 		CircleSequence:
-	ProvidesTechPrerequisite@infonly:
-		Name: options-tech-level.infantry-only
-		Prerequisites: techlevel.infonly
-		Id: infantryonly
-	ProvidesTechPrerequisite@low:
-		Name: options-tech-level.low
-		Prerequisites: techlevel.infonly, techlevel.low
-		Id: low
-	ProvidesTechPrerequisite@medium:
-		Name: options-tech-level.medium
-		Prerequisites: techlevel.infonly, techlevel.low, techlevel.medium
-		Id: medium
-	ProvidesTechPrerequisite@unrestricted:
-		Name: options-tech-level.unrestricted
-		Prerequisites: techlevel.infonly, techlevel.low, techlevel.medium, techlevel.unrestricted
+	ProvidesTechPrerequisite@1:
+		Name: options-tech-level.level-1
+		Prerequisites: techlevel.1
+		Id: 1
+	ProvidesTechPrerequisite@2:
+		Name: options-tech-level.level-2
+		Prerequisites: techlevel.1, techlevel.2
+		Id: 2
+	ProvidesTechPrerequisite@3:
+		Name: options-tech-level.level-3
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3
+		Id: 3
+	ProvidesTechPrerequisite@4:
+		Name: options-tech-level.level-4
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4
+		Id: 4
+	ProvidesTechPrerequisite@5:
+		Name: options-tech-level.level-5
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5
+		Id: 5
+	ProvidesTechPrerequisite@6:
+		Name: options-tech-level.level-6
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5, techlevel.6
+		Id: 6
+	ProvidesTechPrerequisite@7:
+		Name: options-tech-level.level-7
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5, techlevel.6, techlevel.7
+		Id: 7
+	ProvidesTechPrerequisite@8:
+		Name: options-tech-level.level-8
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5, techlevel.6, techlevel.7, techlevel.8
+		Id: 8
+	ProvidesTechPrerequisite@9:
+		Name: options-tech-level.level-9
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5, techlevel.6, techlevel.7, techlevel.8, techlevel.9
+		Id: 9
+	ProvidesTechPrerequisite@10:
+		Name: options-tech-level.level-10
+		Prerequisites: techlevel.1, techlevel.2, techlevel.3, techlevel.4, techlevel.5, techlevel.6, techlevel.7, techlevel.8, techlevel.9, techlevel.10, techlevel.unrestricted
 		Id: unrestricted
 	GrantConditionOnPrerequisiteManager:
 	ProductionIconOverlayManager:

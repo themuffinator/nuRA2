@@ -84,7 +84,7 @@ gapowr:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 10
-		Prerequisites: ~structures.allies
+		Prerequisites: ~structures.allies, ~techlevel.1
 		Description: Provides power for other structures.
 	IsometricSelectable:
 		Height: 60
@@ -132,7 +132,7 @@ gapile:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 20
-		Prerequisites: power, ~structures.allies
+		Prerequisites: power, ~structures.allies, ~techlevel.2
 		Description: Trains infantry.
 	IsometricSelectable:
 		Height: 60
@@ -145,6 +145,12 @@ gapile:
 	ProvidesPrerequisite@england:
 		Prerequisite: infantry.england
 		Factions: england
+	ProvidesPrerequisite@megawealth-refinery:
+		Prerequisite: refinery
+		RequiresPrerequisites: mode.megawealth
+	ProvidesPrerequisite@megawealth-garefn:
+		Prerequisite: garefn
+		RequiresPrerequisites: mode.megawealth
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xxx xxx
@@ -208,7 +214,7 @@ garefn:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 30
-		Prerequisites: power, ~structures.allies
+		Prerequisites: power, ~structures.allies, ~techlevel.1, ~!mode.megawealth
 		Description: Processes ore into credits.
 	IsometricSelectable:
 		Height: 60
@@ -218,6 +224,9 @@ garefn:
 		Name: Ore Refinery
 	ProvidesPrerequisite:
 		Prerequisite: refinery
+	ProvidesPrerequisite@unholy-narefn:
+		Prerequisite: narefn
+		RequiresPrerequisites: mode.unholy
 	ProvidesPrerequisite@default:
 	Building:
 		Footprint: xxx= xxx= xxx=
@@ -269,7 +278,7 @@ gaairc:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 60
-		Prerequisites: garefn, ~structures.allies, ~!structures.america
+		Prerequisites: garefn, ~structures.allies, ~!structures.america, ~techlevel.3
 		Description: Provides radar\nSupports 4 aircraft.
 	Valued:
 		Cost: 1000
@@ -360,7 +369,7 @@ amradr:
 	Tooltip:
 		Name: American Airforce Command Headquarters
 	Buildable:
-		Prerequisites: garefn, ~structures.america
+		Prerequisites: garefn, ~structures.america, ~techlevel.3
 	WithSpriteBody:
 	QuantizeFacingsFromSequence:
 	RenderSprites:
@@ -386,7 +395,7 @@ gaweap:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 40
-		Prerequisites: garefn, gapile, ~structures.allies
+		Prerequisites: garefn, gapile, ~structures.allies, ~techlevel.2
 		Description: Produces vehicles.
 	IsometricSelectable:
 		Height: 60
@@ -483,7 +492,7 @@ gayard:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 50
-		Prerequisites: power, refinery, ~structures.allies
+		Prerequisites: power, refinery, ~structures.allies, ~techlevel.4, ~!mode.meatgrinder
 		Description: Produces and repairs ships,\nsubmarines, transports, and other naval units.
 	Targetable:
 		TargetTypes: Ground, Water, C4
@@ -613,7 +622,7 @@ gadept:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 70
-		Prerequisites: gaweap, ~structures.allies
+		Prerequisites: gaweap, ~structures.allies, ~techlevel.6
 		Description: Repairs vehicles and removes Terror Drones (for a price).
 	IsometricSelectable:
 		Height: 45
@@ -665,7 +674,7 @@ gatech:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 80
-		Prerequisites: radar, gaweap, ~structures.allies
+		Prerequisites: radar, gaweap, ~structures.allies, ~techlevel.8, ~!mode.meatgrinder
 		Description: Allows deployment of advanced units.
 	IsometricSelectable:
 		Height: 180
@@ -704,7 +713,7 @@ gawall:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 10
-		Prerequisites: barracks, ~structures.allies
+		Prerequisites: barracks, ~structures.allies, ~techlevel.1
 		Description: Light wall.\nCrushable by vehicles.
 	Tooltip:
 		Name: Allied Wall
@@ -723,7 +732,7 @@ gapill:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 20
-		Prerequisites: barracks, ~structures.allies
+		Prerequisites: barracks, ~structures.allies, ~techlevel.1
 		Description: Automated anti-infantry defense.
 	Valued:
 		Cost: 500
@@ -767,7 +776,7 @@ nasam:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 30
-		Prerequisites: barracks, ~structures.allies
+		Prerequisites: barracks, ~structures.allies, ~techlevel.4
 		Description: Automated anti-aircraft defense.
 	Valued:
 		Cost: 1000
@@ -823,7 +832,7 @@ gtgcan:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 50
-		Prerequisites: radar, ~structures.france
+		Prerequisites: radar, ~structures.france, ~techlevel.7
 		Description: Automated, long ranged anti-ground defense.
 	Valued:
 		Cost: 2000
@@ -883,7 +892,7 @@ gaorep:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 100
-		Prerequisites: garefn, gatech, ~structures.allies
+		Prerequisites: garefn, gatech, ~structures.allies, ~techlevel.10, ~!mode.meatgrinder, ~!mode.megawealth
 		BuildLimit: 1
 		Description: Refines all forms of income by 25%.
 	IsometricSelectable:
@@ -923,7 +932,7 @@ gaspysat:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 70
-		Prerequisites: gatech, ~structures.allies
+		Prerequisites: gatech, ~structures.allies, ~techlevel.9, ~!mode.meatgrinder
 		Description: Reveals the entire battlefield.
 	IsometricSelectable:
 		Height: 75
@@ -970,7 +979,7 @@ gagap:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 60
-		Prerequisites: gatech, ~structures.allies
+		Prerequisites: gatech, ~structures.allies, ~techlevel.7, ~!mode.meatgrinder
 		Description: Obscures the enemy's view with shroud.\nRequires power to operate.
 	IsometricSelectable:
 		Height: 90
@@ -999,7 +1008,7 @@ gaweat:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 90
-		Prerequisites: gatech, ~structures.allies, ~techlevel.unrestricted
+		Prerequisites: gatech, ~structures.allies, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		BuildLimit: 1
 		Description: Play God with deadly weather!
 	IsometricSelectable:
@@ -1056,7 +1065,7 @@ gacsph:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 80
-		Prerequisites: gatech, ~structures.allies, ~techlevel.unrestricted
+		Prerequisites: gatech, ~structures.allies, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: Allows teleporting units in a 3x3 array.
 		BuildLimit: 1
 	IsometricSelectable:
@@ -1116,7 +1125,7 @@ atesla:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 40
-		Prerequisites: power, radar, ~structures.allies
+		Prerequisites: power, radar, ~structures.allies, ~techlevel.6, ~!mode.meatgrinder
 		Description: Advanced base defense.\nRequires power to operate.\n  Strong vs Infantry, Vehicles\n  Weak vs Aircraft
 	Valued:
 		Cost: 1500

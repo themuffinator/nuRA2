@@ -505,9 +505,10 @@ namespace OpenRA.Mods.Common.Traits
 					world.IsCellBuildable(rallyPointLocation, null, buildingInfo));
 		}
 
-		// Require at least one refinery, unless we can't build it.
+		// Require at least one refinery, unless we can't build it (e.g. Megawealth mode disables refineries).
 		public bool HasAdequateRefineryCount() =>
 			Info.RefineryTypes.Count == 0 ||
+			!HasBuildableRefineryOption() ||
 			AIUtils.CountActorByCommonName(RefineryBuildings) >= OptimalRefineryCount() ||
 			AIUtils.CountActorByCommonName(powerBuildings) == 0 ||
 			AIUtils.CountActorByCommonName(ConstructionYardBuildings) == 0;
@@ -516,8 +517,37 @@ namespace OpenRA.Mods.Common.Traits
 			AIUtils.CountActorByCommonName(ProductionBuildings) > 0
 			? Info.InititalMinimumRefineryCount + Info.AdditionalMinimumRefineryCount
 			: Info.InititalMinimumRefineryCount;
+
 		bool HasMinimalRefineryCount() =>
+			Info.RefineryTypes.Count == 0 ||
+			!HasBuildableRefineryOption() ||
 			AIUtils.CountActorByCommonName(RefineryBuildings) >= Info.InititalMinimumRefineryCount;
+
+		bool HasBuildableRefineryOption()
+		{
+			var techTree = player.PlayerActor.TraitOrDefault<TechTree>();
+			if (techTree == null)
+				return true;
+
+			foreach (var name in Info.RefineryTypes)
+			{
+				if (!world.Map.Rules.Actors.TryGetValue(name, out var actorInfo))
+					continue;
+
+				var bi = actorInfo.TraitInfoOrDefault<BuildableInfo>();
+				if (bi == null)
+					continue;
+
+				var blockedByNegative = bi.Prerequisites
+					.Any(p => (p.StartsWith('!') || p.StartsWith("~!", StringComparison.Ordinal))
+						&& !techTree.HasPrerequisites([p]));
+
+				if (!blockedByNegative)
+					return true;
+			}
+
+			return false;
+		}
 
 		List<MiniYamlNode> IGameSaveTraitData.IssueTraitData(Actor self)
 		{

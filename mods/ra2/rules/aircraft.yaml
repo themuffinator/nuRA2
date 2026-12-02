@@ -20,7 +20,7 @@ shad:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 90
-		Prerequisites: ~gaweap
+		Prerequisites: ~gaweap, ~techlevel.7, ~!mode.navalwar
 		Description: Infantry Transport Helicopter\nUndetectable by radar.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
 	Valued:
 		Cost: 1000
@@ -100,7 +100,7 @@ zep:
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 90
-		Prerequisites: ~naweap, natech
+		Prerequisites: ~naweap, natech, ~techlevel.10, ~!mode.meatgrinder, ~!mode.navalwar
 	Selectable:
 		Bounds: 2413, 2896, 0, -482
 	Aircraft:
@@ -187,7 +187,7 @@ orca:
 	Buildable:
 		Queue: Aircraft
 		BuildPaletteOrder: 10
-		Prerequisites: ~aircraft.harrier
+		Prerequisites: ~aircraft.harrier, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
 		LimitToRearmActorPads: true
 		Description: Fast assault fighter\n  Strong vs Buildings, Vehicles\n  Weak vs Infantry, Aircraft
 	Aircraft:
@@ -261,7 +261,7 @@ beag:
 		Name: Black Eagle
 	Buildable:
 		BuildPaletteOrder: 20
-		Prerequisites: ~aircraft.korea
+		Prerequisites: ~aircraft.korea, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
 	SpawnActorOnDeath:
 		Actor: beaghusk
 	Armament@primary:

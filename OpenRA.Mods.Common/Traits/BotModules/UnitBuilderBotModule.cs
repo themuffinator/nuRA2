@@ -226,7 +226,7 @@ namespace OpenRA.Mods.Common.Traits
 			return desiredUnit != null ? (HasAdequateAirUnitReloadBuildings(desiredUnit) ? desiredUnit : null) : null;
 		}
 
-		// For mods like RA (number of RearmActors must match the number of aircraft)
+		// For mods like RA/RA2 (number of RearmActors or their Reservable pads must accommodate produced aircraft)
 		bool HasAdequateAirUnitReloadBuildings(ActorInfo actorInfo)
 		{
 			var aircraftInfo = actorInfo.TraitInfoOrDefault<AircraftInfo>();
@@ -237,6 +237,22 @@ namespace OpenRA.Mods.Common.Traits
 			var rearmableInfo = actorInfo.TraitInfoOrDefault<RearmableInfo>();
 			if (rearmableInfo == null)
 				return true;
+
+			var buildableInfo = actorInfo.TraitInfoOrDefault<BuildableInfo>();
+			if (buildableInfo != null && buildableInfo.LimitToRearmActorPads)
+			{
+				var totalPads = world.ActorsWithTrait<Reservable>()
+					.Where(r => r.Actor.Owner == player && !r.Actor.IsDead && r.Actor.IsInWorld
+						&& rearmableInfo.RearmActors.Contains(r.Actor.Info.Name))
+					.Sum(r => r.Trait.Info.MaxReservations);
+
+				var countPadAircraft = world.ActorsHavingTrait<Buildable>()
+					.Count(a => a.Owner == player && !a.IsDead
+						&& a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
+						&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true);
+
+				return countPadAircraft < totalPads;
+			}
 
 			var countOwnAir = AIUtils.CountActorsWithNameAndTrait<IPositionable>(actorInfo.Name, player);
 			var countBuildings = rearmableInfo.RearmActors.Sum(b => AIUtils.CountActorsWithNameAndTrait<Building>(b, player));

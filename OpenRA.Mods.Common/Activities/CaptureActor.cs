@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -109,7 +110,11 @@ namespace OpenRA.Mods.Common.Activities
 					if (100 * (long)health.HP > captures.Info.SabotageThreshold * (long)health.MaxHP)
 					{
 						var damage = (int)((long)health.MaxHP * captures.Info.SabotageHPRemoval / 100);
-						enterActor.InflictDamage(self, new Damage(damage, captures.Info.SabotageDamageTypes));
+						if (!captures.Info.SabotageCanKill)
+							damage = Math.Min(damage, Math.Max(0, health.HP - 1));
+
+						if (damage > 0)
+							enterActor.InflictDamage(self, new Damage(damage, captures.Info.SabotageDamageTypes));
 
 						if (captures.Info.ConsumedByCapture)
 							self.Dispose();
