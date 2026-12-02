@@ -149,10 +149,13 @@ namespace OpenRA.Mods.Common.FileFormats
 			readonly int numBlocks;
 			readonly int blockDataSize;
 			readonly long outputSize;
+			readonly long decodedLength;
 			readonly byte[] blockData;
 
 			long outOffset;
 			int currentBlock;
+
+			public override long Length => decodedLength;
 
 			public WavStreamImaAdpcm(Stream stream, int dataSize, short blockAlign, short channels, int uncompressedSize)
 				: base(stream)
@@ -163,8 +166,38 @@ namespace OpenRA.Mods.Common.FileFormats
 				numBlocks = blockAlign > 0 ? (int)(((long)this.dataSize + blockAlign - 1) / blockAlign) : 0;
 				blockDataSize = Math.Max(0, blockAlign - channels * 4);
 				outputSize = uncompressedSize > 0 ? (long)uncompressedSize * channels * 2 : long.MaxValue;
+				decodedLength = ComputeDecodedLength(this.dataSize, blockAlign, blockDataSize, channels, outputSize);
 
 				blockData = new byte[blockDataSize];
+			}
+
+			static long ComputeBlockOutputBytes(int payloadSize, short channels)
+			{
+				var bytes = (long)channels * 2;
+				if (payloadSize > 0)
+				{
+					var stepBytes = channels * 4;
+					bytes += (long)(payloadSize / stepBytes) * 16 * channels;
+					if (channels == 1)
+						bytes += payloadSize % 4 * 4;
+				}
+
+				return bytes;
+			}
+
+			static long ComputeDecodedLength(int dataSize, short blockAlign, int blockDataSize, short channels, long outputSize)
+			{
+				if (blockAlign <= 0 || channels <= 0 || dataSize <= 0)
+					return 0;
+
+				var headerSize = channels * 4;
+				var fullBlocks = dataSize / blockAlign;
+				var total = fullBlocks * ComputeBlockOutputBytes(blockDataSize, channels);
+				var trailingBytes = dataSize % blockAlign;
+				if (trailingBytes >= headerSize)
+					total += ComputeBlockOutputBytes(trailingBytes - headerSize, channels);
+
+				return Math.Min(total, outputSize);
 			}
 
 			protected override bool BufferData(Stream baseStream)
@@ -277,9 +310,12 @@ namespace OpenRA.Mods.Common.FileFormats
 			readonly short channels;
 			readonly int blockDataSize;
 			readonly int numBlocks;
+			readonly long decodedLength;
 			readonly byte[] blockData;
 
 			int currentBlock;
+
+			public override long Length => decodedLength;
 
 			public WavStreamMsAdpcm(Stream stream, int dataSize, short blockAlign, short channels)
 				: base(stream)
@@ -296,6 +332,7 @@ namespace OpenRA.Mods.Common.FileFormats
 				this.channels = channels;
 				blockDataSize = blockAlign - channels * 7;
 				numBlocks = dataSize / blockAlign;
+				decodedLength = (long)numBlocks * (channels + blockDataSize) * 4;
 
 				blockData = new byte[blockDataSize];
 			}

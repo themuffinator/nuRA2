@@ -81,5 +81,36 @@ namespace OpenRA.Test
 			var second = DisplayControllerManager.ResolveSelection(controllers, "NVIDIA GeForce RTX 4090 #2");
 			Assert.That(second, Is.SameAs(controllers[1]));
 		}
+
+		[TestCase(TestName = "AngleEglContext DWM timing struct layout and VSync VBlank pacing avoid double-waits and runaway FPS")]
+		public void AngleEglContextDwmVSyncPacing()
+		{
+			const ulong RefreshPeriod = 41666; // 240 Hz at 10 MHz QPC
+
+			Assert.That(AngleEglContext.DwmTimingInfoSize, Is.EqualTo(292));
+
+			// VSync disabled or initial frame never forces a DWM flush.
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(0, true, 100000, 100000, RefreshPeriod), Is.EqualTo(0));
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, false, 100000, 100000, RefreshPeriod), Is.EqualTo(0));
+
+			// Swap returning within the same DWM VBlank triggers a DWM flush.
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, true, 100000, 100000, RefreshPeriod), Is.EqualTo(1));
+
+			// Swap that already crossed a VBlank boundary does not double-wait.
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, true, 100000, 100000 + RefreshPeriod, RefreshPeriod), Is.EqualTo(0));
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, true, 100000, 100000 + 5 * RefreshPeriod, RefreshPeriod), Is.EqualTo(0));
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, true, 100000, 100001, 0), Is.EqualTo(0));
+
+			// Timestamp reset/wrap never stalls.
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(1, true, 100000, 5, RefreshPeriod), Is.EqualTo(0));
+
+			// Higher swap intervals wait only for remaining refresh periods.
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(2, true, 100000, 100000, RefreshPeriod), Is.EqualTo(2));
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(2, true, 100000, 100000 + RefreshPeriod, RefreshPeriod), Is.EqualTo(1));
+			Assert.That(AngleEglContext.ComputeDwmFlushesNeeded(2, true, 100000, 100000 + 2 * RefreshPeriod, RefreshPeriod), Is.EqualTo(0));
+
+			// ThreadedGraphicsContext texture upload pool chunks stay strictly below the 85 KB LOH threshold.
+			Assert.That(ThreadedGraphicsContext.TextureUploadChunkSize, Is.LessThan(85000));
+		}
 	}
 }

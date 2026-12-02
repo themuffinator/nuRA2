@@ -25,8 +25,15 @@ namespace OpenRA.Platforms.Default
 	sealed class ThreadedGraphicsContext : IGraphicsContext
 	{
 		// PERF: Maintain several object pools to reduce allocations.
+		// Keep pooled texture upload chunks below the 85 KB Large Object Heap (LOH) threshold.
+		internal const int TextureUploadChunkSize = 65536;
+		const int MaxPooledVertexBuffers = 16;
+		const int MaxPooledTextureBuffers = 16;
+
 		readonly Lock vertexBufferPoolsLock = new();
 		readonly Dictionary<Type, object> vertexBufferPools = [];
+		readonly Lock textureBufferPoolLock = new();
+		readonly Stack<byte[]> textureBufferPool = [];
 		readonly Lock messagePoolLock = new();
 		readonly Stack<Message> messagePool = [];
 		readonly object messagesMonitor = new();
@@ -240,8 +247,33 @@ namespace OpenRA.Platforms.Default
 						vertexBufferPools.Add(typeof(T), poolObject);
 					}
 
-					((Stack<T[]>)poolObject).Push(vertices);
+					var pool = (Stack<T[]>)poolObject;
+					if (pool.Count < MaxPooledVertexBuffers)
+						pool.Push(vertices);
 				}
+			}
+		}
+
+		internal byte[] GetTextureBuffer()
+		{
+			lock (textureBufferPoolLock)
+			{
+				if (textureBufferPool.Count > 0)
+					return textureBufferPool.Pop();
+			}
+
+			return new byte[TextureUploadChunkSize];
+		}
+
+		internal void ReturnTextureBuffer(byte[] buffer)
+		{
+			if (buffer == null || buffer.Length != TextureUploadChunkSize)
+				return;
+
+			lock (textureBufferPoolLock)
+			{
+				if (textureBufferPool.Count < MaxPooledTextureBuffers)
+					textureBufferPool.Push(buffer);
 			}
 		}
 
@@ -653,7 +685,6 @@ namespace OpenRA.Platforms.Default
 		readonly Action bind;
 		readonly Action<object> setData1;
 		readonly Action<object> setData2;
-		readonly Func<object, object> setData3;
 		readonly Action dispose;
 
 		public ThreadedVertexBuffer(ThreadedGraphicsContext device, IVertexBuffer<T> vertexBuffer)
@@ -663,18 +694,29 @@ namespace OpenRA.Platforms.Default
 			setData1 = tuple =>
 			{
 				var t = ((T[], int))tuple;
-				vertexBuffer.SetData(t.Item1, t.Item2);
-				device.ReturnVertices(t.Item1);
+				try
+				{
+					vertexBuffer.SetData(t.Item1, t.Item2);
+				}
+				finally
+				{
+					device.ReturnVertices(t.Item1);
+				}
 			};
 
 			setData2 = tuple =>
 			{
 				var t = ((T[], int, int, int))tuple;
-				vertexBuffer.SetData(t.Item1, t.Item2, t.Item3, t.Item4);
-				device.ReturnVertices(t.Item1);
+				try
+				{
+					vertexBuffer.SetData(t.Item1, t.Item2, t.Item3, t.Item4);
+				}
+				finally
+				{
+					device.ReturnVertices(t.Item1);
+				}
 			};
 
-			setData3 = tuple => { setData2(tuple); return null; };
 			dispose = vertexBuffer.Dispose;
 		}
 
@@ -702,17 +744,28 @@ namespace OpenRA.Platforms.Default
 
 		public void SetData(T[] vertices, int offset, int start, int length)
 		{
-			if (length <= device.VertexBatchSize)
+			ArgumentNullException.ThrowIfNull(vertices);
+			if (length <= 0)
+				return;
+
+			if (offset < 0 || start < 0 || (long)offset + length > vertices.Length)
+				throw new ArgumentOutOfRangeException(nameof(length), $"Vertex buffer upload ({offset}+{length}) exceeds source array length {vertices.Length}.");
+
+			// Split uploads larger than VertexBatchSize into pooled async chunks so terrain/shroud row runs
+			// never stall the main thread waiting synchronously on the render thread.
+			var batchSize = Math.Max(1, device.VertexBatchSize);
+			var remaining = length;
+			var srcOffset = offset;
+			var dstStart = start;
+			while (remaining > 0)
 			{
-				// If we are able to use a buffer without allocation, post a message to avoid blocking.
-				var buffer = device.GetVertices<T>(length);
-				Array.Copy(vertices, offset, buffer, 0, length);
-				device.Post(setData2, (buffer, 0, start, length));
-			}
-			else
-			{
-				// If the length is too large for a buffer, send a message and block to avoid allocations.
-				device.Send(setData3, (vertices, offset, start, length));
+				var chunk = Math.Min(remaining, batchSize);
+				var buffer = device.GetVertices<T>(chunk);
+				Array.Copy(vertices, srcOffset, buffer, 0, chunk);
+				device.Post(setData2, (buffer, 0, dstStart, chunk));
+				srcOffset += chunk;
+				dstStart += chunk;
+				remaining -= chunk;
 			}
 		}
 
@@ -758,6 +811,7 @@ namespace OpenRA.Platforms.Default
 		readonly Action<object> setSubData1;
 		readonly Func<object, object> setSubData2;
 		readonly Action<object> setPackedSubData;
+		readonly Action<object> setPackedSubDataPooled;
 		readonly Func<object, object> setPackedSubDataSync;
 		readonly Action<object> setData3;
 		readonly Func<object, object> setData4;
@@ -781,6 +835,18 @@ namespace OpenRA.Platforms.Default
 			setSubData1 = tuple => { var t = ((byte[], int, int, int, int))tuple; texture.SetSubData(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
 			setSubData2 = tuple => { setSubData1(tuple); return null; };
 			setPackedSubData = tuple => { var t = ((byte[], int, int, int, int))tuple; texture.SetPackedSubData(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
+			setPackedSubDataPooled = tuple =>
+			{
+				var t = ((byte[], int, int, int, int))tuple;
+				try
+				{
+					texture.SetPackedSubData(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5);
+				}
+				finally
+				{
+					device.ReturnTextureBuffer(t.Item1);
+				}
+			};
 			setPackedSubDataSync = tuple => { setPackedSubData(tuple); return null; };
 			setData3 = tuple => { var t = ((float[], int, int))tuple; texture.SetFloatData(t.Item1, t.Item2, t.Item3); };
 			setData4 = tuple => { setData3(tuple); return null; };
@@ -845,26 +911,33 @@ namespace OpenRA.Platforms.Default
 			if (width <= 0 || height <= 0)
 				return;
 
-			// Extract tightly packed sub-rectangles smaller than the LOH threshold (85 KB) and Post asynchronously
-			// so dirty font glyphs, palette rows, and small video frames never stall the main thread waiting on OpenGL.
-			var subBytes = 4L * width * height;
-			if (subBytes < 85000 && Size.Width > 0 && xoffset >= 0 && yoffset >= 0 &&
+			// Pack sub-rectangle uploads into pooled <85 KB horizontal strips and Post asynchronously
+			// so radar updates, palette animations, font glyphs, and video frames never stall the main thread
+			// waiting synchronously on the render thread or trigger Large Object Heap allocations.
+			var rowBytesLong = 4L * width;
+			if (rowBytesLong <= ThreadedGraphicsContext.TextureUploadChunkSize && Size.Width > 0 && xoffset >= 0 && yoffset >= 0 &&
 				xoffset + width <= Size.Width && yoffset + height <= Size.Height &&
 				colors.Length >= 4L * ((long)(yoffset + height - 1) * Size.Width + xoffset + width))
 			{
-				var packed = new byte[(int)subBytes];
-				var rowBytes = 4 * width;
+				var rowBytes = (int)rowBytesLong;
+				var rowsPerChunk = Math.Max(1, ThreadedGraphicsContext.TextureUploadChunkSize / rowBytes);
 				var srcStride = 4 * Size.Width;
-				var srcOffset = yoffset * srcStride + 4 * xoffset;
-				if (width == Size.Width && xoffset == 0)
-					Buffer.BlockCopy(colors, srcOffset, packed, 0, (int)subBytes);
-				else
+				for (var row = 0; row < height; row += rowsPerChunk)
 				{
-					for (var row = 0; row < height; row++)
-						Buffer.BlockCopy(colors, srcOffset + row * srcStride, packed, row * rowBytes, rowBytes);
+					var chunkRows = Math.Min(rowsPerChunk, height - row);
+					var packed = device.GetTextureBuffer();
+					var srcOffset = (yoffset + row) * srcStride + 4 * xoffset;
+					if (width == Size.Width && xoffset == 0)
+						Buffer.BlockCopy(colors, srcOffset, packed, 0, chunkRows * rowBytes);
+					else
+					{
+						for (var r = 0; r < chunkRows; r++)
+							Buffer.BlockCopy(colors, srcOffset + r * srcStride, packed, r * rowBytes, rowBytes);
+					}
+
+					device.Post(setPackedSubDataPooled, (packed, xoffset, yoffset + row, width, chunkRows));
 				}
 
-				device.Post(setPackedSubData, (packed, xoffset, yoffset, width, height));
 				return;
 			}
 
@@ -886,6 +959,23 @@ namespace OpenRA.Platforms.Default
 			ArgumentNullException.ThrowIfNull(packedColors);
 			if (width <= 0 || height <= 0)
 				return;
+
+			var rowBytesLong = 4L * width;
+			var totalBytes = rowBytesLong * height;
+			if (rowBytesLong <= ThreadedGraphicsContext.TextureUploadChunkSize && packedColors.Length >= totalBytes)
+			{
+				var rowBytes = (int)rowBytesLong;
+				var rowsPerChunk = Math.Max(1, ThreadedGraphicsContext.TextureUploadChunkSize / rowBytes);
+				for (var row = 0; row < height; row += rowsPerChunk)
+				{
+					var chunkRows = Math.Min(rowsPerChunk, height - row);
+					var packed = device.GetTextureBuffer();
+					Buffer.BlockCopy(packedColors, row * rowBytes, packed, 0, chunkRows * rowBytes);
+					device.Post(setPackedSubDataPooled, (packed, xoffset, yoffset + row, width, chunkRows));
+				}
+
+				return;
+			}
 
 			if (packedColors.Length < 85000)
 			{

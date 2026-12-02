@@ -154,9 +154,85 @@ namespace OpenRA.Test
 			Assert.That(sampleRate, Is.EqualTo(22050));
 
 			using var pcm = factory();
+			Assert.That(pcm.Length, Is.EqualTo(68), "IMA ADPCM PCM stream must expose exact decoded byte length to avoid LOH MemoryStream doubling.");
 			using var decoded = new MemoryStream();
 			pcm.CopyTo(decoded);
 			Assert.That(decoded.Length, Is.EqualTo(68), "Decoded PCM must include both the full 25-sample block (50 B) and partial 9-sample block (18 B).");
+		}
+
+		[TestCase(TestName = "WavReader exposes exact decoded PCM Length for stereo IMA ADPCM and MS-ADPCM streams")]
+		public void WavReaderExposesExactDecodedLengthForAdpcmStreams()
+		{
+			// Stereo IMA ADPCM without a fact chunk: 2 full 32-byte blocks.
+			// Each 32-byte stereo block: 8-byte header (4 PCM bytes) + 24 bytes payload (3 * 8 bytes => 96 PCM bytes) = 100 PCM bytes/block.
+			const short ImaBlockAlign = 32;
+			const int ImaDataSize = 64;
+			using (var ms = new MemoryStream())
+			{
+				using (var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true))
+				{
+					bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+					bw.Write(4 + 28 + 8 + ImaDataSize);
+					bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+					bw.Write(Encoding.ASCII.GetBytes("fmt "));
+					bw.Write(20);
+					bw.Write((short)0x11);
+					bw.Write((short)2);
+					bw.Write(22050);
+					bw.Write(22050);
+					bw.Write(ImaBlockAlign);
+					bw.Write((short)4);
+					bw.Write((short)2);
+					bw.Write((short)25);
+					bw.Write(Encoding.ASCII.GetBytes("data"));
+					bw.Write(ImaDataSize);
+					bw.Write(new byte[ImaDataSize]);
+				}
+
+				ms.Position = 0;
+				Assert.That(WavReader.LoadSound(ms, out var factory, out var ch, out var bits, out _, out _), Is.True);
+				Assert.That(ch, Is.EqualTo(2));
+				Assert.That(bits, Is.EqualTo(16));
+				using var pcm = factory();
+				using var decoded = new MemoryStream();
+				pcm.CopyTo(decoded);
+				Assert.That(pcm.Length, Is.EqualTo(decoded.Length));
+				Assert.That(decoded.Length, Is.EqualTo(200));
+			}
+
+			// Mono MS-ADPCM: 2 full 16-byte blocks (header=7, blockData=9 => (1 + 9) * 4 = 40 PCM bytes/block).
+			const short MsBlockAlign = 16;
+			const int MsDataSize = 32;
+			using (var ms = new MemoryStream())
+			{
+				using (var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true))
+				{
+					bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+					bw.Write(4 + 24 + 8 + MsDataSize);
+					bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+					bw.Write(Encoding.ASCII.GetBytes("fmt "));
+					bw.Write(16);
+					bw.Write((short)0x02);
+					bw.Write((short)1);
+					bw.Write(22050);
+					bw.Write(11025);
+					bw.Write(MsBlockAlign);
+					bw.Write((short)4);
+					bw.Write(Encoding.ASCII.GetBytes("data"));
+					bw.Write(MsDataSize);
+					bw.Write(new byte[MsDataSize]);
+				}
+
+				ms.Position = 0;
+				Assert.That(WavReader.LoadSound(ms, out var factory, out var ch, out var bits, out _, out _), Is.True);
+				Assert.That(ch, Is.EqualTo(1));
+				Assert.That(bits, Is.EqualTo(16));
+				using var pcm = factory();
+				using var decoded = new MemoryStream();
+				pcm.CopyTo(decoded);
+				Assert.That(pcm.Length, Is.EqualTo(decoded.Length));
+				Assert.That(decoded.Length, Is.EqualTo(80));
+			}
 		}
 
 		[TestCase(TestName = "IdxEntry parses a full 16-character filename without NUL terminator")]

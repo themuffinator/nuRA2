@@ -49,6 +49,7 @@ namespace OpenRA.Mods.Common.Activities
 		// For dealing with blockers
 		bool hasWaited;
 		int waitTicksRemaining;
+		bool immovableRepathAttempted;
 
 		// To work around queued activity issues while minimizing changes to legacy behaviour
 		readonly bool evaluateNearestMovableCell;
@@ -155,10 +156,11 @@ namespace OpenRA.Mods.Common.Activities
 				return;
 			}
 
-			var checkDetour = allPath.Count == 0 || !destination.HasValue;
+			var checkDetour = allPath.Count == 0;
 			if (!checkDetour)
 			{
-				var delta = destination.Value - self.Location;
+				var pathTarget = destination ?? allPath[0];
+				var delta = pathTarget - self.Location;
 				var chebyshev = Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y));
 				checkDetour = allPath.Count > chebyshev + 6;
 			}
@@ -266,6 +268,8 @@ namespace OpenRA.Mods.Common.Activities
 				return false;
 			}
 
+			immovableRepathAttempted = false;
+
 			var firstFacing = self.World.Map.FacingBetween(mobile.FromCell, nextCell.Value.Cell, mobile.Facing);
 
 			var angleDelta = (firstFacing - mobile.Facing).Angle;
@@ -313,6 +317,30 @@ namespace OpenRA.Mods.Common.Activities
 			return false;
 		}
 
+		((CPos Cell, SubCell SubCell)? Next, bool ShouldTryAgain) TryRepathAroundImmovable()
+		{
+			if (immovableRepathAttempted)
+			{
+				path = PathFinder.NoPath;
+				return (null, false);
+			}
+
+			immovableRepathAttempted = true;
+			(alreadyAtDestination, path) = EvalPath(BlockedByActor.Immovable);
+			if (alreadyAtDestination)
+				return (null, true);
+
+			if (path.Count > 0)
+			{
+				var candidate = path[^1];
+				if (Util.AreAdjacentCells(mobile.ToCell, candidate) && mobile.CanEnterCell(candidate, ignoreActor, BlockedByActor.Immovable))
+					return (null, true);
+			}
+
+			path = PathFinder.NoPath;
+			return (null, false);
+		}
+
 		((CPos Cell, SubCell SubCell)? Next, bool ShouldTryAgain) PopPath(Actor self)
 		{
 			if (path.Count == 0)
@@ -322,10 +350,7 @@ namespace OpenRA.Mods.Common.Activities
 
 			// Something else might have moved us, so the path is no longer valid.
 			if (!Util.AreAdjacentCells(mobile.ToCell, nextCell))
-			{
-				(alreadyAtDestination, path) = EvalPath(BlockedByActor.Immovable);
-				return (null, alreadyAtDestination || path.Count > 0);
-			}
+				return TryRepathAroundImmovable();
 
 			var containsTemporaryBlocker = self.World.ContainsTemporaryBlocker(nextCell, self);
 
@@ -370,10 +395,7 @@ namespace OpenRA.Mods.Common.Activities
 
 				// There is no point in waiting for the other actor to move if it is incapable of moving.
 				if (!mobile.CanEnterCell(nextCell, ignoreActor, BlockedByActor.Immovable))
-				{
-					(alreadyAtDestination, path) = EvalPath(BlockedByActor.Immovable);
-					return (null, alreadyAtDestination || path.Count > 0);
-				}
+					return TryRepathAroundImmovable();
 
 				// See if they will move
 				self.NotifyBlocker(nextCell);

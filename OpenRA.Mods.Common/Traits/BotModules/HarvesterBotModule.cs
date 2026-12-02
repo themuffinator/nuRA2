@@ -410,16 +410,32 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// Prefer resource nearby to the nearest drop off point, otherwise scan from the current location.
 			var scanFromActor = harv.DockClientManager.ClosestDock(null, ignoreOccupancy: true)?.Actor ?? actor;
+			var originCell = scanFromActor.Location;
+			var pathFinder = harv.Mobile.PathFinder;
+			var locomotor = harv.Mobile.Locomotor;
+			var harvResources = harv.Harvester.Info.Resources;
 
-			var targets = resourceTypesByCell
-				.Where(kvp =>
-					harv.Harvester.Info.Resources.Contains(kvp.Value) &&
-					(claimLayer == null || claimLayer.CanClaimCell(actor, kvp.Key)))
-				.Select(kvp => kvp.Key);
+			var allCandidates = new List<CPos>();
+			foreach (var kvp in resourceTypesByCell)
+			{
+				if (!harvResources.Contains(kvp.Value))
+					continue;
+
+				if (claimLayer != null && !claimLayer.CanClaimCell(actor, kvp.Key))
+					continue;
+
+				if (!pathFinder.PathMightExistForLocomotorBlockedByImmovable(locomotor, originCell, kvp.Key))
+					continue;
+
+				allCandidates.Add(kvp.Key);
+			}
+
+			if (allCandidates.Count == 0)
+				return Target.Invalid;
 
 			var avoidanceCostForBin = new Dictionary<int2, int>();
 			var cellRadius = Math.Max(1, Info.HarvesterEnemyAvoidanceRadius.Length / 1024);
-			var minCellCost = harv.Mobile.Locomotor.MinTerrainCost;
+			var minCellCost = locomotor.MinTerrainCost;
 			var cellCostMultiplier = Info.HarvesterEnemyAvoidanceCostMultipler;
 
 			static int2 CellToBin(CPos cell, int cellRadius)
@@ -438,29 +454,57 @@ namespace OpenRA.Mods.Common.Traits
 				var vec = new WVec(r, r, WDist.Zero);
 				var originCell = new CPos(bin.X * cellRadius + cellRadius / 2, bin.Y * cellRadius + cellRadius / 2);
 				var origin = world.Map.CenterOfCell(originCell);
-				var threatActors = world.ActorMap.ActorsInBox(origin - vec, origin + vec)
-					.Where(u => !u.IsDead && actor.Owner.RelationshipWith(u.Owner) == PlayerRelationship.Enemy);
+				var threatCount = 0;
+				foreach (var u in world.ActorMap.ActorsInBox(origin - vec, origin + vec))
+					if (!u.IsDead && actor.Owner.RelationshipWith(u.Owner) == PlayerRelationship.Enemy)
+						threatCount++;
 
 				// For each actor in the threat radius, every cell we want to move is an extra cost than a threat-free area.
-				return threatActors.Count() * minCellCost * cellCostMultipler;
+				return threatCount * minCellCost * cellCostMultipler;
 			}
 
-			var path = harv.Mobile.PathFinder.FindPathToTargetCells(
-				actor, scanFromActor.Location, targets, BlockedByActor.Stationary,
-				loc =>
-				{
-					// Avoid areas with enemies.
-					var bin = CellToBin(loc, cellRadius);
-					if (avoidanceCostForBin.TryGetValue(bin, out var avoidanceCost))
-						return avoidanceCost;
-
-					// PERF: Calculate a "bin" for a threat area.
-					// This allows future custom cost checks to reuse the result for that area,
-					// rather than calculating it fresh for every cell explored for the path.
-					avoidanceCost = CalculateAvoidanceCostForBin(world, bin, cellRadius, actor, minCellCost, cellCostMultiplier);
-					avoidanceCostForBin.Add(bin, avoidanceCost);
+			int CustomCost(CPos loc)
+			{
+				// Avoid areas with enemies.
+				var bin = CellToBin(loc, cellRadius);
+				if (avoidanceCostForBin.TryGetValue(bin, out var avoidanceCost))
 					return avoidanceCost;
-				});
+
+				// PERF: Calculate a "bin" for a threat area.
+				// This allows future custom cost checks to reuse the result for that area,
+				// rather than calculating it fresh for every cell explored for the path.
+				avoidanceCost = CalculateAvoidanceCostForBin(world, bin, cellRadius, actor, minCellCost, cellCostMultiplier);
+				avoidanceCostForBin.Add(bin, avoidanceCost);
+				return avoidanceCost;
+			}
+
+			// PERF: Passing thousands of map-wide resource cells into HierarchicalPathFinder bloats the
+			// temporary abstract graph. Keep full cell fidelity for the nearest cells and sample 1 cell
+			// per 4x4 bin across distant fields so safe far fields remain visible at a fraction of the cost.
+			const int NearestExactTargetCount = 128;
+			const int DistantBinShift = 2;
+			List<CPos> path;
+			if (allCandidates.Count > NearestExactTargetCount)
+			{
+				allCandidates.Sort((a, b) => (a - originCell).LengthSquared.CompareTo((b - originCell).LengthSquared));
+				var sampledTargets = new List<CPos>(NearestExactTargetCount + 64);
+				for (var i = 0; i < NearestExactTargetCount; i++)
+					sampledTargets.Add(allCandidates[i]);
+
+				var seenDistantBins = new HashSet<int2>();
+				for (var i = NearestExactTargetCount; i < allCandidates.Count; i++)
+				{
+					var cell = allCandidates[i];
+					if (seenDistantBins.Add(new int2(cell.X >> DistantBinShift, cell.Y >> DistantBinShift)))
+						sampledTargets.Add(cell);
+				}
+
+				path = pathFinder.FindPathToTargetCells(actor, originCell, sampledTargets, BlockedByActor.Stationary, CustomCost);
+				if (path.Count == 0 && sampledTargets.Count < allCandidates.Count)
+					path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidates, BlockedByActor.Stationary, CustomCost);
+			}
+			else
+				path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidates, BlockedByActor.Stationary, CustomCost);
 
 			if (path.Count == 0)
 				return Target.Invalid;

@@ -485,20 +485,8 @@ namespace OpenRA.Mods.Common.Traits
 				var variantActorInfo = actorInfo;
 				var vbi = bi;
 
-				var cells = world.Map.FindTilesInAnnulus(center, minRange, maxRange);
-
-				// Sort by distance to target if we have one
 				if (center != target)
 				{
-					if (tryMaintainRange == null)
-						cells = cells.OrderBy(c => (c - target).LengthSquared);
-					else
-					{
-						var theta = tryMaintainRange;
-						var deta = (target - center).Length - tryMaintainRange;
-						cells = cells.OrderBy(c => deta * (c - target).LengthSquared + theta * (c - center).LengthSquared);
-					}
-
 					// Rotate building if we have a Facings in buildingVariantInfo.
 					// If we don't have Facings in buildingVariantInfo, use a random variant
 					if (buildingVariantInfo?.Actors != null)
@@ -533,13 +521,8 @@ namespace OpenRA.Mods.Common.Traits
 							actorVariant = world.LocalRandom.Next(buildingVariantInfo.Actors.Length + 1);
 					}
 				}
-				else
-				{
-					cells = cells.Shuffle(world.LocalRandom);
-
-					if (buildingVariantInfo?.Actors != null)
-						actorVariant = world.LocalRandom.Next(buildingVariantInfo.Actors.Length + 1);
-				}
+				else if (buildingVariantInfo?.Actors != null)
+					actorVariant = world.LocalRandom.Next(buildingVariantInfo.Actors.Length + 1);
 
 				if (actorVariant != 0 && actorVariant <= buildingVariantInfo.Actors.Length)
 				{
@@ -552,6 +535,97 @@ namespace OpenRA.Mods.Common.Traits
 						actorVariant = 0;
 					}
 				}
+
+				// Pre-compute the bounding box of friendly/allied GivesBuildableArea providers so
+				// out-of-range cells are rejected before sorting/shuffling and expensive placement checks.
+				var useBuildBounds = false;
+				var buildMinX = int.MaxValue;
+				var buildMinY = int.MaxValue;
+				var buildMaxX = int.MinValue;
+				var buildMaxY = int.MinValue;
+				if (distanceToBaseIsImportant)
+				{
+					var requiresBuildableArea = variantActorInfo.TraitInfoOrDefault<RequiresBuildableAreaInfo>();
+					var devMode = player.PlayerActor.TraitOrDefault<DeveloperMode>();
+					if (requiresBuildableArea != null && (devMode == null || !devMode.BuildAnywhere))
+					{
+						var mapBuildRadius = world.WorldActor.TraitOrDefault<MapBuildRadius>();
+						var allyBuildEnabled = mapBuildRadius != null && mapBuildRadius.AllyBuildRadiusEnabled;
+						var anyProvider = false;
+						foreach (var tp in world.ActorsWithTrait<GivesBuildableArea>())
+						{
+							var a = tp.Actor;
+							var gba = tp.Trait;
+							if (a.IsDead || !a.IsInWorld || gba.IsTraitDisabled)
+								continue;
+
+							if (a.Owner != player && !(allyBuildEnabled && a.Owner.IsAlliedWith(player)))
+								continue;
+
+							if (!requiresBuildableArea.AreaTypes.Overlaps(gba.Info.AreaTypes))
+								continue;
+
+							anyProvider = true;
+							var building = a.TraitOrDefault<Building>();
+							if (building != null)
+							{
+								var tl = building.TopLeft;
+								var dims = building.Info.Dimensions;
+								if (tl.X < buildMinX) buildMinX = tl.X;
+								if (tl.Y < buildMinY) buildMinY = tl.Y;
+								if (tl.X + dims.X - 1 > buildMaxX) buildMaxX = tl.X + dims.X - 1;
+								if (tl.Y + dims.Y - 1 > buildMaxY) buildMaxY = tl.Y + dims.Y - 1;
+							}
+							else
+							{
+								foreach (var (c, _) in a.OccupiesSpace.OccupiedCells())
+								{
+									if (c.X < buildMinX) buildMinX = c.X;
+									if (c.Y < buildMinY) buildMinY = c.Y;
+									if (c.X > buildMaxX) buildMaxX = c.X;
+									if (c.Y > buildMaxY) buildMaxY = c.Y;
+								}
+							}
+						}
+
+						if (!anyProvider)
+							return (null, center, 0);
+
+						var adjacent = requiresBuildableArea.Adjacent;
+						buildMinX -= adjacent + vbi.Dimensions.X;
+						buildMinY -= adjacent + vbi.Dimensions.Y;
+						buildMaxX += adjacent;
+						buildMaxY += adjacent;
+						useBuildBounds = true;
+					}
+				}
+
+				var candidateCells = new List<CPos>();
+				foreach (var cell in world.Map.FindTilesInAnnulus(center, minRange, maxRange))
+				{
+					if (useBuildBounds && (cell.X < buildMinX || cell.X > buildMaxX || cell.Y < buildMinY || cell.Y > buildMaxY))
+						continue;
+
+					candidateCells.Add(cell);
+				}
+
+				if (candidateCells.Count == 0)
+					return (null, center, 0);
+
+				IEnumerable<CPos> cells;
+				if (center != target)
+				{
+					if (tryMaintainRange == null)
+						cells = candidateCells.OrderBy(c => (c - target).LengthSquared);
+					else
+					{
+						var theta = tryMaintainRange;
+						var deta = (target - center).Length - tryMaintainRange;
+						cells = candidateCells.OrderBy(c => deta * (c - target).LengthSquared + theta * (c - center).LengthSquared);
+					}
+				}
+				else
+					cells = candidateCells.Shuffle(world.LocalRandom);
 
 				foreach (var cell in cells)
 				{
@@ -582,9 +656,14 @@ namespace OpenRA.Mods.Common.Traits
 						continue;
 
 					var tileHeight = map.Height[uv];
-					var testCells = map.ProjectedCellsCovering(uv).SelectMany(map.Unproject);
-					if (testCells.Any(x => x.V >= uv.V + 2 && map.Height.Contains(x) && map.Height[x] > tileHeight))
-						return true;
+					foreach (var puv in map.ProjectedCellsCovering(uv))
+					{
+						foreach (var x in map.Unproject(puv))
+						{
+							if (x.V >= uv.V + 2 && map.Height.Contains(x) && map.Height[x] > tileHeight)
+								return true;
+						}
+					}
 				}
 
 				return false;
@@ -642,8 +721,11 @@ namespace OpenRA.Mods.Common.Traits
 							resourcesShouldCheck = nearbyResources.OrderByDescending(c => (c - closestRefinery.Location).LengthSquared)
 								.Take(baseBuilder.Info.MaxResourceCellsToCheck);
 
+						var hasVariants = actorInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors != null;
+						var checkedResourceBaseCenter = false;
 						foreach (var r in resourcesShouldCheck)
 						{
+							checkedResourceBaseCenter = true;
 							var found = FindPos(resourceBaseCenter, r, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius);
 							if (found.Location != null)
 							{
@@ -651,6 +733,18 @@ namespace OpenRA.Mods.Common.Traits
 									baseBuilder.RequestedRefineries.Remove(requestRef);
 								return found;
 							}
+
+							// Changing only the distance-sort target cannot make an empty annulus buildable
+							// unless the building defines rotated variants with distinct footprints.
+							if (!hasVariants)
+								break;
+						}
+
+						if (checkedResourceBaseCenter && !hasVariants && resourceBaseCenter == baseCenter)
+						{
+							if (baseBuilder.RequestedRefineries.Count > 0)
+								baseBuilder.RequestedRefineries.Remove(requestRef);
+							return (null, baseCenter, 0);
 						}
 					}
 

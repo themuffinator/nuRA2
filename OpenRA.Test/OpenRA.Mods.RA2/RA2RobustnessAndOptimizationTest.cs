@@ -26,6 +26,7 @@ using OpenRA.Mods.Cnc.FileFormats;
 using OpenRA.Mods.Cnc.FileSystem;
 using OpenRA.Mods.Cnc.SpriteLoaders;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.HitShapes;
 using OpenRA.Mods.Common.Pathfinder;
@@ -1243,6 +1244,37 @@ namespace OpenRA.Test
 					Assert.That(graph[customCell].Status, Is.EqualTo(CellStatus.Unvisited),
 						"Setting layer 0 CellInfo must not alias onto a custom movement layer.");
 				}
+
+				// 8. Move with a delegate path avoids redundant BlockedByActor.Stationary detour searches when All path is direct,
+				// and aborts cleanly instead of repathing every tick when EvalPath repeatedly returns an un-enterable/non-adjacent next cell.
+				var directCalls = 0;
+				var directTarget = tank.Location + new CVec(1, 0);
+				var directMove = new Move(tank, check =>
+				{
+					directCalls++;
+					return (false, [directTarget]);
+				});
+				tank.QueueActivity(false, directMove);
+				world.Tick();
+				Assert.That(directCalls, Is.EqualTo(1),
+					"Direct delegate Move paths must not run a redundant BlockedByActor.Stationary detour pathfind.");
+				tank.CancelActivity();
+				for (var i = 0; i < 20 && !tank.IsIdle; i++)
+					world.Tick();
+
+				var stuckCalls = 0;
+				var nonAdjacentCell = tank.Location + new CVec(5, 5);
+				tank.QueueActivity(false, new Move(tank, check =>
+				{
+					stuckCalls++;
+					return (false, [nonAdjacentCell]);
+				}));
+				for (var i = 0; i < 10 && !tank.IsIdle; i++)
+					world.Tick();
+				Assert.That(tank.IsIdle, Is.True,
+					"Move must abort instead of spinning indefinitely when EvalPath repeatedly returns a non-adjacent cell.");
+				Assert.That(stuckCalls, Is.LessThanOrEqualTo(3),
+					"Move must not call EvalPath every tick in an infinite repath loop.");
 			}
 			finally
 			{

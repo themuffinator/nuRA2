@@ -637,6 +637,8 @@ namespace OpenRA.Platforms.Default
 
 	sealed class OpenAlAsyncLoadSound : OpenAlSound
 	{
+		const int MaxPreallocatedStreamBytes = 128 * 1024 * 1024;
+
 		// 4 bytes is frame-aligned for all supported formats (mono/stereo, 8/16-bit).
 		static readonly byte[] SilentData = new byte[4];
 		readonly Lock syncObject = new();
@@ -645,6 +647,34 @@ namespace OpenRA.Platforms.Default
 		bool isLoaded;
 		bool isPaused;
 		bool stopped;
+
+		static async Task<(OpenAlSoundSource SoundSource, float LengthInSecs)> LoadSoundSourceAsync(
+			Stream stream, int channels, int sampleBits, int sampleRate, CancellationToken token)
+		{
+			MemoryStream memoryStream;
+			using (stream)
+			{
+				try
+				{
+					var cap = stream.Length;
+					memoryStream = cap >= 0 && cap <= MaxPreallocatedStreamBytes ? new MemoryStream((int)cap) : new MemoryStream();
+				}
+				catch (NotSupportedException)
+				{
+					// Fallback for stream types that don't support Length.
+					memoryStream = new MemoryStream();
+				}
+
+				await stream.CopyToAsync(memoryStream, 81920, token);
+			}
+
+			var data = memoryStream.GetBuffer();
+			var dataLength = (int)memoryStream.Length;
+			var bytesPerSecond = channels * (sampleBits / 8f) * sampleRate;
+			var lengthInSecs = bytesPerSecond > 0f ? dataLength / bytesPerSecond : 0f;
+			var soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate);
+			return (soundSource, lengthInSecs);
+		}
 
 		public OpenAlAsyncLoadSound(uint source, bool looping, bool relative, WPos pos, float volume, int channels, int sampleBits, int sampleRate, Stream stream)
 			: base(source, looping, relative, pos, volume, sampleRate)
@@ -660,31 +690,11 @@ namespace OpenRA.Platforms.Default
 				var silentDisposed = false;
 				try
 				{
-					MemoryStream memoryStream;
-					using (stream)
-					{
-						try
-						{
-							var cap = stream.Length;
-							memoryStream = cap >= 0 && cap <= int.MaxValue ? new MemoryStream((int)cap) : new MemoryStream();
-						}
-						catch (NotSupportedException)
-						{
-							// Fallback for stream types that don't support Length.
-							memoryStream = new MemoryStream();
-						}
-
-						await stream.CopyToAsync(memoryStream, 81920, cts.Token);
-					}
-
-					var data = memoryStream.GetBuffer();
-					var dataLength = (int)memoryStream.Length;
-					var bytesPerSecond = channels * (sampleBits / 8f) * sampleRate;
-					var lengthInSecs = bytesPerSecond > 0f ? dataLength / bytesPerSecond : 0f;
-					OpenAlSoundSource soundSource = null;
+					// Decode in a separate async method so the temporary PCM MemoryStream is released
+					// immediately after uploading to OpenAL rather than staying rooted for the whole track.
+					var (soundSource, lengthInSecs) = await LoadSoundSourceAsync(stream, channels, sampleBits, sampleRate, cts.Token);
 					try
 					{
-						soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate);
 						lock (syncObject)
 						{
 							if (cts.IsCancellationRequested)

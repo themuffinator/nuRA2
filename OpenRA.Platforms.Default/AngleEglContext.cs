@@ -42,6 +42,64 @@ namespace OpenRA.Platforms.Default
 		[DllImport("user32.dll")]
 		static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+		[DllImport("dwmapi.dll")]
+		static extern int DwmFlush();
+
+		[DllImport("dwmapi.dll")]
+		static extern int DwmGetCompositionTimingInfo(IntPtr hwnd, ref DwmTimingInfo pTimingInfo);
+
+		[StructLayout(LayoutKind.Sequential, Pack = 1)]
+		struct UnsignedRatio
+		{
+			public uint Numerator;
+			public uint Denominator;
+		}
+
+		[StructLayout(LayoutKind.Sequential, Pack = 1)]
+		struct DwmTimingInfo
+		{
+			public uint CbSize;
+			public UnsignedRatio RateRefresh;
+			public ulong QpcRefreshPeriod;
+			public UnsignedRatio RateCompose;
+			public ulong QpcVBlank;
+			public ulong CRefresh;
+			public uint CDxRefresh;
+			public ulong QpcCompose;
+			public ulong CFrame;
+			public uint CDxPresent;
+			public ulong CRefreshFrame;
+			public ulong CFrameSubmitted;
+			public uint CDxPresentSubmitted;
+			public ulong CFrameConfirmed;
+			public uint CDxPresentConfirmed;
+			public ulong CRefreshConfirmed;
+			public uint CDxRefreshConfirmed;
+			public ulong CFramesLate;
+			public uint CFramesOutstanding;
+			public ulong CFrameDisplayed;
+			public ulong QpcFrameDisplayed;
+			public ulong CRefreshFrameDisplayed;
+			public ulong CFrameComplete;
+			public ulong QpcFrameComplete;
+			public ulong CFramePending;
+			public ulong QpcFramePending;
+			public ulong CFramesDisplayed;
+			public ulong CFramesComplete;
+			public ulong CFramesPending;
+			public ulong CFramesAvailable;
+			public ulong CFramesDropped;
+			public ulong CFramesMissed;
+			public ulong CRefreshNextDisplayed;
+			public ulong CRefreshNextPresented;
+			public ulong CRefreshesDisplayed;
+			public ulong CRefreshesPresented;
+			public ulong CRefreshStarted;
+			public ulong CPixelsReceived;
+			public ulong CPixelsDrawn;
+			public ulong CBuffersEmpty;
+		}
+
 		[DllImport("libEGL.dll", CallingConvention = CallingConvention.StdCall)]
 		static extern IntPtr eglGetProcAddress([MarshalAs(UnmanagedType.LPStr)] string procname);
 
@@ -90,7 +148,36 @@ namespace OpenRA.Platforms.Default
 		IntPtr display;
 		IntPtr surface;
 		IntPtr context;
+		int swapInterval;
+		ulong lastPresentedQpcVBlank;
+		bool hasLastPresentedVBlank;
 		bool disposed;
+
+		internal static int DwmTimingInfoSize => Marshal.SizeOf<DwmTimingInfo>();
+
+		internal static int ComputeDwmFlushesNeeded(
+			int interval, bool hasLastVBlank, ulong lastQpcVBlank, ulong currentQpcVBlank, ulong qpcRefreshPeriod)
+		{
+			if (interval <= 0 || !hasLastVBlank)
+				return 0;
+
+			// If the DWM VBlank timestamp reset or went backwards, don't force an extra wait.
+			if (currentQpcVBlank < lastQpcVBlank)
+				return 0;
+
+			ulong elapsedVBlanks;
+			if (currentQpcVBlank == lastQpcVBlank)
+				elapsedVBlanks = 0;
+			else if (qpcRefreshPeriod > 0)
+				elapsedVBlanks = Math.Max(1UL, (currentQpcVBlank - lastQpcVBlank + qpcRefreshPeriod / 2) / qpcRefreshPeriod);
+			else
+				elapsedVBlanks = 1;
+
+			if (elapsedVBlanks >= (ulong)interval)
+				return 0;
+
+			return (int)Math.Min((ulong)interval - elapsedVBlanks, 4UL);
+		}
 
 		public static bool CanInitialize(DisplayControllerCandidate candidate, List<string> errorLog)
 		{
@@ -213,11 +300,77 @@ namespace OpenRA.Platforms.Default
 		public void SwapBuffers()
 		{
 			eglSwapBuffers(display, surface);
+
+			if (swapInterval <= 0)
+			{
+				hasLastPresentedVBlank = false;
+				return;
+			}
+
+			// ANGLE's default D3D11 BitBlt window swapchain often returns immediately from
+			// eglSwapBuffers even when eglSwapInterval(1) succeeds (especially on hybrid/Optimus GPUs).
+			// Synchronize with DWM VBlank using QpcVBlank (not CRefresh, which Windows 11 DWM increments
+			// per query even within the same VBlank) only when the swap did not already cross a VBlank.
+			if (!TryGetDwmVBlankTiming(out var currentQpcVBlank, out var qpcRefreshPeriod))
+			{
+				hasLastPresentedVBlank = false;
+				return;
+			}
+
+			var flushesNeeded = ComputeDwmFlushesNeeded(
+				swapInterval, hasLastPresentedVBlank, lastPresentedQpcVBlank, currentQpcVBlank, qpcRefreshPeriod);
+			if (flushesNeeded > 0)
+			{
+				for (var i = 0; i < flushesNeeded; i++)
+				{
+					if (DwmFlush() != 0)
+					{
+						hasLastPresentedVBlank = false;
+						return;
+					}
+				}
+
+				if (TryGetDwmVBlankTiming(out var afterFlushQpcVBlank, out _) && afterFlushQpcVBlank > currentQpcVBlank)
+					currentQpcVBlank = afterFlushQpcVBlank;
+				else if (qpcRefreshPeriod > 0)
+					currentQpcVBlank += qpcRefreshPeriod * (ulong)flushesNeeded;
+			}
+
+			lastPresentedQpcVBlank = currentQpcVBlank;
+			hasLastPresentedVBlank = true;
 		}
 
 		public void SetSwapInterval(int interval)
 		{
-			eglSwapInterval(display, interval);
+			swapInterval = Math.Max(0, interval);
+			if (swapInterval == 0)
+				hasLastPresentedVBlank = false;
+
+			eglSwapInterval(display, swapInterval);
+		}
+
+		static bool TryGetDwmVBlankTiming(out ulong qpcVBlank, out ulong qpcRefreshPeriod)
+		{
+			try
+			{
+				var info = new DwmTimingInfo { CbSize = (uint)DwmTimingInfoSize };
+				if (DwmGetCompositionTimingInfo(IntPtr.Zero, ref info) == 0 && info.QpcVBlank > 0)
+				{
+					qpcVBlank = info.QpcVBlank;
+					qpcRefreshPeriod = info.QpcRefreshPeriod;
+					return true;
+				}
+			}
+			catch (DllNotFoundException)
+			{
+			}
+			catch (EntryPointNotFoundException)
+			{
+			}
+
+			qpcVBlank = 0;
+			qpcRefreshPeriod = 0;
+			return false;
 		}
 
 		public IntPtr GetProcAddress(string name)
