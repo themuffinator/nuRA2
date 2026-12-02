@@ -5,12 +5,11 @@
 # nuRA2
 
 **A modern way to play Command & Conquer: Red Alert 2 and Yuri's Revenge.**<br>
-Built from OpenRA and the RA2 mod — offering the authentic classic experience seamlessly alongside an optional full 3D rendition, with modern quality-of-life improvements throughout.
+Built from OpenRA and the RA2 mod — preserving the authentic classic isometric experience with modern quality-of-life improvements throughout.
 
 [![Status](https://img.shields.io/badge/status-pre--release%20bootstrap-d97a1f.svg)](docs/user/release-status.md)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#platforms-and-requirements)
 [![Licence](https://img.shields.io/badge/licence-GPL%20v3.0-blue.svg)](LICENSING.md)
-[![Proudly vibecoded](assets/docs/img/badge-proudly-vibecoded.svg)](AGENTS.md)
 
 <a href="https://discord.gg/T32mFejwR4"><img src="https://img.shields.io/badge/Join%20the-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the DarkMatter Discord"></a>
 
@@ -20,10 +19,10 @@ Built from OpenRA and the RA2 mod — offering the authentic classic experience 
 
 ## What is nuRA2?
 
-nuRA2 is an open-source modernization of *Command & Conquer: Red Alert 2* (2000) and its expansion *Yuri's Revenge* (2001). Starting from the modern `.NET 10` [OpenRA](https://github.com/OpenRA/OpenRA) engine and the [OpenRA Red Alert 2 mod](https://github.com/OpenRA/ra2) in a single unified codebase, nuRA2's goal is to deliver every unit, faction, mechanic, campaign, FMV, and multiplayer mode of both games — playable in **Classic 2D/isometric mode** or an **optional full 3D rendition**, with modern RTS quality-of-life improvements enabled throughout.
+nuRA2 is an open-source modernization of *Command & Conquer: Red Alert 2* (2000) and its expansion *Yuri's Revenge* (2001). Starting from the modern `.NET 10` [OpenRA](https://github.com/OpenRA/OpenRA) engine and the [OpenRA Red Alert 2 mod](https://github.com/OpenRA/ra2) in a single unified codebase, nuRA2's goal is to deliver every unit, faction, mechanic, campaign, FMV, and multiplayer mode of both games — faithfully preserving the authentic 2D/isometric and voxel experience with modern RTS quality-of-life improvements enabled throughout.
 
 > [!NOTE]
-> nuRA2 is currently in **early pre-release development (`0.1.0-dev`)**. The engine and RA2 mod build cleanly on `.NET 10`, while full Red Alert 2 parity, Yuri's Revenge expansion support, campaigns, Bink FMV playback, and the optional 3D renderer are actively tracked on the [development roadmap](docs/dev/roadmap.md).
+> nuRA2 is currently in **early pre-release development (`0.1.0-dev`)**. The engine and RA2 mod build cleanly on `.NET 10`, while full Red Alert 2 parity, Yuri's Revenge expansion support, campaigns, and Bink FMV playback are actively tracked on the [development roadmap](docs/dev/roadmap.md).
 
 > [!IMPORTANT]
 > nuRA2 does **not** include any copyrighted *Red Alert 2* or *Yuri's Revenge* game files. You need your own legally owned copy from Steam, the EA App, *Command & Conquer: The Ultimate Collection*, *The First Decade*, or original discs. See [Retail Assets](docs/user/retail-assets.md).
@@ -46,11 +45,11 @@ Full build steps and platform details are in [BUILDING.md](BUILDING.md).
 What nuRA2 is building toward (see the [development roadmap](docs/dev/roadmap.md) for current status of each area):
 
 - 🎖️ **Complete Red Alert 2 & Yuri's Revenge.** Every faction (Allies, Soviets, Yuri, and all country sub-factions), unit, structure, superweapon, tech building, theater, skirmish mode, and campaign mission from both the base game and expansion.
-- 🖼️ **Seamless Classic & Optional Full 3D.** Play in authentic isometric 2D/voxel presentation or switch to a full 3D rendition with dynamic lighting, shadows, 3D terrain, and modern camera controls — powered by the exact same deterministic simulation so Classic and 3D players can play together without desyncs.
+- 🖼️ **Authentic Classic Presentation.** Crisp isometric 2D sprites, voxels, palettes, and lighting faithful to the original games, upgraded with widescreen, high-DPI, and modern GPU rendering.
 - ⚡ **Modern RTS Quality of Life.** Widescreen and high-DPI displays, smooth high-refresh camera and animation interpolation, customizable modern or classic mouse controls, build queues, attack-move, stances, rally points, observer tools, and replay playback.
 - 🎬 **Full Retail Audio & FMVs.** Native playback of original `.mix` archives, `audio.bag` sound banks, Frank Klepacki's soundtrack, EVA/Sofia/Yuri voices, and `.bik` full-motion video briefings and cinematics.
 - 🌐 **Cross-Platform Multiplayer & Replays.** Deterministic lockstep multiplayer across Windows, Linux, and macOS, dedicated servers, full match replays, and spectator overlays.
-- 🛠️ **Map Editor & Modding.** Native map editor, Westwood `.map`/`.mpr`/`.yrm` importer, and clean mod/3D asset-pack override support.
+- 🛠️ **Map Editor & Modding.** Native map editor, Westwood `.map`/`.mpr`/`.yrm` importer, and clean mod and asset override support.
 
 ## Platforms and requirements
 
@@ -60,12 +59,12 @@ What nuRA2 is building toward (see the [development roadmap](docs/dev/roadmap.md
 | **Linux x64** | Active development target | Modern 64-bit desktop (Ubuntu 24.04 or comparable) with `.NET 10` |
 | **macOS** | Planned desktop target | Apple Silicon (`osx-arm64`) and Intel (`osx-x64`) via `.NET 10` |
 
-| | Minimum (Classic mode) | Recommended (3D mode & high refresh) |
+| | Minimum | Recommended |
 | --- | --- | --- |
 | **CPU** | 64-bit dual-core | Modern quad-core |
 | **Memory** | 4 GB | 8 GB+ |
-| **Graphics** | OpenGL 3.2+ capable GPU | Modern OpenGL 4.3+ / Vulkan-capable GPU with 2 GB+ VRAM |
-| **Storage** | ~4 GB including RA2 & Yuri's Revenge | 8 GB+ (with optional 3D asset packs) |
+| **Graphics** | OpenGL 3.2+ capable GPU | Modern OpenGL 4.3+ capable GPU |
+| **Storage** | ~4 GB including RA2 & Yuri's Revenge | 6 GB+ (with replays, maps, and mods) |
 
 ## Player guides
 
@@ -77,7 +76,7 @@ What nuRA2 is building toward (see the [development roadmap](docs/dev/roadmap.md
 
 - nuRA2 uses your **legally owned retail Red Alert 2 and Yuri's Revenge assets** with its own open-source engine and game logic.
 - Original Win32 game executables (`game.exe`, `gamemd.exe`) and binary engine extensions (such as Ares/Phobos DLL hooks) are not loaded; gameplay parity and extensions are implemented natively in nuRA2.
-- Classic 2D/isometric mode and optional 3D mode share one deterministic simulation, so replays and multiplayer sessions remain compatible across presentation modes.
+- Deterministic lockstep simulation keeps multiplayer matches and replays compatible across Windows, Linux, and macOS.
 
 ## Getting help
 
@@ -89,7 +88,6 @@ What nuRA2 is building toward (see the [development roadmap](docs/dev/roadmap.md
 - [BUILDING.md](BUILDING.md): build and test nuRA2 on Windows, Linux, and macOS
 - [TECHNICAL.md](TECHNICAL.md): repository architecture, file paths, retail asset layout, and engine internals
 - [Development Roadmap](docs/dev/roadmap.md): single active plan, milestones, and [Road to 1.0](docs/dev/roadmap/version-1.md)
-- [3D Rendition Architecture](docs/dev/architecture-3d.md): design boundary for the optional full 3D presentation mode
 - [Source Layout](docs/dev/source-layout.md) · [Source Provenance](docs/dev/source-provenance.md)
 - [CONTRIBUTING.md](.github/CONTRIBUTING.md) · [AGENTS.md](AGENTS.md)
 

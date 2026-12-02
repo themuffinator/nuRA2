@@ -10,7 +10,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md). This document holds chec
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| PLAT-01 — Partial | Windows x64 local `Debug -warnaserror` + `Release` builds (`0` warnings/errors) and `OpenRA.Test` (`640 / 642`) verified; hardened cross-platform `Makefile`/`make.ps1`/`Directory.Build.props`/executable `.sh` launchers and expanded `.github/workflows/commit-validation.yml` to Windows x64, Ubuntu 24.04 x64, and `macos-15` (`osx-arm64`) (1–2 December 2026). | Verify CI green across all 3 OS runners on GitHub and record real desktop runtime smoke runs (Classic & 3D) on Windows, Linux, and macOS. |
+| PLAT-01 — Partial | Windows x64 local `Debug -warnaserror` + `Release` builds (`0` warnings/errors) and `OpenRA.Test` (`640 / 642`) verified; hardened cross-platform `Makefile`/`make.ps1`/`Directory.Build.props`/executable `.sh` launchers and expanded `.github/workflows/commit-validation.yml` to Windows x64, Ubuntu 24.04 x64, and `macos-15` (`osx-arm64`) (1–2 December 2026). | Verify CI green across all 3 OS runners on GitHub and record real desktop runtime smoke runs on Windows, Linux, and macOS. |
 | PLAT-02 — Not started | `.install/` staging convention defined in `AGENTS.md`. | Build reproducible staging and release packaging scripts producing self-contained Windows (ZIP/installer), Linux (AppImage/tar.gz), and macOS (`.app`/DMG) packages with SHA-256 manifests. |
 
 ## PLAT task evidence and acceptance

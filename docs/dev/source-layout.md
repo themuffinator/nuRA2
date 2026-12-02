@@ -15,14 +15,14 @@ This document defines where code, assets, documentation, tests, and build artifa
 | `OpenRA.Test/` | Automated NUnit test suite for engine and game logic |
 | `OpenRA.Mods.Common/` | Shared RTS traits, activities, widgets, AI modules, and map editor |
 | `OpenRA.Mods.Cnc/` | Westwood C&C archive/media loaders (`.mix`, `.shp`, `.vxl`, `.hva`, `.tmp`, `.aud`, `.vqa`) and C&C traits |
-| `OpenRA.Mods.RA2/` | Red Alert 2 & Yuri's Revenge C# traits, projectiles, renderables, `AudioBagLoader`, map importer, and future 3D/YR runtime logic |
-| `glsl/` | Engine shader programs (2D sprite/voxel shaders and future 3D terrain/mesh/lighting/post-processing passes) |
+| `OpenRA.Mods.RA2/` | Red Alert 2 & Yuri's Revenge C# traits, projectiles, renderables, `AudioBagLoader`, map importer, and YR runtime logic |
+| `glsl/` | Engine shader programs (2D sprite, voxel, and post-processing passes) |
 | `mods/common/` | Shared UI layouts, fonts, cursors, hotkeys, and Fluent localization bundles |
 | `mods/common-content/` | Shared content-installer UI assets |
 | `mods/all/` | Meta-mod registering all assemblies for cross-assembly static checks |
 | `mods/ra2/` | Red Alert 2 & Yuri's Revenge MiniYAML rules, weapons, sequences, tilesets, chrome, maps, and Fluent localization (`languages/`) |
 | `mods/ra2-content/` | Retail Red Alert 2 & Yuri's Revenge onboarding content-installer definitions (`installer/`, `fluent/`) |
-| `assets/docs/img/` | Repository-authored documentation badges and screenshots (never retail Westwood art) |
+| `archive/` | Archived exploratory prototypes retained for future reference (not part of active build or roadmap) |
 | `docs/user/` | End-user setup, retail asset, and gameplay guides |
 | `docs/dev/` | Developer architecture, provenance, release notes, and the [development roadmap](roadmap.md) |
 | `tools/tests/` | Python repository contract checks (`roadmap_index_contract.py`, `docs_link_integrity.py`, future validation harnesses) |
@@ -40,4 +40,4 @@ This document defines where code, assets, documentation, tests, and build artifa
 
 - **C# source files:** Follow OpenRA's `.editorconfig`, StyleCop, and Roslynator conventions (PascalCase types/files, tab indentation, explicit interface implementation where required by `[RequireExplicitImplementation]`). Do not rename inherited OpenRA files unnecessarily.
 - **YAML and Fluent files:** Lowercase hyphenated names (`allied-structures.yaml`, `soviet-vehicles.yaml`), tab indentation matching OpenRA MiniYAML conventions.
-- **Documentation and scripts:** Lowercase hyphenated Markdown files (`docs/dev/architecture-3d.md`) and lowercase snake_case Python scripts (`tools/tests/roadmap_index_contract.py`).
+- **Documentation and scripts:** Lowercase hyphenated Markdown files (`docs/dev/source-layout.md`) and lowercase snake_case Python scripts (`tools/tests/roadmap_index_contract.py`).

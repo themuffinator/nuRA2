@@ -16,8 +16,8 @@ Part of the [nuRA2 development roadmap](../roadmap.md): the verified bootstrap b
 
 ## Core invariants to preserve
 
-1. **Deterministic simulation:** Simulation logic uses fixed-point math (`WPos`, `WDist`, `WAngle`), `MersenneTwister`, and `[VerifySync]`. Visual interpolation (`ENG-02`) and the optional 3D renderer (`R3D-*`) must never alter simulation state or desync Classic vs. 3D clients.
-2. **Classic mode remains first-class:** Classic 2D/isometric rendering with original palettes, sprites, and voxels stays fully functional and switchable at all times.
+1. **Deterministic simulation:** Simulation logic uses fixed-point math (`WPos`, `WDist`, `WAngle`), `MersenneTwister`, and `[VerifySync]`. Visual interpolation (`ENG-02`) and GPU rendering upgrades (`ENG-03`) must never alter simulation state or desync multiplayer clients.
+2. **Authentic classic presentation:** Isometric 2D sprites, voxels, palettes, and lighting remain faithful to the original games across all resolutions and refresh rates.
 3. **Zero copyrighted assets in Git:** Retail Westwood/EA files are read from the user's own installation; no retail `.mix`, `.bag`, `.bik`, `.shp`, `.vxl`, `.wav`, or proprietary binaries are ever committed.
 4. **Cross-platform desktop parity:** All engine, shader, audio, and script work targets Windows x64, Linux x64, and macOS cleanly.
 
@@ -28,8 +28,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md): the verified bootstrap b
 | 1. Clean baseline | `GOV-01` (closed), `GOV-02`, `GOV-03`, `ENG-01`, `RA2-01` | Clean `--check-yaml`, automatic retail RA2/YR discovery, deterministic headless test harness, and complete retail v1.006 parity ledger. |
 | 2. Core RA2 & YR parity | `RA2-02`–`04`, `YR-01`–`04`, `UI-01`–`03`, `AV-01` | Complete Allies, Soviets, and Yuri skirmish play across all base and expansion theaters with authentic sidebars, full QoL controls, localized Fluent text, and retail audio/music. |
 | 3. Campaigns, FMVs & engine modernization | `CAMP-01`–`04`, `AV-02`, `ENG-02`, `ENG-03`, `ENG-04` | All 38 RA2/YR campaign missions playable with `.bik` FMV briefings/cinematics, smooth high-refresh interpolation, modern GPU backend, and durable saves. |
-| 4. Optional full 3D rendition | `R3D-01`–`05` | Seamless Classic ↔ 3D switching with 3D terrain/water/lighting, lit voxel & PBR model pipeline, flexible 3D camera, tactical readability, and 3D VFX. |
-| 5. Multiplayer, tools & release qualification | `MP-01`–`03`, `TOOL-01`–`02`, `PLAT-01`–`02`, `CAMP-05`, `REL-01`–`02` | Cross-presentation Classic-vs-3D lockstep multiplayer verified, map editor & 3D SDK ready, desktop packages qualified across Windows/Linux/macOS. |
+| 4. Multiplayer, tools & release qualification | `MP-01`–`03`, `TOOL-01`–`02`, `PLAT-01`–`02`, `CAMP-05`, `REL-01`–`02` | Cross-platform lockstep multiplayer verified, map editor & modding SDK ready, desktop packages qualified across Windows/Linux/macOS. |
 
 ### Key cross-workstream dependencies
 
@@ -37,6 +36,5 @@ Part of the [nuRA2 development roadmap](../roadmap.md): the verified bootstrap b
 | --- | --- |
 | Yuri's Revenge (`YR-01`–`04`) | Builds on `GOV-02` retail discovery and `RA2-01`/`RA2-02` base rules so YR extends RA2 cleanly inside one unified installation. |
 | Campaigns (`CAMP-02`–`04`) | Requires `CAMP-01` trigger/script pipeline, `RA2-02`/`YR-02` unit parity, and `AV-02` for FMV briefings. |
-| Optional 3D mode (`R3D-01`–`05`) | Builds on `ENG-02` presentation interpolation and `ENG-03` modern GPU backend; strictly read-only over simulation state so `MP-01` Classic-vs-3D cross-play holds. |
-| 3D PBR asset-pack SDK (`TOOL-02`) | Follows `R3D-03` 3D model/material loader contract so community packs plug into the same runtime path. |
-| Release qualification (`REL-01`–`02`) | Requires `GOV-03` harness, `PLAT-01` cross-platform runs, and human signoff on both Classic and 3D presentation modes. |
+| Modding & asset-override SDK (`TOOL-02`) | Builds on `GOV-02` retail file-system layering and `TOOL-01` map tooling so community mods overlay cleanly over retail `.mix` archives. |
+| Release qualification (`REL-01`–`02`) | Requires `GOV-03` harness, `PLAT-01` cross-platform runs, and human playtest and visual/audio signoff. |

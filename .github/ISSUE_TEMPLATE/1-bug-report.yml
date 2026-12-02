@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in nuRA2 looks, sounds, or behaves wrong. Gameplay, Classic or 3D rendering, audio, menus, saves, replays, or multiplayer.
+description: Something in nuRA2 looks, sounds, or behaves wrong. Gameplay, rendering, audio, menus, saves, replays, or multiplayer.
 labels:
   - bug
 body:
@@ -38,12 +38,10 @@ body:
   - type: dropdown
     id: mode
     attributes:
-      label: Game and presentation mode
+      label: Game mode
       options:
-        - Red Alert 2 — Classic 2D/Isometric
-        - Red Alert 2 — 3D Mode
-        - Yuri's Revenge — Classic 2D/Isometric
-        - Yuri's Revenge — 3D Mode
+        - Red Alert 2
+        - Yuri's Revenge
         - Menus / Launcher / Map Editor
     validations:
       required: false

@@ -1,5 +1,5 @@
 name: Idea or feature request
-description: Suggest a QoL improvement, 3D visual feature, multiplayer enhancement, or modding capability.
+description: Suggest a QoL improvement, visual enhancement, multiplayer feature, or modding capability.
 labels:
   - enhancement
 body:
@@ -11,7 +11,7 @@ body:
     id: idea
     attributes:
       label: What would you like?
-      description: Explain the benefit for players or modders, and whether it should apply to Classic mode, 3D mode, or both.
+      description: Explain the benefit for players or modders.
     validations:
       required: true
   - type: textarea

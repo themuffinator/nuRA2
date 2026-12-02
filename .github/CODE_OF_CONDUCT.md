@@ -1,6 +1,6 @@
 # nuRA2 Code of Conduct
 
-We want nuRA2 to be a welcoming, productive community for everyone interested in bringing *Command & Conquer: Red Alert 2* and *Yuri's Revenge* to modern systems in both classic and 3D forms. This Code of Conduct applies to all project spaces, including the issue tracker, pull requests, discussions, Discord server, and any other channel where community members interact.
+We want nuRA2 to be a welcoming, productive community for everyone interested in bringing *Command & Conquer: Red Alert 2* and *Yuri's Revenge* to modern systems. This Code of Conduct applies to all project spaces, including the issue tracker, pull requests, discussions, Discord server, and any other channel where community members interact.
 
 ## Our Standards
 

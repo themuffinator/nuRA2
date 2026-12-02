@@ -1,6 +1,6 @@
 # Contributing to nuRA2
 
-Thank you for your interest in helping build **nuRA2** — a modern, open-source *Command & Conquer: Red Alert 2* and *Yuri's Revenge* experience with seamless Classic and optional full 3D presentation. Bug reports, parity reports, testing feedback, documentation improvements, and code contributions are all welcome.
+Thank you for your interest in helping build **nuRA2** — a modern, open-source *Command & Conquer: Red Alert 2* and *Yuri's Revenge* experience. Bug reports, parity reports, testing feedback, documentation improvements, and code contributions are all welcome.
 
 ---
 
@@ -36,17 +36,17 @@ Before opening a new issue, please search [existing issues](https://github.com/t
 
 [Open an issue](https://github.com/themuffinator/nuRA2/issues/new/choose) using the matching form:
 
-- **Bug report**: something looks, sounds, or behaves wrong in gameplay, menus, 3D/Classic rendering, audio, or multiplayer.
+- **Bug report**: something looks, sounds, or behaves wrong in gameplay, menus, rendering, audio, or multiplayer.
 - **Crash or won't start**: nuRA2 closes, freezes, or fails to initialize.
 - **Original game parity report**: a unit, building, weapon, superweapon, AI behavior, or campaign trigger differs from original Red Alert 2 or Yuri's Revenge.
-- **Idea or feature request**: suggestions for QoL, 3D presentation, modding, or multiplayer features.
+- **Idea or feature request**: suggestions for QoL, rendering, modding, or multiplayer features.
 - **Building, tools, or modding**: source builds, `OpenRA.Utility`, map import, or asset pipeline tooling.
 
 What helps most:
 
 - **Exact version / commit hash** and operating system.
 - **Logs** from your support directory (`.home/Logs/` when running from source: `exception.log`, `debug.log`, `graphics.log`).
-- **Map, game mode, presentation mode (Classic vs. 3D), and steps to reproduce** (replays `.orarep` are especially valuable).
+- **Map, game mode, and steps to reproduce** (replays `.orarep` are especially valuable).
 
 ### Reporting Original Game Parity Issues
 
@@ -58,7 +58,7 @@ nuRA2 aims to deliver full functional parity with retail *Red Alert 2* (v1.006) 
 
 ### Suggesting Features or Improvements
 
-Use the **Idea or feature request** form. Proposals that preserve deterministic simulation, keep Classic mode intact, and work across both Classic and 3D views are easiest to adopt.
+Use the **Idea or feature request** form. Proposals that preserve deterministic simulation and authentic classic gameplay are easiest to adopt.
 
 ### Contributing Code
 
@@ -114,7 +114,7 @@ make docs
 ## Style and Conventions
 
 - Follow `.editorconfig`, StyleCop, and Roslynator rules across all C# code.
-- Never introduce non-deterministic state into simulation code; keep visual interpolation, 3D rendering, and camera effects strictly on the presentation side.
+- Never introduce non-deterministic state into simulation code; keep visual interpolation, shaders, and camera effects strictly on the presentation side.
 - Prefer Fluent `.ftl` keys for user-facing strings instead of hardcoded UI text.
 - Never commit copyrighted retail game files (`.mix`, `.bag`, `.idx`, `.bik`, etc.) or proprietary code.
 - Keep `CONTRIBUTORS.md` and `docs/dev/source-provenance.md` accurate when adopting external work.

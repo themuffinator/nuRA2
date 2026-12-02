@@ -27,7 +27,7 @@ body:
     id: details
     attributes:
       label: When did it crash?
-      description: On startup, loading a map, switching Classic/3D mode, during combat, or in multiplayer?
+      description: On startup, loading a map, during combat, or in multiplayer?
     validations:
       required: true
   - type: textarea

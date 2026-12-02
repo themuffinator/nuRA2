@@ -12,7 +12,7 @@
 ## What is still in progress
 
 - Cross-platform Linux/macOS retail discovery qualification (`GOV-02`, `PLAT-01`) and automated visual regression baselines (`GOV-03`).
-- Yuri's Revenge expansion support (`YR-*`), campaigns (`CAMP-*`), authentic RA2/YR chrome & accessibility controls (`UI-*`), Bink FMV playback (`AV-02`), high-refresh/modern GPU upgrades (`ENG-02`/`ENG-03`), and the optional full 3D rendition (`R3D-*`).
+- Yuri's Revenge expansion support (`YR-*`), campaigns (`CAMP-*`), authentic RA2/YR chrome & accessibility controls (`UI-*`), Bink FMV playback (`AV-02`), and high-refresh/modern GPU upgrades (`ENG-02`/`ENG-03`).
 
 ## Tracking progress
 

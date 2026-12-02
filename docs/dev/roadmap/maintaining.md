@@ -14,17 +14,17 @@ Rules for keeping the [nuRA2 development roadmap](../roadmap.md) accurate and sy
 ## Priorities and task types
 
 - **P0** establishes safety, retail asset integrity, clean baselines, and verification harnesses.
-- **P1** closes functional parity and core product gaps (Classic RA2, Yuri's Revenge, campaigns, QoL, audio/FMVs, and optional full 3D).
+- **P1** closes functional parity and core product gaps (Classic RA2, Yuri's Revenge, campaigns, QoL, and audio/FMVs).
 - **P2** completes broader polish, tools, packaging, and secondary modes.
 - **P3** is optional expansion or deferred ambition, never a release promise.
 - Task kinds: **implementation** (code/assets missing), **integration** (components exist but are not wired into production), **qualification** (implementation exists but needs verification evidence), **decision** (scope/architecture must be settled first).
 
 ## Completion estimates
 
-Completion estimates are engineering judgments of progress toward each category's stated scope (implementation + integration + qualification), accurate to roughly **±10 percentage points**. Do not average them into a single project percentage. Credit working verified paths; retain substantial remaining scope for unverified parity, full playthroughs, 3D rendering quality, and cross-platform signoff. The task closure column (`X / Y`) is exact.
+Completion estimates are engineering judgments of progress toward each category's stated scope (implementation + integration + qualification), accurate to roughly **±10 percentage points**. Do not average them into a single project percentage. Credit working verified paths; retain substantial remaining scope for unverified parity, full playthroughs, visual/audio review, and cross-platform signoff. The task closure column (`X / Y`) is exact.
 
 ## Evidence discipline
 
 - Keep task IDs stable. Record commits, commands, tested platforms, and remaining limitations before closing a task.
-- A unit test or headless `--check-yaml` pass proves only its declared scope — it cannot substitute for in-game skirmish/campaign playthroughs, Classic-vs-3D visual checks, or multiplayer lockstep verification.
+- A unit test or headless `--check-yaml` pass proves only its declared scope — it cannot substitute for in-game skirmish/campaign playthroughs, visual rendering checks, or multiplayer lockstep verification.
 - Keep `docs/dev/release-completion.md` and `docs/dev/releases/unreleased.md` updated as user-visible work lands.

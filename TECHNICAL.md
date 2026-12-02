@@ -32,7 +32,7 @@ nuRA2 is structured as a **single unified repository** containing both the OpenR
 - **Shared & C&C game layers (`OpenRA.Mods.Common`, `OpenRA.Mods.Cnc`, `mods/common/`):** Reusable RTS traits, pathfinding, AI modules, map editor, lobby/replay UI, and Westwood file format loaders (`.mix`, `.shp`, `.vxl`, `.hva`, `.tmp`, `.aud`, `.vqa`).
 - **Red Alert 2 & Yuri's Revenge layer (`OpenRA.Mods.RA2`, `mods/ra2/`):** RA2/YR-specific traits, projectiles, renderables, `AudioBagLoader` (`.bag`/`.idx`), map importer (`--import-ra2-map`), actor/weapon/sequence/tileset YAML definitions, chrome layouts, and Fluent localization files.
 
-Unlike downstream OpenRA Mod SDK projects that download a frozen upstream engine archive, nuRA2 maintains the engine in-tree so engine-level features — such as the optional full 3D renderer, Bink `.bik` video decoding, high-refresh presentation interpolation, and Yuri's Revenge mechanics — can be implemented and tested cohesively.
+Unlike downstream OpenRA Mod SDK projects that download a frozen upstream engine archive, nuRA2 maintains the engine in-tree so engine-level features — such as Bink `.bik` video decoding, high-refresh presentation interpolation, modern rendering and UI upgrades, and Yuri's Revenge mechanics — can be implemented and tested cohesively.
 
 ---
 
@@ -54,7 +54,7 @@ nuRA2/
 ├── OpenRA.Mods.Common/         # Shared RTS traits, widgets, and systems
 ├── OpenRA.Mods.Cnc/            # Westwood C&C file formats and shared traits
 ├── OpenRA.Mods.RA2/            # Red Alert 2 & Yuri's Revenge C# logic
-├── glsl/                       # Engine shaders (2D/voxel + future 3D passes)
+├── glsl/                       # Engine shaders (2D sprite and voxel passes)
 ├── mods/
 │   ├── all/                    # Meta-mod for cross-assembly static checks
 │   ├── common/                 # Shared UI chrome, fonts, hotkeys, Fluent strings
@@ -89,8 +89,8 @@ See [Retail Assets](docs/user/retail-assets.md) for player setup instructions an
 OpenRA's deterministic lockstep architecture is a hard invariant for nuRA2:
 
 1. **Simulation state** uses fixed-point integer math (`WPos`, `WDist`, `WAngle`, `CPos`, `MPos`), deterministic PRNG (`MersenneTwister`), and `[VerifySync]` fields.
-2. **Presentation state** — including Classic 2D/isometric sprite rendering, optional full 3D terrain/mesh/voxel rendering, camera pitch/yaw/zoom, dynamic lighting, shadows, particles, and high-refresh sub-tick interpolation — reads simulation snapshots without mutating simulation state.
-3. Because of this boundary, a Classic 2D client and a 3D client in the same multiplayer match or replay produce identical sync hashes every tick. See [docs/dev/architecture-3d.md](docs/dev/architecture-3d.md) for the full 3D renderer design contract.
+2. **Presentation state** — including 2D/isometric sprite and voxel rendering, viewport zoom/scrolling, shaders, lighting, particles, and high-refresh sub-tick interpolation — reads simulation snapshots without mutating simulation state.
+3. Because of this boundary, clients across Windows, Linux, and macOS (and across display resolutions, refresh rates, and graphics settings) produce identical sync hashes every tick in multiplayer matches and replays.
 
 ---
 
