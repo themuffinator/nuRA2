@@ -4,7 +4,7 @@ shad:
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Tooltip:
-		Name: Night Hawk
+		Name: actor-shad.name
 	Selectable:
 		Bounds: 1689, 2896, 0, -965
 	Health:
@@ -22,7 +22,7 @@ shad:
 		Queue: Vehicle
 		BuildPaletteOrder: 90
 		Prerequisites: ~gaweap, ~techlevel.7, ~!mode.navalwar
-		Description: Infantry Transport Helicopter\nUndetectable by radar.\n  Strong vs Infantry\n  Weak vs Vehicles, Aircraft
+		Description: actor-shad.description
 	Valued:
 		Cost: 1000
 	UpdatesPlayerStatistics:
@@ -75,7 +75,7 @@ shad:
 shadhusk:
 	Inherits: ^HelicopterHusk
 	Tooltip:
-		Name: Night Hawk
+		Name: actor-shad.name
 	Aircraft:
 		TurnSpeed: 40
 		Speed: 140
@@ -97,12 +97,12 @@ zep:
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	Tooltip:
-		Name: Kirov Airship
+		Name: actor-zep.name
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 90
 		Prerequisites: ~naweap, natech, ~techlevel.10, ~!mode.meatgrinder, ~!mode.navalwar
-		Description: Heavily armored bomber airship.\n  Strong vs Buildings, Ground units\n  Weak vs Anti-Air, Aircraft
+		Description: actor-zep.description
 	Selectable:
 		Bounds: 2413, 2896, 0, -482
 	Aircraft:
@@ -163,7 +163,7 @@ zep:
 zephusk:
 	Inherits: ^HelicopterHusk
 	Tooltip:
-		Name: Kirov Airship
+		Name: actor-zep.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 25
@@ -186,13 +186,13 @@ orca:
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	Tooltip:
-		Name: Harrier
+		Name: actor-orca.name
 	Buildable:
 		Queue: Aircraft
 		BuildPaletteOrder: 10
 		Prerequisites: ~aircraft.harrier, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
 		LimitToRearmActorPads: true
-		Description: Fast assault fighter\n  Strong vs Buildings, Vehicles\n  Weak vs Infantry, Aircraft
+		Description: actor-orca.description
 	Aircraft:
 		TurnSpeed: 12
 		Speed: 210
@@ -255,7 +255,7 @@ orca:
 orcahusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Harrier
+		Name: actor-orca.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 210
@@ -265,7 +265,7 @@ orcahusk:
 beag:
 	Inherits: orca
 	Tooltip:
-		Name: Black Eagle
+		Name: actor-beag.name
 	Buildable:
 		BuildPaletteOrder: 20
 		Prerequisites: ~aircraft.korea, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
@@ -290,7 +290,7 @@ beag:
 beaghusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Black Eagle
+		Name: actor-beag.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 210
@@ -306,7 +306,7 @@ pdplane:
 		Bounds: 2413, 3861
 	RejectsOrders:
 	Tooltip:
-		Name: Cargo Plane
+		Name: actor-pdplane.name
 	Aircraft:
 		Repulsable: false
 		CruiseAltitude: 5600
@@ -330,7 +330,7 @@ pdplane:
 pdplanehusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Cargo Plane
+		Name: actor-pdplane.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 100
@@ -346,7 +346,7 @@ hornet:
 	GainsExperience:
 		ExperienceModifier: 500
 	Tooltip:
-		Name: Hornet
+		Name: actor-hornet.name
 	Interactable:
 		Bounds: 362, 579
 	Health:
@@ -397,7 +397,7 @@ hornet:
 hornethusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Hornet
+		Name: actor-hornet.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 180
@@ -416,7 +416,7 @@ asw:
 	GainsExperience:
 		ExperienceModifier: 500
 	Tooltip:
-		Name: Osprey
+		Name: actor-asw.name
 	Health:
 		HP: 135
 	Armor:
@@ -469,7 +469,7 @@ asw:
 aswhusk:
 	Inherits: ^PlaneHusk
 	Tooltip:
-		Name: Osprey
+		Name: actor-asw.name
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 180

@@ -1,7 +1,3 @@
-## Engine & Chrome
-loadscreen-loading = Carving wooden nickels..., Preparing paratroopers..., Welcoming you to Texas..., Optimizing helium mix..., Receiving thoughts..., Igniting boosters...
-support-power-timer = { $player }: { $support-power } ({ $time })
-
 ## Player
 options-tech-level =
     .level-1 = 1 - Basic
@@ -86,6 +82,7 @@ actor-dred-description =
 
 actor-dmisl-name = Dreadnought Missile
 
+actor-sqd-name = Giant Squid
 actor-sqd-description =
     Ocean creature that grapples enemy ships
     and punches other sea targets.
@@ -477,3 +474,970 @@ actor-cabunk01 =
     .name = Bunker
 actor-cabunk02 =
     .name = Bunker
+
+## Resources
+resource-ore = Valuable Minerals
+resource-gems = Valuable Minerals
+
+## Factions
+faction-random =
+    .name = Random
+    .description =
+        Random Country
+        A random country will be chosen when the game starts.
+
+faction-allies =
+    .name = Allies
+    .description =
+        Random Allied Country
+        A random Allied country will be chosen when the game starts.
+
+faction-soviets =
+    .name = Soviets
+    .description =
+        Random Soviet Country
+        A random Soviet country will be chosen when the game starts.
+
+faction-america =
+    .name = America
+    .description =
+        America
+        Special Ability: Paratroopers
+
+faction-germany =
+    .name = Germany
+    .description =
+        Germany
+        Special Vehicle: Tank Destroyer
+
+faction-england =
+    .name = England
+    .description =
+        England
+        Special Infantry: Sniper
+
+faction-france =
+    .name = France
+    .description =
+        France
+        Special Building: Grand Cannon
+
+faction-korea =
+    .name = Korea
+    .description =
+        Korea
+        Special Aircraft: Black Eagle
+
+faction-cuba =
+    .name = Cuba
+    .description =
+        Cuba
+        Special Infantry: Terrorist
+
+faction-libya =
+    .name = Libya
+    .description =
+        Libya
+        Special Vehicle: Demolition Truck
+
+faction-iraq =
+    .name = Iraq
+    .description =
+        Iraq
+        Special Infantry: Desolator
+
+faction-russia =
+    .name = Russia
+    .description =
+        Russia
+        Special Vehicle: Tesla Tank
+
+## Support Powers
+support-power-american-paratroopers =
+    .name = American Paratroopers
+    .description =
+        A Cargo Plane drops eight GIs
+        anywhere on the map.
+
+support-power-weather-storm =
+    .name = Weather Storm
+    .description = Control the weather to destroy enemy forces.
+
+support-power-chronosphere =
+    .name = Chronosphere
+    .description =
+        Teleports a group of units across
+        the map.
+
+support-power-iron-curtain =
+    .name = Iron Curtain
+    .description =
+        Makes armored units invulnerable
+        and fries infantry.
+
+support-power-nuke =
+    .name = Nuclear Missile
+    .description =
+        Launches a devastating atomic bomb
+        at a target location.
+
+support-power-allied-paratroopers =
+    .name = Allied Paratroopers
+    .description =
+        A Cargo Plane drops six GIs
+        anywhere on the map.
+
+support-power-soviet-paratroopers =
+    .name = Soviet Paratroopers
+    .description =
+        A Cargo Plane drops nine conscripts
+        anywhere on the map.
+
+## Generic Actors
+generic-civilian-building = Civilian Building
+
+generic-civilian = Civilian
+
+generic-civilian-vehicle = Civilian Vehicle
+
+generic-destroyed-aircraft = Destroyed Aircraft
+
+generic-ship = Ship
+
+generic-ore-drill = Ore Drill
+
+generic-tree = Tree
+
+generic-street-sign = Street Sign
+
+generic-traffic-light = Traffic Light
+
+generic-street-light = Street Light
+
+generic-utility-pole = Utility Pole
+
+generic-rock = Rock
+
+generic-crate = Crate
+
+## Allied Infantry
+actor-engineer =
+    .description =
+        Captures enemy structures.
+          Unarmed
+    .name = Engineer
+
+actor-dog =
+    .description =
+        Anti-infantry unit.
+        Can detect cloaked units and spies.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+    .name = Attack Dog
+
+actor-e1 =
+    .description =
+        General-purpose infantry.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+    .name = G.I.
+
+actor-snipe =
+    .name = Sniper
+    .description =
+        Special anti-infantry unit.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+
+actor-spy =
+    .description =
+        Infiltrates enemy structures for intel or
+        sabotage. Exact effect depends on the
+        building infiltrated.
+          Unarmed
+        Special Ability: Disguises
+    .name = Spy
+    .generic-name = Soldier
+
+actor-ghost =
+    .description =
+        Elite commando infantry, armed with
+        a sub machine gun and C4.
+          Strong vs Infantry, Buildings
+          Weak vs Vehicles, Aircraft
+        Special Ability: Destroy Building with C4
+    .name = Navy SEAL
+
+actor-ccomand =
+    .description =
+        Elite commando infantry, armed with
+        a sub machine gun and C4.
+          Strong vs Infantry, Buildings
+          Weak vs Vehicles, Aircraft
+        Special Ability: Destroy Building with C4
+    .name = Chrono Commando
+
+actor-ptroop =
+    .description =
+        Psychic infantry. Can mind control enemy units.
+          Strong vs Infantry, Vehicles, Buildings
+          Weak vs Dogs, Terror Drones, Aircraft
+        Special Ability: Destroy Building with C4
+    .name = Psi Commando
+
+actor-tany =
+    .description =
+        Elite commando infantry, armed with
+        dual pistols and C4.
+          Strong vs Infantry, Buildings
+          Weak vs Vehicles, Aircraft
+        Special Ability: Destroy Building with C4
+
+        Maximum 1 can be trained.
+    .name = Tanya
+
+actor-jumpjet =
+    .description =
+        Airborne soldier.
+          Strong vs Infantry, Aircraft
+          Weak vs Vehicles
+    .name = Rocketeer
+
+actor-cleg =
+    .name = Chrono Legionnaire
+    .description =
+        High-tech soldier.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+
+## Soviet Infantry
+actor-e2 =
+    .description =
+        Cheap rifle infantry.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+    .name = Conscript
+
+actor-flakt =
+    .description =
+        Anti-Air/Anti-Infantry unit.
+          Strong vs Aircraft, Infantry
+          Weak vs Vehicles
+    .name = Flak Trooper
+
+actor-shk =
+    .description =
+        Special armored unit using electricity.
+          Strong vs Infantry, Light armor
+          Weak vs Tanks, Aircraft
+        Special ability: Charge tesla coils
+    .name = Tesla Trooper
+
+actor-terror =
+    .description =
+        Carries C4 charges taped to his body and kamikazes enemies
+        blowing them up quickly and efficiently.
+          Strong vs Ground units
+          Weak vs Aircraft
+    .name = Terrorist
+
+actor-deso =
+    .description =
+        Carries a radiation-emitting weapon.
+        Can deploy for area-of-effect damage.
+          Strong vs Infantry, Light armor
+          Weak vs Tanks, Aircraft
+    .name = Desolator
+
+actor-ivan =
+    .description = Specialist for explosives. Can plant a Bomb on anything, even Cows.
+    .name = Crazy Ivan
+
+actor-civan =
+    .description = Specialist for explosives. Can plant a Bomb on anything, even Cows. Can teleport anywhere on the map.
+    .name = Chrono Ivan
+
+actor-yuri =
+    .description =
+        Psychic infantry. Can mind control enemy units.
+        Can be deployed to unleash a powerful psychic wave.
+          Strong vs Infantry, Vehicles
+          Weak vs Terror Drones, Aircraft, Buildings
+    .name = Yuri
+
+actor-yuripr =
+    .description =
+        Psychic infantry. Can mind control enemy units from a great range.
+        Can be deployed to unleash a powerful psychic wave.
+          Strong vs Infantry, Vehicles
+          Weak vs Terror Drones, Aircraft, Buildings
+
+        Maximum 1 can be trained.
+    .name = Yuri Prime
+
+## Allied Vehicles
+actor-amcv =
+    .description = Deploys into a Construction Yard.
+    .name = Mobile Construction Vehicle
+
+actor-cmin =
+    .description =
+        Gathers Ore.
+          Unarmed
+        Special ability: Can teleport to own refineries
+    .name = Chrono Miner
+
+actor-mtnk =
+    .name = Grizzly Battle Tank
+    .description =
+        Allied Main Battle Tank.
+          Strong vs Vehicles, Ships
+          Weak vs Infantry, Aircraft
+
+actor-tnkd =
+    .name = Tank Destroyer
+    .description =
+        Special anti-armor unit.
+          Strong vs Vehicles, Ships
+          Weak vs Infantry, Aircraft
+
+actor-fv =
+    .name = Infantry Fighting Vehicle
+    .description =
+        Multi-Purpose Vehicle.
+        Without passenger:
+          Strong vs Infantry, Aircraft
+          Weak vs Vehicles, Ships
+        Special Ability: Armament depends on passenger.
+
+actor-sref =
+    .description =
+        Fires deadly beams of light.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+    .name = Prism Tank
+
+actor-mgtk =
+    .description =
+        Tank disguised as a tree.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+    .name = Mirage Tank
+    .generic-name = Tree
+
+## Soviet Vehicles
+actor-smcv =
+    .description = Deploys into a Construction Yard.
+    .name = Mobile Construction Vehicle
+
+actor-harv =
+    .description =
+        Gathers Ore.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+    .name = War Miner
+
+actor-dron =
+    .name = Terror Drone
+    .description =
+        Fast robotic anti-vehicle spider.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+
+actor-htk =
+    .name = Flak Track
+    .description =
+        Infantry Transport and Anti-Air/Anti-Infantry vehicle.
+          Strong vs Aircraft, Infantry
+          Weak vs Vehicles
+
+actor-htnk =
+    .name = Rhino Heavy Tank
+    .description =
+        Soviet Main Battle Tank.
+          Strong vs Vehicles
+          Weak vs Infantry, Aircraft
+
+actor-apoc =
+    .name = Apocalypse Tank
+    .description =
+        Soviet Advanced Battle Tank with Double Barrel
+        and Anti-Aircraft Missile Launcher.
+          Strong vs Vehicles, Aircraft
+          Weak vs Infantry
+
+actor-ttnk =
+    .name = Tesla Tank
+    .description =
+        Russian special tank armed with dual small Tesla Coils.
+          Strong vs Vehicles, Infantry
+          Weak vs Aircraft
+
+actor-dtruck =
+    .description = Demolition Truck, actively armed with nuclear explosives.
+    .name = Demolition Truck
+
+## Allied Naval
+actor-lcrf =
+    .description =
+        General-purpose naval transport.
+        Can carry infantry and vehicles.
+          Unarmed
+    .name = Amphibious Transport
+
+actor-dest =
+    .description =
+        Allied Main Battle Ship armed with cannons and
+        an Osprey helicopter.
+        Can detect submarines and sea animals.
+          Strong vs Naval units
+          Weak vs Ground units, Aircraft
+    .name = Destroyer
+
+actor-aegis =
+    .description =
+        Anti-Air naval unit.
+          Strong vs Aircraft
+          Weak vs Ground units, Ships
+    .name = Aegis Cruiser
+
+actor-dlph =
+    .description =
+        Trained dolphin
+        armed with sonic beams.
+          Strong vs Ships
+    .name = Dolphin
+
+actor-carrier =
+    .description =
+        Aircraft carrier ship.
+          Strong vs Tanks, Structures
+          Weak vs Infantry
+    .name = Aircraft Carrier
+
+## Soviet Naval
+actor-sapc =
+    .description =
+        General-purpose naval transport.
+        Can carry infantry and vehicles.
+          Unarmed
+    .name = Amphibious Transport
+
+actor-sub =
+    .description =
+        Submerged anti-ship unit armed with
+        torpedoes.
+        Can detect other submarines and Giant Squids.
+          Strong vs Ships
+          Weak vs Ground units, Aircraft
+        Special Ability: Submerge
+    .name = Typhoon Attack Sub
+
+actor-hyd =
+    .description =
+        Anti-Air/Anti-Infantry naval unit.
+          Strong vs Aircraft, Infantry
+          Weak vs Vehicles, Naval Units
+    .name = Sea Scorpion
+
+## Aircraft
+actor-shad =
+    .name = Night Hawk
+    .description =
+        Infantry Transport Helicopter
+        Undetectable by radar.
+          Strong vs Infantry
+          Weak vs Vehicles, Aircraft
+
+actor-zep =
+    .name = Kirov Airship
+    .description =
+        Heavily armored bomber airship.
+          Strong vs Buildings, Ground units
+          Weak vs Anti-Air, Aircraft
+
+actor-orca =
+    .name = Harrier
+    .description =
+        Fast assault fighter
+          Strong vs Buildings, Vehicles
+          Weak vs Infantry, Aircraft
+
+actor-beag =
+    .name = Black Eagle
+
+actor-pdplane =
+    .name = Cargo Plane
+
+actor-hornet =
+    .name = Hornet
+
+actor-asw =
+    .name = Osprey
+
+## Allied Structures
+actor-gacnst =
+    .description = Builds base structures.
+    .name = Construction Yard
+
+actor-gapowr =
+    .description = Provides power for other structures.
+    .name = Power Plant
+
+actor-gapile =
+    .description = Trains infantry.
+    .name = Barracks
+
+actor-garefn =
+    .description = Processes ore into credits.
+    .name = Ore Refinery
+
+actor-gaairc =
+    .description =
+        Provides radar
+        Supports 4 aircraft.
+    .name = Airforce Command Headquarters
+
+actor-amradr =
+    .name = American Airforce Command Headquarters
+
+actor-gaweap =
+    .description = Produces vehicles.
+    .name = War Factory
+
+actor-gayard =
+    .name = Naval Yard
+    .description =
+        Produces and repairs ships,
+        submarines, transports, and other naval units.
+
+actor-gadept =
+    .description = Repairs vehicles and removes Terror Drones (for a price).
+    .name = Service Depot
+
+actor-gatech =
+    .description = Allows deployment of advanced units.
+    .name = Battle Lab
+
+actor-gawall =
+    .description =
+        Light wall.
+        Crushable by vehicles.
+    .name = Allied Wall
+
+actor-gapill =
+    .description = Automated anti-infantry defense.
+    .name = Pill Box
+
+actor-nasam =
+    .description = Automated anti-aircraft defense.
+    .name = Patriot Missile System
+
+actor-gtgcan =
+    .description = Automated, long ranged anti-ground defense.
+    .name = Grand Cannon
+
+actor-gaorep =
+    .description = Refines all forms of income by 25%.
+    .name = Ore Purifier
+
+actor-gaspysat =
+    .description = Reveals the entire battlefield.
+    .name = Spy Satellite Uplink
+
+actor-gagap =
+    .name = Gap Generator
+    .description =
+        Obscures the enemy's view with shroud.
+        Requires power to operate.
+
+actor-gaweat =
+    .description = Play God with deadly weather!
+    .name = Weather Controller
+
+actor-gacsph =
+    .description = Allows teleporting units in a 3x3 array.
+    .name = Chronosphere
+
+actor-atesla =
+    .description =
+        Advanced base defense.
+        Requires power to operate.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+    .name = Prism Tower
+
+actor-power =
+    .name = Power Plant
+
+actor-refinery =
+    .name = Ore Refinery
+
+actor-barracks =
+    .name = Infantry Production
+
+actor-radar =
+    .name = Radar
+
+actor-repairpad =
+    .name = Service Depot
+
+## Soviet Structures
+actor-nacnst =
+    .description = Allows construction of base structures.
+    .name = Construction Yard
+
+actor-napowr =
+    .description = Provides power for other structures.
+    .name = Tesla Reactor
+
+actor-nahand =
+    .description = Produces infantry.
+    .name = Barracks
+
+actor-narefn =
+    .description = Processes ore into credits.
+    .name = Ore Refinery
+
+actor-naradr =
+    .description = Provides radar.
+    .name = Radar Tower
+
+actor-naweap =
+    .description = Produces vehicles.
+    .name = War Factory
+
+actor-nayard =
+    .name = Naval Yard
+    .description =
+        Produces and repairs ships,
+        submarines, transports, and other naval units.
+
+actor-nadept =
+    .description = Repairs vehicles and removes Terror Drones (for a price).
+    .name = Service Depot
+
+actor-nanrct =
+    .description = Provides power for other structures.
+    .name = Nuclear Reactor
+
+actor-natech =
+    .description = Allows deployment of advanced units.
+    .name = Battle Lab
+
+actor-naclon =
+    .description = Clones most trained infantry.
+    .name = Cloning Vats
+
+actor-napsis =
+    .description = Detects enemy units and strikepoints
+    .name = Psychic Sensor
+
+actor-nairon =
+    .description =
+        Grants invulnerability to armored units.
+        Fries fleshy units.
+    .name = Iron Curtain Device
+
+actor-namisl =
+    .description =
+        Provides an atomic bomb.
+        Requires power to operate.
+          Special Ability: Atom Bomb
+        Maximum 1 can be built.
+    .name = Nuclear Missile Silo
+
+actor-nawall =
+    .description =
+        Light wall.
+        Crushable by vehicles.
+    .name = Soviet Wall
+
+actor-naflak =
+    .description = Automated anti-aircraft defense.
+    .name = Flak Cannon
+
+actor-tesla =
+    .description =
+        Advanced base defense.
+        Requires power to operate.
+          Strong vs Infantry, Vehicles
+          Weak vs Aircraft
+    .name = Tesla Coil
+
+actor-nalasr =
+    .description = Automated anti-infantry defense.
+    .name = Sentry Gun
+
+## Tech Structures
+actor-caoild =
+    .name = Tech Oil Derrick
+
+actor-caairp =
+    .name = Tech Airport
+
+actor-cahosp =
+    .name = Civilian Hospital
+
+actor-cathosp =
+    .name = Tech Hospital
+
+actor-caoutp =
+    .name = Tech Outpost
+
+## Bridges
+actor-cabhut =
+    .name = Bridge Repair Hut
+
+actor-wooden-bridge =
+    .name = Wooden Bridge
+
+actor-concrete-bridge =
+    .name = Concrete Bridge
+
+actor-dead-bridge =
+    .name = Dead Bridge
+
+actor-bridge-ramp =
+    .name = Bridge Ramp
+
+## Animals
+actor-cow =
+    .name = Cow
+
+actor-all =
+    .name = Alligator
+
+actor-polarb =
+    .name = Polar Bear
+
+actor-josh =
+    .name = Monkey
+
+## Civilians
+actor-civa =
+    .name = Texan
+
+actor-civb =
+    .name = Texan
+
+actor-civc =
+    .name = Texan
+
+actor-civbbp =
+    .name = Baseball Player
+
+actor-civbfm =
+    .name = Beach Fat Male
+
+actor-civbf =
+    .name = Beach Fat Female
+
+actor-civbtm =
+    .name = Beach Thin Male
+
+actor-civsfm =
+    .name = Snow Fat Male
+
+actor-civstm =
+    .name = Snow Thin Male
+
+actor-vladimir =
+    .name = Vladimir
+
+actor-pentgen =
+    .name = Pentagon General
+
+actor-ssrv =
+    .name = Secret Service
+
+actor-pres =
+    .name = President
+
+## Civilian Vehicles
+actor-bus =
+    .name = School Bus
+
+actor-limo =
+    .name = Presidential Limousine
+
+actor-pick =
+    .name = Pickup Truck
+
+actor-car =
+    .name = Automobile
+
+actor-wini =
+    .name = Recreational Vehicle
+
+actor-propa =
+    .name = Propaganda Truck
+
+actor-cop =
+    .name = Police Car
+
+actor-euroc =
+    .name = European Car
+
+actor-cona =
+    .name = Excavator
+
+actor-trucka =
+    .name = Truck
+
+actor-truckb =
+    .name = Truck
+
+actor-suvb =
+    .name = Black SUV
+
+actor-suvw =
+    .name = White SUV
+
+actor-stang =
+    .name = Mustang
+    .generic-name = Sports Car
+
+actor-ptruck =
+    .name = Pickup Truck
+
+actor-taxi =
+    .name = Taxi
+
+## Civilian Naval
+actor-tug =
+    .name = Tug Boat
+
+actor-cruise =
+    .name = Cruise Ship
+
+actor-cdest =
+    .name = Coast Guard Boat
+
+## Civilian Props
+actor-camisc01 =
+    .name = Barrels
+
+actor-camisc02 =
+    .name = Barrel
+
+actor-camisc03 =
+    .name = Dumpster
+
+actor-camisc04 =
+    .name = Mailbox
+
+actor-camisc05 =
+    .name = Pipes
+
+actor-camisc06 =
+    .name = V3 Ammunition
+
+actor-camsc11 =
+    .name = Tires
+
+actor-camsc12 =
+    .name = Practice Target
+
+actor-camsc13 =
+    .name = Derelict Tank
+
+actor-ammocrat =
+    .name = Ammo Crates
+
+actor-camsc01 =
+    .name = Hot Dog Stand
+
+actor-camsc02 =
+    .name = Beach Umbrellas
+
+actor-camsc03 =
+    .name = Beach Umbrellas
+
+actor-camsc04 =
+    .name = Beach Towels
+
+actor-camsc05 =
+    .name = Beach Towels
+
+actor-camsc06 =
+    .name = Camp Fire
+
+actor-caeuro05 =
+    .name = Statue
+
+actor-capark01 =
+    .name = Park Bench
+
+actor-capark02 =
+    .name = Swing Set
+
+actor-capark03 =
+    .name = Merry Go Round
+
+actor-castrt01 =
+    .name = Traffic Light
+
+actor-castrt02 =
+    .name = Traffic Light
+
+actor-castrt03 =
+    .name = Traffic Light
+
+actor-castrt04 =
+    .name = Traffic Light
+
+actor-castrt05 =
+    .name = Bus Stop
+
+actor-camov01 =
+    .name = Drive In Movie Screen
+
+actor-camov02 =
+    .name = Drive In Movie Concession Stand
+
+actor-hdstn01 =
+    .name = Arlington Stones
+
+actor-spkr01 =
+    .name = Drive-In Speaker
+
+actor-cakrmw =
+    .name = Kremlin Walls
+
+actor-gagate-a =
+    .name = Guard Border Crossing
+
+## Misc & Editor
+actor-mpspawn =
+    .name = (Multiplayer Spawnpoint)
+
+actor-waypoint =
+    .name = (Waypoint for scripted behavior)
+
+actor-camera =
+    .name = (reveals area to owner)
+
+actor-ingalite =
+    .name = (Invisible Light Post)
+
+actor-neglamp =
+    .name = (Invisible Negative Light Post)
+
+actor-inyelwlamp =
+    .name = (Invisible Yellow Light Post)
+
+actor-inpurplamp =
+    .name = (Invisible Purple Light Post)
+
+actor-inoranlamp =
+    .name = (Invisible Orange Light Post)
+
+actor-ingrnlmp =
+    .name = (Invisible Green Light Post)
+
+actor-inredlmp =
+    .name = (Invisible Red Light Post)
+
+actor-inblulmp =
+    .name = (Invisible Blue Light Post)

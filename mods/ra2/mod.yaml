@@ -1,8 +1,8 @@
 Metadata:
-	Title: nuRA2 (Red Alert 2)
+	Title: mod-title
 	Version: {DEV_VERSION}
 	Website: https://github.com/themuffinator/nuRA2
-	WindowTitle: nuRA2
+	WindowTitle: mod-windowtitle
 
 PackageFormats: Mix, AudioBag
 
@@ -210,6 +210,7 @@ FluentMessages:
 	common|fluent/ingame-debug.ftl
 	common|fluent/hotkeys.ftl
 	common|fluent/rules.ftl
+	ra2|languages/chrome/en.ftl
 	ra2|languages/rules/en.ftl
 
 Hotkeys:

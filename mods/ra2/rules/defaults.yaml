@@ -473,7 +473,7 @@
 	RevealsShroud:
 		Range: 4c0
 	Tooltip:
-		Name: Civilian Building
+		Name: generic-civilian-building
 	MapEditorData:
 		Categories: Civilian building
 
@@ -554,8 +554,6 @@
 	Building:
 		Footprint: x
 		Dimensions: 1, 1
-	Tooltip:
-		Name: Flag
 	Health:
 		HP: 20
 	Armor:
@@ -872,8 +870,8 @@
 		PlayerExperience: 2
 		Voice: Move
 	Tooltip:
-		Name: Civilian
-		GenericName: Civilian
+		Name: generic-civilian
+		GenericName: generic-civilian
 		GenericVisibility: Enemy, Ally, Neutral
 		GenericStancePrefix: false
 	Health:
@@ -1033,7 +1031,7 @@
 		Action: ChangeOwner
 	RenderSprites:
 	Tooltip:
-		GenericName: Civilian Vehicle
+		GenericName: generic-civilian-vehicle
 	Valued:
 		Cost: 800
 	Mobile:
@@ -1148,7 +1146,7 @@
 		Type: CenterPosition
 	ScriptTriggers:
 	Tooltip:
-		GenericName: Destroyed Aircraft
+		GenericName: generic-destroyed-aircraft
 	Health:
 		HP: 1
 	FallsToEarth:
@@ -1232,7 +1230,7 @@
 		CameraPitch: 85
 		UseClassicPerspectiveFudge: false
 	Tooltip:
-		GenericName: Ship
+		GenericName: generic-ship
 	FireWarheadsOnDeath:
 		Weapon: ShipExplodeSmall
 		EmptyWeapon: ShipExplodeSmall
@@ -1257,7 +1255,7 @@
 ^OreDrill:
 	Inherits@1: ^SpriteActor
 	Tooltip:
-		Name: Ore Drill
+		Name: generic-ore-drill
 	WithSpriteBody:
 	Building:
 		Footprint: x
@@ -1291,7 +1289,7 @@
 	AppearsOnRadar:
 	BodyOrientation:
 	Tooltip:
-		Name: Tree
+		Name: generic-tree
 	QuantizeFacingsFromSequence:
 	RenderSprites:
 		Palette: terrain
@@ -1310,7 +1308,7 @@
 ^StreetSign:
 	Inherits: ^Tree
 	Tooltip:
-		Name: Street Sign
+		Name: generic-street-sign
 	MapEditorData:
 		Categories: Decoration
 	-MirageTarget:
@@ -1318,7 +1316,7 @@
 ^TrafficLight:
 	Inherits: ^Tree
 	Tooltip:
-		Name: Traffic Light
+		Name: generic-traffic-light
 	MapEditorData:
 		Categories: Decoration
 	-MirageTarget:
@@ -1326,7 +1324,7 @@
 ^StreetLight:
 	Inherits: ^Tree
 	Tooltip:
-		Name: Street Light
+		Name: generic-street-light
 	Armor:
 		Type: Steel
 	Health:
@@ -1338,7 +1336,7 @@
 ^TelephonePole:
 	Inherits: ^Tree
 	Tooltip:
-		Name: Utility Pole
+		Name: generic-utility-pole
 	Health:
 		HP: 20
 	Armor:
@@ -1357,7 +1355,7 @@
 	AppearsOnRadar:
 	BodyOrientation:
 	Tooltip:
-		Name: Rock
+		Name: generic-rock
 	QuantizeFacingsFromSequence:
 	RenderSprites:
 		Palette: terrain
@@ -1371,8 +1369,8 @@
 	Inherits@1: ^SpriteActor
 	HiddenUnderFog:
 	Tooltip:
-		Name: Crate
-		GenericName: Crate
+		Name: generic-crate
+		GenericName: generic-crate
 	Crate:
 		TerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems, Water
 	RenderSprites:

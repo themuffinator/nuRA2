@@ -1,6 +1,8 @@
 ^BasePlayer:
 	Shroud:
 	PlayerResources:
+		DefaultCashDropdownLabel: dropdown-starting-cash.label
+		DefaultCashDropdownDescription: dropdown-starting-cash.description
 		ResourceValues:
 			Ore: 25
 			Gems: 50
@@ -86,8 +88,6 @@ Player:
 		SpeechNotification: LowPower
 	AllyRepair:
 	PlayerResources:
-		DefaultCashDropdownLabel: dropdown-starting-cash.label
-		DefaultCashDropdownDescription: dropdown-starting-cash.description
 		DefaultCashDropdownDisplayOrder: 1
 		SelectableCash: 2500, 5000, 10000, 15000, 20000, 30000, 50000
 		DefaultCash: 10000

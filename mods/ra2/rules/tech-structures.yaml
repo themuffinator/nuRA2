@@ -11,7 +11,7 @@ caoild:
 		Interval: 100
 		Amount: 20
 	Tooltip:
-		Name: Tech Oil Derrick
+		Name: actor-caoild.name
 	Health:
 		HP: 1000
 	RevealsShroud:
@@ -44,7 +44,7 @@ caairp:
 	Inherits: ^TechBuilding
 	Inherits@shape: ^3x3Shape
 	Tooltip:
-		Name: Tech Airport
+		Name: actor-caairp.name
 	Armor:
 		Type: Concrete
 	Health:
@@ -67,8 +67,8 @@ caairp:
 		Icon: paradrop
 		Cursor: paradrop
 		ChargeInterval: 6000
-		Name: Allied Paratroopers
-		Description: A Cargo Plane drops six GIs\nanywhere on the map.
+		Name: support-power-allied-paratroopers.name
+		Description: support-power-allied-paratroopers.description
 		EndChargeSpeechNotification: ReinforcementsReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: ReinforcementsArrived
@@ -83,8 +83,8 @@ caairp:
 		Icon: paradrop
 		Cursor: paradrop
 		ChargeInterval: 6000
-		Name: Soviet Paratroopers
-		Description: A Cargo Plane drops nine conscripts\nanywhere on the map.
+		Name: support-power-soviet-paratroopers.name
+		Description: support-power-soviet-paratroopers.description
 		EndChargeSpeechNotification: ReinforcementsReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: ReinforcementsArrived
@@ -119,7 +119,7 @@ cahosp:
 	IsometricSelectable:
 		Height: 105
 	Tooltip:
-		Name: Civilian Hospital
+		Name: actor-cahosp.name
 	Health:
 		HP: 800
 	RevealsShroud:
@@ -155,7 +155,7 @@ cahosp.rubble:
 cathosp:
 	Inherits: cahosp
 	EditorOnlyTooltip:
-		Name: Tech Hospital
+		Name: actor-cathosp.name
 	RenderSprites:
 		Image: cahosp
 
@@ -166,7 +166,7 @@ caoutp:
 	IsometricSelectable:
 		Height: 90
 	Tooltip:
-		Name: Tech Outpost
+		Name: actor-caoutp.name
 	Armor:
 		Type: Concrete
 	Health:

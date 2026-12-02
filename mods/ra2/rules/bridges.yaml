@@ -4,7 +4,7 @@ cabhut:
 	FrozenUnderFog:
 	WithSpriteBody:
 	Tooltip:
-		Name: Bridge Repair Hut
+		Name: actor-cabhut.name
 	Building:
 		Footprint: x
 		Dimensions: 1, 1
@@ -33,7 +33,7 @@ cabhut:
 		UseClassicPerspectiveFudge: false
 		QuantizedFacings: 1
 	Tooltip:
-		Name: Wooden Bridge
+		Name: actor-wooden-bridge.name
 	MapEditorData:
 		Categories: Bridge
 	Interactable:
@@ -56,7 +56,7 @@ cabhut:
 lobrdb_a:
 	Inherits: ^LowBridge
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: ___
 		Dimensions: 3, 1
@@ -80,7 +80,7 @@ lobrdb_a:
 lobrdb_a_d:
 	Inherits: lobrdb_a
 	EditorOnlyTooltip:
-		Name: Dead Bridge
+		Name: actor-dead-bridge.name
 	-GroundLevelBridge:
 	-BridgeDestructionProtection:
 	-AppearsOnRadar:
@@ -106,7 +106,7 @@ lobrdb_a_d:
 lobrdb_b:
 	Inherits: ^LowBridge
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: _ _ _
 		Dimensions: 1, 3
@@ -130,7 +130,7 @@ lobrdb_b:
 lobrdb_b_d:
 	Inherits: lobrdb_b
 	EditorOnlyTooltip:
-		Name: Dead Bridge
+		Name: actor-dead-bridge.name
 	-GroundLevelBridge:
 	-BridgeDestructionProtection:
 	-AppearsOnRadar:
@@ -156,50 +156,50 @@ lobrdb_b_d:
 lobrdb_r_se:
 	Inherits: ^LowBridgeRamp
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: _ _ _
 		Dimensions: 1, 3
 	BridgePlaceholder:
 		NeighbourOffsets: -1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdb_r_nw:
 	Inherits: ^LowBridgeRamp
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: _ _ _
 		Dimensions: 1, 3
 	BridgePlaceholder:
 		NeighbourOffsets: 1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdb_r_ne:
 	Inherits: ^LowBridgeRamp
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: ___
 		Dimensions: 3, 1
 	BridgePlaceholder:
 		NeighbourOffsets: 1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdb_r_sw:
 	Inherits: ^LowBridgeRamp
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Building:
 		Footprint: ___
 		Dimensions: 3, 1
 	BridgePlaceholder:
 		NeighbourOffsets: 1,-1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdg_a:
 	Inherits: ^LowBridge
@@ -228,7 +228,7 @@ lobrdg_a:
 lobrdg_a_d:
 	Inherits: lobrdg_a
 	EditorOnlyTooltip:
-		Name: Dead Bridge
+		Name: actor-dead-bridge.name
 	-GroundLevelBridge:
 	-BridgeDestructionProtection:
 	-AppearsOnRadar:
@@ -278,7 +278,7 @@ lobrdg_b:
 lobrdg_b_d:
 	Inherits: lobrdg_b
 	EditorOnlyTooltip:
-		Name: Dead Bridge
+		Name: actor-dead-bridge.name
 	-GroundLevelBridge:
 	-BridgeDestructionProtection:
 	-AppearsOnRadar:
@@ -309,7 +309,7 @@ lobrdg_r_se:
 	BridgePlaceholder:
 		NeighbourOffsets: -1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdg_r_nw:
 	Inherits: ^LowBridgeRamp
@@ -319,7 +319,7 @@ lobrdg_r_nw:
 	BridgePlaceholder:
 		NeighbourOffsets: 1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdg_r_ne:
 	Inherits: ^LowBridgeRamp
@@ -329,7 +329,7 @@ lobrdg_r_ne:
 	BridgePlaceholder:
 		NeighbourOffsets: 1,1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 lobrdg_r_sw:
 	Inherits: ^LowBridgeRamp
@@ -339,7 +339,7 @@ lobrdg_r_sw:
 	BridgePlaceholder:
 		NeighbourOffsets: 1,-1
 	EditorOnlyTooltip:
-		Name: Bridge Ramp
+		Name: actor-bridge-ramp.name
 
 ^ElevatedBridgePlaceholder:
 	RenderSprites:
@@ -354,7 +354,7 @@ lobrdg_r_sw:
 		UseClassicPerspectiveFudge: false
 		QuantizedFacings: 1
 	Tooltip:
-		Name: Concrete Bridge
+		Name: actor-concrete-bridge.name
 	Immobile:
 		OccupiesSpace: false
 	MapEditorData:
@@ -457,7 +457,7 @@ bridge2_d:
 bridgb1:
 	Inherits: ^ElevatedBridge
 	Tooltip:
-		Name: Wooden Bridge
+		Name: actor-wooden-bridge.name
 	Armor:
 		Type: Wood
 	ElevatedBridgeSegment:
@@ -489,7 +489,7 @@ bridgb1_d:
 bridgb2:
 	Inherits: ^ElevatedBridge
 	Tooltip:
-		Name: Wooden Bridge
+		Name: actor-wooden-bridge.name
 	Armor:
 		Type: Wood
 	ElevatedBridgeSegment:
