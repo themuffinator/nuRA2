@@ -42,7 +42,10 @@ Maverick:
 	Projectile: Missile
 		Speed: 373
 		Arm: 2
-		RangeLimit: 10c204
+		MinimumLaunchAngle: -255
+		MaximumLaunchAngle: 64
+		CruiseAltitude: 1536
+		RangeLimit: 14c0
 		ContrailStartColor: D8D8FF
 		HorizontalRateOfTurn: 160
 		VerticalRateOfTurn: 160
@@ -72,6 +75,8 @@ MaverickE:
 	Range: 9c0
 	Burst: 4
 	BurstDelays: 6
+	Projectile: Missile
+		RangeLimit: 16c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 300
 
@@ -80,6 +85,8 @@ Maverick2E:
 	Range: 9c0
 	Burst: 2
 	BurstDelays: 6
+	Projectile: Missile
+		RangeLimit: 16c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 400
 
@@ -206,8 +213,11 @@ HornetBomb:
 	Projectile: Missile
 		Speed: 384
 		Arm: 2
+		MinimumLaunchAngle: -255
+		MaximumLaunchAngle: 64
+		CruiseAltitude: 1536
 		HorizontalRateOfTurn: 32
-		RangeLimit: 11c512
+		RangeLimit: 14c0
 		ContrailStartColor: D8D8FF
 	Warhead@1Dam: SpreadDamage
 		Spread: 0c410

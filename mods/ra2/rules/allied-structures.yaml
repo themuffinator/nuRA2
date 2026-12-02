@@ -332,15 +332,19 @@ gaairc:
 		MaxReservations: 4
 	Exit@1:
 		SpawnOffset: -370,370,0
+		ExitCell: 1,1
 		Facing: 896
 	Exit@2:
 		SpawnOffset: 370,-370,0
+		ExitCell: 1,0
 		Facing: 896
 	Exit@3:
 		SpawnOffset: 1000,370,0
+		ExitCell: 2,0
 		Facing: 896
 	Exit@4:
 		SpawnOffset: 350,1000,0
+		ExitCell: 2,1
 		Facing: 896
 	Production:
 		Produces: Aircraft

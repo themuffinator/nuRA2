@@ -156,6 +156,15 @@ namespace OpenRA.Mods.Common.Traits
 		protected Exit SelectExit(Actor self, ActorInfo producee, string productionType)
 		{
 			var reservable = self.TraitOrDefault<Reservable>();
+			if (reservable != null)
+			{
+				// Prefer completely unoccupied pads before displacing a yielding aircraft.
+				var freeExit = SelectExit(self, producee, productionType, e => CanUseExit(self, producee, e.Info)
+					&& !reservable.HasAnyReservation(e));
+				if (freeExit != null)
+					return freeExit;
+			}
+
 			return SelectExit(self, producee, productionType, e => CanUseExit(self, producee, e.Info)
 				&& (reservable == null || !reservable.IsExitReserved(e)));
 		}

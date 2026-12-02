@@ -649,7 +649,10 @@ BorisMigMissile:
 	ValidTargets: Structure, Ground, Water
 	Projectile: Missile
 		Speed: 380
-		RangeLimit: 8c0
+		MinimumLaunchAngle: -255
+		MaximumLaunchAngle: 64
+		CruiseAltitude: 1536
+		RangeLimit: 12c0
 	Warhead@1Dam: SpreadDamage
 		Spread: 512
 		Damage: 400

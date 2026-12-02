@@ -106,6 +106,8 @@ namespace OpenRA.Mods.Common.Activities
 				// Otherwise check against host CenterPosition.
 				if (closeEnough < WDist.Zero)
 					isCloseEnough = true;
+				else if (aircraft != null && aircraft.GetActorBelow() == host.Actor)
+					isCloseEnough = true;
 				else if (repairableNear != null)
 					isCloseEnough = host.IsInRange(self.CenterPosition, closeEnough);
 				else

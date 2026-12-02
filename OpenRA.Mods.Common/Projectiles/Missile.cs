@@ -763,14 +763,11 @@ namespace OpenRA.Mods.Common.Projectiles
 				else
 				{
 					// Aim to attain cruise altitude as soon as possible while having the absolute value
-					// of vertical facing bound by the maximum vertical rate of turn
+					// of vertical facing bound by the maximum vertical rate of turn.
+					// (sbyte)Yaw.Facing is already signed: positive when climbing below CruiseAltitude,
+					// negative when descending from above CruiseAltitude.
 					var vDist = new WVec(-diffClfMslHgt - info.CruiseAltitude.Length, -speed, 0);
 					desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
-
-					// If the missile is launched above CruiseAltitude, it has to descend instead of climbing
-					if (-diffClfMslHgt > info.CruiseAltitude.Length)
-						desiredVFacing = -desiredVFacing;
-
 					desiredVFacing = desiredVFacing.Clamp(-info.VerticalRateOfTurn.Facing, info.VerticalRateOfTurn.Facing);
 
 					ChangeSpeed();
@@ -779,14 +776,11 @@ namespace OpenRA.Mods.Common.Projectiles
 			else
 			{
 				// Aim to attain cruise altitude as soon as possible while having the absolute value
-				// of vertical facing bound by the maximum vertical rate of turn
+				// of vertical facing bound by the maximum vertical rate of turn.
+				// (sbyte)Yaw.Facing is already signed: positive when climbing below CruiseAltitude,
+				// negative when descending from above CruiseAltitude.
 				var vDist = new WVec(-diffClfMslHgt - info.CruiseAltitude.Length, -speed, 0);
 				desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
-
-				// If the missile is launched above CruiseAltitude, it has to descend instead of climbing
-				if (-diffClfMslHgt > info.CruiseAltitude.Length)
-					desiredVFacing = -desiredVFacing;
-
 				desiredVFacing = desiredVFacing.Clamp(-info.VerticalRateOfTurn.Facing, info.VerticalRateOfTurn.Facing);
 
 				ChangeSpeed();

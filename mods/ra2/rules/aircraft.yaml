@@ -374,6 +374,7 @@ hornet:
 	AttackAircraft:
 		FacingTolerance: 80
 		Voice: Attack
+		RequiresCondition: ammo
 	AmmoPool:
 		Ammo: 5
 		AmmoCondition: ammo
@@ -386,8 +387,6 @@ hornet:
 	DeathSounds:
 	SpawnActorOnDeath:
 		Actor: hornethusk
-	Rearmable:
-		RearmActors: carrier
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
 		FullSequence: pip-ammo
@@ -436,6 +435,7 @@ asw:
 		FacingTolerance: 80
 		RequiresCondition: ammo
 	Aircraft:
+		IdleBehavior: None
 		AltitudeVelocity: 240
 		InitialFacing: 768
 		TurnSpeed: 32
@@ -460,8 +460,6 @@ asw:
 	RenderVoxels:
 		NormalsPalette: ts-normals
 	RenderSprites:
-	Rearmable:
-		RearmActors: dest, cdest
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
 		Palette: pips

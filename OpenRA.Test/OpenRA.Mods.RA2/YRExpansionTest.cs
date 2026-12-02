@@ -759,6 +759,48 @@ namespace OpenRA.Test
 			}
 		}
 
+		[TestCase(TestName = "YR Aircraft: Boris MiG airstrike, Siege Chopper, and Floating Disc attack cleanly in simulation")]
+		public void YRAircraftCombatSimulation()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+
+			// 1. Boris MiG airstrike (CallAirstrikeWarhead -> bpln -> BorisMigMissile) hits enemy structure.
+			var boris = sim.Spawn("boris", sim.Soviets, sim.Cell(8, 12));
+			var targetBld = sim.Spawn("gapowr", sim.Allies, sim.Cell(14, 12));
+			var bldInitialHp = targetBld.Trait<IHealth>().HP;
+			YRHeadlessSim.FireWeaponAt(sim.World.Map.Rules.Weapons["borisflare"], boris, targetBld);
+
+			for (var i = 0; i < 200 && !targetBld.IsDead && targetBld.Trait<IHealth>().HP == bldInitialHp; i++)
+				sim.Tick(1);
+
+			Assert.That(targetBld.IsDead || targetBld.Trait<IHealth>().HP < bldInitialHp, Is.True,
+				"Boris MiG airstrike (BorisMigMissile) must hit and damage targeted structure.");
+
+			// 2. Siege Chopper (schp) airborne cannon damages enemy ground unit.
+			var schp = sim.Spawn("schp", sim.Soviets, sim.Cell(8, 18));
+			var alliedTank = sim.Spawn("mtnk", sim.Allies, sim.Cell(11, 18));
+			var tankInitialHp = alliedTank.Trait<IHealth>().HP;
+			schp.Trait<AttackAircraft>().AttackTarget(Target.FromActor(alliedTank), AttackSource.Default, false, true);
+
+			for (var i = 0; i < 150 && !alliedTank.IsDead && alliedTank.Trait<IHealth>().HP == tankInitialHp; i++)
+				sim.Tick(1);
+
+			Assert.That(alliedTank.IsDead || alliedTank.Trait<IHealth>().HP < tankInitialHp, Is.True,
+				"Siege Chopper airborne cannon must damage enemy tank.");
+
+			// 3. Floating Disc (disk) laser damages enemy ground unit.
+			var disk = sim.Spawn("disk", sim.Yuri, sim.Cell(18, 18));
+			var sovietTank = sim.Spawn("htnk", sim.Soviets, sim.Cell(21, 18));
+			var sovietTankInitialHp = sovietTank.Trait<IHealth>().HP;
+			disk.Trait<AttackAircraft>().AttackTarget(Target.FromActor(sovietTank), AttackSource.Default, false, true);
+
+			for (var i = 0; i < 150 && !sovietTank.IsDead && sovietTank.Trait<IHealth>().HP == sovietTankInitialHp; i++)
+				sim.Tick(1);
+
+			Assert.That(sovietTank.IsDead || sovietTank.Trait<IHealth>().HP < sovietTankInitialHp, Is.True,
+				"Floating Disc laser must damage enemy tank.");
+		}
+
 		sealed class YRHeadlessSim : IDisposable
 		{
 			const string HeadlessPlayersYaml = @"
@@ -861,13 +903,21 @@ PlayerReference@Multi2:
 					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap", "nabnkr",
 					"gatech", "natech", "yatech", "yagrnd", "yagntc", "yappet",
 					"caslab", "camach", "capowr",
-					"e1", "e2", "init", "brute", "virus", "viruscloud", "yuri", "slav",
-					"mtnk", "htnk", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "robo", "smin", "bfrt"
+					"e1", "e2", "init", "brute", "virus", "viruscloud", "yuri", "slav", "boris",
+					"mtnk", "htnk", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "robo", "smin", "bfrt", "bpln", "schp"
 				};
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("",
 				[
 					new MiniYamlNode("-RenderDebugState", "")
+				])));
+
+				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
+				[
+					new MiniYamlNode("GainsExperience", new MiniYaml("",
+					[
+						new MiniYamlNode("-LevelUpImage", "")
+					]))
 				])));
 
 				nodes.Add(new MiniYamlNode("pcv", new MiniYaml("",

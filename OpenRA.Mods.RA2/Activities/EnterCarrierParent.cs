@@ -9,10 +9,13 @@
  */
 #endregion
 
+using System;
 using OpenRA.Activities;
+using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Traits;
+using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Activities
 {
@@ -47,10 +50,26 @@ namespace OpenRA.Mods.RA2.Activities
 			var horizontalDist = delta.HorizontalLength;
 			var dat = self.World.Map.DistanceAboveTerrain(self.CenterPosition);
 
-			if (horizontalDist <= PickupHorizontalRange.Length && dat.Length <= PickupAltitudeRange.Length)
+			if (horizontalDist <= PickupHorizontalRange.Length)
 			{
-				pickupPending = true;
-				CompletePickup(self);
+				if (dat.Length <= PickupAltitudeRange.Length)
+				{
+					pickupPending = true;
+					CompletePickup(self);
+					return false;
+				}
+
+				// Over the carrier deck: track the carrier horizontally while descending at AltitudeVelocity
+				// so VTOL/carrier aircraft do not stall at cruise altitude when FlyTick's pitch-based descent reaches 0.
+				var deckStep = horizontalDist > 0
+					? (horizontalDist < aircraft.MovementSpeed
+						? new WVec(delta.X, delta.Y, 0)
+						: aircraft.FlyStep(aircraft.MovementSpeed, delta.Yaw))
+					: WVec.Zero;
+				var descendZ = Math.Min(dat.Length, Math.Max(1, aircraft.Info.AltitudeVelocity.Length));
+				var deckFacing = parent.TraitOrDefault<IFacing>()?.Facing ?? aircraft.Facing;
+				aircraft.Facing = Util.TickFacing(aircraft.Facing, deckFacing, aircraft.GetTurnSpeed(false));
+				aircraft.SetPosition(self, self.CenterPosition + new WVec(deckStep.X, deckStep.Y, -descendZ));
 				return false;
 			}
 

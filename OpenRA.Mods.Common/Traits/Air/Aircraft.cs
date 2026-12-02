@@ -1258,8 +1258,13 @@ namespace OpenRA.Mods.Common.Traits
 					var host = aircraft.GetActorBelow();
 					if (host != null)
 					{
-						// Center the actor on the resupplier.
-						var exit = host.NearestExitOrDefault(pos);
+						var reservable = host.TraitOrDefault<Reservable>();
+						aircraft.MakeReservation(host);
+						if (reservable != null && aircraft.ReservedActor != host)
+							return false;
+
+						// Center the actor on its reserved pad (or nearest exit if non-reservable).
+						var exit = reservable?.GetReservedExit(self) ?? host.NearestExitOrDefault(pos);
 						pos = host.CenterPosition;
 						pos = new WPos(pos.X, pos.Y, pos.Z - self.World.Map.DistanceAboveTerrain(pos).Length);
 						if (exit != null)
@@ -1269,9 +1274,8 @@ namespace OpenRA.Mods.Common.Traits
 								aircraft.Facing = exit.Info.Facing.Value;
 						}
 
-						aircraft.AddInfluence(cpos);
 						aircraft.SetPosition(self, pos);
-						aircraft.MakeReservation(host);
+						aircraft.AddInfluence(self.Location);
 
 						// Freshly created aircraft shouldn't block the exit, so we allow them to yield their reservation.
 						aircraft.AllowYieldingReservation();

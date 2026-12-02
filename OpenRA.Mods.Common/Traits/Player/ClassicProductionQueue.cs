@@ -128,8 +128,9 @@ namespace OpenRA.Mods.Common.Traits
 				.Where(x => x.Actor.Owner == self.Owner
 					&& !x.Trait.IsTraitDisabled
 					&& x.Trait.Info.Produces.Contains(type))
-					.OrderByDescending(x => x.Actor.IsPrimaryBuilding())
-					.ThenByDescending(x => x.Actor.ActorID);
+				.OrderByDescending(x => Reservable.HasFreePad(x.Actor))
+				.ThenByDescending(x => x.Actor.IsPrimaryBuilding())
+				.ThenByDescending(x => x.Actor.ActorID);
 
 			var anyProducers = false;
 			foreach (var p in producers)

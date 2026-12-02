@@ -106,6 +106,17 @@ namespace OpenRA.Mods.Common.Traits
 			return exit != null && reservations.Any(r => r.Exit == exit && !r.Aircraft.MayYieldReservation);
 		}
 
+		public bool HasAnyReservation(Exit exit)
+		{
+			return exit != null && reservations.Any(r => r.Exit == exit);
+		}
+
+		public static bool HasFreePad(Actor a)
+		{
+			var res = a.TraitOrDefault<Reservable>();
+			return res == null || res.reservations.Count < res.Info.MaxReservations;
+		}
+
 		public IDisposable Reserve(Actor self, Actor forActor, Aircraft forAircraft)
 		{
 			var existing = reservations.FirstOrDefault(r => r.Actor == forActor);
@@ -113,7 +124,9 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (projectedCount >= Info.MaxReservations)
 			{
-				var yielding = reservations.FirstOrDefault(r => r.Actor != forActor && r.Aircraft.MayYieldReservation);
+				// Prefer evicting an airborne yielding aircraft before displacing one parked on a pad.
+				var yielding = reservations.FirstOrDefault(r => r.Actor != forActor && r.Aircraft.MayYieldReservation && r.Aircraft.GetActorBelow() != self)
+					?? reservations.FirstOrDefault(r => r.Actor != forActor && r.Aircraft.MayYieldReservation);
 				if (yielding != null)
 					UnReserve(self, yielding);
 				else
