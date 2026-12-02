@@ -39,7 +39,7 @@ namespace OpenRA.Mods.Common.HitShapes
 
 		WVec[] combatOverlayVertsTop;
 		WVec[] combatOverlayVertsBottom;
-		int[] squares;
+		long[] squares;
 
 		public PolygonShape() { }
 
@@ -47,23 +47,36 @@ namespace OpenRA.Mods.Common.HitShapes
 
 		public void Initialize()
 		{
+			if (Points.IsDefaultOrEmpty || Points.Length < 3)
+				throw new YamlException("PolygonShape requires at least 3 Points.");
+
 			if (VerticalTopOffset < VerticalBottomOffset)
 				throw new YamlException("VerticalTopOffset must be equal to or higher than VerticalBottomOffset.");
 
 			OuterRadius = new WDist(Points.Max(x => x.Length));
 			combatOverlayVertsTop = Points.Select(p => new WVec(p.X, p.Y, VerticalTopOffset)).ToArray();
 			combatOverlayVertsBottom = Points.Select(p => new WVec(p.X, p.Y, VerticalBottomOffset)).ToArray();
-			squares = new int[Points.Length];
-			squares[0] = (Points[0] - Points[^1]).LengthSquared;
+			squares = new long[Points.Length];
+			var d0 = Points[0] - Points[^1];
+			squares[0] = (long)d0.X * d0.X + (long)d0.Y * d0.Y;
 			for (var i = 1; i < Points.Length; i++)
-				squares[i] = (Points[i] - Points[i - 1]).LengthSquared;
+			{
+				var di = Points[i] - Points[i - 1];
+				squares[i] = (long)di.X * di.X + (long)di.Y * di.Y;
+			}
 		}
 
-		static int DistanceSquaredFromLineSegment(int2 c, int2 a, int2 b, int ab2)
+		static long DistanceSquaredFromLineSegment(int2 c, int2 a, int2 b, long ab2)
 		{
-			var ac = c - a;
-			var ac2 = ac.LengthSquared;
-			var bc2 = (c - b).LengthSquared;
+			var acX = (long)c.X - a.X;
+			var acY = (long)c.Y - a.Y;
+			var ac2 = acX * acX + acY * acY;
+			if (ab2 == 0)
+				return ac2;
+
+			var bcX = (long)c.X - b.X;
+			var bcY = (long)c.Y - b.Y;
+			var bc2 = bcX * bcX + bcY * bcY;
 
 			// c is closest to point a
 			if (ac2 + ab2 <= bc2)
@@ -74,21 +87,24 @@ namespace OpenRA.Mods.Common.HitShapes
 				return bc2;
 
 			// c is closest to its unknown orthogonal projection (p) onto the line spanned by b with a as the origin
-			// Cast to a long for the calculations to avoid overflows
-			var ab = b - a;
-			var ap2 = ac.X * ab.X + ac.Y * ab.Y;
-			var ap = new int2((int)((long)ab.X * ap2 / ab2), (int)((long)ab.Y * ap2 / ab2));
+			var abX = (long)b.X - a.X;
+			var abY = (long)b.Y - a.Y;
+			var ap2 = acX * abX + acY * abY;
+			var apX = abX * ap2 / ab2;
+			var apY = abY * ap2 / ab2;
 
 			// Length of vector pc squared.
-			return (ac - ap).LengthSquared;
+			var pcX = acX - apX;
+			var pcY = acY - apY;
+			return pcX * pcX + pcY * pcY;
 		}
 
 		public WDist DistanceFromEdge(in WVec v)
 		{
 			var p = new int2(v.X, v.Y);
-			var z = Math.Abs(v.Z);
+			var z = Math.Abs((long)v.Z);
 			if (Points.PolygonContains(p))
-				return new WDist(z);
+				return new WDist((int)z);
 
 			var min2 = DistanceSquaredFromLineSegment(p, Points[^1], Points[0], squares[0]);
 			for (var i = 1; i < Points.Length; i++)
@@ -98,7 +114,7 @@ namespace OpenRA.Mods.Common.HitShapes
 					min2 = d2;
 			}
 
-			return new WDist(Exts.ISqrt(min2 + z * z));
+			return new WDist((int)Exts.ISqrt(min2 + z * z));
 		}
 
 		public WDist DistanceFromEdge(WPos pos, WPos origin, WRot orientation)

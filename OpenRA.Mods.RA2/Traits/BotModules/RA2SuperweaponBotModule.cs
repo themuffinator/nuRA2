@@ -16,6 +16,7 @@ using System.Linq;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Traits.SupportPowers;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -144,7 +145,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				var orderName = sp.Info.OrderName;
 				var fired = false;
 
-				if (Info.EnableOffensiveSuperweapons && Info.OffensiveOrderNames.Contains(orderName))
+				if (Info.EnableOffensiveSuperweapons && orderName == "GeneticMutator")
+					fired = TryFireGeneticMutator(bot, sp);
+				else if (Info.EnableOffensiveSuperweapons && Info.OffensiveOrderNames.Contains(orderName))
 					fired = TryFireOffensiveSuperweapon(bot, sp);
 				else if (Info.EnableParatroopers && Info.ParatrooperOrderNames.Contains(orderName))
 					fired = TryFireParatroopers(bot, sp);
@@ -157,9 +160,80 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
+		bool TryFireGeneticMutator(IBot bot, SupportPowerInstance sp)
+		{
+			var mutatorInfo = sp.Info as GeneticMutatorPowerInfo;
+			var immuneActors = mutatorInfo?.ImmuneActors;
+			var validTypes = mutatorInfo?.ValidTargetTypes ?? new BitSet<TargetableType>("Infantry");
+
+			CPos? bestCell = null;
+			var bestScore = Math.Max(400, Info.MinimumOffenseValue / 3) - 1;
+			evaluatedCells.Clear();
+			var radius = WDist.FromCells(2);
+
+			foreach (var anchor in world.ActorsHavingTrait<ITargetable>())
+			{
+				if (anchor.IsDead || anchor.Disposed || !anchor.IsInWorld)
+					continue;
+
+				if (player.RelationshipWith(anchor.Owner) != PlayerRelationship.Enemy)
+					continue;
+
+				if (!player.Shroud.IsExplored(anchor.Location))
+					continue;
+
+				if (!validTypes.IsEmpty && !anchor.GetEnabledTargetTypes().Overlaps(validTypes))
+					continue;
+
+				if (immuneActors != null && immuneActors.Contains(anchor.Info.Name))
+					continue;
+
+				if (!evaluatedCells.Add(anchor.Location))
+					continue;
+
+				var score = 0;
+				foreach (var nearby in world.FindActorsInCircle(anchor.CenterPosition, radius))
+				{
+					if (nearby.IsDead || nearby.Disposed || !nearby.IsInWorld)
+						continue;
+
+					if (!validTypes.IsEmpty && !nearby.GetEnabledTargetTypes().Overlaps(validTypes))
+						continue;
+
+					if (immuneActors != null && immuneActors.Contains(nearby.Info.Name))
+						continue;
+
+					var val = nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
+					var rel = player.RelationshipWith(nearby.Owner);
+					if (rel == PlayerRelationship.Enemy)
+						score += val;
+					else if (rel == PlayerRelationship.Ally)
+						score -= val * 3;
+				}
+
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestCell = anchor.Location;
+				}
+			}
+
+			if (bestCell == null)
+				return false;
+
+			bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, bestCell.Value), false)
+			{
+				SuppressVisualFeedback = true,
+				ExtraData = uint.MaxValue
+			});
+
+			return true;
+		}
+
 		bool TryFireOffensiveSuperweapon(IBot bot, SupportPowerInstance sp)
 		{
-			var bestCell = FindBestEnemyClusterCell(WDist.FromCells(6), Info.MinimumOffenseValue, preferStructures: true);
+			var bestCell = FindBestEnemyClusterCell(WDist.FromCells(6), Info.MinimumOffenseValue, preferStructures: true, requireExplored: true)
+				?? FindBestEnemyClusterCell(WDist.FromCells(6), Info.MinimumOffenseValue, preferStructures: true, requireExplored: false);
 			if (bestCell == null)
 				return false;
 
@@ -541,7 +615,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			return null;
 		}
 
-		CPos? FindBestEnemyClusterCell(WDist radius, int minValue, bool preferStructures)
+		CPos? FindBestEnemyClusterCell(WDist radius, int minValue, bool preferStructures, bool requireExplored = true)
 		{
 			var enemies = world.ActorsHavingTrait<ITargetable>()
 				.Where(a => !a.IsDead && a.IsInWorld
@@ -562,7 +636,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			foreach (var anchor in enemies)
 			{
-				if (!evaluatedCells.Add(anchor.Location))
+				if ((requireExplored && !player.Shroud.IsExplored(anchor.Location)) || !evaluatedCells.Add(anchor.Location))
 					continue;
 
 				var score = 0;
@@ -593,10 +667,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var cost = actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
 			return actor.Info.Name switch
 			{
-				"gaweat" or "gacsph" or "nairon" or "namisl" => cost + 3000,
-				"gatech" or "natech" or "gacnst" or "nacnst" => cost + 1500,
-				"gaweap" or "naweap" or "garefn" or "narefn" => cost + 1000,
-				"gapowr" or "napowr" or "nanrct" => cost + 600,
+				"gaweat" or "gacsph" or "nairon" or "namisl" or "yagntc" or "yappet" => cost + 3000,
+				"gatech" or "natech" or "yatech" or "gacnst" or "nacnst" or "yacnst" => cost + 1500,
+				"gaweap" or "naweap" or "yaweap" or "garefn" or "narefn" or "yarefn" => cost + 1000,
+				"gapowr" or "napowr" or "nanrct" or "yapowr" => cost + 600,
 				_ => cost
 			};
 		}

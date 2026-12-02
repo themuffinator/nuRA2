@@ -229,14 +229,8 @@ namespace OpenRA
 
 			worldRenderer = new WorldRenderer(ModData, OrderManager.World);
 
-			// Proactively collect memory during loading to reduce peak memory.
-			GC.Collect();
-
 			using (new PerfTimer("LoadComplete"))
 				OrderManager.World.LoadComplete(worldRenderer);
-
-			// Proactively collect memory during loading to reduce peak memory.
-			GC.Collect();
 
 			if (OrderManager.GameStarted)
 				return;
@@ -346,8 +340,6 @@ namespace OpenRA
 				if (IsExiting)
 					return state;
 
-				// Proactively collect memory during loading to reduce peak memory.
-				GC.Collect();
 				return Run();
 			}
 			finally

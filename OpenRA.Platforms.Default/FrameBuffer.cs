@@ -79,7 +79,12 @@ namespace OpenRA.Platforms.Default
 			VerifyThreadAffinity();
 
 			// Cache viewport rect to restore when unbinding without allocating a new array each bind
-			OpenGL.glGetIntegerv(OpenGL.GL_VIEWPORT, out cv[0]);
+			unsafe
+			{
+				fixed (int* ptr = cv)
+					OpenGL.glGetIntegervPtr(OpenGL.GL_VIEWPORT, (IntPtr)ptr);
+			}
+
 			OpenGL.CheckGLError();
 
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, framebuffer);

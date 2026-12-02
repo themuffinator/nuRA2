@@ -116,7 +116,22 @@ namespace OpenRA.Mods.Common.Activities
 		(bool AlreadyAtDestination, List<CPos> Path) EvalPath(BlockedByActor check)
 		{
 			var (alreadyAtDestination, path) = getPath(check);
-			path = path.TakeWhile(a => a != mobile.ToCell).ToList();
+			if (path.Count > 0)
+			{
+				var trimIndex = -1;
+				for (var i = 0; i < path.Count; i++)
+				{
+					if (path[i] == mobile.ToCell)
+					{
+						trimIndex = i;
+						break;
+					}
+				}
+
+				if (trimIndex >= 0)
+					path.RemoveRange(trimIndex, path.Count - trimIndex);
+			}
+
 			return (alreadyAtDestination, path);
 		}
 
@@ -191,7 +206,8 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (IsCanceling && mobile.CanStayInCell(mobile.ToCell))
 			{
-				path?.Clear();
+				if (path != null && !ReferenceEquals(path, PathFinder.NoPath))
+					path.Clear();
 
 				mobile.MoveResult = MoveResult.CompleteCanceled;
 				return true;
@@ -266,7 +282,11 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (!mobile.Info.TurnsWhileMoving && firstFacing != mobile.Facing)
 			{
-				path.Add(nextCell.Value.Cell);
+				if (ReferenceEquals(path, PathFinder.NoPath))
+					path = [nextCell.Value.Cell];
+				else
+					path.Add(nextCell.Value.Cell);
+
 				QueueChild(new Turn(self, firstFacing));
 				mobile.TurnToMove = true;
 				return false;
@@ -275,8 +295,8 @@ namespace OpenRA.Mods.Common.Activities
 			mobile.SetLocation(mobile.FromCell, mobile.FromSubCell, nextCell.Value.Cell, nextCell.Value.SubCell);
 
 			var map = self.World.Map;
-			var from = (mobile.FromCell.Layer == 0 ? map.CenterOfCell(mobile.FromCell) :
-				self.World.GetCustomMovementLayers()[mobile.FromCell.Layer].CenterOfCell(mobile.FromCell)) +
+			var fromLayer = mobile.FromCell.Layer == 0 ? null : self.World.GetCustomMovementLayers()[mobile.FromCell.Layer];
+			var from = (fromLayer != null ? fromLayer.CenterOfCell(mobile.FromCell) : map.CenterOfCell(mobile.FromCell)) +
 				map.Grid.OffsetOfSubCell(mobile.FromSubCell);
 
 			var to = Util.BetweenCells(self.World, mobile.FromCell, mobile.ToCell) +
@@ -445,7 +465,7 @@ namespace OpenRA.Mods.Common.Activities
 		{
 			// We need to clear the path here in order to prevent MovePart queueing new instances of itself
 			// when the unit is making a turn.
-			if (path != null && (forceClearPath || mobile.CanStayInCell(mobile.ToCell)))
+			if (path != null && !ReferenceEquals(path, PathFinder.NoPath) && (forceClearPath || mobile.CanStayInCell(mobile.ToCell)))
 				path.Clear();
 
 			base.Cancel(self, keepQueue);
@@ -514,12 +534,13 @@ namespace OpenRA.Mods.Common.Activities
 
 					// Make sure that u and v aren't parallel, which may happen due to rounding
 					// in WVec.Rotate if delta is close but not necessarily equal to 0 or 512
-					if (v.X * u.Y != v.Y * u.X)
+					var denom = (long)v.X * u.Y - (long)v.Y * u.X;
+					if (denom != 0)
 					{
 						var w = from - to;
-						var s = (v.Y * w.X - v.X * w.Y) * 1024 / (v.X * u.Y - v.Y * u.X);
-						var x = from.X + s * u.X / 1024;
-						var y = from.Y + s * u.Y / 1024;
+						var s = ((long)v.Y * w.X - (long)v.X * w.Y) * 1024L / denom;
+						var x = (int)(from.X + s * u.X / 1024L);
+						var y = (int)(from.Y + s * u.Y / 1024L);
 
 						ArcCenter = new WPos(x, y, 0);
 						ArcFromLength = (ArcCenter - from).HorizontalLength;
@@ -668,11 +689,14 @@ namespace OpenRA.Mods.Common.Activities
 						return ret;
 					}
 
-					parent.path.Add(nextCell.Value.Cell);
+					if (ReferenceEquals(parent.path, PathFinder.NoPath))
+						parent.path = [nextCell.Value.Cell];
+					else
+						parent.path.Add(nextCell.Value.Cell);
 				}
 
-				var toPos = mobile.ToCell.Layer == 0 ? map.CenterOfCell(mobile.ToCell) :
-					self.World.GetCustomMovementLayers()[mobile.ToCell.Layer].CenterOfCell(mobile.ToCell);
+				var toLayer = mobile.ToCell.Layer == 0 ? null : self.World.GetCustomMovementLayers()[mobile.ToCell.Layer];
+				var toPos = toLayer != null ? toLayer.CenterOfCell(mobile.ToCell) : map.CenterOfCell(mobile.ToCell);
 
 				var ret2 = new MoveSecondHalf(
 					Move,

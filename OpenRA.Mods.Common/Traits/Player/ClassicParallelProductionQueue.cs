@@ -94,11 +94,11 @@ namespace OpenRA.Mods.Common.Traits
 				.DistinctBy(i => i.Item)
 				.Count() - 1;
 
-			if (parallelBuilds > 0 && !developerMode.FastBuild)
+			if (parallelBuilds > 0 && !developerMode.FastBuild && info.ParallelPenaltyBuildTimeMultipliers.Length > 0)
 			{
 				penalty -= 100;
 				if (penalty < 0)
-					penalty = info.ParallelPenaltyBuildTimeMultipliers[Math.Min(parallelBuilds, info.ParallelPenaltyBuildTimeMultipliers.Length - 1)];
+					penalty += info.ParallelPenaltyBuildTimeMultipliers[Math.Min(parallelBuilds, info.ParallelPenaltyBuildTimeMultipliers.Length - 1)];
 				else
 					return;
 			}
@@ -132,15 +132,37 @@ namespace OpenRA.Mods.Common.Traits
 
 		public override TraitPair<Production> MostLikelyProducer()
 		{
-			var productionActor = self.World.ActorsWithTrait<Production>()
-				.Where(x => x.Actor.Owner == self.Owner
-					&& !x.Trait.IsTraitDisabled && x.Trait.Info.Produces.Contains(Info.Type))
-				.OrderBy(x => x.Trait.IsTraitPaused)
-				.ThenByDescending(x => x.Actor.IsPrimaryBuilding())
-				.ThenByDescending(x => x.Actor.ActorID)
-				.FirstOrDefault();
+			TraitPair<Production> best = default;
+			var hasBest = false;
+			var bestPaused = true;
+			var bestPrimary = false;
+			var bestActorId = 0u;
 
-			return productionActor;
+			foreach (var x in self.World.ActorsWithTrait<Production>())
+			{
+				if (x.Actor.Owner != self.Owner || x.Trait.IsTraitDisabled || !x.Trait.Info.Produces.Contains(Info.Type))
+					continue;
+
+				var paused = x.Trait.IsTraitPaused;
+				if (hasBest && paused && !bestPaused)
+					continue;
+
+				var primary = x.Actor.IsPrimaryBuilding();
+				var actorId = x.Actor.ActorID;
+				if (!hasBest
+					|| (!paused && bestPaused)
+					|| (primary && !bestPrimary)
+					|| (primary == bestPrimary && actorId > bestActorId))
+				{
+					best = x;
+					hasBest = true;
+					bestPaused = paused;
+					bestPrimary = primary;
+					bestActorId = actorId;
+				}
+			}
+
+			return best;
 		}
 
 		protected override bool BuildUnit(ActorInfo unit)
@@ -171,7 +193,10 @@ namespace OpenRA.Mods.Common.Traits
 					new FactionInit(BuildableInfo.GetInitialFaction(unit, p.Trait.Faction))
 				};
 
-				var item = Queue.First(i => i.Done && i.Item == unit.Name);
+				var item = Queue.FirstOrDefault(i => i.Done && i.Item == unit.Name);
+				if (item == null)
+					return false;
+
 				if (p.Trait.Produce(p.Actor, unit, type, inits, item.TotalCost))
 				{
 					EndProduction(item);
@@ -204,7 +229,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			var time = base.GetBuildTime(unit, bi);
 
-			if (info.SpeedUp)
+			if (info.SpeedUp && info.BuildingCountBuildTimeMultipliers.Length > 0)
 			{
 				var type = bi.BuildAtProductionType ?? info.Type;
 
@@ -216,7 +241,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				var speedModifier = selfsameProductionsCount.Clamp(1, info.BuildingCountBuildTimeMultipliers.Length) - 1;
-				time = time * info.BuildingCountBuildTimeMultipliers[speedModifier] / 100;
+				time = (int)((long)time * info.BuildingCountBuildTimeMultipliers[speedModifier] / 100L);
 			}
 
 			return time;

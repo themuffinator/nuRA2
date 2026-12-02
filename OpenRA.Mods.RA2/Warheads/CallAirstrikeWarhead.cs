@@ -41,6 +41,10 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
 				return;
 
+			if ((target.Type == TargetType.Actor && !IsValidAgainst(target.Actor, firedBy))
+				|| (target.Type == TargetType.FrozenActor && !IsValidAgainst(target.FrozenActor, firedBy)))
+				return;
+
 			var world = firedBy.World;
 			var actorName = UnitType.ToLowerInvariant();
 			if (!world.Map.Rules.Actors.TryGetValue(actorName, out var planeRules))
@@ -60,13 +64,15 @@ namespace OpenRA.Mods.RA2.Warheads
 			var owner = firedBy.Owner;
 			world.AddFrameEndTask(w =>
 			{
+				if (w.Disposing)
+					return;
+
 				for (var i = -SquadSize / 2; i <= SquadSize / 2; i++)
 				{
 					if (i == 0 && (SquadSize & 1) == 0)
 						continue;
 
 					var spawnOffset = new WVec(i * SquadOffset.Y, -Math.Abs(i) * SquadOffset.X, 0).Rotate(attackRotation);
-					var targetOffset = new WVec(i * SquadOffset.Y, 0, 0).Rotate(attackRotation);
 
 					var plane = w.CreateActor(actorName,
 					[
@@ -76,7 +82,7 @@ namespace OpenRA.Mods.RA2.Warheads
 					]);
 
 					var bomber = plane.TraitOrDefault<AttackBomber>();
-					bomber?.SetTarget(flyTarget + targetOffset);
+					bomber?.SetTarget(flyTarget);
 
 					plane.QueueActivity(new Fly(plane, Target.FromPos(flyTarget + spawnOffset)));
 					plane.QueueActivity(new Fly(plane, Target.FromPos(finishEdge + spawnOffset)));

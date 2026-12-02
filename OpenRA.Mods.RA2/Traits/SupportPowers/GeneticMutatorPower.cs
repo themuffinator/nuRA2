@@ -91,26 +91,47 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			PlayLaunchSounds();
 
 			var world = self.World;
+			var firingOwner = self.Owner;
 			var targetPos = order.Target.CenterPosition;
 			var centerCell = world.Map.CellContaining(targetPos);
 
 			if (!string.IsNullOrEmpty(info.OnFireSound))
 				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 
-			if (!string.IsNullOrEmpty(info.EffectImage)
+			if (Game.Renderer != null
+				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
+				&& world.Map.Sequences.Images.Contains(info.EffectImage)
 				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
 			{
 				world.AddFrameEndTask(w => w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette)));
 			}
 
-			var victims = CollectEligibleInfantry(centerCell).ToArray();
+			var victims = CollectEligibleInfantry(centerCell, self).OrderBy(a => a.ActorID).ToArray();
 			var mutatedType = info.MutatedActor.ToLowerInvariant();
-			if (victims.Length == 0 || !world.Map.Rules.Actors.ContainsKey(mutatedType))
+			if (victims.Length == 0 || !world.Map.Rules.Actors.TryGetValue(mutatedType, out var mutatedActorInfo))
 				return;
+
+			var mutatedMobileInfo = mutatedActorInfo.TraitInfoOrDefault<MobileInfo>();
 
 			world.AddFrameEndTask(w =>
 			{
+				if (w.Disposing)
+					return;
+
+				Locomotor mutatedLocomotor = null;
+				if (mutatedMobileInfo != null)
+				{
+					foreach (var loc in w.WorldActor.TraitsImplementing<Locomotor>())
+					{
+						if (loc.Info.Name == mutatedMobileInfo.Locomotor)
+						{
+							mutatedLocomotor = loc;
+							break;
+						}
+					}
+				}
+
 				foreach (var victim in victims)
 				{
 					if (victim.IsDead || victim.Disposed || !victim.IsInWorld)
@@ -120,11 +141,20 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var facing = victim.TraitOrDefault<IFacing>()?.Facing ?? WAngle.Zero;
 					var subCell = victim.TraitOrDefault<Mobile>()?.FromSubCell ?? SubCell.Any;
 
+					// Do not strand mutated Brutes on impassable terrain (e.g. swimming Navy SEALs over Water)
+					if (mutatedLocomotor != null && (!w.Map.Contains(cell) || mutatedLocomotor.MovementCostForCell(cell) == short.MaxValue))
+					{
+						victim.Kill(!self.Disposed ? self : firingOwner.PlayerActor);
+						continue;
+					}
+
 					// Release any mind-control link cleanly before replacing the actor.
 					var mc = victim.TraitOrDefault<MindControllable>();
 					if (mc != null && mc.Master != null)
 						mc.UnlinkMaster(victim, mc.Master);
 
+					// Remove from World/ActorMap immediately so FreeSubCell sees the vacated subcell before spawning the Brute.
+					w.Remove(victim);
 					victim.Dispose();
 
 					var freeSubCell = w.ActorMap.FreeSubCell(cell, subCell);
@@ -135,7 +165,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 					w.CreateActor(mutatedType,
 					[
-						new OwnerInit(self.Owner),
+						new OwnerInit(firingOwner),
 						new LocationInit(cell),
 						new SubCellInit(freeSubCell),
 						new FacingInit(facing),
@@ -144,20 +174,41 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			});
 		}
 
-		IEnumerable<Actor> CollectEligibleInfantry(CPos centerCell)
+		IEnumerable<Actor> CollectEligibleInfantry(CPos centerCell, Actor attacker)
 		{
 			var seen = new HashSet<Actor>();
+			var probe = new Damage(1);
 			foreach (var cell in CellsMatching(centerCell, footprint, info.Dimensions))
 			{
+				if (!Self.World.Map.Contains(cell))
+					continue;
+
 				foreach (var actor in Self.World.ActorMap.GetActorsAt(cell))
 				{
-					if (!seen.Add(actor) || actor.IsDead || actor.Disposed)
+					if (!seen.Add(actor) || actor.IsDead || actor.Disposed || !actor.IsInWorld)
 						continue;
 
 					if (info.ImmuneActors.Contains(actor.Info.Name))
 						continue;
 
 					if (!info.ValidTargetTypes.IsEmpty && !actor.GetEnabledTargetTypes().Overlaps(info.ValidTargetTypes))
+						continue;
+
+					var temporal = actor.TraitOrDefault<TemporalErasable>();
+					if (temporal != null && temporal.IsFrozen)
+						continue;
+
+					var invulnerable = false;
+					foreach (var mod in actor.TraitsImplementing<IDamageModifier>())
+					{
+						if (mod.GetDamageModifier(attacker, probe) <= 0)
+						{
+							invulnerable = true;
+							break;
+						}
+					}
+
+					if (invulnerable)
 						continue;
 
 					yield return actor;

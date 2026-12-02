@@ -104,10 +104,48 @@ namespace OpenRA.Graphics
 		public static ISpriteFrame[] GetFrames(Stream stream, ISpriteLoader[] loaders, string filename, out TypeDictionary metadata)
 		{
 			metadata = null;
+			var startPos = stream.CanSeek ? stream.Position : 0;
 
-			foreach (var loader in loaders)
-				if (loader.TryParseSprite(stream, filename, out var frames, out metadata))
+			// Try loaders matching the file extension hint first to avoid redundant magic checks on common assets.
+			var ext = Path.GetExtension(filename);
+			var preferredIndex = -1;
+			if (!string.IsNullOrEmpty(ext))
+			{
+				for (var i = 0; i < loaders.Length; i++)
+				{
+					var typeName = loaders[i].GetType().Name;
+					if ((ext.Equals(".shp", System.StringComparison.OrdinalIgnoreCase) && typeName.StartsWith("Shp", System.StringComparison.Ordinal)) ||
+						(ext.Equals(".png", System.StringComparison.OrdinalIgnoreCase) && typeName.StartsWith("Png", System.StringComparison.Ordinal)) ||
+						((ext.Equals(".tem", System.StringComparison.OrdinalIgnoreCase) || ext.Equals(".sno", System.StringComparison.OrdinalIgnoreCase) ||
+							ext.Equals(".urb", System.StringComparison.OrdinalIgnoreCase) || ext.Equals(".des", System.StringComparison.OrdinalIgnoreCase) ||
+							ext.Equals(".lun", System.StringComparison.OrdinalIgnoreCase) || ext.Equals(".ubn", System.StringComparison.OrdinalIgnoreCase)) &&
+							typeName.StartsWith("Tmp", System.StringComparison.Ordinal)))
+					{
+						preferredIndex = i;
+						break;
+					}
+				}
+			}
+
+			if (preferredIndex >= 0)
+			{
+				if (stream.CanSeek)
+					stream.Position = startPos;
+				if (loaders[preferredIndex].TryParseSprite(stream, filename, out var frames, out metadata))
 					return frames;
+			}
+
+			for (var i = 0; i < loaders.Length; i++)
+			{
+				if (i == preferredIndex)
+					continue;
+
+				if (stream.CanSeek)
+					stream.Position = startPos;
+
+				if (loaders[i].TryParseSprite(stream, filename, out var frames, out metadata))
+					return frames;
+			}
 
 			return null;
 		}

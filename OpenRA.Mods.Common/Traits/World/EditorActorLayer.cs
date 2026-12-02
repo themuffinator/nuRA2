@@ -93,10 +93,10 @@ namespace OpenRA.Mods.Common.Traits
 			var names = new string[world.Map.ActorDefinitions.Count];
 			var references = new List<ActorReference>(world.Map.ActorDefinitions.Count);
 
-			for (var i = 0; i < world.Map.ActorDefinitions.Count; i++)
+			var i = 0;
+			foreach (var kv in world.Map.ActorDefinitions)
 			{
-				var kv = world.Map.ActorDefinitions.ElementAt(i);
-				names[i] = kv.Key;
+				names[i++] = kv.Key;
 				references.Add(new ActorReference(kv.Value.Value, kv.Value));
 			}
 
@@ -143,9 +143,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		PlayerReference GetOrAddOwner(ActorReference reference)
 		{
-			// If an actor's doesn't have a valid owner transfer ownership to neutral
-			var ownerInit = reference.Get<OwnerInit>();
-			if (!Players.Players.TryGetValue(ownerInit.InternalName, out var owner))
+			// If an actor doesn't have a valid owner transfer ownership to neutral
+			var ownerInit = reference.GetOrDefault<OwnerInit>();
+			if (ownerInit == null || !Players.Players.TryGetValue(ownerInit.InternalName, out var owner))
 			{
 				owner = worldOwner;
 				reference.Replace(new OwnerInit(worldOwner.Name));
@@ -313,7 +313,8 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var name = kv.Key;
-				var index = Exts.ParseInt32Invariant(name.AsSpan(5));
+				if (!int.TryParse(name.AsSpan(5), NumberStyles.Integer, NumberFormatInfo.InvariantInfo, out var index))
+					continue;
 
 				if (index >= newCount)
 				{

@@ -30,7 +30,9 @@ namespace OpenRA.Mods.Common.Effects
 
 		public FloatingText(WPos pos, Color color, string text, int duration)
 		{
-			font = Game.Renderer.Fonts["TinyBold"];
+			if (Game.Renderer?.Fonts != null)
+				Game.Renderer.Fonts.TryGetValue("TinyBold", out font);
+
 			this.pos = pos;
 			this.color = color;
 			this.text = text;
@@ -49,7 +51,7 @@ namespace OpenRA.Mods.Common.Effects
 
 		IEnumerable<IRenderable> IEffectAnnotation.RenderAnnotation(WorldRenderer wr)
 		{
-			if (wr.World.FogObscures(pos) || wr.World.ShroudObscures(pos))
+			if (font == null || wr.World.FogObscures(pos) || wr.World.ShroudObscures(pos))
 				yield break;
 
 			yield return new TextAnnotationRenderable(font, pos, 0, color, text);
@@ -57,7 +59,7 @@ namespace OpenRA.Mods.Common.Effects
 
 		public static string FormatCashTick(int cashAmount)
 		{
-			return $"{(cashAmount < 0 ? "-" : "+")}${Math.Abs(cashAmount)}";
+			return $"{(cashAmount < 0 ? "-" : "+")}${Math.Abs((long)cashAmount)}";
 		}
 	}
 }

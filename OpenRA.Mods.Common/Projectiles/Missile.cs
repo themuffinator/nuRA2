@@ -313,6 +313,9 @@ namespace OpenRA.Mods.Common.Projectiles
 
 		static int LoopRadius(int speed, int rot)
 		{
+			if (rot == 0)
+				return int.MaxValue;
+
 			// loopRadius in w-units = speed in w-units per tick / angular speed in radians per tick
 			// angular speed in radians per tick = rot in facing units per tick * (pi radians / 128 facing units)
 			// pi = 314 / 100
@@ -331,9 +334,14 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			// Compute minimum speed necessary to both be able to face directly upwards and have enough space
 			// to hit the target without passing it by (and thus having to do horizontal loops)
-			var minSpeed = (System.Math.Min(predClfDist * 1024 / (1024 - WAngle.FromFacing(vFacing).Sin()),
-					(relTarHorDist + predClfDist) * 1024 / (2 * (2048 - WAngle.FromFacing(vFacing).Sin())))
-				* info.VerticalRateOfTurn.Facing * 157 / 6400).Clamp(minLaunchSpeed, maxLaunchSpeed);
+			var sin = WAngle.FromFacing(vFacing).Sin();
+			var climbDenom = 1024 - sin;
+			var term1 = climbDenom > 0 ? predClfDist * 1024L / climbDenom : long.MaxValue;
+			var term2 = (relTarHorDist + predClfDist) * 1024L / (2L * (2048 - sin));
+			var minSpeed = (int)System.Math.Clamp(
+				System.Math.Min(term1, term2) * info.VerticalRateOfTurn.Facing * 157 / 6400,
+				minLaunchSpeed,
+				maxLaunchSpeed);
 
 			if ((sbyte)vFacing < 0)
 				speed = minSpeed;
@@ -470,6 +478,9 @@ namespace OpenRA.Mods.Common.Projectiles
 
 		bool JammedBy(TraitPair<JamsMissiles> tp)
 		{
+			if (tp.Trait.IsTraitDisabled)
+				return false;
+
 			if ((tp.Actor.CenterPosition - pos).HorizontalLengthSquared > tp.Trait.Range.LengthSquared)
 				return false;
 
@@ -869,7 +880,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			}
 
 			// Switch from homing mode to freefall mode
-			if (rangeLimit >= WDist.Zero && distanceCovered > rangeLimit)
+			if (state != States.Freefall && rangeLimit >= WDist.Zero && distanceCovered > rangeLimit)
 			{
 				state = States.Freefall;
 				velocity = new WVec(0, -speed, 0)

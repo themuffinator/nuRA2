@@ -101,8 +101,9 @@ namespace OpenRA.Mods.Common.Traits
 		static bool IsBestAutoCarryallForCargo(Actor self, Actor candidateCargo)
 		{
 			// Find carriers
-			var carriers = self.World.ActorsHavingTrait<AutoCarryall>(c => !Busy(self) && c.EnableAutoCarry)
-				.Where(a => a.Owner == self.Owner && a.IsInWorld);
+			var carriers = self.World.ActorsWithTrait<AutoCarryall>()
+				.Where(p => !p.Trait.IsTraitDisabled && !Busy(p.Actor) && p.Trait.EnableAutoCarry && p.Actor.Owner == self.Owner && p.Actor.IsInWorld)
+				.Select(p => p.Actor);
 
 			return carriers.ClosestToWithPathTo(candidateCargo) == self;
 		}
@@ -122,11 +123,11 @@ namespace OpenRA.Mods.Common.Traits
 				if (actor.Owner != self.Owner)
 					return false;
 
-				if (actor.IsDead)
+				if (actor.IsDead || !actor.IsInWorld)
 					return false;
 
 				var trait = p.Trait;
-				if (trait.Reserved)
+				if (trait.IsTraitDisabled || trait.Reserved)
 					return false;
 
 				if (!trait.WantsTransport)

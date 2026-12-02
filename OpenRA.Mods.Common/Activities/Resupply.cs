@@ -287,11 +287,16 @@ namespace OpenRA.Mods.Common.Activities
 					QueueChild(move.MoveToTarget(self, host));
 			}
 
-			foreach (var nd in notifyDockClients)
-				nd.Undocked(self, host.Actor);
+			if (actualResupplyStarted)
+			{
+				var hostActor = host.Type == TargetType.Actor ? host.Actor : null;
+				foreach (var nd in notifyDockClients)
+					nd.Undocked(self, hostActor);
 
-			foreach (var nd in notifyDockHosts)
-				nd.Undocked(host.Actor, self);
+				if (!isHostInvalid)
+					foreach (var nd in notifyDockHosts)
+						nd.Undocked(host.Actor, self);
+			}
 		}
 
 		void RepairTick(Actor self)
@@ -305,7 +310,7 @@ namespace OpenRA.Mods.Common.Activities
 				return;
 			}
 
-			if (health.DamageState == DamageState.Undamaged)
+			if (health == null || health.MaxHP <= 0 || health.DamageState == DamageState.Undamaged)
 			{
 				if (host.Actor.Owner != self.Owner)
 					host.Actor.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(repairsUnits.Info.PlayerExperience);

@@ -31,13 +31,17 @@ namespace OpenRA.Mods.Common.Traits
 				.Concat(world.WorldActor.Owner.PlayerActor.TraitsImplementing<IPreventMapSpawn>())
 				.ToArray();
 
+			var playerNames = new HashSet<string>(world.Players.Length);
+			for (var i = 0; i < world.Players.Length; i++)
+				playerNames.Add(world.Players[i].InternalName);
+
 			foreach (var kv in world.Map.ActorDefinitions)
 			{
 				var actorReference = new ActorReference(kv.Value.Value, kv.Value);
 
-				// If an actor's doesn't have a valid owner transfer ownership to neutral
+				// If an actor doesn't have a valid owner transfer ownership to neutral
 				var ownerInit = actorReference.Get<OwnerInit>();
-				if (!world.Players.Any(p => p.InternalName == ownerInit.InternalName))
+				if (!playerNames.Contains(ownerInit.InternalName))
 					actorReference.Replace(new OwnerInit(world.WorldActor.Owner));
 
 				actorReference.Add(new SkipMakeAnimsInit());

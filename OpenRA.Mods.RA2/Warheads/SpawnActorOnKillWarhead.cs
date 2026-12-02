@@ -29,8 +29,11 @@ namespace OpenRA.Mods.RA2.Warheads
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
 			var firedBy = args.SourceActor;
-			var victim = target.Actor ?? args.WeaponTarget.Actor;
-			if (firedBy == null || firedBy.Disposed || victim == null)
+			var victim = target.Actor;
+			if (firedBy == null || firedBy.Disposed || victim == null || victim.Disposed)
+				return;
+
+			if (!AffectsParent && victim == firedBy)
 				return;
 
 			if (OnlyOnKill && !victim.IsDead)
@@ -42,10 +45,10 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (!victim.IsDead && !IsValidAgainst(victim, firedBy))
 				return;
 
-			if (victim.IsDead && !ValidTargets.IsEmpty)
+			if (victim.IsDead)
 			{
 				var staticTypes = victim.GetAllTargetTypes();
-				if (!ValidTargets.Overlaps(staticTypes) || InvalidTargets.Overlaps(staticTypes))
+				if ((!ValidTargets.IsEmpty && !ValidTargets.Overlaps(staticTypes)) || InvalidTargets.Overlaps(staticTypes))
 					return;
 			}
 
@@ -58,7 +61,7 @@ namespace OpenRA.Mods.RA2.Warheads
 			var owner = firedBy.Owner;
 			world.AddFrameEndTask(w =>
 			{
-				if (!w.Map.Contains(cell))
+				if (w.Disposing || !w.Map.Contains(cell))
 					return;
 
 				w.CreateActor(actorName,

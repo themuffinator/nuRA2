@@ -59,7 +59,7 @@ namespace OpenRA.Mods.RA2.LoadScreens
 
 		public override void DisplayInner(Renderer r, Sheet s, int density)
 		{
-			if (s != lastSheet || density != lastDensity)
+			if (s != null && (s != lastSheet || density != lastDensity))
 			{
 				lastSheet = s;
 				lastDensity = density;
@@ -80,11 +80,11 @@ namespace OpenRA.Mods.RA2.LoadScreens
 			if (logo != null)
 				r.RgbaSpriteRenderer.DrawSprite(logo, logoPos.AsVector3());
 
-			if (r.Fonts != null && messages.Length > 0)
+			if (r.Fonts != null && messages.Length > 0 && r.Fonts.TryGetValue("Bold", out var boldFont))
 			{
 				var text = messages.Random(Game.CosmeticRandom);
-				var textSize = r.Fonts["Bold"].Measure(text);
-				r.Fonts["Bold"].DrawText(text, new Vector2(r.Resolution.Width - textSize.X - 20, r.Resolution.Height - textSize.Y - 20), Color.White);
+				var textSize = boldFont.Measure(text);
+				boldFont.DrawText(text, new Vector2(r.Resolution.Width - textSize.X - 20, r.Resolution.Height - textSize.Y - 20), Color.White);
 			}
 		}
 	}

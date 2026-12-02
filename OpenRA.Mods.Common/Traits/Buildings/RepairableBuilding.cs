@@ -126,7 +126,7 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// Don't add new players if the limit has already been reached
-			if (Repairers.Count >= Info.RepairBonuses.Length - 1)
+			if (Repairers.Count >= Info.RepairBonuses.Length)
 				return;
 
 			Repairers.Add(player);
@@ -141,10 +141,11 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (IsTraitDisabled)
 			{
-				if (RepairActive && Info.CancelWhenDisabled)
+				if (Repairers.Count > 0 && Info.CancelWhenDisabled)
 				{
 					Repairers.Clear();
 					UpdateCondition(self);
+					RepairActive = false;
 				}
 
 				return;
@@ -166,6 +167,13 @@ namespace OpenRA.Mods.Common.Traits
 
 				// The cost is the same regardless of the amount of people repairing
 				var hpToRepair = Math.Min(Info.RepairStep, health.MaxHP - health.HP);
+				if (hpToRepair <= 0)
+				{
+					Repairers.Clear();
+					UpdateCondition(self);
+					RepairActive = false;
+					return;
+				}
 
 				// Cast to long to avoid overflow when multiplying by the health
 				var cost = Math.Max(1, (int)((long)hpToRepair * Info.RepairPercent * buildingValue / (health.MaxHP * 100L)));

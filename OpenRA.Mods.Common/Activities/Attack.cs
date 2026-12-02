@@ -25,7 +25,7 @@ namespace OpenRA.Mods.Common.Activities
 		[Flags]
 		protected enum AttackStatus { UnableToAttack, NeedsToTurn, NeedsToMove, Attacking }
 
-		readonly IEnumerable<AttackFrontal> attackTraits;
+		readonly AttackFrontal[] allAttackTraits;
 		readonly RevealsShroud[] revealsShroud;
 		readonly IMove move;
 		readonly Mobile mobile;
@@ -34,6 +34,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly bool forceAttack;
 		readonly Color? targetLineColor;
 		readonly MoveCooldownHelper moveCooldownHelper;
+		readonly List<Armament> selectedArmaments = [];
 
 		protected Target target;
 		Target lastVisibleTarget;
@@ -53,7 +54,7 @@ namespace OpenRA.Mods.Common.Activities
 			this.forceAttack = forceAttack;
 			ChildHasPriority = false;
 
-			attackTraits = self.TraitsImplementing<AttackFrontal>().ToArray().Where(t => !t.IsTraitDisabled);
+			allAttackTraits = self.TraitsImplementing<AttackFrontal>().ToArray();
 			revealsShroud = self.TraitsImplementing<RevealsShroud>().ToArray();
 			facing = self.Trait<IFacing>();
 			positionable = self.Trait<IPositionable>();
@@ -70,10 +71,7 @@ namespace OpenRA.Mods.Common.Activities
 				|| target.Type == TargetType.FrozenActor || target.Type == TargetType.Terrain)
 			{
 				lastVisibleTarget = Target.FromPos(target.CenterPosition);
-
-				// Lambdas can't use 'in' variables, so capture a copy for later
-				var rangeTarget = target;
-				lastVisibleMaximumRange = attackTraits.Min(x => x.GetMaximumRangeVersusTarget(rangeTarget));
+				lastVisibleMaximumRange = GetMinMaximumRangeVersusTarget(target);
 
 				if (target.Type == TargetType.Actor)
 				{
@@ -86,6 +84,27 @@ namespace OpenRA.Mods.Common.Activities
 					lastVisibleTargetTypes = target.FrozenActor.TargetTypes;
 				}
 			}
+		}
+
+		WDist GetMinMaximumRangeVersusTarget(in Target rangeTarget)
+		{
+			var minMax = WDist.MaxValue;
+			var found = false;
+			for (var i = 0; i < allAttackTraits.Length; i++)
+			{
+				var at = allAttackTraits[i];
+				if (at.IsTraitDisabled)
+					continue;
+
+				var range = at.GetMaximumRangeVersusTarget(rangeTarget);
+				if (!found || range < minMax)
+				{
+					minMax = range;
+					found = true;
+				}
+			}
+
+			return found ? minMax : WDist.Zero;
 		}
 
 		protected virtual Target RecalculateTarget(Actor self, out bool targetIsHiddenActor)
@@ -121,7 +140,7 @@ namespace OpenRA.Mods.Common.Activities
 			if (!targetIsHiddenActor && target.Type == TargetType.Actor)
 			{
 				lastVisibleTarget = Target.FromTargetPositions(target);
-				lastVisibleMaximumRange = attackTraits.Min(x => x.GetMaximumRangeVersusTarget(target));
+				lastVisibleMaximumRange = GetMinMaximumRangeVersusTarget(target);
 
 				lastVisibleOwner = target.Actor.Owner;
 				lastVisibleTargetTypes = target.Actor.GetEnabledTargetTypes();
@@ -155,8 +174,12 @@ namespace OpenRA.Mods.Common.Activities
 
 			attackStatus = AttackStatus.UnableToAttack;
 
-			foreach (var attack in attackTraits)
+			for (var i = 0; i < allAttackTraits.Length; i++)
 			{
+				var attack = allAttackTraits[i];
+				if (attack.IsTraitDisabled)
+					continue;
+
 				var status = TickAttack(self, attack);
 				attack.IsAiming = status == AttackStatus.Attacking || status == AttackStatus.NeedsToTurn;
 			}
@@ -169,8 +192,9 @@ namespace OpenRA.Mods.Common.Activities
 
 		protected override void OnLastRun(Actor self)
 		{
-			foreach (var attack in attackTraits)
-				attack.IsAiming = false;
+			for (var i = 0; i < allAttackTraits.Length; i++)
+				if (!allAttackTraits[i].IsTraitDisabled)
+					allAttackTraits[i].IsAiming = false;
 		}
 
 		protected virtual AttackStatus TickAttack(Actor self, AttackFrontal attack)
@@ -178,8 +202,14 @@ namespace OpenRA.Mods.Common.Activities
 			if (!target.IsValidFor(self))
 				return AttackStatus.UnableToAttack;
 
-			if (attack.Info.AttackRequiresEnteringCell && !positionable.CanEnterCell(target.Actor.Location, null, BlockedByActor.None))
-				return AttackStatus.UnableToAttack;
+			if (attack.Info.AttackRequiresEnteringCell)
+			{
+				var targetCell = target.Type == TargetType.Actor
+					? target.Actor.Location
+					: self.World.Map.CellContaining(target.CenterPosition);
+				if (!positionable.CanEnterCell(targetCell, null, BlockedByActor.None))
+					return AttackStatus.UnableToAttack;
+			}
 
 			if (!attack.Info.TargetFrozenActors && !forceAttack && target.Type == TargetType.FrozenActor)
 			{
@@ -201,22 +231,43 @@ namespace OpenRA.Mods.Common.Activities
 			}
 
 			// Drop the target once none of the weapons are effective against it
-			var armaments = attack.ChooseArmamentsForTarget(target, forceAttack).ToList();
-			if (armaments.Count == 0)
+			selectedArmaments.Clear();
+			var anyActiveArmament = false;
+			var activeMinRange = WDist.Zero;
+			var activeMaxRange = WDist.MaxValue;
+			var fallbackMaxRange = WDist.Zero;
+
+			foreach (var a in attack.ChooseArmamentsForTarget(target, forceAttack))
+			{
+				selectedArmaments.Add(a);
+				var range = a.MaxRange();
+				if (range > fallbackMaxRange)
+					fallbackMaxRange = range;
+
+				if (!a.IsTraitPaused)
+				{
+					anyActiveArmament = true;
+					if (a.Weapon.MinRange > activeMinRange)
+						activeMinRange = a.Weapon.MinRange;
+					if (range < activeMaxRange)
+						activeMaxRange = range;
+				}
+			}
+
+			if (selectedArmaments.Count == 0)
 				return AttackStatus.UnableToAttack;
 
 			// Update ranges. Exclude paused armaments except when ALL weapons are paused
 			// (e.g. out of ammo), in which case use the paused, valid weapon with highest range.
-			var activeArmaments = armaments.Where(x => !x.IsTraitPaused).ToList();
-			if (activeArmaments.Count != 0)
+			if (anyActiveArmament)
 			{
-				minRange = activeArmaments.Max(a => a.Weapon.MinRange);
-				maxRange = activeArmaments.Min(a => a.MaxRange());
+				minRange = activeMinRange;
+				maxRange = activeMaxRange;
 			}
 			else
 			{
 				minRange = WDist.Zero;
-				maxRange = armaments.Max(a => a.MaxRange());
+				maxRange = fallbackMaxRange;
 			}
 
 			var pos = self.CenterPosition;
@@ -258,7 +309,7 @@ namespace OpenRA.Mods.Common.Activities
 			}
 
 			attackStatus |= AttackStatus.Attacking;
-			DoAttack(self, attack, armaments);
+			DoAttack(self, attack, selectedArmaments);
 
 			return AttackStatus.Attacking;
 		}
@@ -294,7 +345,14 @@ namespace OpenRA.Mods.Common.Activities
 
 		bool HasArmamentsFor(Target target)
 		{
-			return attackTraits.Any(attack => attack.ChooseArmamentsForTarget(target, forceAttack).Any());
+			for (var i = 0; i < allAttackTraits.Length; i++)
+			{
+				var attack = allAttackTraits[i];
+				if (!attack.IsTraitDisabled && attack.HasValidArmamentForTarget(target, forceAttack, false))
+					return true;
+			}
+
+			return false;
 		}
 	}
 }

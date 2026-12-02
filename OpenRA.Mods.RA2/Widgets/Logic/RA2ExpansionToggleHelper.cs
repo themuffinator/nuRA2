@@ -64,8 +64,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				if (!isYr)
 					return;
 
-				onBeforeSwitch?.Invoke();
-				RA2ExpansionManager.SwitchMode(modData, enableYurisRevenge: false);
+				RA2ExpansionManager.SwitchMode(modData, enableYurisRevenge: false, onBeforeSwitch: onBeforeSwitch);
 			};
 
 			yrButton.IsHighlighted = () => isYr;
@@ -83,8 +82,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				if (isYr || !canSwitchYr)
 					return;
 
-				onBeforeSwitch?.Invoke();
-				RA2ExpansionManager.SwitchMode(modData, enableYurisRevenge: true);
+				RA2ExpansionManager.SwitchMode(modData, enableYurisRevenge: true, onBeforeSwitch: onBeforeSwitch);
 			};
 
 			registerStatus?.Invoke(ra2Button, TooltipSwitchRa2);

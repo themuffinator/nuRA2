@@ -49,7 +49,8 @@ namespace OpenRA
 
 			Thread = new Thread(DoWork)
 			{
-				Name = "OpenRA Logging Thread"
+				Name = "OpenRA Logging Thread",
+				IsBackground = true
 			};
 
 			Thread.Start(CancellationToken.Token);

@@ -37,7 +37,7 @@ namespace OpenRA.Mods.Common.HitShapes
 		public readonly int VerticalBottomOffset = 0;
 
 		int2 ab;
-		int abLenSq;
+		long abLenSq;
 
 		public CapsuleShape() { }
 
@@ -51,7 +51,7 @@ namespace OpenRA.Mods.Common.HitShapes
 		public void Initialize()
 		{
 			ab = PointB - PointA;
-			abLenSq = ab.LengthSquared / 1024;
+			abLenSq = ((long)ab.X * ab.X + (long)ab.Y * ab.Y) / 1024;
 
 			if (abLenSq == 0)
 				throw new YamlException("This Capsule describes a circle. Use a Circle HitShape instead.");
@@ -65,21 +65,37 @@ namespace OpenRA.Mods.Common.HitShapes
 		public WDist DistanceFromEdge(in WVec v)
 		{
 			var p = new int2(v.X, v.Y);
+			var apX = (long)p.X - PointA.X;
+			var apY = (long)p.Y - PointA.Y;
 
-			var t = int2.Dot(p - PointA, ab) / abLenSq;
+			var t = (apX * ab.X + apY * ab.Y) / abLenSq;
 
+			long horizDist;
 			if (t < 0)
-				return new WDist(Math.Max(0, (PointA - p).Length - Radius.Length));
-			if (t > 1024)
-				return new WDist(Math.Max(0, (PointB - p).Length - Radius.Length));
+			{
+				var dx = (long)PointA.X - p.X;
+				var dy = (long)PointA.Y - p.Y;
+				horizDist = Math.Max(0L, Exts.ISqrt(dx * dx + dy * dy) - Radius.Length);
+			}
+			else if (t > 1024)
+			{
+				var dx = (long)PointB.X - p.X;
+				var dy = (long)PointB.Y - p.Y;
+				horizDist = Math.Max(0L, Exts.ISqrt(dx * dx + dy * dy) - Radius.Length);
+			}
+			else
+			{
+				var projX = PointA.X + ab.X * t / 1024;
+				var projY = PointA.Y + ab.Y * t / 1024;
+				var dx = projX - p.X;
+				var dy = projY - p.Y;
+				horizDist = Math.Max(0L, Exts.ISqrt(dx * dx + dy * dy) - Radius.Length);
+			}
 
-			var projection = PointA + new int2(
-				ab.X * t / 1024,
-				ab.Y * t / 1024);
+			if (v.Z == 0)
+				return new WDist((int)horizDist);
 
-			var distance = (projection - p).Length;
-
-			return new WDist(Math.Max(0, distance - Radius.Length));
+			return new WDist((int)Exts.ISqrt(horizDist * horizDist + (long)v.Z * v.Z));
 		}
 
 		public WDist DistanceFromEdge(WPos pos, WPos origin, WRot orientation)
@@ -101,9 +117,11 @@ namespace OpenRA.Mods.Common.HitShapes
 			var bb = origin + new WVec(PointB.X, PointB.Y, VerticalBottomOffset).Rotate(orientation);
 
 			var offset1 = new WVec(a.Y - b.Y, b.X - a.X, 0);
-			offset1 = offset1 * Radius.Length / offset1.Length;
+			if (offset1.Length > 0)
+				offset1 = offset1 * Radius.Length / offset1.Length;
 			var offset2 = new WVec(aa.Y - bb.Y, bb.X - aa.X, 0);
-			offset2 = offset2 * Radius.Length / offset2.Length;
+			if (offset2.Length > 0)
+				offset2 = offset2 * Radius.Length / offset2.Length;
 
 			var shapeColor = hs.IsTraitDisabled ? Color.LightGray : Color.Yellow;
 

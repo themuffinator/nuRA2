@@ -278,13 +278,13 @@ namespace OpenRA.Mods.Common.Traits
 			var cv = cellVisibility(puv);
 
 			// If a cell is covered by shroud, then all neighbors are covered by shroud and fog.
-			if (!cv.HasFlag(Shroud.CellVisibility.Explored))
+			if ((cv & Shroud.CellVisibility.Explored) == 0)
 				return notVisibleEdgesPair;
 
 			var ncv = GetNeighborsVisbility(puv);
 
 			// If a cell is covered by fog, then all neighbors are as well.
-			var edgesFog = cv.HasFlag(Shroud.CellVisibility.Visible) ? GetEdges(ncv, Shroud.CellVisibility.Visible) : notVisibleEdgesPair.Item2;
+			var edgesFog = (cv & Shroud.CellVisibility.Visible) != 0 ? GetEdges(ncv, Shroud.CellVisibility.Visible) : notVisibleEdgesPair.Item2;
 
 			var edgesShroud = GetEdges(ncv, Shroud.CellVisibility.Explored);
 			return (edgesShroud, edgesFog);

@@ -70,13 +70,26 @@ namespace OpenRA.Mods.Common.Widgets
 		public void ClearBrush() { SetBrush(null); }
 		public void SetBrush(IEditorBrush brush)
 		{
+			var nextBrush = brush ?? DefaultBrush;
+			if (CurrentBrush == nextBrush)
+				return;
+
 			if (CurrentBrush != DefaultBrush)
 				CurrentBrush?.Dispose();
 
-			CurrentBrush = brush ?? DefaultBrush;
+			CurrentBrush = nextBrush;
 
 			BrushChanged?.Invoke();
 			editorCursor.SetBrush(CurrentBrush);
+		}
+
+		public override void Removed()
+		{
+			if (CurrentBrush != DefaultBrush)
+				CurrentBrush?.Dispose();
+
+			DefaultBrush?.Dispose();
+			base.Removed();
 		}
 
 		public override void MouseEntered()

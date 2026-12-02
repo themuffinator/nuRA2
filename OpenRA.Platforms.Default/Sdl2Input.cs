@@ -121,8 +121,12 @@ namespace OpenRA.Platforms.Default
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_EXPOSED:
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_SHOWN:
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_MAXIMIZED:
+								device.IsSuspended = false;
+								break;
+
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_RESTORED:
 								device.IsSuspended = false;
+								device.WindowSizeChanged();
 								break;
 
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_CLOSE:

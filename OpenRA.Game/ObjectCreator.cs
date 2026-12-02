@@ -29,15 +29,15 @@ namespace OpenRA
 		static readonly ConcurrentDictionary<Type, Func<object>> BasicFactoryCache = new();
 		static readonly ConcurrentDictionary<ConstructorInfo, string[]> CtorParameterNamesCache = new();
 
-		readonly Cache<string, Type> typeCache;
-		readonly Cache<Type, ConstructorInfo> ctorCache;
+		readonly ConcurrentCache<string, Type> typeCache;
+		readonly ConcurrentCache<Type, ConstructorInfo> ctorCache;
 		readonly (Assembly Assembly, string Namespace)[] assemblies;
 		readonly Dictionary<string, Type> typesByShortName = [];
 
 		public ObjectCreator(Manifest manifest, InstalledMods mods)
 		{
-			typeCache = new Cache<string, Type>(FindType);
-			ctorCache = new Cache<Type, ConstructorInfo>(GetCtor);
+			typeCache = new ConcurrentCache<string, Type>(FindType);
+			ctorCache = new ConcurrentCache<Type, ConstructorInfo>(GetCtor);
 
 			// Allow mods to load types from the core Game assembly, and any additional assemblies they specify.
 			// Assemblies must exist in the game binary directory next to the main game executable.

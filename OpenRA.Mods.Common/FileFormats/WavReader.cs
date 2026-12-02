@@ -148,21 +148,21 @@ namespace OpenRA.Mods.Common.FileFormats
 			readonly short blockAlign;
 			readonly int numBlocks;
 			readonly int blockDataSize;
-			readonly int outputSize;
+			readonly long outputSize;
 			readonly byte[] blockData;
 
-			int outOffset;
+			long outOffset;
 			int currentBlock;
 
 			public WavStreamImaAdpcm(Stream stream, int dataSize, short blockAlign, short channels, int uncompressedSize)
 				: base(stream)
 			{
 				this.channels = channels;
-				this.dataSize = dataSize;
+				this.dataSize = Math.Max(0, dataSize);
 				this.blockAlign = blockAlign;
-				numBlocks = blockAlign > 0 ? (dataSize + blockAlign - 1) / blockAlign : 0;
+				numBlocks = blockAlign > 0 ? (int)(((long)this.dataSize + blockAlign - 1) / blockAlign) : 0;
 				blockDataSize = Math.Max(0, blockAlign - channels * 4);
-				outputSize = uncompressedSize > 0 ? uncompressedSize * channels * 2 : int.MaxValue;
+				outputSize = uncompressedSize > 0 ? (long)uncompressedSize * channels * 2 : long.MaxValue;
 
 				blockData = new byte[blockDataSize];
 			}
@@ -173,7 +173,7 @@ namespace OpenRA.Mods.Common.FileFormats
 					return true;
 
 				var headerSize = channels * 4;
-				var remaining = dataSize - currentBlock * blockAlign;
+				var remaining = dataSize - (long)currentBlock * blockAlign;
 				if (remaining < headerSize)
 					return true;
 
@@ -200,7 +200,7 @@ namespace OpenRA.Mods.Common.FileFormats
 				}
 
 				// Decode and output remaining data in this block (supporting partial trailing blocks)
-				var payloadSize = Math.Min(blockDataSize, remaining - headerSize);
+				var payloadSize = (int)Math.Min(blockDataSize, remaining - headerSize);
 				if (payloadSize > 0)
 				{
 					Span<byte> decoded = stackalloc byte[16];
@@ -230,7 +230,7 @@ namespace OpenRA.Mods.Common.FileFormats
 						}
 
 						var outputRemaining = outputSize - outOffset;
-						var toCopy = Math.Min(outputRemaining, interleaveBuffer.Length);
+						var toCopy = (int)Math.Min(outputRemaining, interleaveBuffer.Length);
 						WriteBufferedBytes(interleaveBuffer[..toCopy]);
 
 						outOffset += 16 * channels;
@@ -247,7 +247,7 @@ namespace OpenRA.Mods.Common.FileFormats
 						ImaAdpcmReader.LoadImaAdpcmSound(blockDataSpan.Slice(blockOffset, tailBytes), ref index[0], ref predictor[0], tailDecoded);
 
 						var outputRemaining = outputSize - outOffset;
-						var toCopy = Math.Min(outputRemaining, tailDecoded.Length);
+						var toCopy = (int)Math.Min(outputRemaining, tailDecoded.Length);
 						WriteBufferedBytes(tailDecoded[..toCopy]);
 
 						outOffset += tailDecoded.Length;
@@ -289,6 +289,9 @@ namespace OpenRA.Mods.Common.FileFormats
 
 				if (blockAlign <= 0 || blockAlign < channels * 7)
 					throw new InvalidDataException($"Invalid MS-ADPCM blockAlign {blockAlign} for {channels} channels.");
+
+				if (dataSize < 0)
+					throw new InvalidDataException($"Invalid MS-ADPCM data size {dataSize}.");
 
 				this.channels = channels;
 				blockDataSize = blockAlign - channels * 7;

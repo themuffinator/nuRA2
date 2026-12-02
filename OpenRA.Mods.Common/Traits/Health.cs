@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Primitives;
@@ -70,7 +71,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Cast to long to avoid overflow when multiplying by the health
 			var healthInit = init.GetOrDefault<HealthInit>();
 			if (healthInit != null)
-				HP = (int)(healthInit.Value * (long)MaxHP / 100);
+				HP = (int)Math.Clamp(healthInit.Value * (long)MaxHP / 100L, 0L, MaxHP);
 
 			DisplayHP = HP;
 		}
@@ -183,10 +184,12 @@ namespace OpenRA.Mods.Common.Traits
 						appliedDamage *= modifier / 100m;
 				}
 
-				damage = new Damage((int)appliedDamage, damage.DamageTypes);
+				var clampedDamage = (int)Math.Clamp(Math.Truncate(appliedDamage), int.MinValue, int.MaxValue);
+				damage = new Damage(clampedDamage, damage.DamageTypes);
 			}
 
-			HP = (HP - damage.Value).Clamp(0, MaxHP);
+			HP = (int)Math.Clamp((long)HP - damage.Value, 0L, MaxHP);
+			var killed = HP == 0;
 
 			var ai = new AttackInfo
 			{
@@ -213,7 +216,7 @@ namespace OpenRA.Mods.Common.Traits
 					nd.AppliedDamage(attacker, self, ai);
 			}
 
-			if (HP == 0)
+			if (killed)
 			{
 				foreach (var nd in notifyKilled)
 					nd.Killed(self, ai);

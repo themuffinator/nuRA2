@@ -80,7 +80,11 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 				var offsetPosition = s.Position;
 				var streamLength = s.Length;
-				var segmentLength = (int)(streamLength - offsetPosition);
+				var remainingBytes = streamLength - offsetPosition;
+				if (remainingBytes < 0 || remainingBytes > int.MaxValue)
+					return false;
+
+				var segmentLength = (int)remainingBytes;
 
 				result = () =>
 				{
@@ -128,15 +132,18 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			protected override bool BufferData(Stream baseStream)
 			{
-				if (dataSize <= 0)
+				if (dataSize <= 0 || baseOffset >= outputSize || baseStream.Length - baseStream.Position < 8)
 					return true;
 
 				var chunk = AudChunk.Read(baseStream);
+				if (chunk.CompressedSize > baseStream.Length - baseStream.Position)
+					throw new InvalidDataException($"AUD chunk size {chunk.CompressedSize} exceeds remaining stream length.");
+
 				var input = EnsureArraySize(ref inputBuffer, chunk.CompressedSize);
 				baseStream.ReadBytes(input);
 
 				EnsureWriteCapacity(chunk.CompressedSize * 4);
-				for (var n = 0; n < chunk.CompressedSize; n++)
+				for (var n = 0; n < chunk.CompressedSize && baseOffset < outputSize; n++)
 				{
 					var b = input[n];
 
@@ -155,7 +162,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 				dataSize -= 8 + chunk.CompressedSize;
 
-				return dataSize <= 0;
+				return dataSize <= 0 || baseOffset >= outputSize;
 			}
 
 			static Span<byte> EnsureArraySize(ref byte[] array, int desiredSize)
@@ -184,10 +191,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			protected override bool BufferData(Stream baseStream)
 			{
-				if (dataSize <= 0)
+				if (dataSize <= 0 || baseStream.Length - baseStream.Position < 8)
 					return true;
 
 				var chunk = AudChunk.Read(baseStream);
+				if (chunk.CompressedSize > baseStream.Length - baseStream.Position)
+					throw new InvalidDataException($"AUD chunk size {chunk.CompressedSize} exceeds remaining stream length.");
 
 				var input = EnsureArraySize(ref inputBuffer, chunk.CompressedSize);
 				var output = EnsureArraySize(ref outputBuffer, chunk.OutputSize);

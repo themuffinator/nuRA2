@@ -108,9 +108,10 @@ namespace OpenRA.Mods.Common.HitShapes
 		{
 			var r = new WVec(
 				Math.Max(Math.Abs(v.X - center.X) - quadrantSize.X, 0),
-				Math.Max(Math.Abs(v.Y - center.Y) - quadrantSize.Y, 0), 0);
+				Math.Max(Math.Abs(v.Y - center.Y) - quadrantSize.Y, 0),
+				v.Z);
 
-			return new WDist(r.HorizontalLength);
+			return new WDist(r.Length);
 		}
 
 		public WDist DistanceFromEdge(WPos pos, WPos origin, WRot orientation)

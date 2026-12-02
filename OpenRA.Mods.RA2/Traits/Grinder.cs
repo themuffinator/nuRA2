@@ -38,10 +38,19 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool CanAccept(Actor self, Actor candidate)
 		{
-			if (IsTraitDisabled || self.IsDead || self.Disposed || candidate == null || candidate.IsDead || candidate.Disposed)
+			if (IsTraitDisabled || self.IsDead || self.Disposed || self.WillDispose || !self.IsInWorld
+				|| candidate == null || candidate.IsDead || candidate.Disposed || candidate.WillDispose || !candidate.IsInWorld)
 				return false;
 
 			if (candidate.Owner != self.Owner)
+				return false;
+
+			var selfTemporal = self.TraitOrDefault<TemporalErasable>();
+			if (selfTemporal != null && selfTemporal.IsFrozen)
+				return false;
+
+			var candTemporal = candidate.TraitOrDefault<TemporalErasable>();
+			if (candTemporal != null && candTemporal.IsFrozen)
 				return false;
 
 			var grindable = candidate.TraitOrDefault<Grindable>();
@@ -54,11 +63,32 @@ namespace OpenRA.Mods.RA2.Traits
 				return 0;
 
 			var grindable = unit.Trait<Grindable>();
-			var baseValue = grindable.Info.CustomRefundValue >= 0
+			long baseValue = grindable.Info.CustomRefundValue >= 0
 				? grindable.Info.CustomRefundValue
 				: unit.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
 
-			var refund = baseValue * Info.RefundPercentage / 100;
+			// Also include passenger value when recycling loaded transports so passengers are never silently vaporized for $0
+			var cargo = unit.TraitOrDefault<Cargo>();
+			if (cargo != null)
+			{
+				foreach (var passenger in cargo.Passengers)
+				{
+					if (passenger.IsDead || passenger.Disposed)
+						continue;
+
+					var pGrindable = passenger.TraitOrDefault<Grindable>();
+					var pCost = pGrindable != null && pGrindable.Info.CustomRefundValue >= 0
+						? pGrindable.Info.CustomRefundValue
+						: passenger.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+					baseValue += pCost;
+
+					var pMc = passenger.TraitOrDefault<MindControllable>();
+					if (pMc != null && pMc.Master != null)
+						pMc.UnlinkMaster(passenger, pMc.Master);
+				}
+			}
+
+			var refund = (int)System.Math.Min(int.MaxValue, baseValue * Info.RefundPercentage / 100L);
 			if (refund > 0)
 				self.Owner.PlayerActor.TraitOrDefault<PlayerResources>()?.GiveCash(refund);
 

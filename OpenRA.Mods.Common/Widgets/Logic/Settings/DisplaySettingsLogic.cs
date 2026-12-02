@@ -430,11 +430,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				if (Game.Renderer == null)
 					return;
 
-				Game.Renderer.SetDisplayMode(
+				if (!Game.Renderer.SetDisplayMode(
 					graphicSettings.Mode,
 					graphicSettings.WindowedSize,
 					graphicSettings.FullscreenSize,
-					graphicSettings.VideoDisplay);
+					graphicSettings.VideoDisplay))
+					return;
 
 				var clampedScale = ClampUIScale(
 					graphicSettings.UIScale,
@@ -450,7 +451,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 				Ui.RecalculateLayout();
 
-				if (scrollPanel != null)
+				if (scrollPanel != null && scrollPanel.Parent != null)
 					SettingsUtils.AdjustSettingsScrollPanelLayout(scrollPanel);
 
 				Game.Settings.Save();
@@ -586,9 +587,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					() => currentWidth == resolution.Width && currentHeight == resolution.Height,
 					() =>
 					{
-						windowWidth.Text = resolution.Width.ToString(NumberFormatInfo.CurrentInfo);
-						windowHeight.Text = resolution.Height.ToString(NumberFormatInfo.CurrentInfo);
-						graphicSettings.WindowedSize = new int2(resolution.Width, resolution.Height);
+						var clamped = ClampWindowedSize(new int2(resolution.Width, resolution.Height), viewportSizes.MinEffectiveResolution);
+						windowWidth.Text = clamped.X.ToString(NumberFormatInfo.CurrentInfo);
+						windowHeight.Text = clamped.Y.ToString(NumberFormatInfo.CurrentInfo);
+						graphicSettings.WindowedSize = clamped;
 						if (graphicSettings.Mode == WindowMode.Windowed)
 							ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
 					});

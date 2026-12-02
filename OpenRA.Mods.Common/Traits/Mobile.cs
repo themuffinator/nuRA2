@@ -116,6 +116,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			// We need to reset the reference to the locomotor between each worlds, otherwise we are reference the previous state.
 			locomotor = null;
+			locomotorWorld = null;
 
 			base.RulesetLoaded(rules, ai);
 		}
@@ -123,7 +124,20 @@ namespace OpenRA.Mods.Common.Traits
 		public WAngle GetInitialFacing() { return InitialFacing; }
 
 		// initialized and used by CanEnterCell
+		World locomotorWorld;
 		Locomotor locomotor;
+
+		Locomotor GetLocomotor(World world)
+		{
+			if (locomotor == null || locomotorWorld != world)
+			{
+				locomotor = world.WorldActor.TraitsImplementing<Locomotor>()
+					.SingleOrDefault(l => l.Info.Name == Locomotor);
+				locomotorWorld = world;
+			}
+
+			return locomotor;
+		}
 
 		/// <summary>
 		/// Note: If the target <paramref name="cell"/> has any free subcell, the value of <paramref name="subCell"/> is ignored.
@@ -132,23 +146,25 @@ namespace OpenRA.Mods.Common.Traits
 			SubCell subCell = SubCell.FullCell, Actor ignoreActor = null, BlockedByActor check = BlockedByActor.All)
 		{
 			// PERF: Avoid repeated trait queries on the hot path
-			locomotor ??= world.WorldActor.TraitsImplementing<Locomotor>()
-				   .SingleOrDefault(l => l.Info.Name == Locomotor);
+			var loc = GetLocomotor(world);
+			if (loc == null)
+				return false;
 
-			return locomotor.MovementCostToEnterCell(
+			return loc.MovementCostToEnterCell(
 				self, cell, check, ignoreActor, false, subCell) != PathGraph.MovementCostForUnreachableCell;
 		}
 
 		public bool CanStayInCell(World world, CPos cell)
 		{
 			// PERF: Avoid repeated trait queries on the hot path
-			locomotor ??= world.WorldActor.TraitsImplementing<Locomotor>()
-				   .SingleOrDefault(l => l.Info.Name == Locomotor);
+			var loc = GetLocomotor(world);
+			if (loc == null)
+				return false;
 
 			if (cell.Layer == CustomMovementLayerType.Tunnel)
 				return false;
 
-			return locomotor.CanStayInCell(cell);
+			return loc.CanStayInCell(cell);
 		}
 
 		public IReadOnlyDictionary<CPos, SubCell> OccupiedCells(ActorInfo info, CPos location, SubCell subCell = SubCell.Any)
@@ -253,16 +269,37 @@ namespace OpenRA.Mods.Common.Traits
 
 		public CPos TopLeft => ToCell;
 
+		(CPos, SubCell)[] cachedOccupiedCells;
+		CPos cachedOccupiedFromCell;
+		CPos cachedOccupiedToCell;
+		SubCell cachedOccupiedFromSubCell;
+		SubCell cachedOccupiedToSubCell;
+
 		public (CPos, SubCell)[] OccupiedCells()
 		{
+			if (cachedOccupiedCells != null
+				&& cachedOccupiedFromCell == FromCell
+				&& cachedOccupiedToCell == ToCell
+				&& cachedOccupiedFromSubCell == FromSubCell
+				&& cachedOccupiedToSubCell == ToSubCell)
+				return cachedOccupiedCells;
+
+			cachedOccupiedFromCell = FromCell;
+			cachedOccupiedToCell = ToCell;
+			cachedOccupiedFromSubCell = FromSubCell;
+			cachedOccupiedToSubCell = ToSubCell;
+
 			if (FromCell == ToCell)
-				return [(FromCell, FromSubCell)];
+				cachedOccupiedCells = [(FromCell, FromSubCell)];
+			else if (Info.LocomotorInfo.SharesCell)
+			{
+				// HACK: Should be fixed properly, see https://github.com/OpenRA/OpenRA/pull/17292 for an explanation
+				cachedOccupiedCells = [(ToCell, ToSubCell)];
+			}
+			else
+				cachedOccupiedCells = [(FromCell, FromSubCell), (ToCell, ToSubCell)];
 
-			// HACK: Should be fixed properly, see https://github.com/OpenRA/OpenRA/pull/17292 for an explanation
-			if (Info.LocomotorInfo.SharesCell)
-				return [(ToCell, ToSubCell)];
-
-			return [(FromCell, FromSubCell), (ToCell, ToSubCell)];
+			return cachedOccupiedCells;
 		}
 		#endregion
 
@@ -481,8 +518,8 @@ namespace OpenRA.Mods.Common.Traits
 			subCell = GetValidSubCell(subCell);
 			SetLocation(cell, subCell, cell, subCell);
 
-			var position = cell.Layer == 0 ? self.World.Map.CenterOfCell(cell) :
-				self.World.GetCustomMovementLayers()[cell.Layer].CenterOfCell(cell);
+			var layer = cell.Layer == 0 ? null : self.World.GetCustomMovementLayers()[cell.Layer];
+			var position = layer != null ? layer.CenterOfCell(cell) : self.World.Map.CenterOfCell(cell);
 
 			position += self.World.Map.Grid.OffsetOfSubCell(subCell);
 			position -= new WVec(0, 0, self.World.Map.DistanceAboveTerrain(position).Length);
@@ -817,7 +854,7 @@ namespace OpenRA.Mods.Common.Traits
 		public void EnteringCell(Actor self)
 		{
 			// Only crush actors on having landed
-			if (!self.IsAtGroundLevel())
+			if (Info.LocomotorInfo.Crushes.IsEmpty || !self.IsAtGroundLevel())
 				return;
 
 			CrushAction(self, (notifyCrushed) => notifyCrushed.WarnCrush);
@@ -871,17 +908,25 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyBecomingIdle.OnBecomingIdle(Actor self)
 		{
+			if (IsTraitDisabled || IsTraitPaused)
+				return;
+
 			if (self.Location.Layer == 0)
 			{
 				// Make sure that units aren't left idling in a transit-only cell
 				// HACK: activities should be making sure that this can't happen in the first place!
 				if (!Locomotor.CanStayInCell(self.Location))
-					self.QueueActivity(MoveTo(self.Location, evaluateNearestMovableCell: true));
+				{
+					var nearest = NearestMoveableCell(self.Location);
+					if (nearest != self.Location && CanEnterCell(nearest, check: BlockedByActor.Immovable))
+						self.QueueActivity(MoveTo(nearest, evaluateNearestMovableCell: true));
+				}
+
 				return;
 			}
 
 			var cml = self.World.GetCustomMovementLayers()[self.Location.Layer];
-			if (!cml.ReturnToGroundLayerOnIdle)
+			if (cml == null || !cml.ReturnToGroundLayerOnIdle)
 				return;
 
 			var moveTo = ClosestGroundCell();

@@ -363,56 +363,72 @@ namespace OpenRA.Server
 			}
 
 			if (listeners.Count == 0)
-				throw lastException;
-
-			Type = type;
-			Settings = settings;
-
-			Settings.Name = Game.Settings.SanitizedServerName(Settings.Name);
-
-			ModData = modData;
-
-			playerDatabase = modData.GetOrCreate<PlayerDatabase>();
-
-			randomSeed = (int)DateTime.Now.ToBinary();
-
-			if (IsMultiplayer && settings.EnableGeoIP)
-				GeoIP.Initialize();
-
-			if (IsMultiplayer)
-				Nat.TryForwardPort(Settings.ListenPort, Settings.ListenPort);
-
-			foreach (var trait in modData.Manifest.ServerTraits)
-				serverTraits.Add(modData.ObjectCreator.CreateObject<ServerTrait>(trait));
-
-			serverTraits.TrimExcess();
-
-			MapStatusCache = new MapStatusCache(modData, MapStatusChanged, type == ServerType.Dedicated && settings.EnableLintChecks);
-
-			playerMessageTracker = new PlayerMessageTracker(this, DispatchOrdersToClient, SendFluentMessageTo);
-			VoteKickTracker = new VoteKickTracker(this);
-
-			LobbyInfo = new Session
 			{
-				GlobalSettings =
+				shutdownCts.Dispose();
+				events.Dispose();
+				throw (Exception)lastException ?? new InvalidOperationException("No server endpoints were provided.");
+			}
+
+			try
+			{
+				Type = type;
+				Settings = settings;
+
+				Settings.Name = Game.Settings.SanitizedServerName(Settings.Name);
+
+				ModData = modData;
+
+				playerDatabase = modData.GetOrCreate<PlayerDatabase>();
+
+				randomSeed = (int)DateTime.Now.ToBinary();
+
+				if (IsMultiplayer && settings.EnableGeoIP)
+					GeoIP.Initialize();
+
+				if (IsMultiplayer)
+					Nat.TryForwardPort(Settings.ListenPort, Settings.ListenPort);
+
+				foreach (var trait in modData.Manifest.ServerTraits)
+					serverTraits.Add(modData.ObjectCreator.CreateObject<ServerTrait>(trait));
+
+				serverTraits.TrimExcess();
+
+				MapStatusCache = new MapStatusCache(modData, MapStatusChanged, type == ServerType.Dedicated && settings.EnableLintChecks);
+
+				playerMessageTracker = new PlayerMessageTracker(this, DispatchOrdersToClient, SendFluentMessageTo);
+				VoteKickTracker = new VoteKickTracker(this);
+
+				LobbyInfo = new Session
 				{
-					RandomSeed = randomSeed,
-					ServerName = settings.Name,
-					EnableSingleplayer = settings.EnableSingleplayer || Type != ServerType.Dedicated,
-					EnableMapGeneration = settings.EnableMapGeneration,
-					EnableSyncReports = settings.EnableSyncReports,
-					GameUid = Guid.NewGuid().ToString(),
-					Dedicated = Type == ServerType.Dedicated
+					GlobalSettings =
+					{
+						RandomSeed = randomSeed,
+						ServerName = settings.Name,
+						EnableSingleplayer = settings.EnableSingleplayer || Type != ServerType.Dedicated,
+						EnableMapGeneration = settings.EnableMapGeneration,
+						EnableSyncReports = settings.EnableSyncReports,
+						GameUid = Guid.NewGuid().ToString(),
+						Dedicated = Type == ServerType.Dedicated
+					}
+				};
+
+				if (Settings.RecordReplays && Type == ServerType.Dedicated)
+				{
+					recorder = new ReplayRecorder(() => Game.TimestampedFilename(extra: "-Server"));
+
+					// We only need one handshake to initialize the replay.
+					// Add it now, then ignore the redundant handshakes from each client
+					RecordFakeHandshake();
 				}
-			};
-
-			if (Settings.RecordReplays && Type == ServerType.Dedicated)
+			}
+			catch
 			{
-				recorder = new ReplayRecorder(() => Game.TimestampedFilename(extra: "-Server"));
-
-				// We only need one handshake to initialize the replay.
-				// Add it now, then ignore the redundant handshakes from each client
-				RecordFakeHandshake();
+				Shutdown();
+				recorder?.Dispose();
+				recorder = null;
+				shutdownCts.Dispose();
+				events.Dispose();
+				throw;
 			}
 
 			serverThread = new Thread(_ =>
@@ -505,6 +521,7 @@ namespace OpenRA.Server
 					}
 
 					shutdownCts.Dispose();
+					events.Dispose();
 				}
 			})
 			{ IsBackground = true, Name = "ServerThread" };
@@ -517,19 +534,33 @@ namespace OpenRA.Server
 			return nextPlayerIndex++;
 		}
 
+		void TryEnqueueEvent(IServerEvent e)
+		{
+			if (State == ServerState.ShuttingDown)
+				return;
+
+			try
+			{
+				events.Add(e);
+			}
+			catch (Exception ex) when (ex is ObjectDisposedException || ex is InvalidOperationException)
+			{
+			}
+		}
+
 		internal void OnConnectionPacket(Connection conn, int frame, byte[] data)
 		{
-			events.Add(new ConnectionPacketEvent(conn, frame, data));
+			TryEnqueueEvent(new ConnectionPacketEvent(conn, frame, data));
 		}
 
 		internal void OnConnectionPing(Connection conn, int[] pingHistory, byte queueLength)
 		{
-			events.Add(new ConnectionPingEvent(conn, pingHistory, queueLength));
+			TryEnqueueEvent(new ConnectionPingEvent(conn, pingHistory, queueLength));
 		}
 
 		internal void OnConnectionDisconnect(Connection conn)
 		{
-			events.Add(new ConnectionDisconnectEvent(conn));
+			TryEnqueueEvent(new ConnectionDisconnectEvent(conn));
 		}
 
 		void AcceptConnection(Socket socket)

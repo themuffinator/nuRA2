@@ -89,6 +89,8 @@ namespace OpenRA.Mods.RA2.FileSystem
 
 		public void Mount(Manifest manifest, OpenRA.FileSystem.FileSystem fileSystem, ObjectCreator objectCreator)
 		{
+			IsContentAvailable = true;
+
 			foreach (var kv in SystemPackages)
 				fileSystem.Mount(kv.Key, kv.Value);
 
@@ -108,6 +110,29 @@ namespace OpenRA.Mods.RA2.FileSystem
 					$"Movies: {DiscoveredInstall.HasMovies})");
 
 				fileSystem.Mount(DiscoveredInstall.RootDirectory);
+
+				foreach (var kv in ContentPackages)
+				{
+					try
+					{
+						var mountName = kv.Key;
+						var optional = mountName.StartsWith('~');
+						var bareName = optional ? mountName[1..] : mountName;
+						if (!bareName.Contains('|') && !bareName.Contains('/') && !bareName.Contains('\\'))
+						{
+							var resolved = RetailInstallLocator.FindFileCaseInsensitive(DiscoveredInstall.RootDirectory, bareName);
+							if (resolved != null)
+								mountName = (optional ? "~" : "") + Path.GetFileName(resolved);
+						}
+
+						fileSystem.Mount(mountName, kv.Value);
+					}
+					catch (Exception ex)
+					{
+						Log.Write("debug", $"nuRA2 failed to mount content package '{kv.Key}': {ex.Message}");
+						IsContentAvailable = false;
+					}
+				}
 			}
 			else
 			{
@@ -117,32 +142,6 @@ namespace OpenRA.Mods.RA2.FileSystem
 				IsContentAvailable = false;
 			}
 
-			foreach (var kv in ContentPackages)
-			{
-				try
-				{
-					var mountName = kv.Key;
-					if (DiscoveredInstall != null)
-					{
-						var optional = mountName.StartsWith('~');
-						var bareName = optional ? mountName[1..] : mountName;
-						if (!bareName.Contains('|') && !bareName.Contains('/') && !bareName.Contains('\\'))
-						{
-							var resolved = RetailInstallLocator.FindFileCaseInsensitive(DiscoveredInstall.RootDirectory, bareName);
-							if (resolved != null)
-								mountName = (optional ? "~" : "") + Path.GetFileName(resolved);
-						}
-					}
-
-					fileSystem.Mount(mountName, kv.Value);
-				}
-				catch (Exception ex)
-				{
-					Log.Write("debug", $"nuRA2 failed to mount content package '{kv.Key}': {ex.Message}");
-					IsContentAvailable = false;
-				}
-			}
-
 			var mountedExpandMd = new List<string>();
 			if (MountExpandMdArchives && DiscoveredInstall != null && DiscoveredInstall.HasYurisRevenge)
 			{
@@ -150,7 +149,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				{
 					try
 					{
-						fileSystem.Mount("~" + expandFile);
+						fileSystem.Mount(expandFile);
 						mountedExpandMd.Add(expandFile);
 						Log.Write("debug", $"nuRA2 mounted Yuri's Revenge expansion archive '{expandFile}'.");
 					}
@@ -191,10 +190,13 @@ namespace OpenRA.Mods.RA2.FileSystem
 
 		bool IFileSystemExternalContent.InstallContentIfRequired(ModData modData)
 		{
-			if (!IsContentAvailable && Game.Mods.TryGetValue(ContentInstallerMod, out var mod))
+			if (!IsContentAvailable && Game.Mods != null && Game.Mods.TryGetValue(ContentInstallerMod, out var mod))
+			{
 				Game.InitializeMod(mod, new Arguments());
+				return true;
+			}
 
-			return !IsContentAvailable;
+			return false;
 		}
 
 		void IFileSystemExternalContent.ManageContent(ModData modData)

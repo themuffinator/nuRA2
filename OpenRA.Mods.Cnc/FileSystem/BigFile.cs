@@ -48,11 +48,17 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					// and we don't have to try seeking there since the entries typically start next in EA's .big files.
 					s.ReadUInt32();
 
+					if (entryCount > (ulong)(s.Length - s.Position) / 9)
+						throw new InvalidDataException($"Invalid BIG entry count {entryCount} in `{filename}`.");
+
 					index = new Dictionary<string, Entry>((int)entryCount);
 					for (var i = 0; i < entryCount; i++)
 					{
 						var entry = new Entry(s);
-						index.Add(entry.Path, entry);
+						if (entry.Offset > s.Length || entry.Size > s.Length - entry.Offset || entry.Size > int.MaxValue)
+							throw new InvalidDataException($"Invalid BIG entry `{entry.Path}` range ({entry.Offset}, {entry.Size}) in `{filename}`.");
+
+						index[entry.Path] = entry;
 					}
 				}
 				catch
@@ -84,7 +90,9 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			public Stream GetStream(string filename)
 			{
-				var entry = index[filename];
+				if (!index.TryGetValue(filename, out var entry))
+					return null;
+
 				return SegmentStream.CreateWithoutOwningStream(s, entry.Offset, (int)entry.Size);
 			}
 
@@ -107,6 +115,12 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 		bool IPackageLoader.TryParsePackage(Stream s, string filename, FS context, out IReadOnlyPackage package)
 		{
+			if (s.Length - s.Position < 16)
+			{
+				package = null;
+				return false;
+			}
+
 			// Take a peek at the file signature
 			var signature = s.ReadASCII(4);
 			s.Position -= 4;

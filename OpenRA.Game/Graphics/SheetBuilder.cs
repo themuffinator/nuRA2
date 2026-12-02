@@ -82,6 +82,24 @@ namespace OpenRA.Graphics
 			return Add(frame.Data, frame.Type, frame.Size, 0, frame.Offset.AsVector3(), premultiplied);
 		}
 
+		internal Sprite AddDeferred(ISpriteFrame frame, bool premultiplied = false)
+		{
+			if (Current == null)
+			{
+				Current = allocateSheet();
+				sheets.Add(Current);
+			}
+
+			var size = frame.Size;
+			var spriteOffset = frame.Offset.AsVector3();
+			if (size.Width == 0 || size.Height == 0)
+				return new Sprite(Current, Rectangle.Empty, 0, spriteOffset, CurrentChannel, BlendMode.Alpha);
+
+			var rect = Allocate(size, 0, spriteOffset);
+			Util.FastCopyIntoChannel(rect, frame.Data, frame.Type, premultiplied);
+			return rect;
+		}
+
 		public Sprite Add(byte[] src, SpriteFrameType type, Size size, bool premultiplied = false) { return Add(src, type, size, 0, Vector3.Zero, premultiplied); }
 		public Sprite Add(byte[] src, SpriteFrameType type, Size size, float zRamp, in Vector3 spriteOffset, bool premultiplied = false)
 		{

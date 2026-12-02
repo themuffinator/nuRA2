@@ -19,12 +19,17 @@ using System.Text;
 using NUnit.Framework;
 using OpenRA.FileFormats;
 using OpenRA.FileSystem;
+using OpenRA.GameRules;
 using OpenRA.Graphics;
 using OpenRA.Mods.Cnc.FileFormats;
 using OpenRA.Mods.Cnc.FileSystem;
+using OpenRA.Mods.Cnc.SpriteLoaders;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.FileFormats;
+using OpenRA.Mods.Common.HitShapes;
+using OpenRA.Mods.Common.SpriteLoaders;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.Common.Widgets;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Mods.RA2.Traits.SupportPowers;
@@ -836,6 +841,171 @@ namespace OpenRA.Test
 				catch
 				{
 				}
+			}
+		}
+
+		sealed class DummyEditorAction : IEditorAction
+		{
+			public int DoCount { get; private set; }
+			public int UndoCount { get; private set; }
+			public string Text => "Dummy";
+			public void Execute() { DoCount++; }
+			public void Do() { DoCount++; }
+			public void Undo() { UndoCount++; }
+		}
+
+		[TestCase(TestName = "Round 3: HitShapes include vertical Z distance and SpreadDamageWarhead falloff handles 1-element and inner Range cleanly")]
+		public void Round3HitShapeAndFalloffInvariants()
+		{
+			var rect = new RectangleShape(new int2(-512, -512), new int2(512, 512));
+			rect.Initialize();
+			Assert.That(rect.DistanceFromEdge(new WVec(0, 0, 0)), Is.EqualTo(WDist.Zero));
+			Assert.That(rect.DistanceFromEdge(new WVec(0, 0, 1024)), Is.EqualTo(new WDist(1024)));
+			Assert.That(rect.DistanceFromEdge(new WVec(1536, 0, 1024)).Length, Is.GreaterThan(1024));
+
+			var capsule = new CapsuleShape(new int2(-512, 0), new int2(512, 0), new WDist(256));
+			capsule.Initialize();
+			Assert.That(capsule.DistanceFromEdge(new WVec(0, 0, 0)), Is.EqualTo(WDist.Zero));
+			Assert.That(capsule.DistanceFromEdge(new WVec(0, 0, 1024)), Is.EqualTo(new WDist(1024)));
+
+			var getFalloff = typeof(SpreadDamageWarhead).GetMethod("GetDamageFalloff", BindingFlags.Instance | BindingFlags.NonPublic);
+			Assert.That(getFalloff, Is.Not.Null);
+
+			var singleRange = new SpreadDamageWarhead();
+			FieldLoader.Load(singleRange, new MiniYaml("", MiniYaml.FromString("Range: 512\nFalloff: 80, 0", "test")));
+			((IRulesetLoaded<WeaponInfo>)singleRange).RulesetLoaded(null, null);
+			Assert.That((int)getFalloff.Invoke(singleRange, [0]), Is.EqualTo(80));
+			Assert.That((int)getFalloff.Invoke(singleRange, [512]), Is.EqualTo(80));
+			Assert.That((int)getFalloff.Invoke(singleRange, [513]), Is.EqualTo(0));
+
+			var nonZeroInner = new SpreadDamageWarhead();
+			FieldLoader.Load(nonZeroInner, new MiniYaml("", MiniYaml.FromString("Range: 256, 1024\nFalloff: 100, 0", "test")));
+			((IRulesetLoaded<WeaponInfo>)nonZeroInner).RulesetLoaded(null, null);
+			Assert.That((int)getFalloff.Invoke(nonZeroInner, [0]), Is.EqualTo(100));
+			Assert.That((int)getFalloff.Invoke(nonZeroInner, [256]), Is.EqualTo(100));
+			Assert.That((int)getFalloff.Invoke(nonZeroInner, [640]), Is.EqualTo(50));
+			Assert.That((int)getFalloff.Invoke(nonZeroInner, [1024]), Is.EqualTo(0));
+		}
+
+		[TestCase(TestName = "Round 3: EditorActionManager terminates Rewind/Forward on missing IDs and loaders reject malformed bounds cleanly")]
+		public void Round3EditorAndLoaderHardening()
+		{
+			var manager = new EditorActionManager();
+			Assert.That(manager.HasUnsavedItems(), Is.False);
+			manager.Rewind(999);
+			manager.Forward(999);
+
+			var root = new DummyEditorAction();
+			var action1 = new DummyEditorAction();
+			var action2 = new DummyEditorAction();
+			manager.Add(root);
+			manager.Add(action1);
+			manager.Add(action2);
+
+			// Missing target ID must unwind cleanly and terminate without looping
+			manager.Rewind(999);
+			Assert.That(manager.HasUndos(), Is.False);
+			Assert.That(manager.HasRedos(), Is.True);
+			Assert.That(action1.UndoCount, Is.EqualTo(1));
+			Assert.That(action2.UndoCount, Is.EqualTo(1));
+
+			manager.Forward(999);
+			Assert.That(manager.HasRedos(), Is.False);
+			Assert.That(action1.DoCount, Is.EqualTo(2));
+			Assert.That(action2.DoCount, Is.EqualTo(2));
+
+			// Truncated archive streams must return false instead of throwing EndOfStreamException
+			IPackageLoader bigLoader = new BigLoader();
+			IPackageLoader megLoader = new MegV3Loader();
+			using (var tiny = new MemoryStream([1, 2, 3]))
+			{
+				Assert.That(bigLoader.TryParsePackage(tiny, "tiny.big", null, out _), Is.False);
+				tiny.Position = 0;
+				Assert.That(megLoader.TryParsePackage(tiny, "tiny.meg", null, out _), Is.False);
+			}
+
+			// Malformed TMP TS with excessive extra bounds must throw InvalidDataException
+			using (var badTmp = new MemoryStream())
+			{
+				using (var bw = new BinaryWriter(badTmp, Encoding.ASCII, leaveOpen: true))
+				{
+					bw.Write(1u); // templateWidth
+					bw.Write(1u); // templateHeight
+					bw.Write(48u); // sx
+					bw.Write(24u); // sy
+					bw.Write(20u); // offset[0] -> byte 20
+					bw.Write(0); // x
+					bw.Write(0); // y
+					bw.Write(0); // extraOffset
+					bw.Write(48 * 24 / 2 + 52); // zOffset signature checked by IsTmpTS
+					bw.Write(0); // extraZOffset
+					bw.Write(0); // extraX
+					bw.Write(0); // extraY
+					bw.Write(5000); // extraWidth (> 4096 cap)
+					bw.Write(5000); // extraHeight
+					bw.Write(1u); // flags = hasExtra
+					bw.Write(new byte[12]); // rest of 52-byte tile header
+				}
+
+				badTmp.Position = 0;
+				var tmpLoader = new TmpTSLoader();
+				Assert.Throws<InvalidDataException>(() => tmpLoader.TryParseSprite(badTmp, "bad.tem", out _, out _));
+			}
+
+			// Valid 60x30 RA2 isometric TMP tile (whose final row j=29 has width == 0) must unpack cleanly
+			using (var validRa2Tmp = new MemoryStream())
+			{
+				using (var bw = new BinaryWriter(validRa2Tmp, Encoding.ASCII, leaveOpen: true))
+				{
+					bw.Write(1u); // templateWidth
+					bw.Write(1u); // templateHeight
+					bw.Write(60u); // sx
+					bw.Write(30u); // sy
+					bw.Write(20u); // offset[0] -> byte 20
+					bw.Write(0); // x
+					bw.Write(0); // y
+					bw.Write(0); // extraOffset
+					bw.Write(60 * 30 / 2 + 52); // zOffset signature checked by IsTmpTS
+					bw.Write(0); // extraZOffset
+					bw.Write(0); // extraX
+					bw.Write(0); // extraY
+					bw.Write(0); // extraWidth
+					bw.Write(0); // extraHeight
+					bw.Write(0u); // flags
+					bw.Write(new byte[12]); // rest of 52-byte tile header
+					bw.Write(new byte[60 * 30 / 2]); // tile color data (900 bytes)
+					bw.Write(new byte[60 * 30 / 2]); // tile depth data (900 bytes)
+				}
+
+				validRa2Tmp.Position = 0;
+				var tmpLoader = new TmpTSLoader();
+				Assert.That(tmpLoader.TryParseSprite(validRa2Tmp, "valid60x30.tem", out var frames, out _), Is.True);
+				Assert.That(frames.Length, Is.EqualTo(2));
+				Assert.That(frames[0].Size, Is.EqualTo(new Size(60, 30)));
+			}
+
+			// Malformed SHP TS Format 3 scanline exceeding stream length must throw InvalidDataException
+			using (var badShp = new MemoryStream())
+			{
+				using (var bw = new BinaryWriter(badShp, Encoding.ASCII, leaveOpen: true))
+				{
+					bw.Write((ushort)0); // reserved
+					bw.Write((ushort)4); // width
+					bw.Write((ushort)4); // height
+					bw.Write((ushort)1); // imageCount
+					bw.Write((ushort)0); // x
+					bw.Write((ushort)0); // y
+					bw.Write((ushort)4); // frame width
+					bw.Write((ushort)4); // frame height
+					bw.Write((byte)3); // Format 3 (RLE-zero)
+					bw.Write(new byte[11]);
+					bw.Write(32u); // FileOffset -> byte 32
+					bw.Write((ushort)500); // scanline length claiming 498 bytes when stream ends here
+				}
+
+				badShp.Position = 0;
+				var shpLoader = new ShpTSLoader();
+				Assert.Throws<InvalidDataException>(() => shpLoader.TryParseSprite(badShp, "bad.shp", out _, out _));
 			}
 		}
 

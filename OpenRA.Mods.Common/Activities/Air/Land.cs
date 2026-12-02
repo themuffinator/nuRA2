@@ -97,11 +97,12 @@ namespace OpenRA.Mods.Common.Activities
 					// otherwise climb back to CruiseAltitude.
 					// TODO: Remove this after fixing all activities to work properly with arbitrary starting altitudes.
 					var shouldLand = aircraft.Info.IdleBehavior == IdleBehaviorType.Land;
-					var continueLanding = shouldLand && self.CurrentActivity.IsCanceling && self.CurrentActivity.NextActivity == null;
+					var continueLanding = target.Type != TargetType.Invalid && shouldLand
+						&& self.CurrentActivity != null && self.CurrentActivity.IsCanceling && self.CurrentActivity.NextActivity == null;
 					if (!continueLanding)
 					{
 						var dat = self.World.Map.DistanceAboveTerrain(aircraft.CenterPosition);
-						if (dat > aircraft.LandAltitude && dat < aircraft.Info.CruiseAltitude)
+						if (!aircraft.ForceLanding && dat > aircraft.LandAltitude && dat < aircraft.Info.CruiseAltitude)
 						{
 							QueueChild(new TakeOff(self));
 							return false;
@@ -175,7 +176,8 @@ namespace OpenRA.Mods.Common.Activities
 				var altitude = aircraft.Info.CruiseAltitude.Length;
 
 				// Distance required for descent.
-				var landDistance = altitude * 1024 / aircraft.Info.MaximumPitch.Tan();
+				var maxPitchTan = aircraft.Info.MaximumPitch.Tan();
+				var landDistance = maxPitchTan > 0 ? altitude * 1024 / maxPitchTan : altitude;
 
 				// Approach landing from the opposite direction of the desired facing
 				// TODO: Calculate sensible trajectory without preferred facing.
@@ -249,7 +251,8 @@ namespace OpenRA.Mods.Common.Activities
 				foreach (var notify in self.TraitsImplementing<INotifyLanding>())
 					notify.Landing(self);
 
-				aircraft.AddInfluence(landingCell);
+				if (!aircraft.HasInfluence())
+					aircraft.AddInfluence(landingCell);
 				aircraft.EnteringCell(self);
 				landingInitiated = true;
 			}

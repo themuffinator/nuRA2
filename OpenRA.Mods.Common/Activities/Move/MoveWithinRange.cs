@@ -74,7 +74,7 @@ namespace OpenRA.Mods.Common.Activities
 
 		bool AtCorrectRange(WPos origin)
 		{
-			return Target.IsInRange(origin, maxRange) && !Target.IsInRange(origin, minRange);
+			return Target.IsInRange(origin, maxRange) && (minRange == WDist.Zero || !Target.IsInRange(origin, minRange));
 		}
 	}
 }

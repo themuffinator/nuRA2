@@ -67,6 +67,9 @@ namespace OpenRA.Mods.Common.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
+				if (order.Target.Type == TargetType.Invalid)
+					return;
+
 				var prevItems = GetNumBuildables(self.Owner);
 				var targetActor = w.GetActorById(order.ExtraData);
 				var targetLocation = w.Map.CellContaining(order.Target.CenterPosition);
@@ -97,13 +100,15 @@ namespace OpenRA.Mods.Common.Traits
 						.Skip(order.ExtraLocation.X - 1)
 						.FirstOrDefault();
 
-					if (variant != null)
-						actorInfo = self.World.Map.Rules.Actors[variant];
+					if (variant != null && self.World.Map.Rules.Actors.TryGetValue(variant, out var variantInfo))
+						actorInfo = variantInfo;
 				}
 
 				var producer = queue.MostLikelyProducer();
 				var faction = producer.Trait?.Faction ?? self.Owner.Faction.InternalName;
-				var buildingInfo = actorInfo.TraitInfo<BuildingInfo>();
+				var buildingInfo = actorInfo.TraitInfoOrDefault<BuildingInfo>();
+				if (buildingInfo == null)
+					return;
 
 				var buildableInfo = actorInfo.TraitInfoOrDefault<BuildableInfo>();
 				if (buildableInfo != null && buildableInfo.ForceFaction != null)
@@ -113,15 +118,40 @@ namespace OpenRA.Mods.Common.Traits
 					.SelectMany(r => r.ReplaceableTypes)
 					.ToHashSet();
 
-				void RemoveReplaceablesIfInRange()
+				System.Collections.Generic.List<Actor> RemoveReplaceablesIfInRange()
 				{
 					if (replaceableTypes.Count == 0)
+						return null;
+
+					System.Collections.Generic.List<Actor> removed = null;
+					foreach (var t in buildingInfo.Tiles(targetLocation))
+					{
+						foreach (var a in self.World.ActorMap.GetActorsAt(t))
+						{
+							if (a.TraitsImplementing<Replaceable>().Any(r => !r.IsTraitDisabled && r.Info.Types.Overlaps(replaceableTypes)))
+							{
+								removed ??= [];
+								if (!removed.Contains(a))
+									removed.Add(a);
+							}
+						}
+					}
+
+					if (removed != null)
+						foreach (var a in removed)
+							self.World.Remove(a);
+
+					return removed;
+				}
+
+				void RestoreReplaceables(System.Collections.Generic.List<Actor> removed)
+				{
+					if (removed == null)
 						return;
 
-					foreach (var t in buildingInfo.Tiles(targetLocation))
-						foreach (var a in self.World.ActorMap.GetActorsAt(t))
-							if (a.TraitsImplementing<Replaceable>().Any(r => !r.IsTraitDisabled && r.Info.Types.Overlaps(replaceableTypes)))
-								self.World.Remove(a);
+					foreach (var a in removed)
+						if (!a.Disposed && !a.IsInWorld)
+							self.World.Add(a);
 				}
 
 				void NotifyCannotPlace()
@@ -133,16 +163,21 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (os == "LineBuild")
 				{
+					var lineBuildInfo = actorInfo.TraitInfoOrDefault<LineBuildInfo>();
+					if (lineBuildInfo == null)
+						return;
+
 					if (!buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
 					{
 						NotifyCannotPlace();
 						return;
 					}
 
-					RemoveReplaceablesIfInRange();
+					var removedReplaceables = RemoveReplaceablesIfInRange();
 
 					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null))
 					{
+						RestoreReplaceables(removedReplaceables);
 						NotifyCannotPlace();
 						return;
 					}
@@ -167,7 +202,7 @@ namespace OpenRA.Mods.Common.Traits
 						nbp.BuildingPlaced(self, placed);
 
 					// Build the connection segments
-					var segmentType = actorInfo.TraitInfo<LineBuildInfo>().SegmentType;
+					var segmentType = lineBuildInfo.SegmentType;
 					if (string.IsNullOrEmpty(segmentType))
 						segmentType = actorInfo.Name;
 
@@ -187,9 +222,21 @@ namespace OpenRA.Mods.Common.Traits
 							.ToHashSet();
 
 						if (replaceableSegments.Count > 0)
+						{
+							System.Collections.Generic.List<Actor> toRemove = null;
 							foreach (var a in self.World.ActorMap.GetActorsAt(t.Cell))
+							{
 								if (a.TraitsImplementing<Replaceable>().Any(r => !r.IsTraitDisabled && r.Info.Types.Overlaps(replaceableSegments)))
+								{
+									toRemove ??= [];
+									toRemove.Add(a);
+								}
+							}
+
+							if (toRemove != null)
+								foreach (var a in toRemove)
 									self.World.Remove(a);
+						}
 
 						var segment = w.CreateActor(segmentType,
 						[
@@ -218,6 +265,9 @@ namespace OpenRA.Mods.Common.Traits
 					var plugged = false;
 					foreach (var a in self.World.ActorMap.GetActorsAt(targetLocation))
 					{
+						if (a.Owner != order.Player)
+							continue;
+
 						var pluggables = a.TraitsImplementing<Pluggable>()
 							.Where(p => p.AcceptsPlug(plugInfo.Type))
 							.ToList();
@@ -250,10 +300,11 @@ namespace OpenRA.Mods.Common.Traits
 						return;
 					}
 
-					RemoveReplaceablesIfInRange();
+					var removedReplaceables = RemoveReplaceablesIfInRange();
 
 					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null))
 					{
+						RestoreReplaceables(removedReplaceables);
 						NotifyCannotPlace();
 						return;
 					}

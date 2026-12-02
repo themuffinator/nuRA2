@@ -110,6 +110,10 @@ namespace OpenRA.Mods.Common.Activities
 
 			hasWaited = false;
 
+			var result = moveCooldownHelper.Tick(false);
+			if (result != null)
+				return result.Value;
+
 			// Scan for resources. If no resources are found near the current field, search near the refinery
 			// instead. If that doesn't help, give up for now.
 			var closestHarvestableCell = ClosestHarvestablePos(self);
@@ -126,10 +130,6 @@ namespace OpenRA.Mods.Common.Activities
 			}
 			else
 				LastSearchFailed = false;
-
-			var result = moveCooldownHelper.Tick(false);
-			if (result != null)
-				return result.Value;
 
 			// If no harvestable position could be found and we are at the refinery, get out of the way
 			// of the refinery entrance.

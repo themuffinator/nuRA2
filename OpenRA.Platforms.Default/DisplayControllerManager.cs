@@ -207,11 +207,14 @@ namespace OpenRA.Platforms.Default
 
 			if (candidate.VendorId == VendorNvidia)
 			{
+				Environment.SetEnvironmentVariable("DRI_PRIME", null);
 				Environment.SetEnvironmentVariable("__NV_PRIME_RENDER_OFFLOAD", "1");
 				Environment.SetEnvironmentVariable("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
 				return;
 			}
 
+			Environment.SetEnvironmentVariable("__NV_PRIME_RENDER_OFFLOAD", null);
+			Environment.SetEnvironmentVariable("__GLX_VENDOR_LIBRARY_NAME", null);
 			if (!string.IsNullOrEmpty(candidate.PciSlot))
 			{
 				var primeTarget = "pci-" + candidate.PciSlot.Replace(':', '_').Replace('.', '_');
@@ -401,31 +404,56 @@ namespace OpenRA.Platforms.Default
 			return BuildOrderedControllers(candidates, preserveOrder: false);
 		}
 
+		static string TryReadProcessOutput(string fileName, string[] args, int timeoutMs = 1000)
+		{
+			try
+			{
+				var psi = new ProcessStartInfo(fileName)
+				{
+					UseShellExecute = false,
+					RedirectStandardOutput = true
+				};
+				foreach (var arg in args)
+					psi.ArgumentList.Add(arg);
+
+				using var process = Process.Start(psi);
+				if (process == null)
+					return null;
+
+				var readTask = process.StandardOutput.ReadToEndAsync();
+				if (!readTask.Wait(timeoutMs))
+				{
+					try
+					{
+						process.Kill(true);
+					}
+					catch { }
+
+					return null;
+				}
+
+				process.WaitForExit(200);
+				return readTask.Result;
+			}
+			catch
+			{
+				return null;
+			}
+		}
+
 		static string QueryLinuxDeviceName(string pciSlot, uint vendorId, uint deviceId)
 		{
 			if (!string.IsNullOrEmpty(pciSlot))
 			{
-				try
+				var output = TryReadProcessOutput("lspci", ["-s", pciSlot]);
+				if (!string.IsNullOrWhiteSpace(output))
 				{
-					var psi = new ProcessStartInfo("lspci", $"-s {pciSlot}")
-					{
-						UseShellExecute = false,
-						RedirectStandardOutput = true
-					};
-					using var process = Process.Start(psi);
-					if (process != null)
-					{
-						var line = process.StandardOutput.ReadLine();
-						process.WaitForExit(1000);
-						if (!string.IsNullOrWhiteSpace(line))
-						{
-							var colonIdx = line.IndexOf(": ", StringComparison.Ordinal);
-							if (colonIdx >= 0 && colonIdx + 2 < line.Length)
-								return line[(colonIdx + 2)..].Trim();
-						}
-					}
+					var nl = output.IndexOfAny(['\r', '\n']);
+					var line = nl >= 0 ? output[..nl] : output;
+					var colonIdx = line.IndexOf(": ", StringComparison.Ordinal);
+					if (colonIdx >= 0 && colonIdx + 2 < line.Length)
+						return line[(colonIdx + 2)..].Trim();
 				}
-				catch { }
 			}
 
 			var vendorName = vendorId switch
@@ -442,32 +470,22 @@ namespace OpenRA.Platforms.Default
 		static DisplayControllerInfo[] EnumerateMacOsControllers()
 		{
 			var candidates = new List<DisplayControllerCandidate>();
-			try
+			var output = TryReadProcessOutput("system_profiler", ["SPDisplaysDataType"], 2000);
+			if (!string.IsNullOrWhiteSpace(output))
 			{
-				var psi = new ProcessStartInfo("system_profiler", "SPDisplaysDataType")
+				using var reader = new StringReader(output);
+				string line;
+				while ((line = reader.ReadLine()) != null)
 				{
-					UseShellExecute = false,
-					RedirectStandardOutput = true
-				};
-				using var process = Process.Start(psi);
-				if (process != null)
-				{
-					string line;
-					while ((line = process.StandardOutput.ReadLine()) != null)
+					var trimmed = line.Trim();
+					if (trimmed.StartsWith("Chipset Model:", StringComparison.Ordinal))
 					{
-						var trimmed = line.Trim();
-						if (trimmed.StartsWith("Chipset Model:", StringComparison.Ordinal))
-						{
-							var name = trimmed["Chipset Model:".Length..].Trim();
-							if (!string.IsNullOrEmpty(name))
-								candidates.Add(new DisplayControllerCandidate(name));
-						}
+						var name = trimmed["Chipset Model:".Length..].Trim();
+						if (!string.IsNullOrEmpty(name))
+							candidates.Add(new DisplayControllerCandidate(name));
 					}
-
-					process.WaitForExit(1000);
 				}
 			}
-			catch { }
 
 			return BuildOrderedControllers(candidates, preserveOrder: true);
 		}

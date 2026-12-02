@@ -176,6 +176,7 @@ namespace OpenRA
 
 		readonly System.Threading.Lock defaultYamlCacheLock = new();
 		readonly Dictionary<ImmutableArray<string>, MiniYamlNode[][]> defaultYamlCache = [];
+		List<MiniYamlNode> defaultMergedSequences;
 
 		internal MiniYamlNode[][] GetDefaultYaml(ImmutableArray<string> files)
 		{
@@ -194,6 +195,15 @@ namespace OpenRA
 
 				defaultYamlCache[files] = parsed;
 				return parsed;
+			}
+		}
+
+		internal List<MiniYamlNode> GetDefaultMergedSequences()
+		{
+			lock (defaultYamlCacheLock)
+			{
+				defaultMergedSequences ??= MiniYaml.Merge(GetDefaultYaml(Manifest.Sequences));
+				return defaultMergedSequences;
 			}
 		}
 

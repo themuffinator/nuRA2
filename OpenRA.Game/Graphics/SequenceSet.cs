@@ -89,8 +89,32 @@ namespace OpenRA.Graphics
 
 		IReadOnlyDictionary<string, IReadOnlyDictionary<string, ISpriteSequence>> Load(IReadOnlyFileSystem fileSystem, MiniYaml additionalSequences)
 		{
-			var nodes = MiniYaml.Load(fileSystem, modData.Manifest.Sequences, additionalSequences);
-			var images = new Dictionary<string, IReadOnlyDictionary<string, ISpriteSequence>>();
+			var canUseCachedBase = ReferenceEquals(fileSystem, modData.DefaultFileSystem);
+			if (!canUseCachedBase)
+			{
+				canUseCachedBase = true;
+				foreach (var seqFile in modData.Manifest.Sequences)
+				{
+					if (!seqFile.Contains('|'))
+					{
+						canUseCachedBase = false;
+						break;
+					}
+				}
+			}
+
+			List<MiniYamlNode> nodes;
+			if (canUseCachedBase)
+			{
+				var hasAdditional = additionalSequences != null && (additionalSequences.Value != null || additionalSequences.Nodes.Length > 0);
+				nodes = hasAdditional
+					? MiniYaml.LoadWithCachedBase(modData.GetDefaultYaml(modData.Manifest.Sequences), fileSystem, additionalSequences)
+					: modData.GetDefaultMergedSequences();
+			}
+			else
+				nodes = MiniYaml.Load(fileSystem, modData.Manifest.Sequences, additionalSequences);
+
+			var images = new Dictionary<string, IReadOnlyDictionary<string, ISpriteSequence>>(nodes.Count);
 			foreach (var node in nodes)
 			{
 				// Nodes starting with ^ are inheritable but never loaded directly

@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Immutable;
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Traits;
@@ -64,8 +63,17 @@ namespace OpenRA.Mods.Common.Warheads
 				if (!AffectsParent && victim == firedBy)
 					continue;
 
-				var activeShapes = victim.TraitsImplementing<HitShape>().Where(t => !t.IsTraitDisabled);
-				if (!activeShapes.Any(s => s.DistanceFromEdge(victim, pos).Length <= 0))
+				var overlapsShape = false;
+				foreach (var tp in victim.EnabledTargetablePositions)
+				{
+					if (tp is HitShape s && s.DistanceFromEdge(victim, pos).Length <= 0)
+					{
+						overlapsShape = true;
+						break;
+					}
+				}
+
+				if (!overlapsShape)
 					continue;
 
 				if (IsValidAgainst(victim, firedBy))

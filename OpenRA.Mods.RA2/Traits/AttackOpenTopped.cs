@@ -19,7 +19,7 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits
 {
 	[Desc("Allows passengers inside a Cargo transport (Battle Fortress) or vehicle bunker (Tank Bunker) to fire their own armaments out of the carrier.")]
-	public sealed class AttackOpenToppedInfo : AttackOmniInfo, Requires<CargoInfo>
+	public sealed class AttackOpenToppedInfo : AttackFollowInfo, Requires<CargoInfo>
 	{
 		[Desc("Armament names on passengers that are permitted to fire out of this open-topped carrier.")]
 		public readonly FrozenSet<string> PassengerArmaments = new HashSet<string>
@@ -42,14 +42,18 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new AttackOpenTopped(init.Self, this); }
 	}
 
-	public sealed class AttackOpenTopped : AttackOmni, INotifyPassengerEntered, INotifyPassengerExited
+	public sealed class AttackOpenTopped : AttackFollow, INotifyPassengerEntered, INotifyPassengerExited, INotifyActorDisposing
 	{
 		public new readonly AttackOpenToppedInfo Info;
 
+		readonly List<Armament> allArmaments = [];
 		readonly List<Armament> passengerArmaments = [];
 		readonly Dictionary<Actor, IFacing> passengerFacings = [];
 		readonly Dictionary<Actor, IPositionable> passengerPositions = [];
+		readonly Dictionary<Actor, Turreted[]> passengerTurrets = [];
 		readonly Dictionary<Actor, int> passengerConditionTokens = [];
+		Armament[] ownArmaments = [];
+		Turreted[] ownTurrets = [];
 		INotifyAttack[] notifyAttacks;
 
 		public AttackOpenTopped(Actor self, AttackOpenToppedInfo info)
@@ -61,16 +65,19 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			notifyAttacks = self.TraitsImplementing<INotifyAttack>().ToArray();
+			ownTurrets = self.TraitsImplementing<Turreted>().ToArray();
 			base.Created(self);
 		}
 
 		protected override Func<IEnumerable<Armament>> InitializeGetArmaments(Actor self)
 		{
-			var ownArmaments = self.TraitsImplementing<Armament>()
+			ownArmaments = self.TraitsImplementing<Armament>()
 				.Where(a => Info.Armaments.Contains(a.Info.Name))
 				.ToArray();
+			allArmaments.Clear();
+			allArmaments.AddRange(ownArmaments);
 
-			return () => ownArmaments.Concat(passengerArmaments);
+			return () => allArmaments;
 		}
 
 		void INotifyPassengerEntered.OnPassengerEntered(Actor self, Actor passenger)
@@ -86,7 +93,11 @@ namespace OpenRA.Mods.RA2.Traits
 			if (pos != null)
 				passengerPositions[passenger] = pos;
 
-			if (!string.IsNullOrEmpty(Info.PassengerCondition))
+			var turrets = passenger.TraitsImplementing<Turreted>().ToArray();
+			if (turrets.Length > 0)
+				passengerTurrets[passenger] = turrets;
+
+			if (!string.IsNullOrEmpty(Info.PassengerCondition) && !passengerConditionTokens.ContainsKey(passenger))
 				passengerConditionTokens[passenger] = passenger.GrantCondition(Info.PassengerCondition);
 
 			foreach (var armament in passenger.TraitsImplementing<Armament>())
@@ -96,6 +107,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 				armament.AddNotifyAttacks(self, notifyAttacks);
 				passengerArmaments.Add(armament);
+				allArmaments.Add(armament);
 			}
 		}
 
@@ -103,6 +115,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			passengerFacings.Remove(passenger);
 			passengerPositions.Remove(passenger);
+			passengerTurrets.Remove(passenger);
 
 			if (passengerConditionTokens.Remove(passenger, out var token) && !passenger.Disposed && token != Actor.InvalidConditionToken)
 				passenger.RevokeCondition(token);
@@ -114,21 +127,29 @@ namespace OpenRA.Mods.RA2.Traits
 				{
 					armament.RemoveNotifyAttacks(notifyAttacks);
 					passengerArmaments.RemoveAt(i);
+					allArmaments.Remove(armament);
 				}
 			}
 		}
 
-		protected override void Tick(Actor self)
+		void INotifyActorDisposing.Disposing(Actor self)
 		{
-			base.Tick(self);
-
-			// Passengers are removed from the world while inside Cargo so their Armaments must be ticked explicitly.
 			for (var i = 0; i < passengerArmaments.Count; i++)
+				passengerArmaments[i].RemoveNotifyAttacks(notifyAttacks);
+
+			foreach (var kv in passengerConditionTokens)
 			{
-				var armament = passengerArmaments[i];
-				if (!armament.Actor.IsDead && !armament.Actor.Disposed)
-					((ITick)armament).Tick(armament.Actor);
+				if (!kv.Key.Disposed && kv.Value != Actor.InvalidConditionToken)
+					kv.Key.RevokeCondition(kv.Value);
 			}
+
+			passengerArmaments.Clear();
+			passengerFacings.Clear();
+			passengerPositions.Clear();
+			passengerTurrets.Clear();
+			passengerConditionTokens.Clear();
+			allArmaments.Clear();
+			allArmaments.AddRange(ownArmaments);
 		}
 
 		public override void DoAttack(Actor self, in Target target)
@@ -141,13 +162,15 @@ namespace OpenRA.Mods.RA2.Traits
 			var targetYaw = (targetPos - pos).Yaw;
 			var fireOffset = new WVec(0, 0, Info.FireZOffset);
 
-			// Fire carrier's own armaments first (e.g. Battle Fortress 20mmRapid)
-			foreach (var armament in self.TraitsImplementing<Armament>())
-			{
-				if (!Info.Armaments.Contains(armament.Info.Name) || armament.IsTraitDisabled)
-					continue;
+			// Rotate carrier's own turrets toward target and fire own armaments (e.g. Battle Fortress 20mmRapid)
+			for (var i = 0; i < ownTurrets.Length; i++)
+				ownTurrets[i].FaceTarget(self, target);
 
-				armament.CheckFire(self, null, target);
+			for (var i = 0; i < ownArmaments.Length; i++)
+			{
+				var armament = ownArmaments[i];
+				if (!armament.IsTraitDisabled)
+					armament.CheckFire(self, null, target);
 			}
 
 			// Fire eligible passenger armaments from the carrier's current position
@@ -166,6 +189,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 				if (passengerPositions.TryGetValue(passenger, out var pPos))
 					pPos.SetCenterPosition(passenger, pos + fireOffset);
+
+				if (passengerTurrets.TryGetValue(passenger, out var pTurrets))
+				{
+					for (var t = 0; t < pTurrets.Length; t++)
+						pTurrets[t].FaceTarget(passenger, target);
+				}
 
 				armament.CheckFire(passenger, null, target);
 			}

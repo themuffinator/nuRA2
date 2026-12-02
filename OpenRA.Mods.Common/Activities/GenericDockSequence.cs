@@ -68,6 +68,9 @@ namespace OpenRA.Mods.Common.Activities
 			switch (dockingState)
 			{
 				case DockingState.Wait:
+					if (DockHostActor.IsDead || !DockHostActor.IsInWorld)
+						dockingState = DockingState.Undock;
+
 					return false;
 
 				case DockingState.Drag:
@@ -114,9 +117,15 @@ namespace OpenRA.Mods.Common.Activities
 					return false;
 
 				case DockingState.Complete:
-					DockHost.OnDockCompleted(DockHostActor, self, DockClient);
-					DockClient.OnDockCompleted(self, DockHostActor, DockHost);
-					NotifyUndocked(self);
+					if (dockInitiated)
+					{
+						DockHost.OnDockCompleted(DockHostActor, self, DockClient);
+						DockClient.OnDockCompleted(self, DockHostActor, DockHost);
+						NotifyUndocked(self);
+					}
+					else
+						DockClient.UnreserveHost();
+
 					if (IsDragRequired)
 						QueueChild(new Drag(self, EndDrag, StartDrag, DragLength));
 

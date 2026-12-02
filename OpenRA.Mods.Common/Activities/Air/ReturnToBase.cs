@@ -72,7 +72,7 @@ namespace OpenRA.Mods.Common.Activities
 			if (IsCanceling || self.IsDead)
 				return true;
 
-			if (dest == null || dest.IsDead || !Reservable.IsAvailableFor(dest, self))
+			if (dest == null || dest.IsDead || !dest.IsInWorld || self.AppearsHostileTo(dest) || !Reservable.IsAvailableFor(dest, self))
 				dest = ChooseResupplier(self, true);
 
 			if (dest == null)
@@ -94,6 +94,8 @@ namespace OpenRA.Mods.Common.Activities
 
 							QueueChild(new Fly(self, target, WDist.Zero, aircraft.Info.WaitDistanceFromResupplyBase, targetLineColor: Color.Green));
 						}
+						else
+							QueueChild(new Wait(aircraft.Info.NumberOfTicksToVerifyAvailableAirport));
 
 						return false;
 					}

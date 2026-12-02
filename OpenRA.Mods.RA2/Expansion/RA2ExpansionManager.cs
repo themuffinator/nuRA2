@@ -21,6 +21,7 @@ namespace OpenRA.Mods.RA2.Expansion
 		public const string YurisRevengeModId = "yr";
 
 		static bool suppressStartupRedirect;
+		static bool switchPending;
 
 		public static bool IsYurisRevenge(ModData modData)
 		{
@@ -76,9 +77,9 @@ namespace OpenRA.Mods.RA2.Expansion
 			settings.Save();
 		}
 
-		public static bool SwitchMode(ModData currentModData, bool enableYurisRevenge, bool persistPreference = true)
+		public static bool SwitchMode(ModData currentModData, bool enableYurisRevenge, bool persistPreference = true, Action onBeforeSwitch = null)
 		{
-			if (currentModData == null || Game.Mods == null)
+			if (switchPending || currentModData == null || Game.Mods == null)
 				return false;
 
 			var currentlyYr = IsYurisRevenge(currentModData);
@@ -96,8 +97,39 @@ namespace OpenRA.Mods.RA2.Expansion
 				SavePreferredMode(currentModData, enableYurisRevenge);
 
 			suppressStartupRedirect = true;
-			Game.RunAfterTick(() => Game.InitializeMod(targetManifest, Arguments.Empty));
+			switchPending = true;
+			Game.RunAfterTick(() =>
+			{
+				try
+				{
+					onBeforeSwitch?.Invoke();
+					Game.InitializeMod(targetManifest, Arguments.Empty);
+				}
+				finally
+				{
+					switchPending = false;
+				}
+			});
 			return true;
+		}
+
+		static Arguments ForwardCommandLineArguments()
+		{
+			try
+			{
+				var raw = Environment.GetCommandLineArgs();
+				if (raw.Length <= 1)
+					return Arguments.Empty;
+
+				var forwarded = raw.Skip(1)
+					.Where(a => !a.StartsWith("Game.Mod=", StringComparison.OrdinalIgnoreCase))
+					.ToArray();
+				return forwarded.Length > 0 ? new Arguments(forwarded) : Arguments.Empty;
+			}
+			catch
+			{
+				return Arguments.Empty;
+			}
 		}
 
 		public static bool TryRedirectOnStartup(ModData modData)
@@ -115,7 +147,7 @@ namespace OpenRA.Mods.RA2.Expansion
 				SavePreferredMode(modData, enableYurisRevenge: false);
 				if (Game.Mods.TryGetValue(BaseModId, out var baseManifest))
 				{
-					Game.InitializeMod(baseManifest, Arguments.Empty);
+					Game.InitializeMod(baseManifest, ForwardCommandLineArguments());
 					return true;
 				}
 
@@ -128,7 +160,7 @@ namespace OpenRA.Mods.RA2.Expansion
 				return false;
 			}
 
-			// Do not redirect away from explicit launch actions (maps, replays, direct connect, benchmarks).
+			// Do not redirect away from explicit launch actions (maps, replays, direct connect, URIs, benchmarks).
 			if (HasExplicitLaunchActionArgument())
 				return false;
 
@@ -140,7 +172,7 @@ namespace OpenRA.Mods.RA2.Expansion
 				&& Game.Mods.TryGetValue(YurisRevengeModId, out var yrManifest))
 			{
 				suppressStartupRedirect = true;
-				Game.InitializeMod(yrManifest, Arguments.Empty);
+				Game.InitializeMod(yrManifest, ForwardCommandLineArguments());
 				return true;
 			}
 
@@ -155,6 +187,7 @@ namespace OpenRA.Mods.RA2.Expansion
 					arg.StartsWith("Launch.Map=", StringComparison.OrdinalIgnoreCase)
 					|| arg.StartsWith("Launch.Replay=", StringComparison.OrdinalIgnoreCase)
 					|| arg.StartsWith("Launch.Connect=", StringComparison.OrdinalIgnoreCase)
+					|| arg.StartsWith("Launch.URI=", StringComparison.OrdinalIgnoreCase)
 					|| arg.StartsWith("Launch.Benchmark=", StringComparison.OrdinalIgnoreCase));
 			}
 			catch

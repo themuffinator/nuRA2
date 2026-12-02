@@ -99,8 +99,15 @@ namespace OpenRA.Platforms.Default
 
 			var dpy = IntPtr.Zero;
 			var ctx = IntPtr.Zero;
+			var testGles = IntPtr.Zero;
 			try
 			{
+				if (!NativeLibrary.TryLoad("libGLESv2.dll", out testGles))
+				{
+					errorLog.Add("ANGLE: libGLESv2.dll could not be loaded.");
+					return false;
+				}
+
 				var getPlatformDisplay = ResolveGetPlatformDisplayExt();
 				if (getPlatformDisplay == null)
 				{
@@ -147,6 +154,9 @@ namespace OpenRA.Platforms.Default
 						eglDestroyContext(dpy, ctx);
 					eglTerminate(dpy);
 				}
+
+				if (testGles != IntPtr.Zero)
+					NativeLibrary.Free(testGles);
 			}
 		}
 
@@ -220,38 +230,42 @@ namespace OpenRA.Platforms.Default
 
 		public void Dispose()
 		{
-			ReleaseResources();
+			ReleaseResources(true);
 			GC.SuppressFinalize(this);
 		}
 
-		void ReleaseResources()
+		void ReleaseResources(bool disposing)
 		{
 			if (disposed)
 				return;
 
 			disposed = true;
 
-			if (display != IntPtr.Zero)
+			// Avoid calling thread-affine EGL or Win32 GDI APIs from the GC finalizer thread.
+			if (disposing)
 			{
-				eglMakeCurrent(display, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-				if (context != IntPtr.Zero)
+				if (display != IntPtr.Zero)
 				{
-					eglDestroyContext(display, context);
-					context = IntPtr.Zero;
+					eglMakeCurrent(display, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+					if (context != IntPtr.Zero)
+					{
+						eglDestroyContext(display, context);
+						context = IntPtr.Zero;
+					}
+
+					if (surface != IntPtr.Zero)
+					{
+						eglDestroySurface(display, surface);
+						surface = IntPtr.Zero;
+					}
+
+					eglTerminate(display);
+					display = IntPtr.Zero;
 				}
 
-				if (surface != IntPtr.Zero)
-				{
-					eglDestroySurface(display, surface);
-					surface = IntPtr.Zero;
-				}
-
-				eglTerminate(display);
-				display = IntPtr.Zero;
+				if (hdc != IntPtr.Zero && hwnd != IntPtr.Zero)
+					ReleaseDC(hwnd, hdc);
 			}
-
-			if (hdc != IntPtr.Zero && hwnd != IntPtr.Zero)
-				ReleaseDC(hwnd, hdc);
 
 			if (glesLibrary != IntPtr.Zero)
 				NativeLibrary.Free(glesLibrary);
@@ -259,7 +273,7 @@ namespace OpenRA.Platforms.Default
 
 		~AngleEglContext()
 		{
-			ReleaseResources();
+			ReleaseResources(false);
 		}
 
 		static EglGetPlatformDisplayExtDelegate ResolveGetPlatformDisplayExt()

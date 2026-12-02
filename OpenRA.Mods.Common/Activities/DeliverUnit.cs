@@ -46,7 +46,7 @@ namespace OpenRA.Mods.Common.Activities
 			// In case this activity was queued (either via queued order of via AutoCarryall)
 			// something might have happened to the cargo in the time between the activity being
 			// queued and being run, so short out if it is no longer valid.
-			if (carryall.Carryable == null || carryall.State != Carryall.CarryallState.Carrying)
+			if (carryall.IsTraitDisabled || carryall.Carryable == null || carryall.Carryable.IsDead || carryall.State != Carryall.CarryallState.Carrying)
 				return;
 
 			if (assignTargetOnFirstRun)
@@ -81,7 +81,7 @@ namespace OpenRA.Mods.Common.Activities
 			{
 				// HACK: Activities still tick between the actor being killed and being disposed
 				// Thus the carryable might have changed since queuing because the death handler set it to null
-				if (carryall.Carryable == null)
+				if (carryall.Carryable == null || carryall.Carryable.IsDead || carryall.Carryable.Disposed)
 					return;
 
 				var localOffset = carryall.CarryableOffset.Rotate(body.QuantizeOrientation(self.Orientation));
@@ -93,11 +93,11 @@ namespace OpenRA.Mods.Common.Activities
 				// Put back into world
 				self.World.AddFrameEndTask(w =>
 				{
-					if (self.IsDead)
+					if (self.IsDead || self.Disposed)
 						return;
 
 					var cargo = carryall.Carryable;
-					if (cargo == null)
+					if (cargo == null || cargo.IsDead || cargo.Disposed || cargo.IsInWorld)
 						return;
 
 					var carryable = cargo.Trait<Carryable>();

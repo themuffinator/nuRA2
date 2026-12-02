@@ -50,7 +50,14 @@ namespace OpenRA.Mods.Common.Traits
 			if (cloaks.Length == 0 || (!viewer.IsDead && viewer.Info.HasTraitInfo<IgnoresCloakInfo>()))
 				return true;
 
-			return cloaks.All(c => c.IsTraitDisabled || c.IsVisible(self, viewer.Owner));
+			for (var i = 0; i < cloaks.Length; i++)
+			{
+				var c = cloaks[i];
+				if (!c.IsTraitDisabled && !c.IsVisible(self, viewer.Owner))
+					return false;
+			}
+
+			return true;
 		}
 
 		public virtual BitSet<TargetableType> TargetTypes => Info.TargetTypes;

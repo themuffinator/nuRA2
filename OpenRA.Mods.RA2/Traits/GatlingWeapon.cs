@@ -57,13 +57,16 @@ namespace OpenRA.Mods.RA2.Traits
 		public int CurrentStage { get; private set; } = 1;
 
 		[VerifySync]
-		int ticksSinceLastShot = 1000;
+		int ticksSinceLastShot;
 
 		int stage2Token = Actor.InvalidConditionToken;
 		int stage3Token = Actor.InvalidConditionToken;
 
 		public GatlingWeapon(GatlingWeaponInfo info)
-			: base(info) { }
+			: base(info)
+		{
+			ticksSinceLastShot = info.SpinDownDelay;
+		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
@@ -82,9 +85,14 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled || self.IsDead)
 			{
 				Heat = 0;
+				ticksSinceLastShot = Info.SpinDownDelay;
 				UpdateStage(self);
 				return;
 			}
+
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return;
 
 			if (ticksSinceLastShot < Info.SpinDownDelay)
 			{
@@ -129,6 +137,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void TraitDisabled(Actor self)
 		{
 			Heat = 0;
+			ticksSinceLastShot = Info.SpinDownDelay;
 			UpdateStage(self);
 		}
 	}

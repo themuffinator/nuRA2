@@ -28,6 +28,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly MoveCooldownHelper moveCooldownHelper;
 		readonly bool forceEnter;
 		readonly bool ignoreOccupancy;
+		readonly bool explicitHost;
 
 		bool dockingCancelled;
 
@@ -37,6 +38,7 @@ namespace OpenRA.Mods.Common.Activities
 			dockClient = self.Trait<DockClientManager>();
 			this.dockHostActor = dockHostActor;
 			this.dockHost = dockHost;
+			explicitHost = dockHostActor != null || dockHost != null;
 			this.forceEnter = forceEnter;
 			this.ignoreOccupancy = ignoreOccupancy;
 			this.dockLineColor = dockLineColor;
@@ -118,7 +120,13 @@ namespace OpenRA.Mods.Common.Activities
 				foreach (var ndcm in notifyDockClientMoving)
 					ndcm.MovementCancelled(self);
 
-				// The dock explicitly chosen by the user is currently occupied. Wait and check again.
+				if (!explicitHost)
+				{
+					dockHost = null;
+					dockHostActor = null;
+				}
+
+				// The dock is currently occupied. Wait and check again.
 				QueueChild(new Wait(dockClient.Info.SearchForDockDelay));
 				return false;
 			}

@@ -89,7 +89,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		static CampaignKind selectedCampaign = CampaignKind.Allied;
 		static CampaignDifficulty selectedDifficulty = CampaignDifficulty.Normal;
 
-		readonly ModData modData;
 		readonly bool isYurisRevenge;
 		readonly ImageWidget flagWidget;
 		readonly LabelWidget nameLabel;
@@ -107,7 +106,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		[ObjectCreator.UseCtor]
 		public RA2CampaignLogic(Widget widget, ModData modData, Action onExit, Action<string> openMissionBrowser)
 		{
-			this.modData = modData;
 			isYurisRevenge = RA2ExpansionManager.IsYurisRevenge(modData);
 			if (isYurisRevenge && selectedCampaign == CampaignKind.BootCamp)
 				selectedCampaign = CampaignKind.Allied;
@@ -209,31 +207,51 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			RefreshDetails();
 		}
 
+		static bool ContainsWholeToken(string text, string[] tokens)
+		{
+			if (string.IsNullOrEmpty(text))
+				return false;
+
+			var i = 0;
+			while (i < text.Length)
+			{
+				while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+					i++;
+
+				var start = i;
+				while (i < text.Length && char.IsLetterOrDigit(text[i]))
+					i++;
+
+				if (i > start)
+				{
+					var word = text.AsSpan(start, i - start);
+					for (var t = 0; t < tokens.Length; t++)
+					{
+						if (word.Equals(tokens[t], StringComparison.OrdinalIgnoreCase))
+							return true;
+					}
+				}
+			}
+
+			return false;
+		}
+
 		static List<MapPreview> FilterCampaignMaps(IEnumerable<MapPreview> maps, string[] tokens)
 		{
 			return maps.Where(m =>
-			{
-				var title = m.Title ?? "";
-				var categories = string.Join(" ", m.Categories);
-				return tokens.Any(t =>
-					title.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-					categories.Contains(t, StringComparison.OrdinalIgnoreCase));
-			}).ToList();
+				ContainsWholeToken(m.Title, tokens) ||
+				m.Categories.Any(c => ContainsWholeToken(c, tokens))).ToList();
 		}
 
 		bool HasSelectedCampaignMissions()
 		{
-			return campaignMissions[selectedCampaign].Count > 0 || modData.Manifest.Missions.Length > 0;
+			return campaignMissions[selectedCampaign].Count > 0;
 		}
 
 		MapPreview GetSelectedCampaignFirstMission()
 		{
 			var matching = campaignMissions[selectedCampaign];
-			if (matching.Count > 0)
-				return matching[0];
-
-			return modData.MapCache.FirstOrDefault(p =>
-				p.Status == MapStatus.Available && p.Visibility.HasFlag(MapVisibility.MissionSelector));
+			return matching.Count > 0 ? matching[0] : null;
 		}
 
 		void SelectCampaign(CampaignKind campaign)

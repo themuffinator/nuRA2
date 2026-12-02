@@ -42,13 +42,19 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 				try
 				{
+					if (stream.Length - stream.Position < 4)
+						throw new InvalidDataException($"Truncated PAK header in `{filename}`.");
+
 					var offset = stream.ReadUInt32();
 					while (offset != 0)
 					{
 						var file = stream.ReadASCIIZ();
+						if (stream.Length - stream.Position < 4)
+							throw new InvalidDataException($"Truncated PAK entry `{file}` in `{filename}`.");
+
 						var next = stream.ReadUInt32();
 						var end = next == 0 ? (uint)stream.Length : next;
-						if (offset > stream.Length || end > stream.Length || end < offset)
+						if (offset > stream.Length || end > stream.Length || end < offset || end - offset > int.MaxValue)
 							throw new InvalidDataException($"Invalid PAK entry range ({offset}..{end}) in `{filename}`.");
 
 						var length = end - offset;

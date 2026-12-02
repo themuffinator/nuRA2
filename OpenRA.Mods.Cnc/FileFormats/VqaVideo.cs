@@ -65,6 +65,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		{
 			this.stream = stream;
 
+			if (stream.Length - stream.Position < 54)
+				throw new InvalidDataException("Invalid vqa (truncated header)");
+
 			// Decode FORM chunk
 			if (stream.ReadASCII(4) != "FORM")
 				throw new InvalidDataException("Invalid vqa (invalid FORM section)");
@@ -82,12 +85,14 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			blockWidth = stream.ReadUInt8();
 			blockHeight = stream.ReadUInt8();
-			if (blockWidth == 0 || blockHeight == 0)
-				throw new InvalidDataException($"Invalid vqa block dimensions ({blockWidth}x{blockHeight}).");
+			if (Width == 0 || Height == 0 || blockWidth == 0 || blockHeight == 0)
+				throw new InvalidDataException($"Invalid vqa dimensions ({Width}x{Height}, block {blockWidth}x{blockHeight}).");
 
 			Framerate = stream.ReadUInt8();
 			chunkBufferParts = stream.ReadUInt8();
 			blocks = new int2(Width / blockWidth, Height / blockHeight);
+			if (blocks.X <= 0 || blocks.Y <= 0)
+				throw new InvalidDataException($"Invalid vqa block grid ({blocks.X}x{blocks.Y}).");
 
 			numColors = stream.ReadUInt16();
 			stream.ReadUInt16(); // maxBlocks
@@ -127,6 +132,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				if (type[3] == 'F')
 				{
 					var jmp = int2.Swap(stream.ReadUInt32());
+					if (stream.Position + jmp > stream.Length - 4)
+						throw new InvalidDataException($"Invalid VQA header skip length {jmp}.");
+
 					stream.Seek(jmp, SeekOrigin.Current);
 					type = stream.ReadASCII(4);
 				}
@@ -138,6 +146,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			stream.ReadUInt16(); // unknown4
 
 			// Frame offsets
+			if (stream.Length - stream.Position < FrameCount * 4L)
+				throw new InvalidDataException("Invalid VQA frame offset table (truncated).");
+
 			offsets = new uint[FrameCount];
 			for (var i = 0; i < FrameCount; i++)
 			{
@@ -145,6 +156,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				if (offsets[i] > 0x40000000)
 					offsets[i] -= 0x40000000;
 				offsets[i] <<= 1;
+				if (offsets[i] > stream.Length)
+					throw new InvalidDataException($"Invalid VQA frame {i} offset {offsets[i]}.");
 			}
 
 			CollectAudioData();
@@ -181,17 +194,22 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				stream.Seek(offsets[i], SeekOrigin.Begin);
 				var end = (i < FrameCount - 1) ? offsets[i + 1] : stream.Length;
 
-				while (stream.Position < end)
+				while (stream.Position + 8 <= end)
 				{
 					var type = stream.ReadASCII(4);
 					if (type == "SN2J")
 					{
 						var jmp = int2.Swap(stream.ReadUInt32());
+						if (stream.Position + jmp > stream.Length - 8)
+							throw new InvalidDataException($"Invalid VQA SN2J jump length {jmp}.");
+
 						stream.Seek(jmp, SeekOrigin.Current);
 						type = stream.ReadASCII(4);
 					}
 
 					var length = int2.Swap(stream.ReadUInt32());
+					if (length > int.MaxValue || stream.Position + length > stream.Length)
+						throw new InvalidDataException($"Invalid VQA chunk `{type}` length {length}.");
 
 					switch (type)
 					{
@@ -217,14 +235,13 @@ namespace OpenRA.Mods.Cnc.FileFormats
 							compressed = type == "SND2";
 							break;
 						default:
-							if (length + stream.Position > stream.Length)
-								throw new NotSupportedException($"Vqa uses unknown Subtype: {type}");
 							stream.Position += length;
 							break;
 					}
 
 					// Chunks are aligned on even bytes; advance by a byte if the next one is null
-					if (stream.Peek() == 0) stream.ReadUInt8();
+					if (stream.Position < stream.Length && stream.Peek() == 0)
+						stream.ReadUInt8();
 				}
 			}
 
@@ -248,7 +265,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				adpcmIndex = 0;
 				var rightData = GetAudioData(compressed, audio2, ref adpcmIndex);
 
-				AudioData = new byte[rightData.Length + leftData.Length];
+				var samplePairs = Math.Min(leftData.Length, rightData.Length) / 2;
+				AudioData = new byte[samplePairs * 4];
 				var rightIndex = 0;
 				var leftIndex = 0;
 				for (var i = 0; i < AudioData.Length;)
@@ -366,7 +384,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 						if ((videoFlags & 0x10) == 16)
 						{
 							var p = 0;
-							for (var i = 0; i + 1 < decodeCount; i += 2)
+							for (var i = 0; i + 1 < decodeCount && p + 2 < cbf.Length; i += 2)
 							{
 								var packed = cbfBuffer[i + 1] << 8 | cbfBuffer[i];
 								/* 15      bit      0
@@ -403,6 +421,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 					// Palette
 					case "CPL0":
+						if (subchunkLength < numColors * 3)
+							throw new InvalidDataException($"VQA CPL0 palette length {subchunkLength} is smaller than {numColors * 3}.");
+
 						for (var i = 0; i < numColors; i++)
 						{
 							var r = (byte)(s.ReadUInt8() << 2);
@@ -413,6 +434,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 							paletteBytes[i * 4 + 2] = r;
 							paletteBytes[i * 4 + 3] = 255;
 						}
+
+						if (subchunkLength > numColors * 3)
+							s.Position += subchunkLength - numColors * 3;
 
 						break;
 
@@ -464,6 +488,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 							break;
 
 						// The first 3 bits of the short determine the type of instruction with the rest being one or two parameters.
+						if (p + 1 >= vtprSize)
+							throw new InvalidDataException("Truncated VQA HQ frame instruction stream.");
+
 						var val = (int)origData[p++];
 						val |= origData[p++] << 8;
 						var para_A = val & 0x1fff;
@@ -479,6 +506,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 								break;
 							case 2:
 								WriteBlock(para_B1, 1, ref x, ref y);
+								if (p + para_B2 > vtprSize)
+									throw new InvalidDataException("Truncated VQA HQ block list.");
+
 								for (var i = 0; i < para_B2; i++)
 									WriteBlock(origData[p++], 1, ref x, ref y);
 								break;
@@ -486,6 +516,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 								WriteBlock(para_A, 1, ref x, ref y);
 								break;
 							case 5:
+								if (p >= vtprSize)
+									throw new InvalidDataException("Truncated VQA HQ repeat count.");
+
 								WriteBlock(para_A, origData[p++], ref x, ref y);
 								break;
 							default:
@@ -512,7 +545,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 							for (var i = 0; i < blockWidth; i++)
 							{
 								var cbfi = (mod * 256 + px) * 8 + j * blockWidth + i;
+								if (mod != 0x0f && (cbf == null || cbfi >= cbf.Length))
+									throw new InvalidDataException($"VQA codebook index {cbfi} out of bounds.");
+
 								var colorIndex = (mod == 0x0f) ? px : cbf[cbfi];
+								if (colorIndex * 4 + 3 >= paletteBytes.Length)
+									throw new InvalidDataException($"VQA palette index {colorIndex} out of bounds.");
 
 								var pixelX = x * blockWidth + i;
 								var pixelY = y * blockHeight + j;
@@ -532,9 +570,16 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		void WriteBlock(int blockNumber, int count, ref int x, ref int y)
 		{
+			var blockBytes = blockHeight * blockWidth * 3;
 			for (var i = 0; i < count; i++)
 			{
-				var offset = blockNumber * blockHeight * blockWidth * 3;
+				if (y >= blocks.Y)
+					throw new InvalidDataException("VQA HQ block write exceeds frame height.");
+
+				var offset = blockNumber * blockBytes;
+				if (offset < 0 || offset + blockBytes > cbf.Length)
+					throw new InvalidDataException($"VQA HQ block offset {offset} out of bounds.");
+
 				for (var by = 0; by < blockHeight; by++)
 					for (var bx = 0; bx < blockWidth; bx++)
 					{
@@ -555,7 +600,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					x = 0;
 					y++;
 					if (y >= blocks.Y && i != count - 1)
-						throw new IndexOutOfRangeException();
+						throw new InvalidDataException("VQA HQ block run exceeds frame bounds.");
 				}
 			}
 		}

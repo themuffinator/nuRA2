@@ -30,15 +30,27 @@ namespace OpenRA.Mods.RA2.Graphics
 		public RA2TilesetSpecificSpriteSequence(SpriteCache cache, ISpriteSequenceLoader loader, string image, string sequence, MiniYaml data, MiniYaml defaults)
 			: base(cache, loader, image, sequence, data, defaults) { }
 
+		static string[] GetFallbackTilesets(string tileset)
+		{
+			return tileset.ToUpperInvariant() switch
+			{
+				"URBANN" => ["URBAN", "TEMPERATE"],
+				"DESERT" => ["TEMPERATE", "URBAN"],
+				"LUNAR" => ["TEMPERATE", "SNOW"],
+				_ => []
+			};
+		}
+
 		static string ResolveEffectiveTileset(string tileset, MiniYaml data, MiniYaml defaults)
 		{
 			if (string.IsNullOrEmpty(tileset))
 				return tileset;
 
-			var node = data.NodeWithKeyOrDefault("TilesetFilenames")
-				?? defaults.NodeWithKeyOrDefault("TilesetFilenames")
-				?? data.NodeWithKeyOrDefault("TilesetFilenamesPattern")
-				?? defaults.NodeWithKeyOrDefault("TilesetFilenamesPattern");
+			// Match TilesetSpecificSpriteSequence.ParseFilenames precedence: TilesetFilenamesPattern before TilesetFilenames
+			var node = data.NodeWithKeyOrDefault("TilesetFilenamesPattern")
+				?? defaults.NodeWithKeyOrDefault("TilesetFilenamesPattern")
+				?? data.NodeWithKeyOrDefault("TilesetFilenames")
+				?? defaults.NodeWithKeyOrDefault("TilesetFilenames");
 
 			if (node == null)
 				return tileset;
@@ -46,15 +58,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			if (node.Value.NodeWithKeyOrDefault(tileset) != null)
 				return tileset;
 
-			string[] fallbacks = tileset.ToUpperInvariant() switch
-			{
-				"URBANN" => ["URBAN", "TEMPERATE"],
-				"DESERT" => ["TEMPERATE", "URBAN"],
-				"LUNAR" => ["TEMPERATE", "SNOW"],
-				_ => []
-			};
-
-			foreach (var candidate in fallbacks)
+			foreach (var candidate in GetFallbackTilesets(tileset))
 			{
 				if (node.Value.NodeWithKeyOrDefault(candidate) != null)
 					return candidate;
@@ -72,19 +76,21 @@ namespace OpenRA.Mods.RA2.Graphics
 		protected override System.Collections.Generic.IEnumerable<ReservationInfo> ParseCombineFilenames(
 			ModData modData, string tileset, ImmutableArray<int> frames, MiniYaml data)
 		{
+			if (string.IsNullOrEmpty(tileset))
+				return base.ParseCombineFilenames(modData, tileset, frames, data);
+
 			var effectiveTileset = tileset;
 			var node = data.NodeWithKeyOrDefault("TilesetFilenames");
 			if (node != null && node.Value.NodeWithKeyOrDefault(tileset) == null)
 			{
-				string[] fallbacks = tileset.ToUpperInvariant() switch
+				foreach (var candidate in GetFallbackTilesets(tileset))
 				{
-					"URBANN" => ["URBAN", "TEMPERATE"],
-					"DESERT" => ["TEMPERATE", "URBAN"],
-					"LUNAR" => ["TEMPERATE", "SNOW"],
-					_ => []
-				};
-
-				effectiveTileset = fallbacks.FirstOrDefault(c => node.Value.NodeWithKeyOrDefault(c) != null) ?? tileset;
+					if (node.Value.NodeWithKeyOrDefault(candidate) != null)
+					{
+						effectiveTileset = candidate;
+						break;
+					}
+				}
 			}
 
 			return base.ParseCombineFilenames(modData, effectiveTileset, frames, data);

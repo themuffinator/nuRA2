@@ -52,7 +52,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			var resources = newOwner.PlayerActor.Trait<PlayerResources>();
 			var amount = resources.ChangeCash(info.Amount);
-			if (!info.ShowTicks && amount != 0)
+			if (!info.ShowTicks || amount == 0)
 				return;
 
 			self.World.AddFrameEndTask(w => w.Add(

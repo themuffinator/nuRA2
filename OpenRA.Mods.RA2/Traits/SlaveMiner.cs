@@ -37,7 +37,7 @@ namespace OpenRA.Mods.RA2.Traits
 	}
 
 	public sealed class SlaveMiner : ConditionalTrait<SlaveMinerInfo>, ITick,
-		INotifyAddedToWorld, INotifyRemovedFromWorld, INotifyKilled, INotifyOwnerChanged, ISync
+		INotifyAddedToWorld, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing, ISync
 	{
 		readonly List<Actor> slaves = [];
 
@@ -49,6 +49,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public IReadOnlyList<Actor> Slaves => slaves;
 
+		bool initialized;
 		bool wasKilled;
 
 		public SlaveMiner(SlaveMinerInfo info)
@@ -56,12 +57,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyAddedToWorld.AddedToWorld(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (initialized || IsTraitDisabled)
 				return;
 
+			initialized = true;
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || !self.IsInWorld)
+				if (w.Disposing || IsTraitDisabled || self.IsDead || self.Disposed || !self.IsInWorld)
 					return;
 
 				while (slaves.Count < Info.MaxSlaves)
@@ -156,7 +158,10 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
 			wasKilled = true;
-			var liberator = e.Attacker != null && !e.Attacker.Disposed && e.Attacker.Owner != self.Owner && !e.Attacker.Owner.NonCombatant
+			var liberator = e.Attacker != null && !e.Attacker.Disposed
+				&& self.Owner.RelationshipWith(e.Attacker.Owner) == PlayerRelationship.Enemy
+				&& !e.Attacker.Owner.NonCombatant
+				&& e.Attacker.Owner.WinState != WinState.Lost
 				? e.Attacker.Owner
 				: null;
 
@@ -172,17 +177,23 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
+		void INotifyActorDisposing.Disposing(Actor self)
 		{
-			// When undeploying back into mobile SMIN (not killed), pack active Slaves cleanly back inside.
-			if (wasKilled)
+			// When undeploying back into mobile SMIN, selling, or temporally erasing (not killed), pack/dispose active Slaves cleanly.
+			if (wasKilled || slaves.Count == 0)
 				return;
 
 			var currentSlaves = slaves.ToArray();
 			slaves.Clear();
 
-			self.World.AddFrameEndTask(_ =>
+			if (self.World.Disposing)
+				return;
+
+			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing)
+					return;
+
 				foreach (var slave in currentSlaves)
 				{
 					if (!slave.IsDead && !slave.Disposed)

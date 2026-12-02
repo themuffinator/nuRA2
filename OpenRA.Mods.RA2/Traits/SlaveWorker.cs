@@ -37,7 +37,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new SlaveWorker(this); }
 	}
 
-	public sealed class SlaveWorker : ITick, INotifyKilled, ISync
+	public sealed class SlaveWorker : ITick, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing, ISync
 	{
 		enum State { Idle, MovingToResource, Mining, Returning, Freed }
 
@@ -60,6 +60,8 @@ namespace OpenRA.Mods.RA2.Traits
 		int freedToken = Actor.InvalidConditionToken;
 
 		public bool IsFreed => state == State.Freed;
+
+		[VerifySync]
 		public Actor ParentMiner { get; private set; }
 
 		public SlaveWorker(SlaveWorkerInfo info)
@@ -77,6 +79,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void FreeSlave(Actor self, Player liberator)
 		{
+			parentTrait?.UnlinkSlave(self);
 			ParentMiner = null;
 			parentTrait = null;
 			state = State.Freed;
@@ -95,14 +98,18 @@ namespace OpenRA.Mods.RA2.Traits
 			if (self.IsDead || !self.IsInWorld || state == State.Freed)
 				return;
 
-			if (ParentMiner == null || ParentMiner.IsDead || ParentMiner.Disposed || !ParentMiner.IsInWorld)
+			if (ParentMiner == null || ParentMiner.IsDead || ParentMiner.Disposed || !ParentMiner.IsInWorld || ParentMiner.Owner != self.Owner)
 			{
 				FreeSlave(self, null);
 				return;
 			}
 
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return;
+
 			var mobile = self.TraitOrDefault<Mobile>();
-			if (mobile == null)
+			if (mobile == null || mobile.IsTraitDisabled || mobile.IsTraitPaused)
 				return;
 
 			switch (state)
@@ -217,7 +224,18 @@ namespace OpenRA.Mods.RA2.Traits
 			return found;
 		}
 
+		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
+		{
+			if (state != State.Freed && ParentMiner != null && ParentMiner.Owner != newOwner)
+				FreeSlave(self, null);
+		}
+
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
+		{
+			parentTrait?.UnlinkSlave(self);
+		}
+
+		void INotifyActorDisposing.Disposing(Actor self)
 		{
 			parentTrait?.UnlinkSlave(self);
 		}

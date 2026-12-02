@@ -111,8 +111,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IsCorrectCargoType(Actor target)
 		{
-			var cargo = target.Trait<Cargo>();
-			return !cargo.IsTraitDisabled && cargo.Info.Types.Contains(Info.CargoType);
+			var cargo = target.TraitOrDefault<Cargo>();
+			return cargo != null && !cargo.IsTraitDisabled && cargo.Info.Types.Contains(Info.CargoType);
 		}
 
 		bool CanEnter(Cargo cargo)
@@ -175,6 +175,9 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var targetActor = order.Target.Actor;
+			if (!self.Owner.IsAlliedWith(targetActor.Owner))
+				return;
+
 			if (!CanEnter(targetActor))
 				return;
 

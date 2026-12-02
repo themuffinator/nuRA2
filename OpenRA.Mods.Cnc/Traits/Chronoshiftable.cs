@@ -120,7 +120,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public virtual bool Teleport(Actor self, CPos targetLocation, int duration, bool killCargo, Actor chronosphere)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || self.Disposed || !self.IsInWorld)
 				return false;
 
 			// Some things appear chronoshiftable, but instead they just die.
@@ -161,7 +161,7 @@ namespace OpenRA.Mods.Cnc.Traits
 				return 0f;
 
 			// Otherwise an empty bar is rendered all the time
-			if (ReturnTicks == 0 || !self.Owner.IsAlliedWith(self.World.RenderPlayer))
+			if (ReturnTicks <= 0 || duration <= 0 || !self.Owner.IsAlliedWith(self.World.RenderPlayer))
 				return 0f;
 
 			return (float)ReturnTicks / duration;

@@ -244,22 +244,26 @@ namespace OpenRA.Mods.Common.Traits
 			if (currentTarget == null)
 				return;
 
+			var targetToCancel = currentTarget;
+			var managerToCancel = currentTargetManager;
+
 			foreach (var w in progressWatchers)
-				w.Update(self, self, target, 0, 0);
+				w.Update(self, self, targetToCancel, 0, 0);
 
-			if (targetManager != null)
-				foreach (var w in targetManager.progressWatchers)
-					w.Update(target, self, target, 0, 0);
+			if (managerToCancel != null)
+				foreach (var w in managerToCancel.progressWatchers)
+					w.Update(targetToCancel, self, targetToCancel, 0, 0);
 
-			if (capturingToken != Actor.InvalidConditionToken)
+			if (capturingToken != Actor.InvalidConditionToken && !self.Disposed)
 				capturingToken = self.RevokeCondition(capturingToken);
 
-			if (targetManager != null)
+			if (managerToCancel != null)
 			{
-				if (targetManager.beingCapturedToken != Actor.InvalidConditionToken)
-					targetManager.beingCapturedToken = target.RevokeCondition(targetManager.beingCapturedToken);
-
-				targetManager.currentCaptors.Remove(self);
+				managerToCancel.currentCaptors.Remove(self);
+				if (managerToCancel.currentCaptors.Count == 0
+					&& managerToCancel.beingCapturedToken != Actor.InvalidConditionToken
+					&& !targetToCancel.Disposed)
+					managerToCancel.beingCapturedToken = targetToCancel.RevokeCondition(managerToCancel.beingCapturedToken);
 			}
 
 			currentTarget = null;
@@ -272,7 +276,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// TryCapture is not called once the captor starts entering the target
 			// so we continue ticking the progress watchers ourself
-			if (!enteringCurrentTarget)
+			if (!enteringCurrentTarget || currentTarget == null || currentTarget.Disposed || currentTargetManager == null)
 				return;
 
 			if (currentTargetDelay < currentTargetTotal)
@@ -287,7 +291,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IDisableEnemyAutoTarget.DisableEnemyAutoTarget(Actor self, Actor attacker)
 		{
-			return info.PreventsAutoTarget && currentCaptors.Any(attacker.AppearsFriendlyTo);
+			if (!info.PreventsAutoTarget || currentCaptors.Count == 0)
+				return false;
+
+			foreach (var captor in currentCaptors)
+				if (attacker.AppearsFriendlyTo(captor))
+					return true;
+
+			return false;
 		}
 	}
 }

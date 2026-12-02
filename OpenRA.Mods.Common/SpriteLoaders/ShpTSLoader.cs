@@ -40,13 +40,16 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 				var height = s.ReadUInt16();
 
 				// Pad the dimensions to an even number to avoid issues with half-integer offsets
-				var dataWidth = width;
-				var dataHeight = height;
+				var dataWidth = (int)width;
+				var dataHeight = (int)height;
 				if (dataWidth % 2 == 1)
 					dataWidth++;
 
 				if (dataHeight % 2 == 1)
 					dataHeight++;
+
+				if (dataWidth > 16384 || dataHeight > 16384)
+					throw new InvalidDataException($"Invalid SHP TS frame dimensions ({dataWidth}x{dataHeight}).");
 
 				Offset = new Vector2(x + (dataWidth - frameSize.Width) / 2, y + (dataHeight - frameSize.Height) / 2);
 				Size = new Size(dataWidth, dataHeight);
@@ -56,9 +59,10 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 				s.Position += 11;
 				FileOffset = s.ReadUInt32();
 
+				var pixelCount = checked(dataWidth * dataHeight);
 				if (FileOffset == 0)
 				{
-					Data = dataWidth > 0 && dataHeight > 0 ? new byte[dataWidth * dataHeight] : [];
+					Data = pixelCount > 0 ? new byte[pixelCount] : [];
 					return;
 				}
 
@@ -70,18 +74,24 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 				var start = s.Position;
 				s.Position = framePos;
 
-				Data = new byte[dataWidth * dataHeight];
+				Data = new byte[pixelCount];
 
 				if (Format == 3)
 				{
 					// Format 3 provides RLE-zero compressed scanlines
 					for (var j = 0; j < height; j++)
 					{
+						if (s.Length - s.Position < 2)
+							throw new InvalidDataException("Unexpected end of stream in SHP TS Format 3 scanline header.");
+
 						var rawLength = s.ReadUInt16();
 						if (rawLength < 2)
 							throw new InvalidDataException($"Invalid SHP TS scanline length {rawLength}.");
 
 						var length = rawLength - 2;
+						if (s.Length - s.Position < length)
+							throw new InvalidDataException($"SHP TS scanline length {length} exceeds remaining stream bytes.");
+
 						if (scratch.Length < length)
 							scratch = new byte[length];
 
@@ -98,6 +108,9 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 						int length;
 						if (Format == 2)
 						{
+							if (s.Length - s.Position < 2)
+								throw new InvalidDataException("Unexpected end of stream in SHP TS Format 2 scanline header.");
+
 							var rawLength = s.ReadUInt16();
 							if (rawLength < 2)
 								throw new InvalidDataException($"Invalid SHP TS scanline length {rawLength}.");
@@ -107,8 +120,8 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 						else
 							length = width;
 
-						if (length > dataWidth)
-							throw new InvalidDataException($"SHP TS scanline length {length} exceeds frame width {dataWidth}.");
+						if (length > dataWidth || s.Length - s.Position < length)
+							throw new InvalidDataException($"SHP TS scanline length {length} exceeds frame width {dataWidth} or stream length.");
 
 						s.ReadBytes(Data, dataWidth * j, length);
 					}
@@ -152,9 +165,12 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 					if ((w == 0 || h == 0) && type == 0)
 						return false;
 
+					if (++f >= imageCount || s.Length - s.Position < 19)
+						break;
+
 					s.Position += 19;
 				}
-				while (w == 0 && h == 0 && ++f < imageCount);
+				while (w == 0 && h == 0);
 
 				return f == imageCount || type < 4;
 			}

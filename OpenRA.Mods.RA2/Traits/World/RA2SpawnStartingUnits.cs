@@ -71,6 +71,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Engineer actor granted for capturing Oil Derricks in Megawealth mode.")]
 		public readonly string MegawealthEngineerActor = "engineer";
 
+		[Desc("Optional Yuri Engineer actor granted for Yuri faction in Megawealth mode when present in rules.")]
+		public readonly string MegawealthYuriEngineerActor = "yengineer";
+
 		[ActorReference]
 		[Desc("Scout unit granted in Land Rush mode (matching retail mpduel.ini Attack Dogs).")]
 		public readonly string LandRushScoutActor = "dog";
@@ -169,7 +172,7 @@ namespace OpenRA.Mods.RA2.Traits
 					SpawnSecondaryMcv(w, p, extraMcv.ToLowerInvariant(), homeLocations, unitGroup.BaseActorFacing, pathFinder, locomotorsByName);
 			}
 
-			var supportActors = BuildSupportActorList(unitGroup, spawnClass, mode);
+			var supportActors = BuildSupportActorList(w, p, unitGroup, spawnClass, mode);
 			if (supportActors.Count == 0)
 				return;
 
@@ -219,7 +222,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		List<string> BuildSupportActorList(StartingUnitsInfo unitGroup, string spawnClass, RA2SkirmishMode mode)
+		List<string> BuildSupportActorList(World w, Player p, StartingUnitsInfo unitGroup, string spawnClass, RA2SkirmishMode mode)
 		{
 			if (mode == RA2SkirmishMode.LandRush)
 			{
@@ -240,7 +243,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var list = new List<string>(unitGroup.SupportActors);
 
-			if (mode == RA2SkirmishMode.Megawealth && !string.IsNullOrEmpty(info.MegawealthEngineerActor))
+			var isYuri = info.YuriFactions.Contains(p.Faction.InternalName);
+			var engineerActor = isYuri && !string.IsNullOrEmpty(info.MegawealthYuriEngineerActor)
+				&& w.Map.Rules.Actors.ContainsKey(info.MegawealthYuriEngineerActor.ToLowerInvariant())
+				? info.MegawealthYuriEngineerActor
+				: info.MegawealthEngineerActor;
+
+			if (mode == RA2SkirmishMode.Megawealth && !string.IsNullOrEmpty(engineerActor))
 			{
 				// Retail mpmw.ini: Engineers are enabled in multiplayer starting forces for Oil Derrick capture.
 				var desiredEngineers = spawnClass.ToLowerInvariant() switch
@@ -251,9 +260,11 @@ namespace OpenRA.Mods.RA2.Traits
 					_ => 1
 				};
 
-				var existingEngineers = list.Count(a => a.Equals(info.MegawealthEngineerActor, StringComparison.OrdinalIgnoreCase));
+				var existingEngineers = list.Count(a =>
+					(!string.IsNullOrEmpty(info.MegawealthEngineerActor) && a.Equals(info.MegawealthEngineerActor, StringComparison.OrdinalIgnoreCase))
+					|| (!string.IsNullOrEmpty(info.MegawealthYuriEngineerActor) && a.Equals(info.MegawealthYuriEngineerActor, StringComparison.OrdinalIgnoreCase)));
 				for (var i = existingEngineers; i < desiredEngineers; i++)
-					list.Add(info.MegawealthEngineerActor);
+					list.Add(engineerActor);
 			}
 
 			return list;

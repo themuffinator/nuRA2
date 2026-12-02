@@ -37,7 +37,7 @@ namespace OpenRA.Mods.Common.Activities
 
 			// Make sure we can still enter the transport
 			// (but not before, because this may stop the actor in the middle of nowhere)
-			if (enterCargo == null || enterCargo.IsTraitDisabled || !passenger.Reserve(self, enterCargo))
+			if (!targetActor.AppearsFriendlyTo(self) || enterCargo == null || enterCargo.IsTraitDisabled || !passenger.Reserve(self, enterCargo))
 			{
 				Cancel(self, true);
 				return false;
@@ -51,7 +51,9 @@ namespace OpenRA.Mods.Common.Activities
 
 		protected override void TickInner(Actor self, in Target target, bool targetIsDeadOrHiddenActor)
 		{
-			if (enterCargo != null && enterCargo.IsTraitDisabled)
+			if (enterActor != null && !enterActor.AppearsFriendlyTo(self))
+				Cancel(self, true);
+			else if (enterCargo != null && enterCargo.IsTraitDisabled)
 				Cancel(self, true);
 		}
 
@@ -59,12 +61,12 @@ namespace OpenRA.Mods.Common.Activities
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead)
+				if (self.IsDead || !self.IsInWorld)
 					return;
 
-				// Make sure the target hasn't changed while entering
-				// OnEnterComplete is only called if targetActor is alive
-				if (targetActor != enterActor)
+				// Make sure the target hasn't changed, died, been captured, or been disabled while entering
+				if (targetActor != enterActor || enterActor == null || enterActor.IsDead || !enterActor.IsInWorld
+					|| !enterActor.AppearsFriendlyTo(self) || enterCargo == null || enterCargo.IsTraitDisabled)
 					return;
 
 				if (!enterCargo.CanLoad(self))

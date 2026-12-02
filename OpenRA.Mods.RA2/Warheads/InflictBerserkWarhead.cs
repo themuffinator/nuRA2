@@ -10,6 +10,7 @@
 #endregion
 
 using OpenRA.GameRules;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Traits;
@@ -35,15 +36,33 @@ namespace OpenRA.Mods.RA2.Warheads
 				return;
 
 			var world = firedBy.World;
+			var probe = new Damage(1);
 			foreach (var actor in world.FindActorsInCircle(target.CenterPosition, Range))
 			{
-				if (actor == firedBy || actor.IsDead || actor.Disposed)
+				if (actor == firedBy || actor.IsDead || actor.Disposed || !actor.IsInWorld)
 					continue;
 
 				if (!AffectsAllies && firedBy.Owner.RelationshipWith(actor.Owner) == PlayerRelationship.Ally)
 					continue;
 
 				if (!IsValidAgainst(actor, firedBy))
+					continue;
+
+				var temporal = actor.TraitOrDefault<TemporalErasable>();
+				if (temporal != null && temporal.IsFrozen)
+					continue;
+
+				var invulnerable = false;
+				foreach (var mod in actor.TraitsImplementing<IDamageModifier>())
+				{
+					if (mod.GetDamageModifier(firedBy, probe) <= 0)
+					{
+						invulnerable = true;
+						break;
+					}
+				}
+
+				if (invulnerable)
 					continue;
 
 				var berserkable = actor.TraitOrDefault<Berserkable>();

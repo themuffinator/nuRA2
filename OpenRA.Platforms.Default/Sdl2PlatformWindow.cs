@@ -400,24 +400,32 @@ namespace OpenRA.Platforms.Default
 				Console.WriteLine($"Using window scale {windowScale:F2}");
 			}
 
-			// Run graphics rendering on a dedicated thread.
-			// The calling thread will then have more time to process other tasks, since rendering happens in parallel.
-			// If the calling thread is the main game thread, this means it can run more logic and render ticks.
-			// This is disabled when running in windowed mode on Windows (breaks minimize/restore)
-			// and on macOS (moving the window triggers SDL_GL_GetDrawableSize on the main thread, racing the GL thread).
-			if ((Platform.CurrentPlatform == PlatformType.Windows || Platform.CurrentPlatform == PlatformType.OSX) && windowMode == WindowMode.Windowed)
+			try
 			{
-				var ctx = new Sdl2GraphicsContext(this);
-				ctx.InitializeOpenGL();
-				Context = ctx;
+				// Run graphics rendering on a dedicated thread.
+				// The calling thread will then have more time to process other tasks, since rendering happens in parallel.
+				// If the calling thread is the main game thread, this means it can run more logic and render ticks.
+				// This is disabled when running in windowed mode on Windows (breaks minimize/restore)
+				// and on macOS (moving the window triggers SDL_GL_GetDrawableSize on the main thread, racing the GL thread).
+				if ((Platform.CurrentPlatform == PlatformType.Windows || Platform.CurrentPlatform == PlatformType.OSX) && windowMode == WindowMode.Windowed)
+				{
+					var ctx = new Sdl2GraphicsContext(this);
+					ctx.InitializeOpenGL();
+					Context = ctx;
+				}
+				else
+					Context = new ThreadedGraphicsContext(new Sdl2GraphicsContext(this), vertexBatchSize, indexBatchSize);
+
+				Context.SetVSyncEnabled(Game.Settings.Graphics.VSync);
+
+				SDL.SDL_SetModState(SDL.SDL_Keymod.KMOD_NONE);
+				input = new Sdl2Input();
 			}
-			else
-				Context = new ThreadedGraphicsContext(new Sdl2GraphicsContext(this), vertexBatchSize, indexBatchSize);
-
-			Context.SetVSyncEnabled(Game.Settings.Graphics.VSync);
-
-			SDL.SDL_SetModState(SDL.SDL_Keymod.KMOD_NONE);
-			input = new Sdl2Input();
+			catch
+			{
+				Dispose();
+				throw;
+			}
 		}
 
 		static byte[] ScalePixelData(byte[] data, Size size, float scale, int2 hotspot, out Size scaledSize, out int2 scaledHotspot)
@@ -529,30 +537,49 @@ namespace OpenRA.Platforms.Default
 
 		internal void WindowSizeChanged()
 		{
+			if (disposed || window == IntPtr.Zero)
+				return;
+
+			var flags = (SDL.SDL_WindowFlags)SDL.SDL_GetWindowFlags(window);
+			if ((flags & SDL.SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0)
+				return;
+
+			if (Context is ThreadedGraphicsContext threadedContext)
+				threadedContext.Sync();
+
 			// The ratio between pixels and points can change when moving between displays in OSX
 			// We need to recalculate our scale to account for the potential change in the actual rendered area
 			if (Platform.CurrentPlatform == PlatformType.OSX)
 			{
+				SDL.SDL_GetWindowSize(Window, out var winW, out var winH);
 				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
 
-				if (width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height))
+				if (width > 0 && height > 0 && winW > 0 && winH > 0)
 				{
-					float oldScale;
-					Size oldEffective;
-					Size newEffective;
-					lock (syncObject)
+					var newScale = width * 1f / winW;
+					var scaleChanged = Math.Abs(newScale - windowScale) > 0.01f;
+					var sizeChanged = width != SurfaceSize.Width || height != SurfaceSize.Height || winW != windowSize.Width || winH != windowSize.Height;
+					if (scaleChanged || sizeChanged)
 					{
-						oldScale = windowScale;
-						oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
-						surfaceSize = new Size(width, height);
-						if (windowSize.Width > 0)
-							windowScale = width * 1f / windowSize.Width;
-						newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
-					}
+						float oldScale;
+						Size oldEffective;
+						Size newEffective;
+						lock (syncObject)
+						{
+							oldScale = windowScale;
+							oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
+							windowSize = new Size(winW, winH);
+							surfaceSize = new Size(width, height);
+							windowScale = newScale;
+							newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
+						}
 
-					OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
-					if (oldEffective != newEffective)
-						OnWindowSizeChanged(oldEffective, newEffective);
+						if (scaleChanged)
+							OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+
+						if (oldEffective != newEffective || sizeChanged)
+							OnWindowSizeChanged(oldEffective, newEffective);
+					}
 				}
 			}
 			else if (Platform.CurrentPlatform == PlatformType.Windows)
@@ -676,6 +703,9 @@ namespace OpenRA.Platforms.Default
 
 			if (windowMode == WindowMode.Windowed)
 			{
+				if ((currentFlags & (SDL.SDL_WindowFlags.SDL_WINDOW_MAXIMIZED | SDL.SDL_WindowFlags.SDL_WINDOW_MINIMIZED)) != 0)
+					SDL.SDL_RestoreWindow(window);
+
 				SDL.SDL_SetWindowBordered(window, SDL.SDL_bool.SDL_TRUE);
 
 				var reqW = requestEffectiveWindowSize.Width > 0 ? requestEffectiveWindowSize.Width : 1024;
@@ -716,6 +746,7 @@ namespace OpenRA.Platforms.Default
 				if (SDL.SDL_SetWindowFullscreen(window, (uint)SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
 				{
 					Log.Write("graphics", $"Failed to enter pseudo-fullscreen: {SDL.SDL_GetError()}");
+					SyncActualWindowMode();
 					return false;
 				}
 			}
@@ -751,6 +782,7 @@ namespace OpenRA.Platforms.Default
 				if (SDL.SDL_SetWindowFullscreen(window, (uint)SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
 				{
 					Log.Write("graphics", $"Failed to enter fullscreen: {SDL.SDL_GetError()}");
+					SyncActualWindowMode();
 					return false;
 				}
 			}
@@ -822,6 +854,20 @@ namespace OpenRA.Platforms.Default
 				OnWindowSizeChanged(oldEffective, newEffective);
 
 			return true;
+		}
+
+		void SyncActualWindowMode()
+		{
+			var flags = (SDL.SDL_WindowFlags)SDL.SDL_GetWindowFlags(window);
+			lock (syncObject)
+			{
+				if ((flags & SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP)
+					currentWindowMode = WindowMode.PseudoFullscreen;
+				else if ((flags & SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
+					currentWindowMode = WindowMode.Fullscreen;
+				else
+					currentWindowMode = WindowMode.Windowed;
+			}
 		}
 
 		public void Dispose()

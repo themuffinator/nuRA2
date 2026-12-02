@@ -20,7 +20,6 @@ namespace OpenRA.Mods.Common.Activities
 	{
 		readonly IHealth health;
 		readonly SellableInfo sellableInfo;
-		readonly PlayerResources playerResources;
 		readonly bool showTicks;
 
 		public Sell(Actor self, bool showTicks)
@@ -28,7 +27,6 @@ namespace OpenRA.Mods.Common.Activities
 			this.showTicks = showTicks;
 			health = self.TraitOrDefault<IHealth>();
 			sellableInfo = self.Info.TraitInfo<SellableInfo>();
-			playerResources = self.Owner.PlayerActor.Trait<PlayerResources>();
 			IsInterruptible = false;
 		}
 
@@ -38,8 +36,9 @@ namespace OpenRA.Mods.Common.Activities
 
 			// Cast to long to avoid overflow when multiplying by the health
 			var hp = health != null ? health.HP : 1L;
-			var maxHP = health != null ? health.MaxHP : 1L;
+			var maxHP = health != null && health.MaxHP > 0 ? health.MaxHP : 1L;
 			var refund = (int)(sellValue * sellableInfo.RefundPercent * hp / (100 * maxHP));
+			var playerResources = self.Owner.PlayerActor.Trait<PlayerResources>();
 			refund = playerResources.ChangeCash(refund);
 
 			foreach (var ns in self.TraitsImplementing<INotifySold>())

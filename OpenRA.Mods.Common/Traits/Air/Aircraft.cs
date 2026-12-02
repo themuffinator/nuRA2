@@ -538,7 +538,10 @@ namespace OpenRA.Mods.Common.Traits
 				return new WVec(1024, 0, 0).Rotate(rot);
 			}
 
-			return d * 1024 * 8 / (int)distSq;
+			return new WVec(
+				(int)(d.X * 8192L / distSq),
+				(int)(d.Y * 8192L / distSq),
+				(int)(d.Z * 8192L / distSq));
 		}
 
 		public Actor GetActorBelow()
@@ -787,7 +790,8 @@ namespace OpenRA.Mods.Common.Traits
 		// Changes position, but not altitude
 		public void SetPosition(Actor self, CPos cell, SubCell subCell = SubCell.Any)
 		{
-			SetPosition(self, self.World.Map.CenterOfCell(cell) + new WVec(0, 0, CenterPosition.Z));
+			var altitude = self.World.Map.DistanceAboveTerrain(CenterPosition);
+			SetPosition(self, self.World.Map.CenterOfCell(cell) + new WVec(0, 0, altitude.Length));
 		}
 
 		public void SetPosition(Actor self, WPos pos)

@@ -112,20 +112,20 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void Rewind(int id)
 		{
-			while (undoStack.Peek().Id != id)
+			while (HasUndos() && undoStack.Peek().Id != id)
 				Undo();
 		}
 
 		public void Forward(int id)
 		{
-			while (undoStack.Peek().Id != id)
+			while (HasRedos() && (undoStack.Count == 0 || undoStack.Peek().Id != id))
 				Redo();
 		}
 
 		public bool HasUnsavedItems()
 		{
 			// Modified and last action isn't the OpenMapAction (+ no redos)
-			return Modified && !(undoStack.Peek().Action is OpenMapAction && !HasRedos());
+			return Modified && !(undoStack.Count > 0 && undoStack.Peek().Action is OpenMapAction && !HasRedos());
 		}
 	}
 

@@ -240,6 +240,12 @@ namespace OpenRA.Mods.Common.Widgets
 			OnMouseDown = other.OnMouseDown;
 		}
 
+		public override void OnLayoutRecalculated()
+		{
+			if (Game.Renderer != null)
+				Bounds = new WidgetBounds(0, 0, Game.Renderer.Resolution.Width, Game.Renderer.Resolution.Height);
+		}
+
 		public override bool HandleMouseInput(MouseInput mi)
 		{
 			if (mi.Event == MouseInputEvent.Move)

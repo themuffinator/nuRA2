@@ -446,7 +446,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			Console.WriteLine(dest + " saved.");
 		}
 
-		static void UnpackLZO(byte[] src, byte[] dest)
+		static uint UnpackLZO(byte[] src, byte[] dest)
 		{
 			var srcOffset = 0U;
 			var destOffset = 0U;
@@ -456,13 +456,15 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var srcLength = BitConverter.ToUInt16(src, (int)srcOffset);
 				var destLength = (uint)BitConverter.ToUInt16(src, (int)srcOffset + 2);
 				srcOffset += 4;
-				if (srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length)
+				if (srcLength == 0 || destLength == 0 || srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length)
 					break;
 
 				LZOCompression.DecodeInto(src, srcOffset, srcLength, dest, destOffset, ref destLength);
 				srcOffset += srcLength;
 				destOffset += destLength;
 			}
+
+			return destOffset;
 		}
 
 		static void UnpackLCW(byte[] src, byte[] dest, byte[] temp)
@@ -475,7 +477,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var srcLength = BitConverter.ToUInt16(src, srcOffset);
 				var destLength = BitConverter.ToUInt16(src, srcOffset + 2);
 				srcOffset += 4;
-				if (srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length || destLength > temp.Length)
+				if (srcLength == 0 || destLength == 0 || srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length || destLength > temp.Length)
 					break;
 
 				LCWCompression.DecodeInto(src, temp, srcOffset);
@@ -488,16 +490,22 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 		static void ReadTiles(Map map, IniFile file, int2 fullSize)
 		{
 			var terrainInfo = (ITemplatedTerrainInfo)Game.ModData.DefaultTerrainInfo[map.Tileset];
-			var mapSection = file.GetSection("IsoMapPack5");
+			var mapSection = file.GetSection("IsoMapPack5", true);
+			if (mapSection == null || !mapSection.Any())
+				throw new InvalidDataException("Map is missing required [IsoMapPack5] section.");
 
 			var data = Convert.FromBase64String(string.Concat(mapSection.Select(kvp => kvp.Value)));
-			var cells = (fullSize.X * 2 - 1) * fullSize.Y;
-			var lzoPackSize = cells * 11 + 4; // last 4 bytes contains a lzo pack header saying no more data is left
-			var isoMapPack = new byte[lzoPackSize];
-			UnpackLZO(data, isoMapPack);
+			var cellsLong = ((long)fullSize.X * 2 - 1) * fullSize.Y;
+			var lzoPackSizeLong = cellsLong * 11 + 4;
+			if (cellsLong <= 0 || lzoPackSizeLong > 64 * 1024 * 1024)
+				throw new InvalidDataException($"Invalid IsoMapPack5 dimensions: {fullSize.X}x{fullSize.Y}.");
 
-			using var mf = new MemoryStream(isoMapPack);
-			for (var i = 0; i < cells; i++)
+			var isoMapPack = new byte[(int)lzoPackSizeLong];
+			var decodedBytes = UnpackLZO(data, isoMapPack);
+			var decodedCells = (int)Math.Min(cellsLong, decodedBytes / 11);
+
+			using var mf = new MemoryStream(isoMapPack, 0, decodedCells * 11, writable: false);
+			for (var i = 0; i < decodedCells; i++)
 			{
 				var rx = mf.ReadUInt16();
 				var ry = mf.ReadUInt16();
@@ -658,7 +666,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 					continue;
 				}
 
-				var ar = new ActorReference((!int.TryParse(kv.Key, out var wpindex) || wpindex > 7) ? "waypoint" : "mpspawn")
+				var ar = new ActorReference((!int.TryParse(kv.Key, out var wpindex) || wpindex < 0 || wpindex > 7) ? "waypoint" : "mpspawn")
 				{
 					new LocationInit(cell),
 					new OwnerInit("Neutral")
@@ -724,10 +732,19 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				if (ReplaceActors.TryGetValue(name, out var replacedName))
 					name = replacedName;
 
-				var health = short.Parse(entries[2], System.Globalization.CultureInfo.InvariantCulture);
-				var rx = int.Parse(entries[3], System.Globalization.CultureInfo.InvariantCulture);
-				var ry = int.Parse(entries[4], System.Globalization.CultureInfo.InvariantCulture);
-				var facing = (byte)(224 - byte.Parse(entries[type == "Infantry" ? 7 : 5], System.Globalization.CultureInfo.InvariantCulture));
+				var invariant = System.Globalization.CultureInfo.InvariantCulture;
+				const System.Globalization.NumberStyles IntStyle = System.Globalization.NumberStyles.Integer;
+				if (!int.TryParse(entries[2], IntStyle, invariant, out var health)
+					|| !int.TryParse(entries[3], IntStyle, invariant, out var rx)
+					|| !int.TryParse(entries[4], IntStyle, invariant, out var ry)
+					|| !int.TryParse(entries[type == "Infantry" ? 7 : 5], IntStyle, invariant, out var rawFacing))
+				{
+					Console.WriteLine($"Ignoring malformed {type} entry `{kv.Key}`: `{kv.Value}`");
+					continue;
+				}
+
+				health = Math.Clamp(health, 1, 256);
+				var facing = (byte)((224 - rawFacing) & 0xFF);
 
 				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
 				if (!map.Tiles.Contains(cell))
@@ -745,11 +762,14 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				if (type == "Infantry")
 				{
 					var subcell = 0;
-					switch (byte.Parse(entries[5], System.Globalization.CultureInfo.InvariantCulture))
+					if (int.TryParse(entries[5], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var rawSubcell))
 					{
-						case 2: subcell = 3; break;
-						case 3: subcell = 1; break;
-						case 4: subcell = 2; break;
+						switch (rawSubcell)
+						{
+							case 2: subcell = 3; break;
+							case 3: subcell = 1; break;
+							case 4: subcell = 2; break;
+						}
 					}
 
 					if (subcell != 0)

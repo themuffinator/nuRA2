@@ -39,25 +39,15 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		public const string OrderName = "EnterGrinder";
 
+		readonly IOrderTargeter[] orders;
+
 		public Grindable(GrindableInfo info)
-			: base(info) { }
-
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
+			: base(info)
 		{
-			get
-			{
-				if (IsTraitDisabled)
-					yield break;
-
-				yield return new EnterAlliedActorTargeter<GrinderInfo>(
-					OrderName,
-					5,
-					Info.EnterCursor,
-					Info.EnterBlockedCursor,
-					(target, _) => CanEnter(target),
-					_ => true);
-			}
+			orders = [new EnterGrinderOrderTargeter(info)];
 		}
+
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -67,10 +57,34 @@ namespace OpenRA.Mods.RA2.Traits
 			return new Order(order.OrderID, self, target, queued);
 		}
 
-		static bool CanEnter(Actor target)
+		sealed class EnterGrinderOrderTargeter : UnitOrderTargeter
 		{
-			var grinder = target.TraitOrDefault<Grinder>();
-			return grinder != null && !grinder.IsTraitDisabled;
+			readonly GrindableInfo info;
+
+			public EnterGrinderOrderTargeter(GrindableInfo info)
+				: base(OrderName, 5, info.EnterCursor, targetEnemyUnits: false, targetAllyUnits: true)
+			{
+				this.info = info;
+				ForceAttack = false;
+			}
+
+			public override bool CanTargetActor(Actor self, Actor target, TargetModifiers modifiers, ref string cursor)
+			{
+				if (target.Owner != self.Owner)
+					return false;
+
+				var grinder = target.TraitOrDefault<Grinder>();
+				if (grinder == null)
+					return false;
+
+				cursor = grinder.CanAccept(target, self) ? info.EnterCursor : info.EnterBlockedCursor;
+				return true;
+			}
+
+			public override bool CanTargetFrozenActor(Actor self, FrozenActor target, TargetModifiers modifiers, ref string cursor)
+			{
+				return false;
+			}
 		}
 
 		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)

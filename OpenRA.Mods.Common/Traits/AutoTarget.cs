@@ -216,7 +216,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString == "SetUnitStance" && Info.EnableStances)
+			if (order.OrderString == "SetUnitStance" && Info.EnableStances && order.ExtraData <= (uint)UnitStance.AttackAnything)
 				SetStance(self, (UnitStance)order.ExtraData);
 		}
 
@@ -230,7 +230,7 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var attacker = e.Attacker;
-			if (attacker.Disposed)
+			if (attacker == null || attacker.Disposed)
 				return;
 
 			// Don't change targets when there is a target overriding auto-targeting
@@ -512,10 +512,12 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var target = Target.FromActor(actor);
-				ConsiderCandidate(target, actor.Owner, targetTypes);
+				var effectiveOwner = actor.EffectiveOwner;
+				var apparentOwner = effectiveOwner != null && effectiveOwner.Disguised ? effectiveOwner.Owner : actor.Owner;
+				ConsiderCandidate(target, apparentOwner, targetTypes);
 			}
 
-			if (allowMove || ab.Info.TargetFrozenActors)
+			if ((allowMove || ab.Info.TargetFrozenActors) && selfOwner.FrozenActorLayer != null)
 			{
 				var isBot = selfOwner.IsBot;
 				foreach (var frozen in selfOwner.FrozenActorLayer.FrozenActorsInCircle(self.World, selfPos, scanRange))

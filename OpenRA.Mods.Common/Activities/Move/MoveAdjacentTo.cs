@@ -115,26 +115,34 @@ namespace OpenRA.Mods.Common.Activities
 		protected readonly List<CPos> SearchCells = [];
 
 		protected int searchCellsTick = -1;
+		BlockedByActor searchCellsCheck;
+		bool searchCellsAtDestination;
 
 		protected virtual (bool AlreadyAtDestination, List<CPos> Path) CalculatePathToTarget(Actor self, BlockedByActor check)
 		{
-			// PERF: Assume that candidate cells don't change within a tick to avoid repeated queries
-			// when Move enumerates different BlockedByActor values.
-			if (searchCellsTick != self.World.WorldTick)
+			// PERF: Assume that candidate cells don't change within a tick for the same BlockedByActor level.
+			if (searchCellsTick != self.World.WorldTick || searchCellsCheck != check)
 			{
 				SearchCells.Clear();
 				searchCellsTick = self.World.WorldTick;
+				searchCellsCheck = check;
+				searchCellsAtDestination = false;
 				foreach (var cell in Util.AdjacentCells(self.World, Target))
 				{
-					if (Mobile.CanStayInCell(cell) && Mobile.CanEnterCell(cell))
+					if (Mobile.CanStayInCell(cell) && Mobile.CanEnterCell(cell, check: check))
 					{
 						if (cell == self.Location)
+						{
+							searchCellsAtDestination = true;
 							return (true, PathFinder.NoPath);
+						}
 
 						SearchCells.Add(cell);
 					}
 				}
 			}
+			else if (searchCellsAtDestination)
+				return (true, PathFinder.NoPath);
 
 			if (SearchCells.Count == 0)
 				return (false, PathFinder.NoPath);

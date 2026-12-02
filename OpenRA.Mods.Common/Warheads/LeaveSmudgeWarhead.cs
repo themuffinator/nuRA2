@@ -12,7 +12,6 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -39,7 +38,7 @@ namespace OpenRA.Mods.Common.Warheads
 			var firedBy = args.SourceActor;
 			var world = firedBy.World;
 
-			if (Chance < world.LocalRandom.Next(100))
+			if (Chance <= world.LocalRandom.Next(100))
 				return;
 
 			var pos = target.CenterPosition;
@@ -49,7 +48,7 @@ namespace OpenRA.Mods.Common.Warheads
 				return;
 
 			var targetTile = world.Map.CellContaining(pos);
-			var smudgeLayers = world.WorldActor.TraitsImplementing<SmudgeLayer>().ToDictionary(x => x.Info.Type);
+			var smudgeLayers = world.WorldActor.TraitsImplementing<SmudgeLayer>();
 
 			var minRange = (Size.Length > 1 && Size[1] > 0) ? Size[1] : 0;
 			var allCells = world.Map.FindTilesInAnnulus(targetTile, minRange, Size[0]);
@@ -57,15 +56,43 @@ namespace OpenRA.Mods.Common.Warheads
 			// Draw the smudges:
 			foreach (var sc in allCells)
 			{
-				var smudgeType = world.Map.GetTerrainInfo(sc).AcceptsSmudgeType.FirstOrDefault(SmudgeType.Contains);
+				string smudgeType = null;
+				foreach (var accepted in world.Map.GetTerrainInfo(sc).AcceptsSmudgeType)
+				{
+					if (SmudgeType.Contains(accepted))
+					{
+						smudgeType = accepted;
+						break;
+					}
+				}
+
 				if (smudgeType == null)
 					continue;
 
-				var cellActors = world.ActorMap.GetActorsAt(sc);
-				if (cellActors.Any(a => !IsValidAgainst(a, firedBy)))
+				var blocked = false;
+				foreach (var a in world.ActorMap.GetActorsAt(sc))
+				{
+					if (!IsValidAgainst(a, firedBy))
+					{
+						blocked = true;
+						break;
+					}
+				}
+
+				if (blocked)
 					continue;
 
-				if (!smudgeLayers.TryGetValue(smudgeType, out var smudgeLayer))
+				SmudgeLayer smudgeLayer = null;
+				foreach (var layer in smudgeLayers)
+				{
+					if (layer.Info.Type == smudgeType)
+					{
+						smudgeLayer = layer;
+						break;
+					}
+				}
+
+				if (smudgeLayer == null)
 					throw new NotImplementedException($"Unknown smudge type `{smudgeType}`");
 
 				smudgeLayer.AddSmudge(sc);

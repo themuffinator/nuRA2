@@ -934,27 +934,90 @@ namespace OpenRA
 			return t;
 		}
 
+		static readonly ConcurrentDictionary<(Type TargetType, string Key), (string Name, Type MemberType, Action<object, object> Setter)?>
+			FieldOrPropertySetterCache = new();
+
+		static Action<object, object> CompilePropertySetter(PropertyInfo prop)
+		{
+			var setMethod = prop.GetSetMethod(true);
+			if (setMethod == null)
+				return (target, value) => prop.SetValue(target, value, null);
+
+			var declaringType = prop.DeclaringType;
+			if (declaringType == null || declaringType.IsValueType)
+				return (target, value) => setMethod.Invoke(target, [value]);
+
+			var dm = new DynamicMethod(
+				"Set_" + declaringType.Name + "_" + prop.Name,
+				typeof(void),
+				[typeof(object), typeof(object)],
+				declaringType.Module,
+				skipVisibility: true);
+			var il = dm.GetILGenerator();
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Castclass, declaringType);
+			il.Emit(OpCodes.Ldarg_1);
+			if (prop.PropertyType.IsValueType)
+				il.Emit(OpCodes.Unbox_Any, prop.PropertyType);
+			else
+				il.Emit(OpCodes.Castclass, prop.PropertyType);
+			il.Emit(setMethod.IsVirtual ? OpCodes.Callvirt : OpCodes.Call, setMethod);
+			il.Emit(OpCodes.Ret);
+			return dm.CreateDelegate<Action<object, object>>();
+		}
+
 		public static void LoadFieldOrProperty(object target, string key, string value)
 		{
 			const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
 			key = key.Trim();
 
-			var field = target.GetType().GetField(key, Flags);
-			if (field != null)
+			var member = FieldOrPropertySetterCache.GetOrAdd((target.GetType(), key), static k =>
 			{
-				field.SetValue(target, GetValue(field.Name, field.FieldType, new YamlValue(value)));
-				return;
-			}
+				var field = k.TargetType.GetField(k.Key, Flags);
+				if (field != null)
+					return (field.Name, field.FieldType, CompileFieldOrPropertySetter(field));
 
-			var prop = target.GetType().GetProperty(key, Flags);
-			if (prop != null)
+				var prop = k.TargetType.GetProperty(k.Key, Flags);
+				if (prop != null)
+					return (prop.Name, prop.PropertyType, CompilePropertySetter(prop));
+
+				return null;
+			});
+
+			if (member.HasValue)
 			{
-				prop.SetValue(target, GetValue(prop.Name, prop.PropertyType, new YamlValue(value)), null);
+				var (memberName, memberType, setter) = member.Value;
+				setter(target, GetValue(memberName, memberType, new YamlValue(value)));
 				return;
 			}
 
 			UnknownFieldAction(key);
+		}
+
+		static Action<object, object> CompileFieldOrPropertySetter(FieldInfo field)
+		{
+			var declaringType = field.DeclaringType;
+			if (declaringType == null || declaringType.IsValueType)
+				return field.SetValue;
+
+			var dm = new DynamicMethod(
+				"Set_" + declaringType.Name + "_" + field.Name,
+				typeof(void),
+				[typeof(object), typeof(object)],
+				declaringType.Module,
+				skipVisibility: true);
+			var il = dm.GetILGenerator();
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Castclass, declaringType);
+			il.Emit(OpCodes.Ldarg_1);
+			if (field.FieldType.IsValueType)
+				il.Emit(OpCodes.Unbox_Any, field.FieldType);
+			else
+				il.Emit(OpCodes.Castclass, field.FieldType);
+			il.Emit(OpCodes.Stfld, field);
+			il.Emit(OpCodes.Ret);
+			return dm.CreateDelegate<Action<object, object>>();
 		}
 
 		public static T GetValue<T>(string field, string value)

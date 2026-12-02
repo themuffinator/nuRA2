@@ -56,6 +56,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public int ExcessPower => PowerProvided - PowerDrained;
 
+		[VerifySync]
 		public int PowerOutageRemainingTicks { get; private set; }
 		public int PowerOutageTotalTicks { get; private set; }
 		public bool PlayLowPowerNotification { get; set; }
@@ -92,7 +93,11 @@ namespace OpenRA.Mods.Common.Traits
 			// Old is 0 if a is not in powerDrain
 			powerDrain.TryGetValue(a, out var old);
 
-			var amount = a.TraitsImplementing<Power>().Where(t => !t.IsTraitDisabled).Sum(p => p.GetEnabledPower());
+			var amount = 0;
+			foreach (var t in a.TraitsImplementing<Power>())
+				if (!t.IsTraitDisabled)
+					amount += t.GetEnabledPower();
+
 			powerDrain[a] = amount;
 
 			if (amount == old || devMode.UnlimitedPower)
@@ -196,7 +201,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void TriggerPowerOutage(int totalTicks)
 		{
-			PowerOutageTotalTicks = PowerOutageRemainingTicks = totalTicks;
+			if (totalTicks <= 0)
+			{
+				PowerOutageTotalTicks = 0;
+				PowerOutageRemainingTicks = 0;
+			}
+			else if (totalTicks > PowerOutageRemainingTicks)
+			{
+				PowerOutageTotalTicks = totalTicks;
+				PowerOutageRemainingTicks = totalTicks;
+			}
+
 			UpdatePowerOutageActors();
 		}
 

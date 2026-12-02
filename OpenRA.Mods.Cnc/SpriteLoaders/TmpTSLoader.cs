@@ -65,11 +65,13 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 					var bounds = new Rectangle(0, 0, size.Width, size.Height);
 					if ((flags & 0x01) != 0)
 					{
-						if (extraWidth < 0 || extraHeight < 0)
+						if (extraWidth < 0 || extraHeight < 0 || extraWidth > 4096 || extraHeight > 4096)
 							throw new InvalidDataException($"Invalid TMP TS extra bounds ({extraWidth}x{extraHeight}).");
 
 						var extraBounds = new Rectangle(extraX, extraY, extraWidth, extraHeight);
 						bounds = Rectangle.Union(bounds, extraBounds);
+						if (bounds.Width <= 0 || bounds.Height <= 0 || bounds.Width > 8192 || bounds.Height > 8192)
+							throw new InvalidDataException($"Invalid TMP TS combined frame bounds ({bounds.Width}x{bounds.Height}).");
 
 						Offset = new Vector2(bounds.X + 0.5f * (bounds.Width - size.Width), bounds.Y + 0.5f * (bounds.Height - size.Height));
 						Size = new Size(bounds.Width, bounds.Height);
@@ -89,6 +91,9 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 						return;
 
 					var extraCount = checked(extraWidth * extraHeight);
+					if (s.Length - s.Position < extraCount * 2L)
+						throw new InvalidDataException($"TMP TS extra data ({extraCount * 2L} bytes) exceeds remaining stream bytes.");
+
 					if (scratch.Length < extraCount)
 						scratch = new byte[extraCount];
 
@@ -136,7 +141,11 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 			for (var j = 0; j < size.Height; j++)
 			{
 				var start = (j - frameBounds.Y) * frameBounds.Width + (size.Width - width) / 2 - frameBounds.X;
-				s.ReadBytes(data, start, width);
+				if (width < 0 || start < 0 || start + width > data.Length || s.Length - s.Position < width)
+					throw new InvalidDataException($"Invalid TMP TS scanline unpack range (row={j}, start={start}, width={width}).");
+
+				if (width > 0)
+					s.ReadBytes(data, start, width);
 
 				width += (j < size.Height / 2 - 1 ? 1 : -1) * 4;
 			}

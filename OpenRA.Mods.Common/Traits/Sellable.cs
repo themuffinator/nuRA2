@@ -56,6 +56,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Actor self;
 		readonly Lazy<IHealth> health;
 		readonly SellableInfo info;
+		bool selling;
 
 		public Sellable(Actor self, SellableInfo info)
 			: base(info)
@@ -73,9 +74,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void Sell(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || selling || self.Disposed)
 				return;
 
+			selling = true;
 			self.CancelActivity();
 
 			foreach (var s in info.SellSounds)
@@ -99,7 +101,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool IsTooltipVisible(Player forPlayer)
 		{
-			if (info.ShowTooltipText && !IsTraitDisabled && self.World.OrderGenerator is SellOrderGenerator)
+			if (info.ShowTooltipText && !IsTraitDisabled && !selling && self.World.OrderGenerator is SellOrderGenerator)
 				return forPlayer == self.Owner;
 			return false;
 		}
@@ -111,8 +113,9 @@ namespace OpenRA.Mods.Common.Traits
 				var sellValue = self.GetSellValue();
 
 				// Cast to long to avoid overflow when multiplying by the health
-				var hp = health != null ? health.Value.HP : 1L;
-				var maxHP = health != null ? health.Value.MaxHP : 1L;
+				var h = health.Value;
+				var hp = h != null ? h.HP : 1L;
+				var maxHP = h != null && h.MaxHP > 0 ? h.MaxHP : 1L;
 				var refund = (int)(sellValue * info.RefundPercent * hp / (100 * maxHP));
 
 				return "Refund: $" + refund;

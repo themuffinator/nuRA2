@@ -31,11 +31,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Engineer actor type requested when neutral Tech Buildings or Oil Derricks are available.")]
 		public readonly string EngineerType = "engineer";
 
-		[ActorReference]
+		[Desc("Optional Yuri Engineer actor type requested by Yuri faction when neutral Tech Buildings or Oil Derricks are available.")]
+		public readonly string YuriEngineerType = "yengineer";
+
 		[Desc("Neutral tech structure types that motivate training Engineers.")]
 		public readonly FrozenSet<string> TechBuildingTypes = new HashSet<string>
 		{
-			"caoild", "caairp", "cahosp", "cathosp", "caoutp"
+			"caoild", "caairp", "cahosp", "cathosp", "caoutp", "caslab", "camach", "capowr"
 		}.ToFrozenSet();
 
 		[Desc("Maximum number of Engineers to request during standard modes when neutral Tech Buildings exist.")]
@@ -137,7 +139,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void ManageTechEngineers(IBot bot)
 		{
-			if (string.IsNullOrEmpty(Info.EngineerType) || Info.TechBuildingTypes.Count == 0)
+			if ((string.IsNullOrEmpty(Info.EngineerType) && string.IsNullOrEmpty(Info.YuriEngineerType)) || Info.TechBuildingTypes.Count == 0)
 				return;
 
 			var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
@@ -149,37 +151,63 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (desiredEngineers <= 0)
 				return;
 
-			var hasNeutralTech = world.ActorsHavingTrait<Capturable>()
-				.Any(a => !a.IsDead && a.IsInWorld && a.Owner.NonCombatant && Info.TechBuildingTypes.Contains(a.Info.Name));
+			var hasNeutralTech = false;
+			foreach (var a in world.ActorsHavingTrait<Capturable>())
+			{
+				if (!a.IsDead && a.IsInWorld && a.Owner.NonCombatant && Info.TechBuildingTypes.Contains(a.Info.Name))
+				{
+					hasNeutralTech = true;
+					break;
+				}
+			}
 
 			if (!hasNeutralTech)
 				return;
 
-			var currentEngineers = world.ActorsHavingTrait<Captures>()
-				.Count(a => a.Owner == player && !a.IsDead && a.Info.Name == Info.EngineerType);
+			var currentEngineers = 0;
+			foreach (var a in world.ActorsHavingTrait<Captures>())
+			{
+				if (a.Owner == player && !a.IsDead && (a.Info.Name == Info.EngineerType || a.Info.Name == Info.YuriEngineerType))
+					currentEngineers++;
+			}
 
-			var requested = unitBuilder.RequestedProductionCount(bot, Info.EngineerType);
+			var requested = (!string.IsNullOrEmpty(Info.EngineerType) ? unitBuilder.RequestedProductionCount(bot, Info.EngineerType) : 0)
+				+ (!string.IsNullOrEmpty(Info.YuriEngineerType) && Info.YuriEngineerType != Info.EngineerType
+					? unitBuilder.RequestedProductionCount(bot, Info.YuriEngineerType)
+					: 0);
 			if (currentEngineers + requested >= desiredEngineers)
 				return;
 
-			// Verify we have an active Infantry queue that can build engineers
+			// Verify we have an active Infantry queue that can build either standard or Yuri engineers
 			var queues = AIUtils.FindQueuesByCategory(player)["Infantry"];
-			if (queues.Any(q => q.BuildableItems().Any(b => b.Name == Info.EngineerType)))
-				unitBuilder.RequestUnitProduction(bot, Info.EngineerType);
+			foreach (var q in queues)
+			{
+				foreach (var b in q.BuildableItems())
+				{
+					if ((!string.IsNullOrEmpty(Info.EngineerType) && b.Name == Info.EngineerType)
+						|| (!string.IsNullOrEmpty(Info.YuriEngineerType) && b.Name == Info.YuriEngineerType))
+					{
+						unitBuilder.RequestUnitProduction(bot, b.Name);
+						return;
+					}
+				}
+			}
 		}
 
 		void ManageDesolatorDeployment(IBot bot)
 		{
-			var desolators = world.ActorsWithTrait<GrantConditionOnDeploy>()
-				.Where(tp => tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld && tp.Actor.Info.Name == "deso")
-				.ToList();
-
 			var enemyRange = WDist.FromCells(6);
 			var friendlySafeRangeSq = WDist.FromCells(4).LengthSquared;
-			foreach (var tp in desolators)
+			foreach (var tp in world.ActorsWithTrait<GrantConditionOnDeploy>())
 			{
 				var actor = tp.Actor;
 				var deploy = tp.Trait;
+				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld || actor.Info.Name != "deso")
+					continue;
+
+				if (deploy.IsTraitDisabled || deploy.IsTraitPaused)
+					continue;
+
 				var enemyGroundNearby = false;
 				var friendlyInfantryTooClose = false;
 				var actorPos = actor.CenterPosition;
@@ -216,19 +244,30 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		{
 			var center = baseCenter != CPos.Zero ? baseCenter : player.HomeLocation;
 			var basePos = world.Map.CenterOfCell(center);
+			var baseRangeSq = WDist.FromCells(16).LengthSquared;
+			var enemyRange = WDist.FromCells(6);
 
-			var gis = world.ActorsWithTrait<GrantConditionOnDeploy>()
-				.Where(tp => tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld && tp.Actor.Info.Name == "e1")
-				.ToList();
-
-			foreach (var tp in gis)
+			foreach (var tp in world.ActorsWithTrait<GrantConditionOnDeploy>())
 			{
 				var actor = tp.Actor;
 				var deploy = tp.Trait;
-				var nearBase = (actor.CenterPosition - basePos).HorizontalLengthSquared <= WDist.FromCells(16).LengthSquared;
-				var enemyInRange = world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(6))
-					.Any(a => !a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
-						&& a.Info.HasTraitInfo<ITargetableInfo>() && !a.Info.HasTraitInfo<AircraftInfo>());
+				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld || actor.Info.Name != "e1")
+					continue;
+
+				if (deploy.IsTraitDisabled || deploy.IsTraitPaused)
+					continue;
+
+				var nearBase = (actor.CenterPosition - basePos).HorizontalLengthSquared <= baseRangeSq;
+				var enemyInRange = false;
+				foreach (var a in world.FindActorsInCircle(actor.CenterPosition, enemyRange))
+				{
+					if (!a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+						&& a.Info.HasTraitInfo<ITargetableInfo>() && !a.Info.HasTraitInfo<AircraftInfo>())
+					{
+						enemyInRange = true;
+						break;
+					}
+				}
 
 				if (deploy.DeployState == DeployState.Undeployed && nearBase && actor.IsIdle && enemyInRange)
 					bot.QueueOrder(new Order("GrantConditionOnDeploy", actor, false) { SuppressVisualFeedback = true });

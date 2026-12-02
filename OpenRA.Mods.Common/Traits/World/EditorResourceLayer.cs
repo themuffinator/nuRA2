@@ -84,7 +84,7 @@ namespace OpenRA.Mods.Common.Traits
 		ResourceLayerContents IResourceLayer.GetResource(CPos cell) { return Tiles.Contains(cell) ? Tiles[cell] : default; }
 		byte IResourceLayer.GetMaxDensity(string resourceType)
 		{
-			return info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo) ? resourceInfo.MaxDensity : (byte)0;
+			return resourceType != null && info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo) ? resourceInfo.MaxDensity : (byte)0;
 		}
 
 		bool IResourceLayer.CanAddResource(string resourceType, CPos cell, byte amount) { return CanAddResource(resourceType, cell, amount); }
@@ -201,7 +201,9 @@ namespace OpenRA.Mods.Common.Traits
 		protected virtual byte CalculateCellDensity(ResourceLayerContents contents, CPos cell)
 		{
 			var resources = Map.Resources;
-			if (contents.Type == null || !info.ResourceTypes.TryGetValue(contents.Type, out var resourceInfo) || resources[cell].Type != resourceInfo.ResourceIndex)
+			if (contents.Type == null || !resources.Contains(cell)
+				|| !info.ResourceTypes.TryGetValue(contents.Type, out var resourceInfo)
+				|| resources[cell].Type != resourceInfo.ResourceIndex)
 				return 0;
 
 			if (!info.RecalculateResourceDensity)
@@ -225,7 +227,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual bool AllowResourceAt(string resourceType, CPos cell)
 		{
-			if (!Map.Ramp.Contains(cell) || Map.Ramp[cell] != 0)
+			if (!Map.Ramp.Contains(cell) || !Map.Tiles.Contains(cell) || Map.Ramp[cell] != 0)
 				return false;
 
 			if (!info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))
@@ -297,6 +299,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void ClearResources(CPos cell)
 		{
+			if (!Map.Resources.Contains(cell))
+				return;
+
 			Map.Resources[cell] = default;
 		}
 

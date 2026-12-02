@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -43,19 +42,36 @@ namespace OpenRA.Mods.Common.Warheads
 			{
 				if (target.Type != TargetType.Actor)
 				{
-					var activeShapes = a.TraitsImplementing<HitShape>().Where(Exts.IsTraitEnabled).ToList();
-					if (activeShapes.Count > 0
-						? !activeShapes.Any(s => s.DistanceFromEdge(a, pos) <= Range)
-						: (a.CenterPosition - pos).LengthSquared > Range.LengthSquared)
+					var hasActiveShape = false;
+					var inRange = false;
+					foreach (var tp in a.EnabledTargetablePositions)
+					{
+						if (tp is HitShape s)
+						{
+							hasActiveShape = true;
+							if (s.DistanceFromEdge(a, pos) <= Range)
+							{
+								inRange = true;
+								break;
+							}
+						}
+					}
+
+					if (hasActiveShape ? !inRange : (a.CenterPosition - pos).LengthSquared > Range.LengthSquared)
 						continue;
 				}
 
 				if (!IsValidAgainst(a, firedBy))
 					continue;
 
-				a.TraitsImplementing<ExternalCondition>()
-					.FirstOrDefault(t => t.Info.Condition == Condition && t.CanGrantCondition(firedBy))
-					?.GrantCondition(a, firedBy, Duration);
+				foreach (var t in a.TraitsImplementing<ExternalCondition>())
+				{
+					if (t.Info.Condition == Condition && t.CanGrantCondition(firedBy))
+					{
+						t.GrantCondition(a, firedBy, Duration);
+						break;
+					}
+				}
 			}
 		}
 	}

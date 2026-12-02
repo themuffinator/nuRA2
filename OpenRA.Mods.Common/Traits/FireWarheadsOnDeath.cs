@@ -114,7 +114,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (IsTraitDisabled || !self.IsInWorld)
 				return;
 
-			if (self.World.SharedRandom.Next(100) > Info.Chance)
+			if (self.World.SharedRandom.Next(100) >= Info.Chance)
 				return;
 
 			if (!Info.DeathTypes.IsEmpty && !e.Damage.DamageTypes.Overlaps(Info.DeathTypes))
@@ -145,7 +145,7 @@ namespace OpenRA.Mods.Common.Traits
 			switch (Info.DamageSource)
 			{
 				case DamageSource.Killer:
-					return e.Attacker;
+					return e.Attacker ?? self;
 				case DamageSource.Self:
 					return self;
 				case DamageSource.Parent:
@@ -163,7 +163,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (armaments.Length == 0)
 				return Info.WeaponInfo;
-			else if (self.World.SharedRandom.Next(100) > Info.LoadedChance)
+			else if (self.World.SharedRandom.Next(100) >= Info.LoadedChance)
 				return Info.EmptyWeaponInfo;
 
 			// PERF: Avoid LINQ.

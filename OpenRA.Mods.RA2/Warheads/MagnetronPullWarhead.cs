@@ -9,9 +9,11 @@
  */
 #endregion
 
+using System;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
+using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -39,15 +41,24 @@ namespace OpenRA.Mods.RA2.Warheads
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
 			var firedBy = args.SourceActor;
-			if (firedBy == null || firedBy.Disposed || target.Type != TargetType.Actor || target.Actor == null)
+			if (firedBy == null || firedBy.Disposed || !firedBy.IsInWorld || target.Type != TargetType.Actor || target.Actor == null)
 				return;
 
 			var victim = target.Actor;
 			if (victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
 				return;
 
+			var temporal = victim.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return;
+
+			var probe = new Damage(1, DamageTypes);
+			foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(firedBy, probe) <= 0)
+					return;
+
 			var mobile = victim.TraitOrDefault<Mobile>();
-			if (mobile == null || mobile.IsImmovable)
+			if (mobile == null || mobile.IsImmovable || mobile.IsTraitDisabled || mobile.IsTraitPaused)
 				return;
 
 			var world = firedBy.World;
@@ -56,19 +67,28 @@ namespace OpenRA.Mods.RA2.Warheads
 
 			if (horizDist <= StopDistance.Length)
 			{
-				victim.InflictDamage(firedBy, new Damage(DropDamage, DamageTypes));
+				if (DropDamage > 0)
+					victim.InflictDamage(firedBy, new Damage(DropDamage, DamageTypes));
 				return;
 			}
 
-			var step = System.Math.Min(PullStep.Length, horizDist - StopDistance.Length);
-			var destPos = victim.CenterPosition + new WVec(delta.X * step / horizDist, delta.Y * step / horizDist, 0);
+			var step = Math.Min(PullStep.Length, horizDist - StopDistance.Length);
+			var destPos = victim.CenterPosition + new WVec((int)((long)delta.X * step / horizDist), (int)((long)delta.Y * step / horizDist), 0);
 			var destCell = world.Map.CellContaining(destPos);
 
 			if (!world.Map.Contains(destCell))
 				return;
 
+			// Preserve elevated-bridge layer if the destination tile supports a custom movement layer passable by this unit
+			if (victim.Location.Layer != 0)
+			{
+				var layeredCell = new CPos(destCell.X, destCell.Y, victim.Location.Layer);
+				if (mobile.CanEnterCell(layeredCell, check: BlockedByActor.None))
+					destCell = layeredCell;
+			}
+
 			var terrainType = world.Map.GetTerrainInfo(destCell).Type;
-			if (terrainType == "Water" && !mobile.CanEnterCell(destCell))
+			if (destCell.Layer == 0 && terrainType == "Water" && !mobile.CanEnterCell(destCell, check: BlockedByActor.None))
 			{
 				victim.CancelActivity();
 				victim.InflictDamage(firedBy, new Damage(WaterDropDamage, DamageTypes));
@@ -78,7 +98,21 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (mobile.CanEnterCell(destCell))
 			{
 				victim.CancelActivity();
-				mobile.SetPosition(victim, destCell);
+				var targetCell = destCell;
+				world.AddFrameEndTask(w =>
+				{
+					if (w.Disposing || victim.IsDead || victim.Disposed || !victim.IsInWorld)
+						return;
+
+					if (mobile.IsImmovable || mobile.IsTraitDisabled || mobile.IsTraitPaused)
+						return;
+
+					if (mobile.CanEnterCell(targetCell))
+					{
+						mobile.SetPosition(victim, targetCell);
+						victim.Generation++;
+					}
+				});
 			}
 
 			if (DropDamage > 0)

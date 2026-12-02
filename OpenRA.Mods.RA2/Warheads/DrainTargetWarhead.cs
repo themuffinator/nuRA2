@@ -9,10 +9,11 @@
  */
 #endregion
 
-using System.Linq;
+using System;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
+using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -47,20 +48,42 @@ namespace OpenRA.Mods.RA2.Warheads
 				return;
 
 			var victim = target.Actor;
-			if (victim.IsDead || victim.Disposed || !IsValidAgainst(victim, firedBy))
+			if (victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
 				return;
 
 			if (firedBy.Owner.RelationshipWith(victim.Owner) == PlayerRelationship.Ally)
 				return;
 
+			var temporal = victim.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return;
+
+			var probe = new Damage(1);
+			foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(firedBy, probe) <= 0)
+					return;
+
 			var targetTypes = victim.GetEnabledTargetTypes();
 
-			// 1. Drain power plant -> blackout victim's power grid
-			var powerTraits = victim.TraitsImplementing<Power>();
-			if (powerTraits.Any(p => !p.IsTraitDisabled && p.Info.Amount > 0))
+			// 1. Drain power plant -> sustain blackout on victim's power grid (even when Power trait is already disabled by outage)
+			if (PowerOutageDuration > 0)
 			{
-				var powerManager = victim.Owner.PlayerActor.TraitOrDefault<PowerManager>();
-				powerManager?.TriggerPowerOutage(PowerOutageDuration);
+				var isPowerPlant = false;
+				foreach (var p in victim.TraitsImplementing<Power>())
+				{
+					if (p.Info.Amount > 0)
+					{
+						isPowerPlant = true;
+						break;
+					}
+				}
+
+				if (isPowerPlant)
+				{
+					var powerManager = victim.Owner.PlayerActor.TraitOrDefault<PowerManager>();
+					if (powerManager != null && PowerOutageDuration > powerManager.PowerOutageRemainingTicks)
+						powerManager.TriggerPowerOutage(PowerOutageDuration);
+				}
 			}
 
 			// 2. Drain refinery -> steal credits from victim to attacker
@@ -70,8 +93,8 @@ namespace OpenRA.Mods.RA2.Warheads
 				var attackerResources = firedBy.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
 				if (victimResources != null && attackerResources != null)
 				{
-					var available = victimResources.Cash + victimResources.Resources;
-					var stolen = System.Math.Min(CashDrainAmount, available);
+					var available = (long)victimResources.Cash + victimResources.Resources;
+					var stolen = (int)Math.Min(CashDrainAmount, Math.Max(0L, available));
 					if (stolen > 0 && victimResources.TakeCash(stolen))
 						attackerResources.GiveCash(stolen);
 				}
@@ -80,9 +103,14 @@ namespace OpenRA.Mods.RA2.Warheads
 			// 3. Drain base defense -> temporarily disable its weapons
 			if (!string.IsNullOrEmpty(DefenseDisableCondition) && targetTypes.Overlaps(DefenseTargetTypes))
 			{
-				var ext = victim.TraitsImplementing<ExternalCondition>()
-					.FirstOrDefault(t => t.Info.Condition == DefenseDisableCondition && t.CanGrantCondition(firedBy));
-				ext?.GrantCondition(victim, firedBy, DefenseDisableDuration);
+				foreach (var ext in victim.TraitsImplementing<ExternalCondition>())
+				{
+					if (ext.Info.Condition == DefenseDisableCondition && ext.CanGrantCondition(firedBy))
+					{
+						ext.GrantCondition(victim, firedBy, DefenseDisableDuration);
+						break;
+					}
+				}
 			}
 		}
 	}

@@ -493,6 +493,119 @@ namespace OpenRA.Test
 			Assert.That(hashRun1, Is.EqualTo(hashRun2), "Two identical 3-faction YR AI runs must produce identical deterministic sync hashes.");
 		}
 
+		[TestCase(TestName = "Round 3: Psychic Dominator, Genetic Mutator subcells, SlaveMiner, Grinder cargo, Battle Fortress, Health clamp")]
+		public void Round3YRMechanicsAndCombatInvariants()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+
+			// 1. Health clamps int.MinValue heal-overflow safely to MaxHP instead of killing the actor
+			var healTank = sim.Spawn("mtnk", sim.Allies, sim.Cell(4, 4));
+			var healHealth = healTank.Trait<Health>();
+			healTank.InflictDamage(healTank, new Damage(50));
+			Assert.That(healHealth.HP, Is.LessThan(healHealth.MaxHP));
+			healTank.InflictDamage(healTank, new Damage(int.MinValue));
+			Assert.That(healTank.IsDead, Is.False, "int.MinValue heal must not overflow and kill the actor.");
+			Assert.That(healHealth.HP, Is.EqualTo(healHealth.MaxHP));
+
+			// 2. Psychic Dominator captures normal enemies cleanly (surviving follow-up shockwave) and skips Iron-Curtained units
+			var dominator = sim.Spawn("yappet", sim.Yuri, sim.Cell(4, 18));
+			var normalVictim = sim.Spawn("mtnk", sim.Allies, sim.Cell(11, 18));
+			var icVictim = sim.Spawn("mtnk", sim.Allies, sim.Cell(12, 18));
+			normalVictim.TraitOrDefault<AutoTarget>()?.SetStance(normalVictim, UnitStance.HoldFire);
+			icVictim.TraitOrDefault<AutoTarget>()?.SetStance(icVictim, UnitStance.HoldFire);
+			var icToken = icVictim.GrantCondition("invulnerability");
+			sim.Tick(1);
+
+			var domOrder = new Order("PsychicDominator", dominator, Target.FromCell(sim.World, sim.Cell(11, 18)), false);
+			dominator.Trait<PsychicDominatorPower>().Activate(dominator, domOrder, null);
+			sim.Tick(90);
+
+			Assert.That(normalVictim.IsDead, Is.False, "Newly captured unit in Psychic Dominator core must survive follow-up shockwave.");
+			Assert.That(normalVictim.Owner, Is.EqualTo(sim.Yuri), "Psychic Dominator must permanently capture eligible unit.");
+			Assert.That(icVictim.Owner, Is.EqualTo(sim.Allies), "Iron-Curtained unit must not be captured by Psychic Dominator.");
+			icVictim.RevokeCondition(icToken);
+
+			// 3. Genetic Mutator mutates multiple infantry on the same cell into distinct subcells and skips temporally frozen infantry
+			var mutator = sim.Spawn("yagntc", sim.Yuri, sim.Cell(4, 12));
+			var sharedCell = sim.Cell(12, 12);
+			var inf1 = sim.World.CreateActor("e1",
+				[new OwnerInit(sim.Allies), new LocationInit(sharedCell), new SubCellInit(SubCell.First), new FacingInit(WAngle.Zero)]);
+			var inf2 = sim.World.CreateActor("e1",
+				[new OwnerInit(sim.Allies), new LocationInit(sharedCell), new SubCellInit(SubCell.First + 1), new FacingInit(WAngle.Zero)]);
+			var inf3 = sim.World.CreateActor("e1",
+				[new OwnerInit(sim.Allies), new LocationInit(sharedCell), new SubCellInit(SubCell.First + 2), new FacingInit(WAngle.Zero)]);
+			var protectedInf = sim.Spawn("e1", sim.Allies, sim.Cell(13, 12));
+			protectedInf.Trait<TemporalErasable>().ApplyTemporalBeam(mutator, 1, 20);
+			sim.Tick(1);
+
+			var mutOrder = new Order("GeneticMutator", mutator, Target.FromCell(sim.World, sharedCell), false);
+			mutator.Trait<GeneticMutatorPower>().Activate(mutator, mutOrder, null);
+			sim.Tick(3);
+
+			Assert.That(inf1.Disposed || inf1.IsDead, Is.True);
+			Assert.That(inf2.Disposed || inf2.IsDead, Is.True);
+			Assert.That(inf3.Disposed || inf3.IsDead, Is.True);
+			Assert.That(protectedInf.IsDead || protectedInf.Disposed, Is.False, "Temporally frozen infantry must not be mutated.");
+			Assert.That(protectedInf.Owner, Is.EqualTo(sim.Allies));
+
+			var brutesAtCell = sim.World.Actors
+				.Where(a => a.Info.Name == "brute" && !a.Disposed && a.Owner == sim.Yuri && a.Location == sharedCell)
+				.ToArray();
+			Assert.That(brutesAtCell.Length, Is.EqualTo(3), "All 3 infantry on the shared cell should mutate into 3 Brutes.");
+			var distinctSubCells = brutesAtCell.Select(b => b.Trait<Mobile>().FromSubCell).Distinct().Count();
+			Assert.That(distinctSubCells, Is.EqualTo(3), "Mutated Brutes on the same cell must occupy distinct subcells.");
+
+			// 4. Slave Miner owner change transfers existing slaves cleanly instead of wiping them
+			var miner = sim.Spawn("yarefn", sim.Yuri, sim.Cell(18, 6));
+			sim.Tick(5);
+			var slaveMiner = miner.Trait<SlaveMiner>();
+			Assert.That(slaveMiner.ActiveSlaveCount, Is.EqualTo(5));
+			var slaves = slaveMiner.Slaves.ToArray();
+			miner.ChangeOwner(sim.Allies);
+			sim.Tick(3);
+			Assert.That(slaveMiner.ActiveSlaveCount, Is.EqualTo(5), "Captured Slave Miner must retain its 5 active slaves.");
+			Assert.That(slaves.All(s => !s.IsDead && !s.Disposed && s.Owner == sim.Allies), Is.True,
+				"Captured Slave Miner slaves must transfer cleanly to the new owner.");
+
+			// 5. Grinder refunds loaded transport + passengers' combined cost
+			var grinder = sim.Spawn("yagrnd", sim.Yuri, sim.Cell(18, 14));
+			var bfrt = sim.Spawn("bfrt", sim.Yuri, sim.Cell(17, 14));
+			var passenger = sim.Spawn("e1", sim.Yuri, sim.Cell(16, 14));
+			bfrt.Trait<Cargo>().Load(bfrt, passenger);
+			sim.Tick(1);
+
+			var yuriRes = sim.Yuri.PlayerActor.Trait<PlayerResources>();
+			var expectedCost = yrRules.Actors["bfrt"].TraitInfo<ValuedInfo>().Cost + yrRules.Actors["e1"].TraitInfo<ValuedInfo>().Cost;
+			var cashBefore = yuriRes.Cash;
+			var refunded = grinder.Trait<Grinder>().GrindUnit(grinder, bfrt);
+			sim.Tick(2);
+			Assert.That(refunded, Is.EqualTo(expectedCost), "Grinder must refund both the Battle Fortress and its loaded passenger.");
+			Assert.That(yuriRes.Cash, Is.EqualTo(cashBefore + expectedCost));
+
+			// 6. GatlingWeapon stays at Heat == 0 when idle from spawn (does not ramp spontaneously)
+			var gatt = sim.Spawn("ytnk", sim.Yuri, sim.Cell(18, 20));
+			gatt.TraitOrDefault<AutoTarget>()?.SetStance(gatt, UnitStance.HoldFire);
+			sim.Tick(15);
+			Assert.That(gatt.Trait<GatlingWeapon>().Heat, Is.EqualTo(0), "Idle Gatling Tank must remain at 0 heat.");
+
+			// 7. Battle Fortress AttackOpenTopped does not double-tick passenger armaments
+			var bfrt2 = sim.Spawn("bfrt", sim.Allies, sim.Cell(8, 22));
+			var gi = sim.Spawn("e1", sim.Allies, sim.Cell(7, 22));
+			var targetTank = sim.Spawn("ltnk", sim.Yuri, sim.Cell(10, 22));
+			bfrt2.TraitOrDefault<AutoTarget>()?.SetStance(bfrt2, UnitStance.HoldFire);
+			targetTank.TraitOrDefault<AutoTarget>()?.SetStance(targetTank, UnitStance.HoldFire);
+			bfrt2.Trait<Cargo>().Load(bfrt2, gi);
+			sim.Tick(1);
+
+			var giArmament = gi.TraitsImplementing<Armament>().First(a => a.Info.Name == "primary" && !a.IsTraitDisabled);
+			bfrt2.Trait<AttackOpenTopped>().DoAttack(bfrt2, Target.FromActor(targetTank));
+			var reloadAfterShot = giArmament.FireDelay;
+			Assert.That(reloadAfterShot, Is.GreaterThan(1), "Passenger armament should enter reload after firing out of Battle Fortress.");
+			sim.Tick(1);
+			Assert.That(giArmament.FireDelay, Is.EqualTo(reloadAfterShot - 1),
+				"Passenger armament must tick down by exactly 1 per tick (not double-ticked by AttackOpenTopped).");
+		}
+
 		int RunDeterministicYuriSoak(out bool yuriSpawnedBase)
 		{
 			using var sim = new YRHeadlessSim(yrModData, yrSoakMapDir, activateBots: true);
@@ -609,7 +722,7 @@ PlayerReference@Multi2:
 					"gatech", "natech", "yatech", "yagrnd", "yagntc", "yappet",
 					"caslab", "camach", "capowr",
 					"e1", "e2", "init", "brute", "virus", "viruscloud", "yuri", "slav",
-					"mtnk", "htnk", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "robo", "smin"
+					"mtnk", "htnk", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "robo", "smin", "bfrt"
 				};
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("",

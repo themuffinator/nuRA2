@@ -122,6 +122,15 @@ namespace OpenRA.Graphics
 			return GetFrames(fileSystem, filename, loaders);
 		}
 
+		struct UniqueFrameEntry
+		{
+			public ISpriteFrame Frame;
+			public bool Premultiplied;
+			public Sprite[] FirstTarget;
+			public int FirstFrameIndex;
+			public List<(Sprite[] Target, int FrameIndex)> ExtraConsumers;
+		}
+
 		public void LoadReservations(ModData modData)
 		{
 			var fileCount = reservationsByFilename.Count;
@@ -172,7 +181,7 @@ namespace OpenRA.Graphics
 			modData.LoadScreen?.Display();
 
 			// Phase 3: Deduplicate sprite frames before sorting by height for sheet packing.
-			var uniqueEntries = new List<(ISpriteFrame Frame, bool Premultiplied, List<(Sprite[] Target, int FrameIndex)> Consumers)>();
+			var uniqueEntries = new List<UniqueFrameEntry>();
 			var keyToEntryIndex = new Dictionary<(string Filename, int FrameIndex, bool Premultiplied, AdjustFrame AdjustFrame), int>();
 
 			for (var idx = 0; idx < fileCount; idx++)
@@ -220,10 +229,21 @@ namespace OpenRA.Graphics
 
 								entryIdx = uniqueEntries.Count;
 								keyToEntryIndex.Add(key, entryIdx);
-								uniqueEntries.Add((frame, rs.Premultiplied, [(resolved, frameIndex)]));
+								uniqueEntries.Add(new UniqueFrameEntry
+								{
+									Frame = frame,
+									Premultiplied = rs.Premultiplied,
+									FirstTarget = resolved,
+									FirstFrameIndex = frameIndex
+								});
 							}
 							else
-								uniqueEntries[entryIdx].Consumers.Add((resolved, frameIndex));
+							{
+								var entry = uniqueEntries[entryIdx];
+								entry.ExtraConsumers ??= [];
+								entry.ExtraConsumers.Add((resolved, frameIndex));
+								uniqueEntries[entryIdx] = entry;
+							}
 						}
 					}
 					else
@@ -245,14 +265,19 @@ namespace OpenRA.Graphics
 
 			for (var i = 0; i < uniqueEntries.Count; i++)
 			{
-				var (frame, premultiplied, consumers) = uniqueEntries[i];
-				var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(frame.Type)];
-				var sprite = sheetBuilder.Add(frame, premultiplied);
+				var entry = uniqueEntries[i];
+				var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(entry.Frame.Type)];
+				var sprite = sheetBuilder.AddDeferred(entry.Frame, entry.Premultiplied);
 
-				for (var c = 0; c < consumers.Count; c++)
+				entry.FirstTarget[entry.FirstFrameIndex] = sprite;
+				if (entry.ExtraConsumers != null)
 				{
-					var (target, frameIndex) = consumers[c];
-					target[frameIndex] = sprite;
+					var extra = entry.ExtraConsumers;
+					for (var c = 0; c < extra.Count; c++)
+					{
+						var (target, frameIndex) = extra[c];
+						target[frameIndex] = sprite;
+					}
 				}
 
 				if ((i & 1023) == 0)

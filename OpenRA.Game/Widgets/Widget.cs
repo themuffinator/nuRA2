@@ -228,20 +228,20 @@ namespace OpenRA.Widgets
 				return;
 
 			var parentBounds = w.Parent == null || w.Parent == Root ? windowBounds : w.Parent.Bounds;
-			var substitutions = new Dictionary<string, int>
-			{
-				{ "WINDOW_WIDTH", windowBounds.Width },
-				{ "WINDOW_HEIGHT", windowBounds.Height },
-				{ "PARENT_WIDTH", parentBounds.Width },
-				{ "PARENT_HEIGHT", parentBounds.Height }
-			};
+			var substitutions = w.CustomSubstitutions != null
+				? new Dictionary<string, int>(w.CustomSubstitutions)
+				: [];
+			substitutions["WINDOW_WIDTH"] = windowBounds.Width;
+			substitutions["WINDOW_HEIGHT"] = windowBounds.Height;
+			substitutions["PARENT_WIDTH"] = parentBounds.Width;
+			substitutions["PARENT_HEIGHT"] = parentBounds.Height;
 
 			var readOnlySubstitutions = new ReadOnlyDictionary<string, int>(substitutions);
 			var width = w.Width != null ? w.Width.Evaluate(readOnlySubstitutions) : w.Bounds.Width;
 			var height = w.Height != null ? w.Height.Evaluate(readOnlySubstitutions) : w.Bounds.Height;
 
-			substitutions.Add("WIDTH", width);
-			substitutions.Add("HEIGHT", height);
+			substitutions["WIDTH"] = width;
+			substitutions["HEIGHT"] = height;
 
 			if (insideManagedLayout)
 				w.Bounds = new WidgetBounds(w.Bounds.X, w.Bounds.Y, width, w.Bounds.Height);
@@ -252,7 +252,7 @@ namespace OpenRA.Widgets
 				w.Bounds = new WidgetBounds(x, y, width, height);
 			}
 
-			var childManagedLayout = insideManagedLayout || w.ManagesChildLayout;
+			var childManagedLayout = w.ManagesChildLayout;
 			foreach (var c in w.Children)
 				RecalculateWidgetLayout(c, windowBounds, childManagedLayout, visited);
 
@@ -317,6 +317,7 @@ namespace OpenRA.Widgets
 		public WidgetBounds Bounds;
 		public Widget Parent = null;
 		public Func<bool> IsVisible;
+		internal Dictionary<string, int> CustomSubstitutions;
 
 		protected Widget() { IsVisible = () => Visible; }
 
@@ -338,6 +339,8 @@ namespace OpenRA.Widgets
 			IgnoreMouseOver = widget.IgnoreMouseOver;
 
 			defaultCursor = widget.defaultCursor;
+			if (widget.CustomSubstitutions != null)
+				CustomSubstitutions = new Dictionary<string, int>(widget.CustomSubstitutions);
 
 			foreach (var child in widget.Children)
 				AddChild(child.Clone());
@@ -380,21 +383,24 @@ namespace OpenRA.Widgets
 				? new WidgetBounds(0, 0, Game.Renderer.Resolution.Width, Game.Renderer.Resolution.Height)
 				: Parent.Bounds;
 
-			var substitutions = args.TryGetValue("substitutions", out var subs) ?
-				new Dictionary<string, int>((Dictionary<string, int>)subs) :
-				[];
+			if (args.TryGetValue("substitutions", out var subs))
+				CustomSubstitutions = new Dictionary<string, int>((Dictionary<string, int>)subs);
 
-			substitutions.Add("WINDOW_WIDTH", Game.Renderer.Resolution.Width);
-			substitutions.Add("WINDOW_HEIGHT", Game.Renderer.Resolution.Height);
-			substitutions.Add("PARENT_WIDTH", parentBounds.Width);
-			substitutions.Add("PARENT_HEIGHT", parentBounds.Height);
+			var substitutions = CustomSubstitutions != null
+				? new Dictionary<string, int>(CustomSubstitutions)
+				: [];
+
+			substitutions["WINDOW_WIDTH"] = Game.Renderer.Resolution.Width;
+			substitutions["WINDOW_HEIGHT"] = Game.Renderer.Resolution.Height;
+			substitutions["PARENT_WIDTH"] = parentBounds.Width;
+			substitutions["PARENT_HEIGHT"] = parentBounds.Height;
 
 			var readOnlySubstitutions = new ReadOnlyDictionary<string, int>(substitutions);
 			var width = Width?.Evaluate(readOnlySubstitutions) ?? 0;
 			var height = Height?.Evaluate(readOnlySubstitutions) ?? 0;
 
-			substitutions.Add("WIDTH", width);
-			substitutions.Add("HEIGHT", height);
+			substitutions["WIDTH"] = width;
+			substitutions["HEIGHT"] = height;
 
 			var x = X?.Evaluate(readOnlySubstitutions) ?? 0;
 			var y = Y?.Evaluate(readOnlySubstitutions) ?? 0;

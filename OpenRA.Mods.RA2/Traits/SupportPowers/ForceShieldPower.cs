@@ -70,37 +70,60 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (order.Target.Type == TargetType.Invalid)
 				return;
 
+			var targetPos = order.Target.CenterPosition;
+			var targetCell = self.World.Map.CellContaining(targetPos);
+			if (!self.World.Map.Contains(targetCell))
+				return;
+
+			var shielded = false;
+			foreach (var actor in EligibleStructuresAt(targetPos))
+			{
+				foreach (var ext in actor.TraitsImplementing<ExternalCondition>())
+				{
+					if (ext.Info.Condition == info.Condition && ext.CanGrantCondition(self))
+					{
+						ext.GrantCondition(actor, self, info.Duration);
+						shielded = true;
+						break;
+					}
+				}
+			}
+
+			if (!shielded)
+				return;
+
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
-			var targetPos = order.Target.CenterPosition;
 			if (!string.IsNullOrEmpty(info.OnFireSound))
 				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 
-			foreach (var actor in EligibleStructuresAt(targetPos))
-			{
-				var ext = actor.TraitsImplementing<ExternalCondition>()
-					.FirstOrDefault(t => t.Info.Condition == info.Condition && t.CanGrantCondition(self));
-				ext?.GrantCondition(actor, self, info.Duration);
-			}
-
 			if (info.PowerOutageDuration > 0)
-				self.Owner.PlayerActor.TraitOrDefault<PowerManager>()?.TriggerPowerOutage(info.PowerOutageDuration);
+			{
+				var powerManager = self.Owner.PlayerActor.TraitOrDefault<PowerManager>();
+				if (powerManager != null && info.PowerOutageDuration > powerManager.PowerOutageRemainingTicks)
+					powerManager.TriggerPowerOutage(info.PowerOutageDuration);
+			}
 		}
 
 		public IEnumerable<Actor> EligibleStructuresAt(WPos center)
 		{
 			foreach (var actor in Self.World.FindActorsInCircle(center, info.Radius))
 			{
-				if (actor.IsDead || actor.Disposed || actor.Owner != Self.Owner)
+				if (actor.IsDead || actor.Disposed || !actor.IsInWorld || actor.Owner != Self.Owner)
 					continue;
 
 				if (!info.ValidTargetTypes.IsEmpty && !actor.GetEnabledTargetTypes().Overlaps(info.ValidTargetTypes))
 					continue;
 
-				if (actor.TraitsImplementing<ExternalCondition>()
-					.Any(t => t.Info.Condition == info.Condition && t.CanGrantCondition(Self)))
-					yield return actor;
+				foreach (var ext in actor.TraitsImplementing<ExternalCondition>())
+				{
+					if (ext.Info.Condition == info.Condition && ext.CanGrantCondition(Self))
+					{
+						yield return actor;
+						break;
+					}
+				}
 			}
 		}
 

@@ -56,7 +56,7 @@ namespace OpenRA.Mods.Common.Warheads
 		{
 			var debugVis = firedBy.World.WorldActor.TraitOrDefault<DebugVisualizations>();
 			if (debugVis != null && debugVis.CombatGeometry)
-				firedBy.World.WorldActor.Trait<WarheadDebugOverlay>().AddImpact(pos, effectiveRange, DebugOverlayColor);
+				firedBy.World.WorldActor.TraitOrDefault<WarheadDebugOverlay>()?.AddImpact(pos, effectiveRange, DebugOverlayColor);
 
 			foreach (var victim in firedBy.World.FindActorsOnCircle(pos, effectiveRange[^1]))
 			{
@@ -145,6 +145,9 @@ namespace OpenRA.Mods.Common.Warheads
 		int GetDamageFalloff(int distance)
 		{
 			var inner = effectiveRange[0].Length;
+			if (distance <= inner)
+				return Falloff[0];
+
 			for (var i = 1; i < effectiveRange.Length; i++)
 			{
 				var outer = effectiveRange[i].Length;

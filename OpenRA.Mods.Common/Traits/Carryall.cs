@@ -158,7 +158,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
-			if (State == CarryallState.Carrying)
+			if (State == CarryallState.Carrying && Carryable != null)
 			{
 				Carryable.Dispose();
 				Carryable = null;
@@ -169,7 +169,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
-			if (State == CarryallState.Carrying)
+			if (State == CarryallState.Carrying && Carryable != null)
 			{
 				if (!Carryable.IsDead)
 				{
@@ -202,7 +202,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual bool AttachCarryable(Actor self, Actor carryable)
 		{
-			if (State == CarryallState.Carrying)
+			if (State == CarryallState.Carrying || carryable == null || carryable.IsDead || carryable.Disposed)
 				return false;
 
 			Carryable = carryable;
@@ -215,7 +215,8 @@ namespace OpenRA.Mods.Common.Traits
 				carryableConditionToken = self.GrantCondition(carryableCondition);
 
 			CarryableOffset = OffsetForCarryable(self, carryable);
-			landableTerrainTypes = Carryable.Trait<Mobile>().Info.LocomotorInfo.TerrainSpeeds.Keys.ToFrozenSet();
+			var mobile = Carryable.TraitOrDefault<Mobile>();
+			landableTerrainTypes = mobile?.Info.LocomotorInfo.TerrainSpeeds.Keys.ToFrozenSet();
 
 			return true;
 		}
@@ -240,7 +241,8 @@ namespace OpenRA.Mods.Common.Traits
 			if (State == CarryallState.Reserved)
 				UnreserveCarryable(self);
 
-			if (State != CarryallState.Idle || !carryable.Trait<Carryable>().Reserve(carryable, self))
+			var carryableTrait = carryable?.TraitOrDefault<Carryable>();
+			if (State != CarryallState.Idle || carryableTrait == null || !carryableTrait.Reserve(carryable, self))
 				return false;
 
 			Carryable = carryable;
@@ -252,8 +254,8 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (Carryable != null && Carryable.IsInWorld && !Carryable.IsDead)
 			{
-				var carryable = Carryable.Trait<Carryable>();
-				if (carryable.Carrier == self)
+				var carryable = Carryable.TraitOrDefault<Carryable>();
+				if (carryable != null && carryable.Carrier == self)
 					carryable.UnReserve(Carryable);
 			}
 
@@ -263,7 +265,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
-			if (State == CarryallState.Carrying && !Carryable.IsDead)
+			if (State == CarryallState.Carrying && Carryable != null && !Carryable.IsDead)
 			{
 				if (carryablePreview == null)
 				{
@@ -346,6 +348,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
+			if (IsTraitDisabled)
+				return;
+
 			if (order.OrderString == "DeliverUnit")
 			{
 				if (!order.Target.IsValidFor(self))
@@ -370,7 +375,15 @@ namespace OpenRA.Mods.Common.Traits
 				if (order.Target.Type != TargetType.Actor)
 					return;
 
-				self.QueueActivity(order.Queued, new PickupUnit(self, order.Target.Actor, Info.BeforeLoadDelay, Info.TargetLineColor));
+				var targetActor = order.Target.Actor;
+				if (!targetActor.AppearsFriendlyTo(self))
+					return;
+
+				var carryable = targetActor.TraitOrDefault<Carryable>();
+				if (carryable == null || carryable.IsTraitDisabled)
+					return;
+
+				self.QueueActivity(order.Queued, new PickupUnit(self, targetActor, Info.BeforeLoadDelay, Info.TargetLineColor));
 				self.ShowTargetLines();
 			}
 		}

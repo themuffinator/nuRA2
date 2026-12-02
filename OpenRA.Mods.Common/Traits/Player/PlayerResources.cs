@@ -160,7 +160,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool TakeResources(int num)
 		{
-			if (Resources < num) return false;
+			if (num < 0 || Resources < num)
+				return false;
+
 			Resources -= num;
 			Spent += num;
 
@@ -221,6 +223,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool TakeCash(int num, bool notifyLowFunds = false)
 		{
+			if (num < 0)
+				return false;
+
 			if (GetCashAndResources() < num)
 			{
 				if (notifyLowFunds && Game.RunTime > lastNotificationTime + Info.InsufficientFundsNotificationInterval)
@@ -260,7 +265,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public int GetCashAndResources()
 		{
-			return Cash + Resources;
+			return (int)Math.Clamp((long)Cash + Resources, int.MinValue, int.MaxValue);
 		}
 	}
 }

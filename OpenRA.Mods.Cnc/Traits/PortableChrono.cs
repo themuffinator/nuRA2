@@ -134,11 +134,17 @@ namespace OpenRA.Mods.Cnc.Traits
 		{
 			if (order.OrderString == "PortableChronoTeleport" && order.Target.Type != TargetType.Invalid)
 			{
+				if (IsTraitDisabled || !self.IsInWorld)
+					return;
+
+				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+				if (!self.Owner.Shroud.IsExplored(cell))
+					return;
+
 				var maxDistance = Info.HasDistanceLimit ? Info.MaxDistance : (int?)null;
 				if (!order.Queued)
 					self.CancelActivity();
 
-				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
 				if (maxDistance != null)
 					self.QueueActivity(move.MoveWithinRange(order.Target, WDist.FromCells(maxDistance.Value), targetLineColor: Info.TargetLineColor));
 
@@ -162,7 +168,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		float ISelectionBar.GetValue()
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || Info.ChargeDelay <= 0)
 				return 0f;
 
 			return (float)(Info.ChargeDelay - chargeTick) / Info.ChargeDelay;
@@ -246,7 +252,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public override void Tick(World world)
 		{
-			if (portableChrono.IsTraitDisabled || portableChrono.IsTraitPaused)
+			if (self.IsDead || !self.IsInWorld || portableChrono.IsTraitDisabled || portableChrono.IsTraitPaused)
 			{
 				world.CancelInputMode();
 			}

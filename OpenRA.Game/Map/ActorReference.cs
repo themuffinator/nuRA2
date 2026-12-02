@@ -11,9 +11,13 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -24,6 +28,22 @@ namespace OpenRA
 
 	public class ActorReference : IEnumerable<object>
 	{
+		readonly struct InitLoaderEntry
+		{
+			public readonly Type Type;
+			public readonly Action<ActorInit, string> SetInstanceName;
+			public readonly Action<ActorInit, MiniYaml> Initialize;
+
+			public InitLoaderEntry(Type type, Action<ActorInit, string> setInstanceName, Action<ActorInit, MiniYaml> initialize)
+			{
+				Type = type;
+				SetInstanceName = setInstanceName;
+				Initialize = initialize;
+			}
+		}
+
+		static readonly ConcurrentDictionary<(ObjectCreator Creator, string Name), InitLoaderEntry> InitLoaderCache = new();
+
 		public string Type;
 		readonly Lazy<TypeDictionary> initDict;
 
@@ -60,20 +80,55 @@ namespace OpenRA
 
 		static ActorInit LoadInit(string initName, MiniYaml initYaml)
 		{
-			var initInstance = initName.Split(ActorInfo.TraitInstanceSeparator);
-			var type = Game.ModData.ObjectCreator.FindType(initInstance[0] + "Init");
-			if (type == null)
-				throw new InvalidDataException($"Unknown initializer type '{initInstance[0]}Init'");
+			var separatorIndex = initName.IndexOf(ActorInfo.TraitInstanceSeparator);
+			var baseName = separatorIndex >= 0 ? initName[..separatorIndex] : initName;
+			var instanceName = separatorIndex >= 0 ? initName[(separatorIndex + 1)..] : null;
+			var creator = Game.ModData.ObjectCreator;
 
-			var init = (ActorInit)RuntimeHelpers.GetUninitializedObject(type);
-			if (initInstance.Length > 1)
-				type.GetField(nameof(ActorInit.InstanceName)).SetValue(init, initInstance[1]);
+			var entry = InitLoaderCache.GetOrAdd((creator, baseName), static key =>
+			{
+				var type = key.Creator.FindType(key.Name + "Init");
+				if (type == null)
+					throw new InvalidDataException($"Unknown initializer type '{key.Name}Init'");
 
-			var loader = type.GetMethod("Initialize", [typeof(MiniYaml)]);
-			if (loader == null)
-				throw new InvalidDataException($"{initInstance[0]}Init does not define a yaml-assignable type.");
+				var loader = type.GetMethod("Initialize", [typeof(MiniYaml)]);
+				if (loader == null)
+					throw new InvalidDataException($"{key.Name}Init does not define a yaml-assignable type.");
 
-			loader.Invoke(init, [initYaml]);
+				var initParam = Expression.Parameter(typeof(ActorInit), "init");
+				var yamlParam = Expression.Parameter(typeof(MiniYaml), "yaml");
+				var initLambda = Expression.Lambda<Action<ActorInit, MiniYaml>>(
+					Expression.Call(Expression.Convert(initParam, type), loader, yamlParam),
+					initParam, yamlParam).Compile();
+
+				Action<ActorInit, string> setInstanceName = null;
+				var instanceField = type.GetField(nameof(ActorInit.InstanceName), BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+				if (instanceField != null)
+				{
+					var declaringType = instanceField.DeclaringType ?? type;
+					var dm = new DynamicMethod(
+						"SetInstanceName_" + type.Name,
+						typeof(void),
+						[typeof(ActorInit), typeof(string)],
+						declaringType.Module,
+						skipVisibility: true);
+					var il = dm.GetILGenerator();
+					il.Emit(OpCodes.Ldarg_0);
+					il.Emit(OpCodes.Castclass, declaringType);
+					il.Emit(OpCodes.Ldarg_1);
+					il.Emit(OpCodes.Stfld, instanceField);
+					il.Emit(OpCodes.Ret);
+					setInstanceName = dm.CreateDelegate<Action<ActorInit, string>>();
+				}
+
+				return new InitLoaderEntry(type, setInstanceName, initLambda);
+			});
+
+			var init = (ActorInit)RuntimeHelpers.GetUninitializedObject(entry.Type);
+			if (instanceName != null)
+				entry.SetInstanceName(init, instanceName);
+
+			entry.Initialize(init, initYaml);
 			return init;
 		}
 

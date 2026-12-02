@@ -463,12 +463,13 @@ namespace OpenRA.Platforms.Default
 				}
 			}
 
-			renderThread.Join();
-
-			lock (messagePoolLock)
+			if (renderThread.Join(2000))
 			{
-				while (messagePool.Count > 0)
-					messagePool.Pop().Dispose();
+				lock (messagePoolLock)
+				{
+					while (messagePool.Count > 0)
+						messagePool.Pop().Dispose();
+				}
 			}
 		}
 

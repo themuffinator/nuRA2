@@ -79,7 +79,15 @@ namespace OpenRA.Mods.Common.Traits
 			if (terrainInfo == null)
 				throw new InvalidDataException($"{nameof(TerrainRenderer)} can only be used with the {nameof(DefaultTerrain)} parser");
 
-			tileCache = new DefaultTileCache(terrainInfo);
+			HashSet<ushort> usedTemplates = null;
+			if (world.Type != WorldType.Editor)
+			{
+				usedTemplates = [];
+				foreach (var uv in map.AllCells.MapCoords)
+					usedTemplates.Add(map.Tiles[uv].Type);
+			}
+
+			tileCache = new DefaultTileCache(terrainInfo, preloadTemplates: usedTemplates);
 		}
 
 		void IWorldLoaded.WorldLoaded(World world, WorldRenderer wr)

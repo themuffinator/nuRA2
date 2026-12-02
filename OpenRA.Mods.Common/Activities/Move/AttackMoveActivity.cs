@@ -107,9 +107,20 @@ namespace OpenRA.Mods.Common.Activities
 			return Target.None;
 		}
 
+		Activity cachedTargetLineMove;
+
 		public override IEnumerable<TargetLineNode> TargetLineNodes(Actor self)
 		{
-			foreach (var n in getMove().TargetLineNodes(self))
+			if (runningMoveActivity && ChildActivity != null)
+			{
+				foreach (var n in ChildActivity.TargetLineNodes(self))
+					yield return n;
+
+				yield break;
+			}
+
+			cachedTargetLineMove ??= getMove();
+			foreach (var n in cachedTargetLineMove.TargetLineNodes(self))
 				yield return n;
 		}
 	}

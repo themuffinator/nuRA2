@@ -231,15 +231,18 @@ namespace OpenRA.Mods.Common.Traits
 
 			Recoil = new WDist(Math.Max(0, Recoil.Length - Info.RecoilRecovery.Length));
 
-			for (var i = 0; i < delayedActions.Count; i++)
+			if (delayedActions.Count > 0)
 			{
-				var x = delayedActions[i];
-				if (--x.Ticks <= 0)
-					x.Func(x.Burst);
-				delayedActions[i] = x;
-			}
+				for (var i = 0; i < delayedActions.Count; i++)
+				{
+					var x = delayedActions[i];
+					if (--x.Ticks <= 0)
+						x.Func(x.Burst);
+					delayedActions[i] = x;
+				}
 
-			delayedActions.RemoveAll(a => a.Ticks <= 0);
+				delayedActions.RemoveAll(a => a.Ticks <= 0);
+			}
 		}
 
 		void ITick.Tick(Actor self)
@@ -347,7 +350,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			// Lambdas can't use 'in' variables, so capture a copy for later
 			var delayedTarget = target;
-			ScheduleDelayedAction(Info.FireDelay, Burst, (burst) =>
+			void ExecuteFire(int burst)
 			{
 				if (args.Weapon.Projectile != null)
 				{
@@ -364,9 +367,17 @@ namespace OpenRA.Mods.Common.Traits
 					Recoil = Info.Recoil;
 				}
 
-				foreach (var (notifyActor, notify) in notifyAttacks)
+				for (var i = 0; i < notifyAttacks.Count; i++)
+				{
+					var (notifyActor, notify) = notifyAttacks[i];
 					notify.Attacking(notifyActor, delayedTarget, this, barrel);
-			});
+				}
+			}
+
+			if (Info.FireDelay <= 0)
+				ExecuteFire(Burst);
+			else
+				ScheduleDelayedAction(Info.FireDelay, Burst, ExecuteFire);
 		}
 
 		int[] EvaluateFirepowerModifiers()

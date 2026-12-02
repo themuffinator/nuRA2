@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
 
@@ -48,7 +47,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void TriggerBerserk(Actor self, int duration)
 		{
-			if (IsTraitDisabled || self.IsDead || self.Disposed || duration <= 0)
+			if (IsTraitDisabled || self.IsDead || self.Disposed || !self.IsInWorld || duration <= 0)
+				return;
+
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
 				return;
 
 			if (duration > remainingTicks)
@@ -80,6 +83,10 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return;
+
 			remainingTicks--;
 			if (remainingTicks <= 0)
 			{
@@ -99,7 +106,16 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void AttackNearestTarget(Actor self)
 		{
-			var attack = self.TraitsImplementing<AttackBase>().FirstOrDefault(a => !a.IsTraitDisabled && !a.IsTraitPaused);
+			AttackBase attack = null;
+			foreach (var a in self.TraitsImplementing<AttackBase>())
+			{
+				if (!a.IsTraitDisabled && !a.IsTraitPaused)
+				{
+					attack = a;
+					break;
+				}
+			}
+
 			if (attack == null)
 				return;
 
@@ -115,12 +131,16 @@ namespace OpenRA.Mods.RA2.Traits
 				if (candidate.Owner.NonCombatant)
 					continue;
 
+				// Respect stealth/cloak and Fog of War so berserk units cannot act as maphacks
+				if (!candidate.CanBeViewedByPlayer(self.Owner) || self.World.FogObscures(candidate))
+					continue;
+
 				var target = Target.FromActor(candidate);
 				if (!attack.HasAnyValidWeapons(target))
 					continue;
 
 				var distSq = (candidate.CenterPosition - selfPos).LengthSquared;
-				if (distSq < bestDistSq)
+				if (distSq < bestDistSq || (distSq == bestDistSq && (nearest == null || candidate.ActorID < nearest.ActorID)))
 				{
 					bestDistSq = distSq;
 					nearest = candidate;

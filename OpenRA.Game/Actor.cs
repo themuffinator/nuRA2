@@ -95,18 +95,18 @@ namespace OpenRA
 			public readonly HashSet<int> Tokens = [];
 		}
 
-		readonly Dictionary<string, ConditionState> conditionStates = [];
+		Dictionary<string, ConditionState> conditionStates;
 
 		/// <summary>Each granted condition receives a unique token that is used when revoking.</summary>
-		readonly Dictionary<int, string> conditionTokens = [];
+		Dictionary<int, string> conditionTokens;
 
 		int nextConditionToken = 1;
 
 		/// <summary>Cache of condition -> enabled state for quick evaluation of token counter conditions.</summary>
-		readonly Dictionary<string, int> conditionCache = [];
+		Dictionary<string, int> conditionCache;
 
 		/// <summary>Read-only version of conditionCache that is passed to IConditionConsumers.</summary>
-		readonly IReadOnlyDictionary<string, int> readOnlyConditionCache;
+		IReadOnlyDictionary<string, int> readOnlyConditionCache;
 
 		internal SyncHash[] SyncHashes { get; }
 
@@ -158,8 +158,6 @@ namespace OpenRA
 			}
 
 			var init = new ActorInitializer(this, initDict);
-
-			readOnlyConditionCache = new ReadOnlyDictionary<string, int>(conditionCache);
 
 			World = world;
 			ActorID = world.NextAID();
@@ -247,11 +245,13 @@ namespace OpenRA
 			foreach (var t in TraitsImplementing<INotifyCreated>())
 				t.Created(this);
 
-			var allObserverNotifiers = new HashSet<VariableObserverNotifier>();
+			HashSet<VariableObserverNotifier> allObserverNotifiers = null;
 			foreach (var provider in TraitsImplementing<IObservesVariables>())
 			{
 				foreach (var variableUser in provider.GetVariableObservers())
 				{
+					EnsureConditionCollections();
+					allObserverNotifiers ??= [];
 					allObserverNotifiers.Add(variableUser.Notifier);
 					foreach (var variable in variableUser.Variables)
 					{
@@ -267,8 +267,9 @@ namespace OpenRA
 			}
 
 			// Update all traits with their initial condition state
-			foreach (var notify in allObserverNotifiers)
-				notify(this, readOnlyConditionCache);
+			if (allObserverNotifiers != null)
+				foreach (var notify in allObserverNotifiers)
+					notify(this, readOnlyConditionCache);
 
 			// TODO: Other traits may need initialization after being notified of initial condition state.
 
@@ -612,8 +613,20 @@ namespace OpenRA
 
 		#region Conditions
 
+		void EnsureConditionCollections()
+		{
+			if (conditionStates != null)
+				return;
+
+			conditionStates = [];
+			conditionTokens = [];
+			conditionCache = [];
+			readOnlyConditionCache = new ReadOnlyDictionary<string, int>(conditionCache);
+		}
+
 		void UpdateConditionState(string condition, int token, bool isRevoke)
 		{
+			EnsureConditionCollections();
 			var conditionState = conditionStates.GetOrAdd(condition);
 
 			if (isRevoke)
@@ -640,6 +653,7 @@ namespace OpenRA
 			if (string.IsNullOrEmpty(condition))
 				return InvalidConditionToken;
 
+			EnsureConditionCollections();
 			var token = nextConditionToken++;
 			conditionTokens.Add(token, condition);
 			UpdateConditionState(condition, token, false);
@@ -653,7 +667,7 @@ namespace OpenRA
 		/// <returns>The invalid token ID.</returns>
 		public int RevokeCondition(int token)
 		{
-			if (!conditionTokens.TryGetValue(token, out var condition))
+			if (conditionTokens == null || !conditionTokens.TryGetValue(token, out var condition))
 				throw new InvalidOperationException($"Attempting to revoke condition with invalid token {token} for {this}.");
 
 			conditionTokens.Remove(token);
@@ -664,7 +678,7 @@ namespace OpenRA
 		/// <summary>Returns whether the specified token is valid for RevokeCondition.</summary>
 		public bool TokenValid(int token)
 		{
-			return conditionTokens.ContainsKey(token);
+			return conditionTokens != null && conditionTokens.ContainsKey(token);
 		}
 
 		#endregion

@@ -12,7 +12,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Graphics;
@@ -119,13 +118,15 @@ namespace OpenRA.Mods.Common.Projectiles
 			this.info = info;
 			this.args = args;
 			this.color = color;
-			actorAttackBase = args.SourceActor.Trait<AttackBase>();
+			actorAttackBase = args.SourceActor.TraitOrDefault<AttackBase>();
 
 			var world = args.SourceActor.World;
 			if (info.Speed.Length > 1)
 				speed = new WDist(world.SharedRandom.Next(info.Speed[0].Length, info.Speed[1].Length));
-			else
+			else if (info.Speed.Length == 1)
 				speed = info.Speed[0];
+			else
+				speed = new WDist(128);
 
 			// Both the head and tail start at the source actor, but initially only the head is travelling.
 			headPos = args.Source;
@@ -157,7 +158,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			target += dir * extraDist / 1024;
 
-			length = Math.Max((target - headPos).Length / speed.Length, 1);
+			length = speed.Length > 0 ? Math.Max((target - headPos).Length / speed.Length, 1) : 1;
 			weaponRange = new WDist(Util.ApplyPercentageModifiers(args.Weapon.Range.Length, args.RangeModifiers));
 		}
 
@@ -219,7 +220,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			// While the head is travelling, the tail must start to follow Duration ticks later.
 			// Alternatively, also stop emitting the beam if source actor dies or is ordered to stop.
 			if ((headTicks >= info.Duration && !isTailTravelling) || args.SourceActor.IsDead ||
-				!actorAttackBase.IsAiming || outOfWeaponRange)
+				(actorAttackBase != null && !actorAttackBase.IsAiming) || outOfWeaponRange)
 				StopTargeting();
 
 			if (isTailTravelling)
@@ -242,12 +243,23 @@ namespace OpenRA.Mods.Common.Projectiles
 			}
 
 			// Damage is applied to intersected actors every DamageInterval ticks
-			if (headTicks % info.DamageInterval == 0)
+			if (info.DamageInterval > 0 && headTicks % info.DamageInterval == 0)
 			{
 				var actors = world.FindActorsOnLine(tailPos, headPos, info.Width);
+				var origModifiers = args.DamageModifiers;
+				var origLen = origModifiers?.Length ?? 0;
 				foreach (var a in actors)
 				{
-					var adjustedModifiers = args.DamageModifiers.Append(GetFalloff((args.Source - a.CenterPosition).Length));
+					var falloff = GetFalloff((args.Source - a.CenterPosition).Length);
+					int[] adjustedModifiers;
+					if (origLen == 0)
+						adjustedModifiers = [falloff];
+					else
+					{
+						adjustedModifiers = new int[origLen + 1];
+						Array.Copy(origModifiers, adjustedModifiers, origLen);
+						adjustedModifiers[origLen] = falloff;
+					}
 
 					var warheadArgs = new WarheadArgs(args)
 					{
@@ -257,7 +269,7 @@ namespace OpenRA.Mods.Common.Projectiles
 						// FindActorsOnLine guarantees that the beam touches the target's HitShape,
 						// so we just assume a center hit to avoid bogus warhead recalculations.
 						ImpactPosition = a.CenterPosition,
-						DamageModifiers = adjustedModifiers.ToArray(),
+						DamageModifiers = adjustedModifiers,
 					};
 
 					args.Weapon.Impact(Target.FromActor(a), warheadArgs);
@@ -282,11 +294,14 @@ namespace OpenRA.Mods.Common.Projectiles
 		int GetFalloff(int distance)
 		{
 			var inner = info.Range[0].Length;
+			if (distance <= inner)
+				return info.Falloff[0];
+
 			for (var i = 1; i < info.Range.Length; i++)
 			{
 				var outer = info.Range[i].Length;
 				if (outer > distance)
-					return int2.Lerp(info.Falloff[i - 1], info.Falloff[i], distance - inner, outer - inner);
+					return outer == inner ? info.Falloff[i] : int2.Lerp(info.Falloff[i - 1], info.Falloff[i], distance - inner, outer - inner);
 
 				inner = outer;
 			}

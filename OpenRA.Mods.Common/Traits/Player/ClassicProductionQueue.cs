@@ -144,7 +144,10 @@ namespace OpenRA.Mods.Common.Traits
 					new FactionInit(BuildableInfo.GetInitialFaction(unit, p.Trait.Faction))
 				};
 
-				var item = Queue.First(i => i.Done && i.Item == unit.Name);
+				var item = Queue.FirstOrDefault(i => i.Done && i.Item == unit.Name);
+				if (item == null)
+					return false;
+
 				if (p.Trait.Produce(p.Actor, unit, type, inits, item.TotalCost))
 				{
 					EndProduction(item);
@@ -165,7 +168,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			var time = base.GetBuildTime(unit, bi);
 
-			if (info.SpeedUp)
+			if (info.SpeedUp && info.BuildTimeSpeedReduction.Length > 0)
 			{
 				var type = bi.BuildAtProductionType ?? info.Type;
 
@@ -177,7 +180,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				var speedModifier = selfsameProductionsCount.Clamp(1, info.BuildTimeSpeedReduction.Length) - 1;
-				time = time * info.BuildTimeSpeedReduction[speedModifier] / 100;
+				time = (int)((long)time * info.BuildTimeSpeedReduction[speedModifier] / 100L);
 			}
 
 			return time;

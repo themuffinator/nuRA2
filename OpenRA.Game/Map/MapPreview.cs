@@ -161,36 +161,68 @@ namespace OpenRA
 					// This assumes/enforces that these actor types can only inherit abstract definitions (starting with ^)
 					if (RuleDefinitions != null)
 					{
-						modDataRules ??= modData.GetRulesYaml();
-						var files = Enumerable.Empty<string>();
+						var customSources = new List<List<MiniYamlNode>>();
 						if (RuleDefinitions.Value != null)
 						{
+							var stringPool = new HashSet<string>(); // Reuse common strings in YAML
 							var mapFiles = FieldLoader.GetValue<ImmutableArray<string>>("value", RuleDefinitions.Value);
-							files = files.Concat(mapFiles);
+							foreach (var s in mapFiles)
+							{
+								using var stream = fileSystem.Open(s);
+								var loaded = MiniYaml.FromStream(stream, s, stringPool: stringPool).Where(IsLoadableRuleDefinition).ToList();
+								if (loaded.Count > 0)
+									customSources.Add(loaded);
+							}
 						}
 
-						var stringPool = new HashSet<string>(); // Reuse common strings in YAML
+						if (RuleDefinitions.Nodes.Length > 0)
+						{
+							var inlineNodes = RuleDefinitions.Nodes.Where(IsLoadableRuleDefinition).ToList();
+							if (inlineNodes.Count > 0)
+								customSources.Add(inlineNodes);
+						}
+
+						if (customSources.Count == 0)
+						{
+							WorldActorInfo = modData.DefaultRules.Actors[SystemActors.World];
+							PlayerActorInfo = modData.DefaultRules.Actors[SystemActors.Player];
+							return;
+						}
+
+						var touchesWorld = false;
+						var touchesPlayer = false;
+						var touchesAbstract = false;
+						foreach (var source in customSources)
+						{
+							foreach (var n in source)
+							{
+								if (n.Key[0] == '^')
+									touchesAbstract = true;
+								else if (n.Key.Equals("world", StringComparison.OrdinalIgnoreCase))
+									touchesWorld = true;
+								else if (n.Key.Equals("player", StringComparison.OrdinalIgnoreCase))
+									touchesPlayer = true;
+							}
+						}
+
+						modDataRules ??= modData.GetRulesYaml();
 						var baseSources = modRulesPreFiltered
 							? (IEnumerable<IEnumerable<MiniYamlNode>>)modDataRules
 							: modDataRules.Select(x => x.Where(IsLoadableRuleDefinition).ToList());
-						var sources = baseSources
-							.Concat(files.Select(s =>
-							{
-								using var stream = fileSystem.Open(s);
-								return MiniYaml.FromStream(stream, s, stringPool: stringPool).Where(IsLoadableRuleDefinition).ToList();
-							}));
-						if (RuleDefinitions.Nodes.Length > 0)
-							sources = sources.Append(RuleDefinitions.Nodes.Where(IsLoadableRuleDefinition).ToList());
 
-						var yamlNodes = MiniYaml.Merge(sources);
-						WorldActorInfo = new ActorInfo(
-							modData.ObjectCreator,
-							"world",
-							yamlNodes.First(n => string.Equals(n.Key, "world", StringComparison.InvariantCultureIgnoreCase)).Value);
-						PlayerActorInfo = new ActorInfo(
-							modData.ObjectCreator,
-							"player",
-							yamlNodes.First(n => string.Equals(n.Key, "player", StringComparison.InvariantCultureIgnoreCase)).Value);
+						var yamlNodes = MiniYaml.Merge(baseSources.Concat(customSources));
+						WorldActorInfo = (touchesWorld || touchesAbstract)
+							? new ActorInfo(
+								modData.ObjectCreator,
+								"world",
+								yamlNodes.First(n => string.Equals(n.Key, "world", StringComparison.InvariantCultureIgnoreCase)).Value)
+							: modData.DefaultRules.Actors[SystemActors.World];
+						PlayerActorInfo = (touchesPlayer || touchesAbstract)
+							? new ActorInfo(
+								modData.ObjectCreator,
+								"player",
+								yamlNodes.First(n => string.Equals(n.Key, "player", StringComparison.InvariantCultureIgnoreCase)).Value)
+							: modData.DefaultRules.Actors[SystemActors.Player];
 						return;
 					}
 				}

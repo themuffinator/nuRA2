@@ -131,10 +131,15 @@ namespace OpenRA.Mods.Common.Traits
 			if (!order.Target.IsValidFor(self))
 				return;
 
+			var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+			if (!self.World.Map.Contains(cell))
+				return;
+
 			if (!order.Queued)
 				Path.Clear();
 
-			Path.Add(self.World.Map.CellContaining(order.Target.CenterPosition));
+			if (Path.Count < 64)
+				Path.Add(cell);
 		}
 
 		public static bool IsForceSet(Order order)

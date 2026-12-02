@@ -133,7 +133,8 @@ namespace OpenRA.Mods.Common.Traits
 		}
 	}
 
-	public class ProductionQueue : IResolveOrder, ITick, ITechTreeElement, INotifyOwnerChanged, INotifyKilled, INotifySold, ISync, INotifyTransform, INotifyCreated
+	public class ProductionQueue : IResolveOrder, ITick, ITechTreeElement, INotifyOwnerChanged, INotifyKilled,
+		INotifySold, ISync, INotifyTransform, INotifyCreated, INotifyActorDisposing
 	{
 		public readonly ProductionQueueInfo Info;
 
@@ -217,19 +218,49 @@ namespace OpenRA.Mods.Common.Traits
 				IsValidFaction = Info.Factions.Count == 0 || Info.Factions.Contains(Faction);
 			}
 
+			Enabled = IsValidFaction && (productionTraits.Length == 0 || productionTraits.Any(p => !p.IsTraitDisabled));
+
 			// Regenerate the producibles and tech tree state
 			oldOwner.PlayerActor.Trait<TechTree>().Remove(this);
 			CacheProducibles();
 			techTree.Update();
 		}
 
-		void INotifyKilled.Killed(Actor killed, AttackInfo e) { if (killed == Actor) { ClearQueue(); Enabled = false; } }
-		void INotifySold.Selling(Actor self) { ClearQueue(); Enabled = false; }
+		void INotifyKilled.Killed(Actor killed, AttackInfo e)
+		{
+			if (killed == Actor)
+			{
+				ClearQueue();
+				Enabled = false;
+				techTree?.Remove(this);
+			}
+		}
+
+		void INotifySold.Selling(Actor self)
+		{
+			ClearQueue();
+			Enabled = false;
+			techTree?.Remove(this);
+		}
+
 		void INotifySold.Sold(Actor self) { }
 
-		void INotifyTransform.BeforeTransform(Actor self) { ClearQueue(); Enabled = false; }
+		void INotifyTransform.BeforeTransform(Actor self)
+		{
+			ClearQueue();
+			Enabled = false;
+			techTree?.Remove(this);
+		}
+
 		void INotifyTransform.OnTransform(Actor self) { }
 		void INotifyTransform.AfterTransform(Actor self) { }
+
+		void INotifyActorDisposing.Disposing(Actor self)
+		{
+			ClearQueue();
+			Enabled = false;
+			techTree?.Remove(this);
+		}
 
 		void CacheProducibles()
 		{
@@ -768,7 +799,10 @@ namespace OpenRA.Mods.Common.Traits
 
 			var bi = unit.TraitInfo<BuildableInfo>();
 			var type = developerMode.AllTech ? Info.Type : (bi.BuildAtProductionType ?? Info.Type);
-			var item = Queue.First(i => i.Done && i.Item == unit.Name);
+			var item = Queue.FirstOrDefault(i => i.Done && i.Item == unit.Name);
+			if (item == null)
+				return false;
+
 			if (!mostLikelyProducerTrait.IsTraitPaused && mostLikelyProducerTrait.Produce(Actor, unit, type, inits, item.TotalCost))
 			{
 				EndProduction(item);

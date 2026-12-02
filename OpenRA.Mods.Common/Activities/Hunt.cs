@@ -25,10 +25,19 @@ namespace OpenRA.Mods.Common.Activities
 		public Hunt(Actor self)
 		{
 			move = self.Trait<IMove>();
-			var attack = self.Trait<AttackBase>();
-			targets = self.World.ActorsHavingTrait<Huntable>().Where(
-				a => self != a && !a.IsDead && a.IsInWorld && a.AppearsHostileTo(self)
-				&& a.IsTargetableBy(self) && attack.HasAnyValidWeapons(Target.FromActor(a)));
+			var attacks = self.TraitsImplementing<AttackBase>().ToArray();
+			targets = self.World.ActorsHavingTrait<Huntable>().Where(a =>
+			{
+				if (self == a || a.IsDead || !a.IsInWorld || !a.AppearsHostileTo(self) || !a.IsTargetableBy(self))
+					return false;
+
+				var target = Target.FromActor(a);
+				for (var i = 0; i < attacks.Length; i++)
+					if (!attacks[i].IsTraitDisabled && attacks[i].HasAnyValidWeapons(target))
+						return true;
+
+				return false;
+			});
 		}
 
 		public override bool Tick(Actor self)
@@ -38,7 +47,10 @@ namespace OpenRA.Mods.Common.Activities
 
 			var targetActor = targets.ClosestToWithPathFrom(self);
 			if (targetActor == null)
+			{
+				QueueChild(new Wait(25));
 				return false;
+			}
 
 			// We want to keep 2 cells of distance from the target to prevent the pathfinder from thinking the target position is blocked.
 			QueueChild(new AttackMoveActivity(self, () => move.MoveWithinRange(Target.FromCell(self.World, targetActor.Location), WDist.FromCells(2))));

@@ -421,7 +421,7 @@ namespace OpenRA.Mods.Common.Traits
 					if (!a.Weapon.IsValidAgainst(t, self.World, self))
 						continue;
 
-					if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || t.IsInRange(origin, a.Weapon.MinRange)))
+					if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || (a.Weapon.MinRange != WDist.Zero && t.IsInRange(origin, a.Weapon.MinRange))))
 						continue;
 
 					return true;
@@ -441,7 +441,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (!a.Weapon.IsValidAgainst(t, self.World, self))
 					continue;
 
-				if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || t.IsInRange(origin, a.Weapon.MinRange)))
+				if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || (a.Weapon.MinRange != WDist.Zero && t.IsInRange(origin, a.Weapon.MinRange))))
 					continue;
 
 				return true;

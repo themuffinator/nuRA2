@@ -35,9 +35,12 @@ namespace OpenRA.Mods.Cnc.Activities
 			bool killCargo, bool screenFlash, string sound, bool interruptable = true,
 			bool killOnFailure = false, BitSet<DamageType> killDamageTypes = default)
 		{
-			var max = teleporter.World.Map.Grid.MaximumTileSearchRange;
-			if (maximumDistance > max)
-				throw new InvalidOperationException($"Teleport distance cannot exceed the value of MaximumTileSearchRange ({max}).");
+			if (teleporter != null)
+			{
+				var max = teleporter.World.Map.Grid.MaximumTileSearchRange;
+				if (maximumDistance > max)
+					throw new InvalidOperationException($"Teleport distance cannot exceed the value of MaximumTileSearchRange ({max}).");
+			}
 
 			this.teleporter = teleporter;
 			this.destination = destination;
@@ -58,16 +61,25 @@ namespace OpenRA.Mods.Cnc.Activities
 			if (teleporter == self && pc != null && (!pc.CanTeleport || IsCanceling))
 			{
 				if (killOnFailure)
-					self.Kill(teleporter, killDamageTypes);
+					self.Kill(teleporter ?? self, killDamageTypes);
 
 				return true;
 			}
 
-			var bestCell = ChooseBestDestinationCell(self, destination);
+			var pos = self.TraitOrDefault<IPositionable>();
+			if (pos == null)
+			{
+				if (killOnFailure)
+					self.Kill(teleporter ?? self, killDamageTypes);
+
+				return true;
+			}
+
+			var bestCell = ChooseBestDestinationCell(self, pos, destination);
 			if (bestCell == null)
 			{
 				if (killOnFailure)
-					self.Kill(teleporter, killDamageTypes);
+					self.Kill(teleporter ?? self, killDamageTypes);
 
 				return true;
 			}
@@ -77,7 +89,7 @@ namespace OpenRA.Mods.Cnc.Activities
 			Game.Sound.Play(SoundType.World, sound, self.CenterPosition);
 			Game.Sound.Play(SoundType.World, sound, self.World.Map.CenterOfCell(destination));
 
-			self.Trait<IPositionable>().SetPosition(self, destination);
+			pos.SetPosition(self, destination);
 			self.Generation++;
 
 			if (killCargo)
@@ -115,7 +127,7 @@ namespace OpenRA.Mods.Cnc.Activities
 			return true;
 		}
 
-		CPos? ChooseBestDestinationCell(Actor self, CPos destination)
+		CPos? ChooseBestDestinationCell(Actor self, IPositionable pos, CPos destination)
 		{
 			if (teleporter == null)
 				return null;
@@ -123,10 +135,14 @@ namespace OpenRA.Mods.Cnc.Activities
 			var restrictTo = maximumDistance == null ? null : self.World.Map.FindTilesInCircle(self.Location, maximumDistance.Value).ToHashSet();
 
 			if (maximumDistance != null)
-				destination = restrictTo.MinBy(x => (x - destination).LengthSquared);
+			{
+				if (restrictTo.Count == 0)
+					return null;
 
-			var pos = self.Trait<IPositionable>();
-			if (pos.CanEnterCell(destination) && teleporter.Owner.Shroud.IsExplored(destination))
+				destination = restrictTo.MinBy(x => (x - destination).LengthSquared);
+			}
+
+			if (self.World.Map.Contains(destination) && pos.CanEnterCell(destination) && teleporter.Owner.Shroud.IsExplored(destination))
 				return destination;
 
 			var max = maximumDistance ?? teleporter.World.Map.Grid.MaximumTileSearchRange;

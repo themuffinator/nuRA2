@@ -239,7 +239,7 @@ namespace OpenRA.Mods.Common.Activities
 			{
 				// Using the turn rate, compute a hypothetical circle traced by a continuous turn.
 				// If it contains the destination point, it's unreachable without more complex maneuvering.
-				var turnRadius = CalculateTurnRadius(aircraft.MovementSpeed, aircraft.TurnSpeed);
+				var turnRadius = CalculateTurnRadius(aircraft.MovementSpeed, aircraft.GetTurnSpeed(false));
 
 				// The current facing is a tangent of the minimal turn circle.
 				// Make a perpendicular vector, and use it to locate the turn's center.
@@ -251,7 +251,7 @@ namespace OpenRA.Mods.Common.Activities
 
 				// Compare with the target point, and keep flying away if it's inside the circle.
 				var turnCenter = aircraft.CenterPosition + turnCenterDir;
-				if ((checkTarget.CenterPosition - turnCenter).HorizontalLengthSquared < turnRadius * turnRadius)
+				if ((checkTarget.CenterPosition - turnCenter).HorizontalLengthSquared < (long)turnRadius * turnRadius)
 					desiredFacing = aircraft.Facing;
 			}
 

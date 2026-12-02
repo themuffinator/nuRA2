@@ -56,6 +56,7 @@ namespace OpenRA.Graphics
 		readonly List<BlendSpan> blendSpans = [];
 		int vertexCount = 0;
 		int sheetCount = 0;
+		float lastUploadedAlphaPass = float.NaN;
 
 		public DepthPass CurrentDepthPass { get; private set; } = DepthPass.All;
 
@@ -75,7 +76,12 @@ namespace OpenRA.Graphics
 
 			Flush();
 			CurrentDepthPass = pass;
-			shader.SetVec("AlphaPass", (float)pass);
+			var desiredAlphaPass = (float)pass;
+			if (desiredAlphaPass != lastUploadedAlphaPass)
+			{
+				lastUploadedAlphaPass = desiredAlphaPass;
+				shader.SetVec("AlphaPass", desiredAlphaPass);
+			}
 		}
 
 		public void Flush()
@@ -111,7 +117,12 @@ namespace OpenRA.Graphics
 				shader.SetTexture(SheetIndexToTextureName[i], sheets[i].GetTexture());
 
 			var activeAlphaPass = (float)CurrentDepthPass;
-			shader.SetVec("AlphaPass", activeAlphaPass);
+			if (activeAlphaPass != lastUploadedAlphaPass)
+			{
+				lastUploadedAlphaPass = activeAlphaPass;
+				shader.SetVec("AlphaPass", activeAlphaPass);
+			}
+
 			shader.PrepareRender();
 			vertexBuffer.SetData(ref vertices, vertexCount);
 			indexBuffer.Bind();
@@ -135,6 +146,7 @@ namespace OpenRA.Graphics
 					if (desiredAlphaPass != activeAlphaPass)
 					{
 						activeAlphaPass = desiredAlphaPass;
+						lastUploadedAlphaPass = desiredAlphaPass;
 						shader.SetVec("AlphaPass", activeAlphaPass);
 					}
 				}

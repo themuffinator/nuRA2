@@ -66,7 +66,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 			var wsb = wsbs.FirstEnabledConditionalTraitOrDefault();
 
 			if (wsb == null)
+			{
+				if (token != Actor.InvalidConditionToken)
+					token = self.RevokeCondition(token);
+
+				onComplete();
 				return;
+			}
 
 			wsb.PlayCustomAnimation(self, info.Sequence, () =>
 			{
@@ -92,7 +98,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 			var wsb = wsbs.FirstEnabledConditionalTraitOrDefault();
 
 			if (wsb == null)
+			{
+				if (token != Actor.InvalidConditionToken)
+					token = self.RevokeCondition(token);
+
+				onComplete();
 				return;
+			}
 
 			wsb.PlayCustomAnimationBackwards(self, info.Sequence, () =>
 			{
@@ -120,13 +132,11 @@ namespace OpenRA.Mods.Common.Traits.Render
 				// These workarounds will break the actor if the followup activity doesn't dispose it!
 				wsbs.FirstEnabledConditionalTraitOrDefault()?.DefaultAnimation.PlayFetchIndex(info.Sequence, () => 0);
 
-				token = self.GrantCondition(info.Condition);
+				if (token == Actor.InvalidConditionToken)
+					token = self.GrantCondition(info.Condition);
 
 				self.QueueActivity(queued, activity);
 			});
-
-			foreach (var overlay in overlays)
-				overlay.Reverse();
 		}
 
 		// TODO: Make this use Forward instead

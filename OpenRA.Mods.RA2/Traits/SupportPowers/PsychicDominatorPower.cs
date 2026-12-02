@@ -91,51 +91,96 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			PlayLaunchSounds();
 
 			var world = self.World;
+			var firingOwner = self.Owner;
 			var targetPos = order.Target.CenterPosition;
 			var centerCell = world.Map.CellContaining(targetPos);
 
 			if (!string.IsNullOrEmpty(info.ActivateSound))
 				Game.Sound.Play(SoundType.World, info.ActivateSound, targetPos);
 
+			static bool IsProtectedFromMindControl(Actor victim, Actor attacker)
+			{
+				var temporal = victim.TraitOrDefault<TemporalErasable>();
+				if (temporal != null && temporal.IsFrozen)
+					return true;
+
+				var probe = new Damage(1);
+				foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
+					if (mod.GetDamageModifier(attacker, probe) <= 0)
+						return true;
+
+				return false;
+			}
+
 			void ExecuteStrike()
 			{
-				if (self.Disposed)
+				if (world.Disposing)
 					return;
+
+				var strikeSource = !self.Disposed && self.Owner == firingOwner ? self : firingOwner.PlayerActor;
 
 				if (!string.IsNullOrEmpty(info.ImpactSound))
 					Game.Sound.Play(SoundType.World, info.ImpactSound, targetPos);
 
-				if (!string.IsNullOrEmpty(info.EffectImage)
+				if (Game.Renderer != null
+					&& !string.IsNullOrEmpty(info.EffectImage)
 					&& !string.IsNullOrEmpty(info.EffectSequence)
+					&& world.Map.Sequences.Images.Contains(info.EffectImage)
 					&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
 				{
 					world.Add(new SpriteEffect(targetPos, world, info.EffectImage, info.EffectSequence, info.EffectPalette));
 				}
 
-				// 1. Permanently capture eligible units in the inner 3x3 domination core BEFORE outer blast destroys buildings
+				// 1. Permanently capture eligible units in the inner 3x3 domination core in deterministic ActorID order
 				var captured = new HashSet<Actor>();
+				var candidates = new List<Actor>();
 				foreach (var cell in CellsMatching(centerCell, captureFootprint, info.CaptureDimensions))
 				{
-					foreach (var actor in world.ActorMap.GetActorsAt(cell).ToArray())
+					if (!world.Map.Contains(cell))
+						continue;
+
+					foreach (var actor in world.ActorMap.GetActorsAt(cell))
 					{
-						if (actor.IsDead || actor.Disposed || !captured.Add(actor))
+						if (actor.IsDead || actor.Disposed || !actor.IsInWorld || !captured.Add(actor))
 							continue;
 
-						if (actor.Owner == self.Owner || actor.Owner.NonCombatant)
-							continue;
-
-						if (!info.ExcludedCaptureTargetTypes.IsEmpty && actor.GetEnabledTargetTypes().Overlaps(info.ExcludedCaptureTargetTypes))
-							continue;
-
-						var mc = actor.TraitOrDefault<MindControllable>();
-						if (mc != null && !mc.IsTraitDisabled && !mc.IsTraitPaused)
-							mc.ApplyPermanentMindControl(actor, self.Owner);
+						candidates.Add(actor);
 					}
 				}
 
-				// 2. Detonate heavy psychic shockwave blast (damaging structures and outer enemy forces)
+				candidates.Sort((a, b) => a.ActorID.CompareTo(b.ActorID));
+
+				foreach (var actor in candidates)
+				{
+					if (actor.IsDead || actor.Disposed || !actor.IsInWorld)
+						continue;
+
+					if (actor.Owner == firingOwner || actor.Owner.NonCombatant)
+						continue;
+
+					if (!info.ExcludedCaptureTargetTypes.IsEmpty && actor.GetEnabledTargetTypes().Overlaps(info.ExcludedCaptureTargetTypes))
+						continue;
+
+					if (IsProtectedFromMindControl(actor, strikeSource))
+						continue;
+
+					var mc = actor.TraitOrDefault<MindControllable>();
+					if (mc != null && !mc.IsTraitDisabled && !mc.IsTraitPaused)
+						mc.ApplyPermanentMindControl(actor, firingOwner);
+				}
+
+				// 2. Defer psychic shockwave blast until queued ChangeOwner tasks flush so newly captured units are not blasted as enemies
 				if (!string.IsNullOrEmpty(info.BlastWeapon) && world.Map.Rules.Weapons.TryGetValue(info.BlastWeapon.ToLowerInvariant(), out var weapon))
-					weapon.Impact(Target.FromPos(targetPos), self);
+				{
+					world.AddFrameEndTask(w =>
+					{
+						if (w.Disposing)
+							return;
+
+						var blastSource = !self.Disposed && self.Owner == firingOwner ? self : firingOwner.PlayerActor;
+						weapon.Impact(Target.FromPos(targetPos), blastSource);
+					});
+				}
 			}
 
 			if (info.ImpactDelay <= 0)

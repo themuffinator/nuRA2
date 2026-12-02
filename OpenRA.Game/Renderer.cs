@@ -190,16 +190,23 @@ namespace OpenRA
 			{
 				Game.RunAfterTick(() =>
 				{
+					if (disposed)
+						return;
+
 					// Recalculate downscaling factor for the new window scale
-					SetMaximumViewportSize(lastMaximumViewportSize);
+					if (lastMaximumViewportSize.Width > 0 && lastMaximumViewportSize.Height > 0)
+						SetMaximumViewportSize(lastMaximumViewportSize);
 
 					ChromeProvider.SetDPIScale(newEffective);
 
-					var oldBuilder = fontSheetBuilder;
-					fontSheetBuilder = new SheetBuilder(SheetType.BGRA, fontSheetSize);
-					foreach (var f in Fonts)
-						f.Value.SetScale(newEffective, fontSheetBuilder);
-					oldBuilder?.Dispose();
+					if (Fonts != null)
+					{
+						var oldBuilder = fontSheetBuilder;
+						fontSheetBuilder = new SheetBuilder(SheetType.BGRA, fontSheetSize);
+						foreach (var f in Fonts)
+							f.Value.SetScale(newEffective, fontSheetBuilder);
+						oldBuilder?.Dispose();
+					}
 				});
 			};
 			Window.OnWindowScaleChanged += windowScaleChangedHandler;

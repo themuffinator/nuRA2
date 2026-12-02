@@ -330,8 +330,11 @@ namespace OpenRA.Platforms.Default
 		public delegate void PixelStorei(int paramName, int param);
 		public static PixelStorei glPixelStorei { get; private set; }
 
-		public delegate int GetIntegerv(int pname, out int param);
+		public delegate void GetIntegerv(int pname, out int param);
 		public static GetIntegerv glGetIntegerv { get; private set; }
+
+		public delegate void GetIntegervPtr(int pname, IntPtr param);
+		public static GetIntegervPtr glGetIntegervPtr { get; private set; }
 
 		public delegate void Finish();
 		public static Finish glFinish { get; private set; }
@@ -354,7 +357,7 @@ namespace OpenRA.Platforms.Default
 		public delegate void CompileShader(uint shader);
 		public static CompileShader glCompileShader { get; private set; }
 
-		public delegate int GetShaderiv(uint shader, int name, out int param);
+		public delegate void GetShaderiv(uint shader, int name, out int param);
 		public static GetShaderiv glGetShaderiv { get; private set; }
 
 		public delegate void AttachShader(uint program, uint shader);
@@ -576,12 +579,14 @@ namespace OpenRA.Platforms.Default
 				glGetStringiInternal = Bind<GetStringi>("glGetStringi");
 				glPixelStorei = Bind<PixelStorei>("glPixelStorei");
 				glGetIntegerv = Bind<GetIntegerv>("glGetIntegerv");
+				glGetIntegervPtr = Bind<GetIntegervPtr>("glGetIntegerv");
 			}
 			catch (Exception e)
 			{
 				throw new InvalidProgramException("Failed to initialize low-level OpenGL bindings. GPU information is not available.", e);
 			}
 
+			Features = GLFeatures.None;
 			if (!DetectGLFeatures())
 			{
 				WriteGraphicsLog("Unsupported OpenGL version: " + glGetString(GL_VERSION));

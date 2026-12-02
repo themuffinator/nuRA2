@@ -207,14 +207,13 @@ bfrt:
 	AttackOpenTopped:
 		Armaments: primary
 		FireZOffset: 512
+		Voice: Attack
 	Armament@primary:
 		Name: primary
 		Weapon: 20mmRapid
 		LocalOffset: 220,0,130
 	Turreted:
 		TurnSpeed: 20
-	AttackTurreted:
-		Voice: Attack
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:

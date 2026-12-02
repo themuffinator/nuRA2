@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.IO;
 using OpenRA.FileSystem;
@@ -31,6 +30,11 @@ namespace OpenRA.Mods.Cnc.FileSystem
 		public bool TryParsePackage(Stream s, string filename, OpenRA.FileSystem.FileSystem context, out IReadOnlyPackage package)
 		{
 			var position = s.Position;
+			if (s.Length - position < 24)
+			{
+				package = null;
+				return false;
+			}
 
 			var id = s.ReadUInt32();
 			var version = s.ReadUInt32();
@@ -58,47 +62,70 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				Name = filename;
 				this.s = s;
 
-				var id = s.ReadUInt32();
-				var version = s.ReadUInt32();
-
-				if (id != UnencryptedMegID || version != MegVersion)
-					throw new Exception("Invalid file signature for meg file");
-
-				var headerSize = s.ReadUInt32();
-				var numStrings = s.ReadUInt32();
-				var numFiles = s.ReadUInt32();
-				var stringsSize = s.ReadUInt32();
-				var stringsStart = s.Position;
-
-				var filenames = new List<string>();
-
-				// The file names are an indexed array of strings
-				for (var i = 0; i < numStrings; i++)
+				try
 				{
-					var length = s.ReadUInt16();
-					filenames.Add(s.ReadASCII(length));
+					if (s.Length - s.Position < 24)
+						throw new InvalidDataException("Truncated .meg header");
+
+					var id = s.ReadUInt32();
+					var version = s.ReadUInt32();
+
+					if (id != UnencryptedMegID || version != MegVersion)
+						throw new InvalidDataException("Invalid file signature for meg file");
+
+					var headerSize = s.ReadUInt32();
+					var numStrings = s.ReadUInt32();
+					var numFiles = s.ReadUInt32();
+					var stringsSize = s.ReadUInt32();
+					var stringsStart = s.Position;
+
+					if (headerSize > s.Length || stringsSize > s.Length - stringsStart || numStrings > stringsSize / 2)
+						throw new InvalidDataException($"Invalid .meg header dimensions in `{filename}`.");
+
+					var filenames = new List<string>((int)numStrings);
+
+					// The file names are an indexed array of strings
+					for (var i = 0; i < numStrings; i++)
+					{
+						var length = s.ReadUInt16();
+						if (s.Position + length > stringsStart + stringsSize)
+							throw new InvalidDataException($"Truncated filename table in `{filename}`.");
+
+						filenames.Add(s.ReadASCII(length));
+					}
+
+					// The header indicates where we should be, so verify it
+					if (s.Position != stringsSize + stringsStart)
+						throw new InvalidDataException("File name table in .meg file inconsistent");
+
+					if (numFiles > (ulong)(s.Length - s.Position) / 20)
+						throw new InvalidDataException($"Invalid .meg file entry count {numFiles} in `{filename}`.");
+
+					// Now we load each file entry and associated info
+					contents = new Dictionary<string, (uint Offset, int Length)>((int)numFiles);
+					for (var i = 0; i < numFiles; i++)
+					{
+						// Ignore flags, crc, index
+						s.Position += 10;
+						var size = s.ReadUInt32();
+						var offset = s.ReadUInt32();
+						var nameIndex = s.ReadUInt16();
+						if (nameIndex >= filenames.Count || offset > s.Length || size > s.Length - offset || size > int.MaxValue)
+							throw new InvalidDataException($"Invalid .meg entry {i} in `{filename}`.");
+
+						contents[filenames[nameIndex]] = (offset, (int)size);
+					}
+
+					contents.TrimExcess();
+
+					if (s.Position != headerSize)
+						throw new InvalidDataException("Expected to be at data start offset");
 				}
-
-				// The header indicates where we should be, so verify it
-				if (s.Position != stringsSize + stringsStart)
-					throw new Exception("File name table in .meg file inconsistent");
-
-				// Now we load each file entry and associated info
-				contents = new Dictionary<string, (uint Offset, int Length)>((int)numFiles);
-				for (var i = 0; i < numFiles; i++)
+				catch
 				{
-					// Ignore flags, crc, index
-					s.Position += 10;
-					var size = s.ReadUInt32();
-					var offset = s.ReadUInt32();
-					var nameIndex = s.ReadUInt16();
-					contents[filenames[nameIndex]] = (offset, (int)size);
+					Dispose();
+					throw;
 				}
-
-				contents.TrimExcess();
-
-				if (s.Position != headerSize)
-					throw new Exception("Expected to be at data start offset");
 			}
 
 			public string Name { get; }

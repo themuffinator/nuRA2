@@ -37,11 +37,16 @@ namespace OpenRA.Mods.Common.Warheads
 		public readonly string Footprint = string.Empty;
 
 		WeaponInfo weapon;
+		char[] parsedFootprint;
 
 		public void RulesetLoaded(Ruleset rules, WeaponInfo info)
 		{
 			if (!rules.Weapons.TryGetValue(Weapon.ToLowerInvariant(), out weapon))
 				throw new YamlException($"Weapons Ruleset does not contain an entry '{Weapon.ToLowerInvariant()}'");
+
+			parsedFootprint = Footprint.Where(c => !char.IsWhiteSpace(c)).ToArray();
+			if (Dimensions.X < 0 || Dimensions.Y < 0 || parsedFootprint.Length != Dimensions.X * Dimensions.Y)
+				throw new YamlException($"FireClusterWarhead footprint length ({parsedFootprint.Length}) does not match Dimensions ({Dimensions.X}x{Dimensions.Y}).");
 		}
 
 		public override void DoImpact(in Target target, WarheadArgs args)
@@ -51,11 +56,12 @@ namespace OpenRA.Mods.Common.Warheads
 
 			var firedBy = args.SourceActor;
 			var map = firedBy.World.Map;
-			var targetCell = map.CellContaining(target.CenterPosition);
+			var targetPos = target.CenterPosition;
+			var targetCell = map.CellContaining(targetPos);
 
 			var targetCells = CellsMatching(targetCell, false);
 			foreach (var c in targetCells)
-				FireProjectileAtCell(map, firedBy, target, c, args);
+				FireProjectileAtCell(map, firedBy, targetPos, c, args);
 
 			if (RandomClusterCount != 0)
 			{
@@ -63,31 +69,33 @@ namespace OpenRA.Mods.Common.Warheads
 				var clusterCount = RandomClusterCount < 0 ? randomTargetCells.Count : RandomClusterCount;
 				if (randomTargetCells.Count != 0)
 					for (var i = 0; i < clusterCount; i++)
-						FireProjectileAtCell(map, firedBy, target, randomTargetCells.Random(firedBy.World.SharedRandom), args);
+						FireProjectileAtCell(map, firedBy, targetPos, randomTargetCells.Random(firedBy.World.SharedRandom), args);
 			}
 		}
 
-		void FireProjectileAtCell(Map map, Actor firedBy, Target target, CPos targetCell, WarheadArgs args)
+		void FireProjectileAtCell(Map map, Actor firedBy, WPos targetPos, CPos targetCell, WarheadArgs args)
 		{
 			var tc = Target.FromCell(firedBy.World, targetCell);
 
 			if (!weapon.IsValidAgainst(tc, firedBy.World, firedBy))
 				return;
 
+			var cellCenter = map.CenterOfCell(targetCell);
+			var facing = (cellCenter - targetPos).Yaw;
 			var projectileArgs = new ProjectileArgs
 			{
 				Weapon = weapon,
-				Facing = (map.CenterOfCell(targetCell) - target.CenterPosition).Yaw,
-				CurrentMuzzleFacing = () => (map.CenterOfCell(targetCell) - target.CenterPosition).Yaw,
+				Facing = facing,
+				CurrentMuzzleFacing = () => facing,
 
 				DamageModifiers = args.DamageModifiers,
 				InaccuracyModifiers = [],
 				RangeModifiers = [],
 
-				Source = target.CenterPosition,
-				CurrentSource = () => target.CenterPosition,
+				Source = targetPos,
+				CurrentSource = () => targetPos,
 				SourceActor = firedBy,
-				PassiveTarget = map.CenterOfCell(targetCell),
+				PassiveTarget = cellCenter,
 				GuidedTarget = tc
 			};
 
@@ -98,7 +106,7 @@ namespace OpenRA.Mods.Common.Warheads
 					firedBy.World.AddFrameEndTask(w => w.Add(projectile));
 
 				if (projectileArgs.Weapon.Report != null && projectileArgs.Weapon.Report.Length > 0)
-					Game.Sound.Play(SoundType.World, projectileArgs.Weapon.Report, firedBy.World, target.CenterPosition);
+					Game.Sound.Play(SoundType.World, projectileArgs.Weapon.Report, firedBy.World, targetPos);
 			}
 		}
 
@@ -106,12 +114,12 @@ namespace OpenRA.Mods.Common.Warheads
 		{
 			var cellType = !random ? 'X' : 'x';
 			var index = 0;
-			var footprint = Footprint.Where(c => !char.IsWhiteSpace(c)).ToArray();
+			var footprint = parsedFootprint ?? Footprint.Where(c => !char.IsWhiteSpace(c)).ToArray();
 			var x = location.X - (Dimensions.X - 1) / 2;
 			var y = location.Y - (Dimensions.Y - 1) / 2;
 			for (var j = 0; j < Dimensions.Y; j++)
 				for (var i = 0; i < Dimensions.X; i++)
-					if (footprint[index++] == cellType)
+					if (index < footprint.Length && footprint[index++] == cellType)
 						yield return new CPos(x + i, y + j);
 		}
 	}

@@ -151,18 +151,30 @@ namespace OpenRA.Mods.Common.Projectiles
 		void CalculateVectors()
 		{
 			// Check for blocking actors
-			if (info.Blockable && BlocksProjectiles.AnyBlockingActorsBetween(args.SourceActor.World, args.SourceActor.Owner, target, args.Source,
+			if (info.Blockable && BlocksProjectiles.AnyBlockingActorsBetween(args.SourceActor.World, args.SourceActor.Owner, args.Source, target,
 					info.BeamWidth, out var blockedPos))
 				target = blockedPos;
 
+			var quantization = System.Math.Max(1, info.QuantizationCount);
+			var pitch = System.Math.Max(1, info.HelixPitch.Length);
+
 			// Note: WAngle.Sin(x) = 1024 * Math.Sin(2pi/1024 * x)
-			AngleStep = new WAngle(1024 / info.QuantizationCount);
+			AngleStep = new WAngle(1024 / quantization);
 
 			SourceToTarget = target - args.Source;
+			var sourceToTargetLen = SourceToTarget.Length;
+			if (sourceToTargetLen == 0)
+			{
+				ForwardStep = WVec.Zero;
+				LeftVector = WVec.Zero;
+				UpVector = WVec.Zero;
+				CycleCount = 0;
+				return;
+			}
 
 			// Forward step, pointing from src to target.
 			// QuantizationCont * forwardStep == One cycle of beam in src2target direction.
-			ForwardStep = info.HelixPitch.Length * SourceToTarget / (info.QuantizationCount * SourceToTarget.Length);
+			ForwardStep = pitch * SourceToTarget / (quantization * sourceToTargetLen);
 
 			// An easy vector to find which is perpendicular vector to forwardStep, with 0 Z component
 			LeftVector = new WVec(ForwardStep.Y, -ForwardStep.X, 0);
@@ -180,15 +192,15 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			//// LeftVector and UpVector are unit vectors of size 1024.
 
-			CycleCount = SourceToTarget.Length / info.HelixPitch.Length;
-			if (SourceToTarget.Length % info.HelixPitch.Length != 0)
+			CycleCount = sourceToTargetLen / pitch;
+			if (sourceToTargetLen % pitch != 0)
 				CycleCount++; // math.ceil, int version.
 
 			// Using ForwardStep * CycleCount, the helix and the main beam gets "out of sync"
 			// if drawn from source to target. Instead, the main beam is drawn from source to end point of helix.
 			// Trade-off between computation vs Railgun weapon range.
 			// Modders must not have too large range for railgun weapons.
-			SourceToTarget = info.QuantizationCount * CycleCount * ForwardStep;
+			SourceToTarget = quantization * CycleCount * ForwardStep;
 		}
 
 		public void Tick(World world)
@@ -245,8 +257,9 @@ namespace OpenRA.Mods.Common.Projectiles
 			if (ticks < info.Duration)
 			{
 				yield return new RailgunHelixRenderable(args.Source, info.ZOffset, this, info, ticks);
+				var alpha = System.Math.Clamp(BeamColor.A + info.BeamAlphaDeltaPerTick * ticks, 0, 255);
 				yield return new BeamRenderable(args.Source, info.ZOffset, SourceToTarget, info.BeamShape, info.BeamWidth,
-					Color.FromArgb(BeamColor.A + info.BeamAlphaDeltaPerTick * ticks, BeamColor));
+					Color.FromArgb(alpha, BeamColor));
 			}
 
 			if (hitanim != null)

@@ -132,7 +132,8 @@ namespace OpenRA
 				mapDirectoryTrackers.Add(new MapDirectoryTracker(package, classification));
 			}
 
-			// PERF: Pre-initialize default rules and pre-filter mod YAML once outside the loop.
+			// PERF: Pre-initialize default rules and pre-filter mod YAML to only the world/player inheritance closure
+			// unless a map introduces custom abstract references.
 			_ = modData.DefaultRules;
 			var modDataRules = modData.GetRulesYaml();
 			var filteredModDataRules = new MiniYamlNode[modDataRules.Length][];
@@ -356,8 +357,16 @@ namespace OpenRA
 
 				if (todo.Count == 0)
 				{
-					if (loaderCts.Token.WaitHandle.WaitOne(EmptyDelay))
+					try
+					{
+						if (loaderCts.Token.WaitHandle.WaitOne(EmptyDelay))
+							break;
+					}
+					catch (ObjectDisposedException)
+					{
 						break;
+					}
+
 					continue;
 				}
 				else
@@ -389,8 +398,15 @@ namespace OpenRA
 					}
 
 					// Yuck... But this helps the UI Jank when opening the map selector significantly.
-					if (loaderCts.Token.WaitHandle.WaitOne(Environment.ProcessorCount == 1 ? 25 : 5))
+					try
+					{
+						if (loaderCts.Token.WaitHandle.WaitOne(Environment.ProcessorCount == 1 ? 25 : 5))
+							break;
+					}
+					catch (ObjectDisposedException)
+					{
 						break;
+					}
 				}
 			}
 
@@ -517,26 +533,34 @@ namespace OpenRA
 
 		public void Dispose()
 		{
-			if (disposed)
-				return;
+			lock (syncRoot)
+			{
+				if (disposed)
+					return;
 
-			disposed = true;
+				disposed = true;
+				generateMinimap.Clear();
+			}
+
 			loaderCts.Cancel();
+
+			var thread = previewLoaderThread;
+			previewLoaderThread = null;
+			var threadExited = thread == null || !thread.IsAlive || thread.Join(1000);
 
 			foreach (var t in mapDirectoryTrackers)
 				t.Dispose();
 
-			if (previews != null)
-				foreach (var p in previews.Values)
-					p.Dispose();
-
-			var thread = previewLoaderThread;
-			previewLoaderThread = null;
-			if (thread != null && thread.IsAlive)
-				thread.Join(1000);
+			lock (syncRoot)
+			{
+				if (previews != null)
+					foreach (var p in previews.Values)
+						p.Dispose();
+			}
 
 			sheetBuilder.Dispose();
-			loaderCts.Dispose();
+			if (threadExited)
+				loaderCts.Dispose();
 		}
 	}
 }

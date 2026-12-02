@@ -193,7 +193,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void Tick(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || IsTraitPaused)
 				return;
 
 			// NOTE: FaceTarget is called in AttackTurreted.CanAttack if the turret has a target.

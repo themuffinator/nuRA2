@@ -16,6 +16,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using OpenRA.FileFormats;
 using OpenRA.FileSystem;
@@ -296,41 +297,51 @@ namespace OpenRA
 		static string ComputeUID(IReadOnlyPackage package, int format, byte[] preloadedMapYaml = null)
 		{
 			// UID is calculated by taking an SHA1 of the yaml and binary data
-			var contents = package.Contents.ToList();
-			if (!contents.Contains("map.yaml"))
+			var hasYaml = false;
+			var hasBin = false;
+			var filenames = new List<string>();
+			foreach (var filename in package.Contents)
+			{
+				if (filename == "map.yaml")
+					hasYaml = true;
+				else if (filename == "map.bin")
+					hasBin = true;
+
+				if (filename.EndsWith(".yaml", StringComparison.Ordinal) ||
+					filename.EndsWith(".bin", StringComparison.Ordinal) ||
+					filename.EndsWith(".lua", StringComparison.Ordinal) ||
+					(format >= 12 && filename == "map.png"))
+					filenames.Add(filename);
+			}
+
+			if (!hasYaml)
 				throw new FileNotFoundException("Required file map.yaml not present in this map");
-			if (!contents.Contains("map.bin"))
+			if (!hasBin)
 				throw new FileNotFoundException("Required file map.bin not present in this map");
 
-			var streams = new List<Stream>();
-			try
+			using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+			Span<byte> buffer = stackalloc byte[4096];
+			for (var i = 0; i < filenames.Count; i++)
 			{
-				foreach (var filename in contents)
+				var filename = filenames[i];
+				if (filename == "map.yaml" && preloadedMapYaml != null)
 				{
-					if (filename == "map.yaml" && preloadedMapYaml != null)
-						streams.Add(new MemoryStream(preloadedMapYaml, writable: false));
-					else if (filename.EndsWith(".yaml", StringComparison.Ordinal) ||
-						filename.EndsWith(".bin", StringComparison.Ordinal) ||
-						filename.EndsWith(".lua", StringComparison.Ordinal) ||
-						(format >= 12 && filename == "map.png"))
-						streams.Add(package.GetStream(filename));
+					hasher.AppendData(preloadedMapYaml);
+					continue;
 				}
 
-				// Take the SHA1
-				if (streams.Count == 0)
-					return CryptoUtil.SHA1Hash([]);
+				using var stream = package.GetStream(filename);
+				if (stream == null)
+					continue;
 
-				var merged = streams[0];
-				for (var i = 1; i < streams.Count; i++)
-					merged = new MergedStream(merged, streams[i]);
+				int read;
+				while ((read = stream.Read(buffer)) > 0)
+					hasher.AppendData(buffer[..read]);
+			}
 
-				return CryptoUtil.SHA1Hash(merged);
-			}
-			finally
-			{
-				foreach (var stream in streams)
-					stream.Dispose();
-			}
+			Span<byte> digest = stackalloc byte[20];
+			hasher.GetHashAndReset(digest);
+			return CryptoUtil.ToHex(digest, true);
 		}
 
 		static int GetMapFormat(byte[] mapYamlBytes)
@@ -570,17 +581,53 @@ namespace OpenRA
 			inverseCellProjection = new CellLayer<List<MPos>>(this);
 			projectedHeight = new CellLayer<byte>(this);
 
-			// Initialize collections
-			foreach (var cell in AllCells)
+			if (Grid.MaximumTerrainHeight == 0)
 			{
-				var uv = cell.ToMPos(Grid.Type);
-				cellProjection[uv] = [];
-				inverseCellProjection[uv] = new List<MPos>(1);
+				foreach (var uv in AllCells.MapCoords)
+				{
+					cellProjection[uv] = [(PPos)uv];
+					inverseCellProjection[uv] = [uv];
+				}
+
+				return;
 			}
 
-			// Initialize projections
-			foreach (var cell in AllCells)
-				UpdateProjection(cell);
+			// Pass 1: Initialize collections and compute forward/reverse projections for every cell.
+			foreach (var uv in AllCells.MapCoords)
+				inverseCellProjection[uv] = new List<MPos>(1);
+
+			foreach (var uv in AllCells.MapCoords)
+			{
+				var projected = ProjectCellInner(uv);
+				cellProjection[uv] = projected;
+				for (var i = 0; i < projected.Length; i++)
+					inverseCellProjection[(MPos)projected[i]].Add(uv);
+			}
+
+			// Pass 2: Compute projected heights bottom-to-top per column (propagating heights up cliff faces in O(W*H)).
+			var width = MapSize.Width;
+			var height = MapSize.Height;
+			var terrainInfo = Rules.TerrainInfo;
+			for (var u = 0; u < width; u++)
+			{
+				byte currentHeight = 0;
+				for (var v = height - 1; v >= 0; v--)
+				{
+					var uv = new MPos(u, v);
+					var inverse = inverseCellProjection[uv];
+					if (inverse.Count > 0)
+					{
+						var maxUv = inverse[0];
+						for (var i = 1; i < inverse.Count; i++)
+							if (inverse[i].V > maxUv.V)
+								maxUv = inverse[i];
+
+						currentHeight = (byte)Math.Max(0, Height[maxUv] - terrainInfo.GetTerrainInfo(Tiles[maxUv]).Height);
+					}
+
+					projectedHeight[uv] = currentHeight;
+				}
+			}
 		}
 
 		void UpdateProjection(CPos cell)
@@ -645,7 +692,11 @@ namespace OpenRA
 				{
 					// The original games treat the top of cliffs the same way as the bottom
 					// This information isn't stored in the map data, so query the offset from the tileset
-					var temp = inverse.MaxBy(uv => uv.V);
+					var temp = inverse[0];
+					for (var i = 1; i < inverse.Count; i++)
+						if (inverse[i].V > temp.V)
+							temp = inverse[i];
+
 					return (byte)Math.Max(0, Height[temp] - Rules.TerrainInfo.GetTerrainInfo(Tiles[temp]).Height);
 				}
 
@@ -1195,6 +1246,7 @@ namespace OpenRA
 			return cellProjection[uv];
 		}
 
+		static readonly List<MPos> EmptyCellList = [];
 		public List<MPos> Unproject(PPos puv)
 		{
 			var uv = (MPos)puv;
@@ -1203,7 +1255,7 @@ namespace OpenRA
 				InitializeCellProjection();
 
 			if (!inverseCellProjection.Contains(uv))
-				return [];
+				return EmptyCellList;
 
 			return inverseCellProjection[uv];
 		}

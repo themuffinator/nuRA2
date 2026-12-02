@@ -78,7 +78,7 @@ namespace OpenRA.Mods.Common.Traits
 				return null;
 
 			var allOfType = Exits(actor, productionType);
-			foreach (var g in allOfType.GroupBy(e => e.Info.Priority))
+			foreach (var g in allOfType.GroupBy(e => e.Info.Priority).OrderByDescending(g => g.Key))
 			{
 				var shuffled = g.Shuffle(world.SharedRandom);
 				if (p == null)
