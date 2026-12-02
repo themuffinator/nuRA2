@@ -1,0 +1,58 @@
+pcv:
+	idle: pcv
+
+smin:
+	idle: smin
+	turret: smintur
+
+ltnk:
+	idle: ltnk
+	turret: ltnktur
+	barrel: ltnkbarl
+
+ytnk:
+	idle: ytnk
+	turret: ytnktur
+
+caos:
+	idle: caos
+
+tele:
+	idle: tele
+	turret: teletur
+
+mind:
+	idle: mind
+
+disk:
+	idle: disk
+
+bsub:
+	idle: bsub
+
+bsubmisl:
+	idle: bsubmisl
+
+yhvr:
+	idle: yhvr
+
+robo:
+	idle: robo
+	turret: robotur
+
+bfrt:
+	idle: bfrt
+
+schp:
+	idle: schp
+	deployed: schd
+	deployed-turret: schdtur
+
+bpln:
+	idle: bpln
+
+spyp:
+	idle: spyp
+
+yaggun:
+	turret: yaggun

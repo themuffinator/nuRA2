@@ -21,6 +21,7 @@ using OpenRA.Widgets;
 
 namespace OpenRA.Mods.RA2.Widgets.Logic
 {
+	[IncludeStaticFluentReferences(typeof(RA2ExpansionToggleHelper))]
 	public class RA2MainMenuLogic : ChromeLogic
 	{
 		[FluentReference]
@@ -107,6 +108,16 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 		protected static MenuPanel lastGameState = MenuPanel.None;
 
+		public static void RequestResumeSkirmishOnNextLoad()
+		{
+			lastGameState = MenuPanel.Skirmish;
+		}
+
+		public static void RequestResumeCampaignOnNextLoad()
+		{
+			lastGameState = MenuPanel.Campaign;
+		}
+
 		protected MenuType menuType = MenuType.Main;
 		readonly Widget rootMenu;
 		readonly ModData modData;
@@ -143,6 +154,9 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			// Main menu
 			var mainMenu = widget.Get("MAIN_MENU");
 			mainMenu.IsVisible = () => menuType == MenuType.Main;
+
+			var expansionToggle = mainMenu.GetOrNull("EXPANSION_TOGGLE") ?? widget.GetOrNull("EXPANSION_TOGGLE");
+			RA2ExpansionToggleHelper.BindToggle(expansionToggle, modData, RegisterStatus);
 
 			var singleplayerButton = mainMenu.Get<ButtonWidget>("SINGLEPLAYER_BUTTON");
 			singleplayerButton.OnClick = () => SwitchMenu(MenuType.Singleplayer);

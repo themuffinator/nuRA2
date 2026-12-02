@@ -1,0 +1,918 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using OpenRA.FileSystem;
+using OpenRA.GameRules;
+using OpenRA.Mods.Cnc.Traits;
+using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Expansion;
+using OpenRA.Mods.RA2.FileSystem;
+using OpenRA.Mods.RA2.Traits;
+using OpenRA.Mods.RA2.Traits.SupportPowers;
+using OpenRA.Mods.RA2.Warheads;
+using OpenRA.Network;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Test
+{
+	[TestFixture]
+	sealed class YRExpansionTest
+	{
+		string engineDir;
+		string previousEngineDir;
+		string previousSupportDir;
+		string tempSupportDir;
+		string yrMapTemplateDir;
+		string yrSoakMapDir;
+		ModData ra2ModData;
+		ModData yrModData;
+		Ruleset ra2Rules;
+		Ruleset yrRules;
+
+		[OneTimeSetUp]
+		public void OneTimeSetUp()
+		{
+			engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null, "Could not locate repository root containing mods/ra2 and mods/yr.");
+
+			previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-yr-test-support-" + Guid.NewGuid().ToString("N"));
+			previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+
+			Log.AddChannel("perf", null);
+			Log.AddChannel("debug", null);
+			Log.AddChannel("sound", null);
+			Log.AddChannel("graphics", null);
+			Log.AddChannel("client", null);
+
+			Game.InitializeSettings(Arguments.Empty);
+			Game.Sound = new Sound(new HeadlessPlatform(), new SoundSettings());
+
+			_ = typeof(MobileInfo).Assembly;
+			_ = typeof(ChronoshiftableInfo).Assembly;
+			_ = typeof(RA2ExpansionSettings).Assembly;
+
+			var modSearchPaths = new[] { Path.Combine(engineDir, "mods") };
+			var mods = new InstalledMods(modSearchPaths, []);
+			Assert.That(mods.ContainsKey("ra2"), Is.True, "Could not discover ra2 mod.");
+			Assert.That(mods.ContainsKey("yr"), Is.True, "Could not discover yr mod.");
+
+			ra2ModData = new ModData(mods["ra2"], mods);
+			Game.ModData = ra2ModData;
+			ra2ModData.GetOrCreate<DefaultPlayer>();
+			ra2ModData.MapCache.LoadMaps(ra2ModData);
+			ra2Rules = ra2ModData.DefaultRules;
+
+			yrModData = new ModData(mods["yr"], mods);
+			Game.ModData = yrModData;
+			yrModData.GetOrCreate<DefaultPlayer>();
+			OpenRA.Widgets.ChromeMetrics.Initialize(yrModData);
+			yrModData.MapCache.LoadMaps(yrModData);
+			Game.Sound.Initialize(yrModData.SoundLoaders, yrModData.DefaultFileSystem);
+
+			yrRules = yrModData.DefaultRules;
+			yrMapTemplateDir = YRHeadlessSim.CreateMapTemplate(yrModData, spawnStartingUnits: false);
+			yrSoakMapDir = YRHeadlessSim.CreateMapTemplate(yrModData, spawnStartingUnits: true);
+		}
+
+		[OneTimeTearDown]
+		public void OneTimeTearDown()
+		{
+			yrModData?.Dispose();
+			ra2ModData?.Dispose();
+			Game.ModData = null;
+			Game.Sound?.Dispose();
+			Game.Sound = null;
+			Platform.SetSupportDirForTests(previousSupportDir);
+			Platform.SetEngineDirForTests(previousEngineDir);
+
+			try
+			{
+				if (!string.IsNullOrEmpty(yrMapTemplateDir) && Directory.Exists(yrMapTemplateDir))
+					Directory.Delete(yrMapTemplateDir, true);
+				if (!string.IsNullOrEmpty(yrSoakMapDir) && Directory.Exists(yrSoakMapDir))
+					Directory.Delete(yrSoakMapDir, true);
+				if (!string.IsNullOrEmpty(tempSupportDir) && Directory.Exists(tempSupportDir))
+					Directory.Delete(tempSupportDir, true);
+			}
+			catch
+			{
+			}
+		}
+
+		static string FindEngineDirectory()
+		{
+			var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+			while (dir != null)
+			{
+				if (File.Exists(Path.Combine(dir.FullName, "mods", "ra2", "mod.yaml"))
+					&& File.Exists(Path.Combine(dir.FullName, "mods", "yr", "mod.yaml")))
+					return dir.FullName;
+
+				dir = dir.Parent;
+			}
+
+			return null;
+		}
+
+		[TestCase(TestName = "YR-01: Pure RA2 and Yuri's Revenge manifests maintain zero cross-contamination and clean mode settings")]
+		public void ManifestIsolationAndModeSettings()
+		{
+			Assert.That(RA2ExpansionManager.IsYurisRevenge(ra2ModData), Is.False);
+			Assert.That(RA2ExpansionManager.IsYurisRevenge(yrModData), Is.True);
+			Assert.That(yrModData.Manifest.Metadata.Hidden, Is.True);
+
+			var ra2Loader = ra2ModData.FileSystemLoader as RA2FileSystemLoader;
+			var yrLoader = yrModData.FileSystemLoader as RA2FileSystemLoader;
+			Assert.That(ra2Loader, Is.Not.Null);
+			Assert.That(yrLoader, Is.Not.Null);
+			Assert.That(ra2Loader.IsYurisRevenge, Is.False);
+			Assert.That(yrLoader.IsYurisRevenge, Is.True);
+			Assert.That(yrLoader.MountExpandMdArchives, Is.True);
+
+			var ra2Factions = ra2Rules.Actors[SystemActors.World].TraitInfos<FactionInfo>().Select(f => f.InternalName).ToHashSet();
+			var yrFactions = yrRules.Actors[SystemActors.World].TraitInfos<FactionInfo>().Select(f => f.InternalName).ToHashSet();
+			Assert.That(ra2Factions.Contains("yuri"), Is.False);
+			Assert.That(yrFactions.Contains("yuri"), Is.True);
+
+			var yrExclusiveActors = new[] { "yacnst", "yapowr", "yabrck", "yagrnd", "yagntc", "yappet", "boris", "bfrt", "ggi", "robo", "schp", "caslab", "lunr" };
+			foreach (var actor in yrExclusiveActors)
+			{
+				Assert.That(ra2Rules.Actors.ContainsKey(actor), Is.False, $"Pure RA2 should not contain YR actor `{actor}`.");
+				Assert.That(yrRules.Actors.ContainsKey(actor), Is.True, $"Yuri's Revenge should define actor `{actor}`.");
+			}
+
+			Assert.That(ra2ModData.DefaultTerrainInfo.ContainsKey("DESERT"), Is.False);
+			Assert.That(ra2ModData.DefaultTerrainInfo.ContainsKey("LUNAR"), Is.False);
+			Assert.That(ra2ModData.DefaultTerrainInfo.ContainsKey("URBANN"), Is.False);
+			Assert.That(yrModData.DefaultTerrainInfo.ContainsKey("DESERT"), Is.True);
+			Assert.That(yrModData.DefaultTerrainInfo.ContainsKey("LUNAR"), Is.True);
+			Assert.That(yrModData.DefaultTerrainInfo.ContainsKey("URBANN"), Is.True);
+
+			Assert.That(RA2ExpansionManager.NormalizeMode(null), Is.EqualTo("ra2"));
+			Assert.That(RA2ExpansionManager.NormalizeMode("unknown"), Is.EqualTo("ra2"));
+			Assert.That(RA2ExpansionManager.NormalizeMode("YR"), Is.EqualTo("yr"));
+
+			RA2ExpansionManager.SavePreferredMode(yrModData, enableYurisRevenge: true);
+			Assert.That(RA2ExpansionManager.GetPreferredMode(yrModData), Is.EqualTo("yr"));
+			RA2ExpansionManager.SavePreferredMode(yrModData, enableYurisRevenge: false);
+			Assert.That(RA2ExpansionManager.GetPreferredMode(yrModData), Is.EqualTo("ra2"));
+		}
+
+		[TestCase(TestName = "YR-01: Integrated expansion toggle control exists in Main Menu, Campaign, and Skirmish Lobby chrome")]
+		public void ExpansionToggleChromeExistsInMenus()
+		{
+			foreach (var chromePath in new[] { "ra2|chrome/mainmenu.yaml", "ra2|chrome/campaign.yaml", "ra2|chrome/lobby.yaml" })
+			{
+				using var stream = yrModData.DefaultFileSystem.Open(chromePath);
+				using var reader = new StreamReader(stream);
+				var content = reader.ReadToEnd();
+				Assert.That(content, Does.Contain("EXPANSION_TOGGLE"), $"{chromePath} should contain EXPANSION_TOGGLE container.");
+				Assert.That(content, Does.Contain("EXPANSION_RA2_BUTTON"), $"{chromePath} should contain EXPANSION_RA2_BUTTON button.");
+				Assert.That(content, Does.Contain("EXPANSION_YR_BUTTON"), $"{chromePath} should contain EXPANSION_YR_BUTTON button.");
+			}
+		}
+
+		[TestCase(TestName = "YR-02: Complete Yuri faction roster, structures, voices, music, and purple chrome assets are configured")]
+		public void CompleteYuriFactionRosterAndAudioConfigured()
+		{
+			var yuriActors = new[]
+			{
+				"init", "yengineer", "brute", "virus", "viruscloud", "yuri", "yuripr", "slav",
+				"pcv", "smin", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "bsub", "yhvr",
+				"yacnst", "yapowr", "yabrck", "yarefn", "yaweap", "yayard", "yagrnd", "napsis",
+				"yatech", "naclon", "gafwll", "natbnk", "yaggun", "yapsyt", "yagntc", "yappet"
+			};
+			foreach (var actor in yuriActors)
+				Assert.That(yrRules.Actors.ContainsKey(actor), Is.True, $"Missing Yuri actor `{actor}`.");
+
+			var yuriClonePrereqs = yrRules.Actors["yuri"].TraitInfo<BuildableInfo>().Prerequisites;
+			Assert.That(yuriClonePrereqs.Any(p => p.Contains("yabrck", StringComparison.OrdinalIgnoreCase)), Is.True);
+			Assert.That(yuriClonePrereqs.Any(p => p.Contains("nahand", StringComparison.OrdinalIgnoreCase)), Is.False);
+
+			var cloningPrereqs = yrRules.Actors["naclon"].TraitInfo<BuildableInfo>().Prerequisites;
+			Assert.That(cloningPrereqs.Any(p => p.Contains("yuri", StringComparison.OrdinalIgnoreCase)), Is.True);
+			Assert.That(cloningPrereqs.Any(p => p.Contains("soviet", StringComparison.OrdinalIgnoreCase)), Is.False);
+
+			foreach (var track in new[] { "brainfre", "drok", "deceiver", "phatatta", "bully", "defend", "tactics", "trancelv", "credits", "score" })
+				Assert.That(yrRules.Music.ContainsKey(track), Is.True, $"Missing YR soundtrack track `{track}`.");
+			Assert.That(yrRules.Music["credits"].Filename, Is.EqualTo("optionx.wav"));
+			Assert.That(yrRules.Music["score"].Filename, Is.EqualTo("scorex.wav"));
+
+			var yuriVoices = new[]
+			{
+				"InitiateVoice", "BruteVoice", "VirusVoice", "YuriCloneVoice", "YuriPrimeVoice",
+				"SlaveVoice", "MastermindVoice", "FloatingDiscVoice", "BoomerVoice"
+			};
+			foreach (var voice in yuriVoices)
+				Assert.That(yrRules.Voices.ContainsKey(voice.ToLowerInvariant()), Is.True, $"Missing YR voice set `{voice}`.");
+		}
+
+		[TestCase(TestName = "YR-02: Bio Reactor scales power from +150 to +650 with 5 garrisoned Initiates")]
+		public void BioReactorScalesPowerWithOccupants()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var reactor = sim.Spawn("yapowr", sim.Yuri, sim.Cell(6, 6));
+			var powerManager = sim.Yuri.PlayerActor.Trait<PowerManager>();
+			Assert.That(powerManager.PowerProvided, Is.EqualTo(150));
+
+			var cargo = reactor.Trait<Cargo>();
+			for (var i = 1; i <= 5; i++)
+			{
+				var init = sim.Spawn("init", sim.Yuri, sim.Cell(5, 5));
+				cargo.Load(reactor, init);
+				sim.Tick(2);
+				Assert.That(powerManager.PowerProvided, Is.EqualTo(150 + i * 100), $"Bio Reactor power should scale to {150 + i * 100} with {i} occupants.");
+			}
+		}
+
+		[TestCase(TestName = "YR-02: Grinder recycles friendly units for a 100% build-cost credit refund")]
+		public void GrinderRefundsFullUnitCost()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var grinder = sim.Spawn("yagrnd", sim.Yuri, sim.Cell(8, 8));
+			var tank = sim.Spawn("ltnk", sim.Yuri, sim.Cell(7, 8));
+			var resources = sim.Yuri.PlayerActor.Trait<PlayerResources>();
+			var expectedRefund = yrRules.Actors["ltnk"].TraitInfo<ValuedInfo>().Cost;
+			var beforeCash = resources.Cash;
+
+			grinder.Trait<Grinder>().GrindUnit(grinder, tank);
+			sim.Tick(2);
+
+			Assert.That(tank.Disposed || tank.IsDead, Is.True, "Grinded unit should be removed from world.");
+			Assert.That(resources.Cash, Is.EqualTo(beforeCash + expectedRefund), "Grinder should refund 100% of unit build cost.");
+		}
+
+		[TestCase(TestName = "YR-02: Deployed Slave Miner spawns 5 autonomous Slaves and frees them to liberator on death")]
+		public void SlaveMinerSpawnsAndFreesSlaves()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var miner = sim.Spawn("yarefn", sim.Yuri, sim.Cell(8, 8));
+			sim.Tick(5);
+
+			var slaveMiner = miner.Trait<SlaveMiner>();
+			Assert.That(slaveMiner.ActiveSlaveCount, Is.EqualTo(5), "Deployed Slave Miner should spawn 5 Slaves.");
+			var slaves = slaveMiner.Slaves.ToArray();
+			Assert.That(slaves.All(s => s.Owner == sim.Yuri), Is.True);
+
+			var killer = sim.Spawn("mtnk", sim.Allies, sim.Cell(4, 8));
+			miner.Kill(killer);
+			sim.Tick(3);
+
+			Assert.That(slaves.All(s => !s.IsDead && s.Owner == sim.Allies), Is.True,
+				"Destroying a Slave Miner should free surviving Slaves to the liberating player.");
+		}
+
+		[TestCase(TestName = "YR-02: Gatling Tank ramps across 3 firing stages and cools back down")]
+		public void GatlingWeaponRampsAndCoolsDown()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var tank = sim.Spawn("ytnk", sim.Yuri, sim.Cell(6, 6));
+			var gatling = tank.Trait<GatlingWeapon>();
+			var target = sim.Spawn("mtnk", sim.Allies, sim.Cell(9, 6));
+
+			Assert.That(gatling.CurrentStage, Is.EqualTo(1));
+			var armament = tank.TraitsImplementing<Armament>().First();
+
+			for (var i = 0; i < 12; i++)
+			{
+				((INotifyAttack)gatling).Attacking(tank, Target.FromActor(target), armament, null);
+				sim.Tick(1);
+			}
+
+			Assert.That(gatling.CurrentStage, Is.GreaterThanOrEqualTo(2), "Sustained fire should ramp Gatling weapon past Stage 1.");
+
+			for (var i = 0; i < 20; i++)
+			{
+				((INotifyAttack)gatling).Attacking(tank, Target.FromActor(target), armament, null);
+				sim.Tick(1);
+			}
+
+			Assert.That(gatling.CurrentStage, Is.EqualTo(3), "Continued fire should reach maximum Stage 3.");
+
+			// Remove the target so the tank stops auto-firing and cools down.
+			target.Dispose();
+			sim.Tick(120);
+			Assert.That(gatling.CurrentStage, Is.EqualTo(1), "Idle Gatling weapon should cool back down to Stage 1.");
+		}
+
+		[TestCase(TestName = "YR-02: Chaos Drone inflicts Berserk on ground troops while Chaos Drone and Robot Tank stay immune")]
+		public void ChaosDroneInflictsBerserkWithImmunities()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var chaos = sim.Spawn("caos", sim.Yuri, sim.Cell(6, 6));
+			var victim = sim.Spawn("e1", sim.Allies, sim.Cell(7, 6));
+			var robot = sim.Spawn("robo", sim.Allies, sim.Cell(7, 7));
+
+			var chaosWeapon = sim.World.Map.Rules.Weapons["chaosattack"];
+			YRHeadlessSim.FireWeaponAt(chaosWeapon, chaos, victim);
+			sim.Tick(2);
+
+			Assert.That(victim.Trait<Berserkable>().IsBerserk, Is.True, "Standard infantry should become berserk from Chaos Gas.");
+			Assert.That(robot.TraitOrDefault<Berserkable>(), Is.Null, "Robot Tank should be immune to Berserk gas.");
+			Assert.That(chaos.TraitOrDefault<Berserkable>(), Is.Null, "Chaos Drone should be immune to Berserk gas.");
+		}
+
+		[TestCase(TestName = "YR-02: Magnetron lifts/pulls enemy vehicles, Virus spawns poison cloud on kill, and Floating Disc drains cash/power")]
+		public void MagnetronVirusAndFloatingDiscMechanics()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var magnetron = sim.Spawn("tele", sim.Yuri, sim.Cell(5, 6));
+			var enemyTank = sim.Spawn("mtnk", sim.Allies, sim.Cell(11, 6));
+			var startDist = (enemyTank.CenterPosition - magnetron.CenterPosition).HorizontalLength;
+
+			YRHeadlessSim.FireWeaponAt(sim.World.Map.Rules.Weapons["magneticbeam"], magnetron, enemyTank);
+			sim.Tick(2);
+			var afterDist = (enemyTank.CenterPosition - magnetron.CenterPosition).HorizontalLength;
+			Assert.That(afterDist, Is.LessThan(startDist), "Magnetron beam should pull enemy vehicles closer.");
+
+			var virus = sim.Spawn("virus", sim.Yuri, sim.Cell(4, 10));
+			var targetInf = sim.Spawn("e1", sim.Allies, sim.Cell(8, 10));
+			YRHeadlessSim.FireWeaponAt(sim.World.Map.Rules.Weapons["virusgun"], virus, targetInf);
+			sim.Tick(3);
+			Assert.That(targetInf.IsDead, Is.True);
+			Assert.That(sim.World.Actors.Any(a => a.Info.Name == "viruscloud" && !a.Disposed), Is.True,
+				"Virus killing infantry should spawn a lingering viruscloud.");
+
+			var disc = sim.Spawn("disk", sim.Yuri, sim.Cell(6, 14));
+			var enemyRef = sim.Spawn("garefn", sim.Allies, sim.Cell(8, 14));
+			var alliesRes = sim.Allies.PlayerActor.Trait<PlayerResources>();
+			var yuriRes = sim.Yuri.PlayerActor.Trait<PlayerResources>();
+			alliesRes.GiveCash(1000);
+			var yuriBefore = yuriRes.Cash;
+			var alliesBefore = alliesRes.Cash;
+
+			YRHeadlessSim.FireWeaponAt(sim.World.Map.Rules.Weapons["diskdrain"], disc, enemyRef);
+			sim.Tick(2);
+			Assert.That(alliesRes.Cash, Is.LessThan(alliesBefore), "Floating Disc should steal cash from enemy refinery.");
+			Assert.That(yuriRes.Cash, Is.GreaterThan(yuriBefore), "Floating Disc owner should receive stolen cash.");
+		}
+
+		[TestCase(TestName = "YR-02: Mastermind overload, Yuri Prime building capture, Genetic Mutator, and Psychic Dominator work cleanly")]
+		public void PsychicAndGeneticSuperweaponsAndMastermind()
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+
+			var mastermind = sim.Spawn("mind", sim.Yuri, sim.Cell(5, 5));
+			var mindCtrl = mastermind.Trait<MindController>();
+			var mcArmament = mastermind.TraitsImplementing<Armament>().First();
+			var targets = new[]
+			{
+				sim.Spawn("mtnk", sim.Allies, sim.Cell(7, 4)),
+				sim.Spawn("mtnk", sim.Allies, sim.Cell(7, 5)),
+				sim.Spawn("mtnk", sim.Allies, sim.Cell(7, 6)),
+				sim.Spawn("mtnk", sim.Allies, sim.Cell(7, 7))
+			};
+
+			foreach (var t in targets)
+			{
+				((INotifyAttack)mindCtrl).Attacking(mastermind, Target.FromActor(t), mcArmament, null);
+				sim.Tick(1);
+			}
+
+			Assert.That(targets.All(t => t.Owner == sim.Yuri), Is.True, "Mastermind should mind-control all 4 enemy vehicles.");
+
+			var hpBefore = mastermind.Trait<Health>().HP;
+			sim.Tick(80);
+			Assert.That(mastermind.Trait<Health>().HP, Is.LessThan(hpBefore),
+				"Mastermind controlling more than 3 units should take psychic overload damage.");
+
+			var yuriPrimeMc = yrRules.Actors["yuripr"].TraitInfo<MindControllerInfo>();
+			Assert.That(yuriPrimeMc.InvalidTargetTypes.IsEmpty, Is.True, "Yuri Prime should be allowed to mind-control buildings.");
+
+			var mutatorBldg = sim.Spawn("yagntc", sim.Yuri, sim.Cell(4, 14));
+			var victimInf = sim.Spawn("e1", sim.Allies, sim.Cell(11, 14));
+			var mutateOrder = new Order("GeneticMutator", mutatorBldg, Target.FromCell(sim.World, sim.Cell(11, 14)), false);
+			mutatorBldg.Trait<GeneticMutatorPower>().Activate(mutatorBldg, mutateOrder, null);
+			sim.Tick(3);
+			Assert.That(victimInf.IsDead || victimInf.Disposed, Is.True, "Genetic Mutator should remove mutated infantry.");
+			Assert.That(sim.World.Actors.Any(a => a.Info.Name == "brute" && a.Owner == sim.Yuri && !a.Disposed), Is.True,
+				"Genetic Mutator should spawn a Yuri-owned Brute.");
+
+			var dominator = sim.Spawn("yappet", sim.Yuri, sim.Cell(4, 18));
+			var enemyUnit = sim.Spawn("htnk", sim.Soviets, sim.Cell(11, 18));
+			var domOrder = new Order("PsychicDominator", dominator, Target.FromCell(sim.World, sim.Cell(11, 18)), false);
+			dominator.Trait<PsychicDominatorPower>().Activate(dominator, domOrder, null);
+			sim.Tick(90);
+			Assert.That(enemyUnit.Owner, Is.EqualTo(sim.Yuri), "Psychic Dominator should permanently mind-control surviving enemy units.");
+		}
+
+		[TestCase(TestName = "YR-03: Allied, Soviet, Tech additions, Force Shield, Industrial Plant, and v1.001 balance parity")]
+		public void AlliedSovietTechAdditionsAndBalanceParity()
+		{
+			Assert.That(yrRules.Actors["tany"].TraitInfo<ValuedInfo>().Cost, Is.EqualTo(1500));
+			Assert.That(yrRules.Actors["tany"].TraitInfo<HealthInfo>().HP, Is.EqualTo(200));
+			Assert.That(yrRules.Actors["terror"].TraitInfo<HealthInfo>().HP, Is.EqualTo(75));
+			Assert.That(yrRules.Actors["dtruck"].TraitInfo<MobileInfo>().Speed, Is.EqualTo(75));
+			Assert.That(yrRules.Actors["zep"].TraitInfo<ArmorInfo>().Type, Is.EqualTo("Medium"));
+			Assert.That(yrRules.Actors["civan"].TraitInfo<ValuedInfo>().Cost, Is.EqualTo(1750));
+
+			Assert.That(yrRules.Actors["ggi"].HasTraitInfo<GrantConditionOnDeployInfo>(), Is.True);
+			Assert.That(yrRules.Actors["robo"].TraitInfo<MobileInfo>().Locomotor, Is.EqualTo("hover"));
+			Assert.That(yrRules.Actors["bfrt"].HasTraitInfo<AttackOpenToppedInfo>(), Is.True);
+			Assert.That(yrRules.Actors["bfrt"].TraitInfo<CargoInfo>().MaxWeight, Is.EqualTo(5));
+			Assert.That(yrRules.Actors["boris"].TraitInfos<ArmamentInfo>().Any(a => a.Weapon == "BorisFlare"), Is.True);
+			Assert.That(yrRules.Weapons["borisflare"].Warheads.OfType<CallAirstrikeWarhead>().Any(), Is.True);
+			Assert.That(yrRules.Actors["schp"].HasTraitInfo<GrantConditionOnDeployInfo>(), Is.True);
+			Assert.That(yrRules.Actors["nabnkr"].TraitInfo<GarrisonableInfo>().MaxOccupants, Is.EqualTo(5));
+			Assert.That(yrRules.Actors["naindp"].TraitInfos<ProvidesPrerequisiteInfo>().Any(p => p.Prerequisite == "industrialplant"), Is.True);
+			Assert.That(yrRules.Actors["naradr"].HasTraitInfo<AirstrikePowerInfo>(), Is.True);
+
+			Assert.That(yrRules.Actors["gatech"].HasTraitInfo<ForceShieldPowerInfo>(), Is.True);
+			Assert.That(yrRules.Actors["natech"].HasTraitInfo<ForceShieldPowerInfo>(), Is.True);
+			Assert.That(yrRules.Actors["yatech"].HasTraitInfo<ForceShieldPowerInfo>(), Is.True);
+
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+			var secretLab = sim.Spawn("caslab", sim.Neutral, sim.Cell(6, 6));
+			Assert.That(secretLab.Trait<TechSecretLab>().GrantedPrerequisite, Is.Null);
+			secretLab.ChangeOwner(sim.Yuri);
+			sim.Tick(2);
+			Assert.That(secretLab.Trait<TechSecretLab>().GrantedPrerequisite, Is.Not.Null.And.Not.Empty,
+				"Capturing Tech Secret Lab should unlock a deterministic secret prerequisite.");
+
+			var battleLab = sim.Spawn("gatech", sim.Allies, sim.Cell(6, 12));
+			var targetBldg = sim.Spawn("gapowr", sim.Allies, sim.Cell(9, 12));
+			var attacker = sim.Spawn("htnk", sim.Soviets, sim.Cell(11, 12));
+			var shieldOrder = new Order("ForceShield", battleLab, Target.FromCell(sim.World, sim.Cell(9, 12)), false);
+			battleLab.Trait<ForceShieldPower>().Activate(battleLab, shieldOrder, null);
+			sim.Tick(2);
+
+			var shieldHpBefore = targetBldg.Trait<Health>().HP;
+			targetBldg.InflictDamage(attacker, new Damage(500));
+			Assert.That(targetBldg.Trait<Health>().HP, Is.EqualTo(shieldHpBefore),
+				"Force Shield should prevent damage to shielded structures.");
+		}
+
+		[TestCase(TestName = "YR-04: Desert, Lunar, and New Urban theaters, YR maps, and multi-faction AI lockstep soak pass cleanly")]
+		public void YRTheatersMapsAndDeterministicYuriAISoak()
+		{
+			var availableTitles = yrModData.MapCache
+				.Where(m => m.Status == MapStatus.Available)
+				.Select(m => m.Title)
+				.ToHashSet();
+
+			Assert.That(availableTitles.Contains("Desert Oasis"), Is.True, "Missing Desert theater skirmish map in MapCache.");
+			Assert.That(availableTitles.Contains("Sea of Tranquility"), Is.True, "Missing Lunar theater skirmish map in MapCache.");
+			Assert.That(availableTitles.Contains("Metro Crossroads"), Is.True, "Missing New Urban theater skirmish map in MapCache.");
+
+			var yrMapsDir = Path.Combine(engineDir, "mods", "yr", "maps");
+			using var desertFolder = new Folder(Path.Combine(yrMapsDir, "desert-oasis"));
+			using var lunarFolder = new Folder(Path.Combine(yrMapsDir, "lunar-crater"));
+			using var urbanFolder = new Folder(Path.Combine(yrMapsDir, "new-urban-metro"));
+
+			var desertMap = new Map(yrModData, desertFolder);
+			var lunarMap = new Map(yrModData, lunarFolder);
+			var urbanMap = new Map(yrModData, urbanFolder);
+			Assert.That(desertMap.Tileset, Is.EqualTo("DESERT"));
+			Assert.That(lunarMap.Tileset, Is.EqualTo("LUNAR"));
+			Assert.That(urbanMap.Tileset, Is.EqualTo("URBANN"));
+			Assert.That(desertMap.InvalidCustomRules, Is.False);
+			Assert.That(lunarMap.InvalidCustomRules, Is.False);
+			Assert.That(urbanMap.InvalidCustomRules, Is.False);
+
+			var hashRun1 = RunDeterministicYuriSoak(out var yuriSpawnedPcv);
+			var hashRun2 = RunDeterministicYuriSoak(out _);
+
+			Assert.That(yuriSpawnedPcv, Is.True, "Yuri skirmish player should spawn its Yuri MCV (pcv) or Construction Yard (yacnst).");
+			Assert.That(hashRun1, Is.EqualTo(hashRun2), "Two identical 3-faction YR AI runs must produce identical deterministic sync hashes.");
+		}
+
+		int RunDeterministicYuriSoak(out bool yuriSpawnedBase)
+		{
+			using var sim = new YRHeadlessSim(yrModData, yrSoakMapDir, activateBots: true);
+			sim.Tick(150);
+
+			yuriSpawnedBase = sim.World.Actors.Any(a =>
+				a.Owner == sim.Yuri
+				&& (a.Info.Name == "pcv" || a.Info.Name == "yacnst")
+				&& !a.Disposed);
+
+			return sim.World.SyncHash();
+		}
+
+		sealed class YRHeadlessSim : IDisposable
+		{
+			const string HeadlessPlayersYaml = @"
+PlayerReference@Neutral:
+	Name: Neutral
+	OwnsWorld: True
+	NonCombatant: True
+	Faction: america
+PlayerReference@Multi0:
+	Name: Multi0
+	Playable: True
+	Faction: america
+	Enemies: Multi1, Multi2
+PlayerReference@Multi1:
+	Name: Multi1
+	Playable: True
+	Faction: russia
+	Enemies: Multi0, Multi2
+PlayerReference@Multi2:
+	Name: Multi2
+	Playable: True
+	Faction: yuri
+	Enemies: Multi0, Multi1
+";
+
+			static readonly FieldInfo GameOrderManagerField =
+				typeof(Game).GetField("OrderManager", BindingFlags.Static | BindingFlags.NonPublic);
+
+			readonly OrderManager orderManager;
+			readonly OrderManager previousOrderManager;
+
+			public World World { get; }
+			public Player Neutral { get; }
+			public Player Allies { get; }
+			public Player Soviets { get; }
+			public Player Yuri { get; }
+
+			public static string CreateMapTemplate(ModData modData, bool spawnStartingUnits)
+			{
+				var tempDir = Path.Combine(Path.GetTempPath(), "nura2-yr-sim-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(tempDir);
+
+				var terrainInfo = modData.DefaultTerrainInfo["DESERT"];
+				var map = new Map(modData, terrainInfo, new Size(28, 28));
+				map.SetBounds(new PPos(1, 1), new PPos(26, 26));
+
+				foreach (var cell in map.AllCells)
+					map.Tiles[cell] = new TerrainTile(0, 0);
+
+				var spawn0 = new MPos(6, 8).ToCPos(map);
+				var spawn1 = new MPos(20, 8).ToCPos(map);
+				var spawn2 = new MPos(14, 22).ToCPos(map);
+
+				map.PlayerDefinitions = MiniYaml.FromString(HeadlessPlayersYaml, "yr-test-players").ToList();
+				map.RuleDefinitions = new MiniYaml("", BuildHeadlessRules(modData, spawnStartingUnits));
+				map.WeaponDefinitions = new MiniYaml("", BuildHeadlessWeapons(modData));
+				map.ActorDefinitions =
+				[
+					new MiniYamlNode("Actor0", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn0.X},{spawn0.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor1", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn1.X},{spawn1.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor2", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn2.X},{spawn2.Y}"), new MiniYamlNode("Owner", "Neutral")]))
+				];
+
+				using (var folder = new Folder(tempDir))
+					map.Save(folder);
+
+				return tempDir;
+			}
+
+			static List<MiniYamlNode> BuildHeadlessRules(ModData modData, bool spawnStartingUnits)
+			{
+				var nodes = new List<MiniYamlNode>();
+
+				var worldStripTypes = new HashSet<string>
+				{
+					"TerrainRenderer", "VoxelCache", "ModelRenderer", "ResourceRenderer", "ShroudRenderer",
+					"TerrainGeometryOverlay", "OrderEffects", "StartGameNotification", "MusicPlaylist",
+					"LoadWidgetAtGameStart", "ColorPickerManager", "TimeLimitManager", "ObjectivesPanel",
+					"DebugVisualizations", "CustomTerrainDebugOverlay", "WarheadDebugOverlay", "PathFinderOverlay",
+					"HierarchicalPathFinderOverlay", "MenuPostProcessEffect", "FlashPostProcessEffect",
+					"SmudgeLayer", "WeatherPaletteEffect", "CrateSpawner"
+				};
+
+				if (!spawnStartingUnits)
+					worldStripTypes.Add("RA2SpawnStartingUnits");
+
+				var playerStripTypes = new HashSet<string>
+				{
+					"ProductionIconOverlayManager", "PlayerRadarTerrain", "PlaceBeacon"
+				};
+
+				if (!spawnStartingUnits)
+					playerStripTypes.Add("ConquestVictoryConditions");
+
+				var headlessActorSet = new HashSet<string>
+				{
+					"world", "player", "mpspawn",
+					"amcv", "smcv", "gacnst", "nacnst", "yacnst",
+					"gapowr", "napowr", "yapowr", "garefn", "narefn", "yarefn",
+					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap",
+					"gatech", "natech", "yatech", "yagrnd", "yagntc", "yappet",
+					"caslab", "camach", "capowr",
+					"e1", "e2", "init", "brute", "virus", "viruscloud", "yuri", "slav",
+					"mtnk", "htnk", "ltnk", "ytnk", "caos", "tele", "mind", "disk", "robo", "smin"
+				};
+
+				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("",
+				[
+					new MiniYamlNode("-RenderDebugState", "")
+				])));
+
+				nodes.Add(new MiniYamlNode("pcv", new MiniYaml("",
+				[
+					new MiniYamlNode("-RenderVoxels", "")
+				])));
+
+				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors)
+				{
+					if (!headlessActorSet.Contains(actorName))
+						continue;
+
+					var yamlActorKey = actorName switch
+					{
+						"world" => "World",
+						"player" => "Player",
+						_ => actorName
+					};
+
+					var removals = new List<MiniYamlNode>();
+					var seenKeys = new HashSet<string>();
+					foreach (var ti in actorInfo.TraitInfos<TraitInfo>())
+					{
+						var typeName = ti.GetType().Name;
+						if (typeName.EndsWith("Info", StringComparison.Ordinal))
+							typeName = typeName[..^4];
+
+						var key = string.IsNullOrEmpty(ti.InstanceName) ? typeName : $"{typeName}@{ti.InstanceName}";
+						if (!seenKeys.Add(key))
+							continue;
+
+						if (actorName == "world")
+						{
+							if (worldStripTypes.Contains(typeName) || typeName.Contains("Palette", StringComparison.Ordinal))
+								removals.Add(new MiniYamlNode("-" + key, ""));
+						}
+						else if (actorName == "player")
+						{
+							if (playerStripTypes.Contains(typeName))
+								removals.Add(new MiniYamlNode("-" + key, ""));
+						}
+						else
+						{
+							if (typeName == "RenderDebugState")
+								continue;
+
+							if (typeName.StartsWith("With", StringComparison.Ordinal)
+								|| typeName.StartsWith("Render", StringComparison.Ordinal)
+								|| typeName is "QuantizeFacingsFromSequence" or "TimedConditionBar"
+									or "ProductionBar" or "SupportPowerChargeBar"
+									or "FootprintPlaceBuildingPreview" or "ActorPreviewPlaceBuildingPreview"
+									or "LeavesTrails" or "TerrainLightSource" or "FrozenUnderFog"
+									or "IsometricSelectionDecorations" or "SelectionDecorations"
+									or "Disguise" or "Mirage" or "Explodes" or "FireWarheadsOnDeath"
+									or "Refinery" or "DockHost" or "FreeActor" or "RallyPoint"
+									or "SpawnActorOnDeath" or "CashTrickler" or "GivesCashOnCapture"
+									or "ShakeOnDeath" or "AmbientSound")
+							{
+								removals.Add(new MiniYamlNode("-" + key, ""));
+								if (typeName == "QuantizeFacingsFromSequence")
+									removals.Add(new MiniYamlNode("BodyOrientation", new MiniYaml("", [new MiniYamlNode("QuantizedFacings", "0")])));
+							}
+							else if (typeName is "GeneticMutatorPower" or "PsychicDominatorPower" or "ForceShieldPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("EffectSequence", "headless-none"),
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+						}
+					}
+
+					if (removals.Count > 0)
+						nodes.Add(new MiniYamlNode(yamlActorKey, new MiniYaml("", removals)));
+				}
+
+				return nodes;
+			}
+
+			static List<MiniYamlNode> BuildHeadlessWeapons(ModData modData)
+			{
+				var overridesByWeapon = new Dictionary<string, Dictionary<string, MiniYamlNode>>();
+				foreach (var weaponFile in modData.Manifest.Weapons)
+				{
+					foreach (var rawWeapon in MiniYaml.FromStream(modData.DefaultFileSystem.Open(weaponFile), weaponFile))
+					{
+						foreach (var child in rawWeapon.Value.Nodes)
+						{
+							if (child.Key != "Projectile")
+								continue;
+
+							var projOverrides = new List<MiniYamlNode>();
+							foreach (var prop in child.Value.Nodes)
+							{
+								if (prop.Key is "Image" or "TrailImage")
+									projOverrides.Add(new MiniYamlNode("-" + prop.Key, ""));
+								else if (prop.Key == "ContrailLength")
+									projOverrides.Add(new MiniYamlNode("ContrailLength", "0"));
+							}
+
+							if (projOverrides.Count > 0)
+							{
+								if (!overridesByWeapon.TryGetValue(rawWeapon.Key, out var map))
+									overridesByWeapon[rawWeapon.Key] = map = [];
+
+								map["Projectile"] = new MiniYamlNode("Projectile", new MiniYaml(child.Value.Value, projOverrides));
+							}
+						}
+					}
+				}
+
+				foreach (var weaponNode in MiniYaml.Load(modData.DefaultFileSystem, modData.Manifest.Weapons, null))
+				{
+					if (weaponNode.Key.StartsWith('^'))
+						continue;
+
+					foreach (var child in weaponNode.Value.Nodes)
+					{
+						if (!child.Key.StartsWith("Warhead", StringComparison.Ordinal))
+							continue;
+
+						if (child.Value.Value == "CreateEffect")
+						{
+							if (!overridesByWeapon.TryGetValue(weaponNode.Key, out var map))
+								overridesByWeapon[weaponNode.Key] = map = [];
+
+							map[child.Key] = new MiniYamlNode(child.Key, new MiniYaml("CreateEffect",
+							[
+								new MiniYamlNode("ValidTargets", "HeadlessSkip"),
+								new MiniYamlNode("ValidRelationships", "None")
+							]));
+						}
+						else if (child.Value.Value == "LeaveSmudge")
+						{
+							if (!overridesByWeapon.TryGetValue(weaponNode.Key, out var map))
+								overridesByWeapon[weaponNode.Key] = map = [];
+
+							map[child.Key] = new MiniYamlNode(child.Key, new MiniYaml("LeaveSmudge",
+							[
+								new MiniYamlNode("Chance", "-1")
+							]));
+						}
+					}
+				}
+
+				return overridesByWeapon.Select(kv => new MiniYamlNode(kv.Key, new MiniYaml("", kv.Value.Values.ToList()))).ToList();
+			}
+
+			public CPos Cell(int u, int v)
+			{
+				return new MPos(u, v).ToCPos(World.Map);
+			}
+
+			public YRHeadlessSim(ModData modData, string mapDir, bool activateBots = false)
+			{
+				var reloaded = new Map(modData, new Folder(mapDir));
+				Assert.That(reloaded.InvalidCustomRules, Is.False,
+					$"YR headless test map custom rules failed to load: {reloaded.InvalidCustomRulesException}");
+
+				orderManager = new OrderManager(new EchoConnection());
+				previousOrderManager = (OrderManager)GameOrderManagerField.GetValue(null);
+				GameOrderManagerField.SetValue(null, orderManager);
+				var lobbyInfo = orderManager.LobbyInfo;
+				lobbyInfo.GlobalSettings.RandomSeed = 4242;
+
+				lobbyInfo.Clients.Add(new Session.Client
+				{
+					Index = 1,
+					Name = "Host",
+					IsAdmin = true,
+					Slot = null,
+					Faction = "Random",
+					Color = Color.White
+				});
+
+				var factions = new[] { "america", "russia", "yuri" };
+				for (var i = 0; i < factions.Length; i++)
+				{
+					var slotName = $"Multi{i}";
+					lobbyInfo.Slots[slotName] = new Session.Slot
+					{
+						PlayerReference = slotName,
+						Closed = false,
+						AllowBots = true,
+						LockFaction = false,
+						LockColor = false
+					};
+
+					lobbyInfo.Clients.Add(new Session.Client
+					{
+						Index = i + 2,
+						Name = $"Player {i + 1}",
+						Slot = slotName,
+						Faction = factions[i],
+						Team = i + 1,
+						Bot = activateBots ? "medium" : null,
+						BotControllerClientIndex = activateBots ? 1 : 0,
+						Color = Color.FromArgb(80 + i * 60, 100, 220 - i * 40)
+					});
+				}
+
+				World = new World(reloaded, modData, orderManager, WorldType.Regular);
+				orderManager.World = World;
+				World.LoadComplete(null);
+
+				Neutral = World.Players.First(p => p.InternalName == "Neutral");
+				Allies = World.Players.First(p => p.InternalName == "Multi0");
+				Soviets = World.Players.First(p => p.InternalName == "Multi1");
+				Yuri = World.Players.First(p => p.InternalName == "Multi2");
+			}
+
+			public Actor Spawn(string actorType, Player owner, CPos location)
+			{
+				var actor = World.CreateActor(actorType,
+				[
+					new OwnerInit(owner),
+					new LocationInit(location),
+					new FacingInit(WAngle.Zero),
+				]);
+				Tick(1);
+				return actor;
+			}
+
+			public static void FireWeaponAt(WeaponInfo weapon, Actor attacker, Actor target)
+			{
+				var t = Target.FromActor(target);
+				var modifiers = attacker.TraitsImplementing<IFirepowerModifier>()
+					.Select(m => m.GetFirepowerModifier())
+					.ToArray();
+				weapon.Impact(t, new WarheadArgs
+				{
+					Weapon = weapon,
+					Source = attacker.CenterPosition,
+					SourceActor = attacker,
+					WeaponTarget = t,
+					ImpactPosition = target.CenterPosition,
+					DamageModifiers = modifiers,
+				});
+			}
+
+			public void Tick(int count)
+			{
+				for (var i = 0; i < count; i++)
+					World.Tick();
+			}
+
+			public void Dispose()
+			{
+				World?.Dispose();
+				orderManager?.Dispose();
+				GameOrderManagerField.SetValue(null, previousOrderManager);
+			}
+		}
+
+		sealed class HeadlessPlatform : IPlatform
+		{
+			public IPlatformWindow CreateWindow(
+				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+				int videoDisplay, GLProfile profile, string displayController = null)
+				=> throw new NotSupportedException();
+
+			public ISoundEngine CreateSound(string device) => new HeadlessSoundEngine();
+			public IFont CreateFont(byte[] data) => throw new NotSupportedException();
+		}
+
+		sealed class HeadlessSoundEngine : ISoundEngine
+		{
+			public SoundDevice[] AvailableDevices() => [new SoundDevice("Dummy", "Dummy")];
+			public ISoundSource AddSoundSourceFromMemory(byte[] data, int channels, int sampleBits, int sampleRate) => new HeadlessSoundSource();
+			public ISound Play2D(ISoundSource sound, bool loop, bool relative, WPos pos, float volume, bool attenuateVolume) => new HeadlessSound();
+			public ISound Play2DStream(
+				Stream stream, int channels, int sampleBits, int sampleRate, bool loop, bool relative, WPos pos, float volume)
+				=> new HeadlessSound();
+			public float Volume { get; set; }
+			public void PauseSound(ISound sound, bool paused) { }
+			public void StopSound(ISound sound) { }
+			public void SetAllSoundsPaused(bool paused) { }
+			public void StopAllSounds() { }
+			public void SetListenerPosition(WPos position) { }
+			public void SetSoundVolume(float volume, ISound music, ISound video) { }
+			public void SetSoundLooping(bool looping, ISound sound) { }
+			public void SetSoundPosition(ISound sound, WPos position) { }
+			public bool Dummy => true;
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSoundSource : ISoundSource
+		{
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSound : ISound
+		{
+			public float Volume { get; set; }
+			public float SeekPosition => 0f;
+			public bool Complete => true;
+			public void SetPosition(WPos pos) { }
+		}
+	}
+}

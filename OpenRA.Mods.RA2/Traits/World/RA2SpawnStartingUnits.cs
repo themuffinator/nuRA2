@@ -52,10 +52,19 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Soviet MCV actor spawned as the secondary MCV for Allied players in Unholy Alliance.")]
 		public readonly string SovietMcvActor = "smcv";
 
-		[Desc("Faction internal names considered Allied for Unholy Alliance dual-MCV selection.")]
+		[Desc("Optional Yuri MCV actor spawned in Yuri's Revenge Unholy Alliance (grants all 3 MCVs when present in the ruleset).")]
+		public readonly string YuriMcvActor = "pcv";
+
+		[Desc("Faction internal names considered Allied for Unholy Alliance multi-MCV selection.")]
 		public readonly FrozenSet<string> AlliedFactions = new HashSet<string>
 		{
 			"allies", "america", "germany", "england", "france", "korea"
+		}.ToFrozenSet();
+
+		[Desc("Faction internal names considered Yuri for Unholy Alliance multi-MCV selection.")]
+		public readonly FrozenSet<string> YuriFactions = new HashSet<string>
+		{
+			"yuri"
 		}.ToFrozenSet();
 
 		[ActorReference]
@@ -138,15 +147,26 @@ namespace OpenRA.Mods.RA2.Traits
 			else
 				homeLocations = [p.HomeLocation];
 
-			// Unholy Alliance: spawn the opposite faction's MCV on a nearby deployable cell
+			// Unholy Alliance: spawn the other side(s)' MCVs on nearby deployable cells (2 MCVs in RA2, 3 MCVs in YR)
 			if (mode == RA2SkirmishMode.UnholyAlliance)
 			{
-				var secondaryMcv = info.AlliedFactions.Contains(p.Faction.InternalName)
-					? info.SovietMcvActor
-					: info.AlliedMcvActor;
+				var extraMcvs = new List<string>(2);
+				var isAllied = info.AlliedFactions.Contains(p.Faction.InternalName);
+				var isYuri = info.YuriFactions.Contains(p.Faction.InternalName);
+				var hasYuriMcv = !string.IsNullOrEmpty(info.YuriMcvActor)
+					&& w.Map.Rules.Actors.ContainsKey(info.YuriMcvActor.ToLowerInvariant());
 
-				if (!string.IsNullOrEmpty(secondaryMcv))
-					SpawnSecondaryMcv(w, p, secondaryMcv.ToLowerInvariant(), homeLocations, unitGroup.BaseActorFacing, pathFinder, locomotorsByName);
+				if (!isAllied && !string.IsNullOrEmpty(info.AlliedMcvActor))
+					extraMcvs.Add(info.AlliedMcvActor);
+
+				if ((isAllied || isYuri) && !string.IsNullOrEmpty(info.SovietMcvActor))
+					extraMcvs.Add(info.SovietMcvActor);
+
+				if (!isYuri && hasYuriMcv)
+					extraMcvs.Add(info.YuriMcvActor);
+
+				foreach (var extraMcv in extraMcvs)
+					SpawnSecondaryMcv(w, p, extraMcv.ToLowerInvariant(), homeLocations, unitGroup.BaseActorFacing, pathFinder, locomotorsByName);
 			}
 
 			var supportActors = BuildSupportActorList(unitGroup, spawnClass, mode);

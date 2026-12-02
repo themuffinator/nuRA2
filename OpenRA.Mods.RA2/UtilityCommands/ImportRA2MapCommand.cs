@@ -152,6 +152,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			{ 0xF0, "cakrmw" }, // Kremlin walls
 			{ 0xF1, "cafncp" }, // prison camp fence
 			{ 0xF2, "crate" }, // wcrate (water crate)
+			{ 0xF3, "gafwll" }, // Yuri's Revenge Citadel Wall
 		};
 
 		static readonly Dictionary<byte, Size> OverlayShapes = new()
@@ -363,7 +364,18 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			return ToMPos(dx, dy);
 		}
 
-		[Desc("FILENAME", "Convert a Red Alert 2 map to the OpenRA format.")]
+		static readonly Dictionary<string, string> TheaterAliases = new(StringComparer.OrdinalIgnoreCase)
+		{
+			{ "NEWURBAN", "URBANN" },
+			{ "URBANN", "URBANN" },
+			{ "DESERT", "DESERT" },
+			{ "LUNAR", "LUNAR" },
+			{ "TEMPERATE", "TEMPERATE" },
+			{ "SNOW", "SNOW" },
+			{ "URBAN", "URBAN" }
+		};
+
+		[Desc("FILENAME", "Convert a Red Alert 2 or Yuri's Revenge map (.map/.mpr/.yrm) to the OpenRA format.")]
 		void IUtilityCommand.Run(Utility utility, string[] args)
 		{
 			// HACK: The engine code assumes that Game.modData is set.
@@ -381,7 +393,10 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			if (mapSection == null || !mapSection.Any())
 				throw new InvalidDataException($"Missing [Map] section in `{filename}`.");
 
-			var tileset = mapSection.GetValue("Theater", "");
+			var rawTileset = mapSection.GetValue("Theater", "").Trim();
+			var tileset = TheaterAliases.TryGetValue(rawTileset, out var canonicalTileset)
+				? canonicalTileset
+				: rawTileset.ToUpperInvariant();
 			var iniSize = mapSection.GetValue("Size", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
 				.Select(s => Exts.ParseInt32Invariant(s.Trim())).ToArray();
 			var iniBounds = mapSection.GetValue("LocalSize", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -558,6 +573,12 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				{
 					if (string.IsNullOrEmpty(actorType))
 						continue;
+
+					if (!map.Rules.Actors.ContainsKey(actorType))
+					{
+						Console.WriteLine($"Ignoring unsupported overlay actor `{actorType}` at {cell}");
+						continue;
+					}
 
 					var shape = new Size(1, 1);
 					if (OverlayShapes.TryGetValue(overlayType, out shape))

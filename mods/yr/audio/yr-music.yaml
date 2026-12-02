@@ -1,0 +1,24 @@
+drok: Drok
+	Extension: wav
+brainfre: Brain Freeze
+	Extension: wav
+deceiver: Deceiver
+	Extension: wav
+phatatta: Phat Attack
+	Extension: wav
+bully: Bully Kit
+	Extension: wav
+defend: Defend the Base
+	Extension: wav
+tactics: Tactics
+	Extension: wav
+trancelv: Trance L. Vania
+	Extension: wav
+credits: Credits
+	Filename: optionx
+	Extension: wav
+	Hidden: true
+score: Score
+	Filename: scorex
+	Extension: wav
+	Hidden: true

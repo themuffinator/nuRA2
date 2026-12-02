@@ -1,0 +1,315 @@
+# -----------------------------------------------------------------------------------
+# Soviet Yuri's Revenge Additions & v1.001 Balance Updates (YR-03)
+# -----------------------------------------------------------------------------------
+
+boris:
+	Inherits@1: ^Infantry
+	Inherits@2: ^Parachutable
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Buildable:
+		Queue: Infantry
+		BuildLimit: 1
+		Prerequisites: natech, ~nahand, ~techlevel.9, ~!mode.meatgrinder
+		BuildPaletteOrder: 150
+		Description: actor-boris.description
+	Valued:
+		Cost: 1500
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-boris.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 200
+	Armor:
+		Type: Flak
+	Mobile:
+		Speed: 75
+	-Crushable:
+	-TakeCover:
+	Passenger:
+		CustomPipType: red
+	RevealsShroud:
+		Range: 9c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Name: primary
+		Weapon: BorisAKM
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Name: primary
+		Weapon: BorisAKME
+		RequiresCondition: rank-elite
+	Armament@flare:
+		Name: secondary
+		Weapon: BorisFlare
+	Voiced:
+		VoiceSet: BorisVoice
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+
+bpln:
+	Inherits: ^SpawnedPlane
+	Tooltip:
+		Name: actor-bpln.name
+	Health:
+		HP: 100
+	HitShape:
+	Armor:
+		Type: Light
+	Aircraft:
+		CruiseAltitude: 3840
+		Speed: 280
+		TurnSpeed: 12
+		CanHover: false
+		VTOL: false
+		CanSlide: false
+	AttackBomber:
+		FacingTolerance: 128
+	Armament:
+		Weapon: BorisMigMissile
+		LocalOffset: 25,100,0, 25,-100,0
+	RevealsShroud:
+		Range: 6c0
+		Type: CenterPosition
+
+spyp:
+	Inherits: ^SpawnedPlane
+	Tooltip:
+		Name: actor-spyp.name
+	Health:
+		HP: 400
+	HitShape:
+	Armor:
+		Type: Light
+	Aircraft:
+		CruiseAltitude: 4608
+		Speed: 260
+		TurnSpeed: 12
+		CanHover: false
+		VTOL: false
+		CanSlide: false
+	RevealsShroud:
+		Range: 14c0
+		Type: CenterPosition
+	DetectCloaked:
+		Range: 14c0
+		DetectionTypes: Cloak, Underwater
+	AttackBomber:
+
+schp:
+	Inherits@1: ^Aircraft
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		BuildAtProductionType: Vehicle
+		Prerequisites: naradr, ~naweap, ~techlevel.7
+		BuildPaletteOrder: 75
+		Description: actor-schp.description
+	Valued:
+		Cost: 1400
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-schp.name
+	Health:
+		HP: 300
+	HitShape:
+	Armor:
+		Type: Light
+	Aircraft:
+		CruiseAltitude: 2560
+		Speed: 140
+		TurnSpeed: 24
+		CanHover: true
+		VTOL: true
+		CanSlide: true
+		IdleBehavior: None
+		LandableTerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
+		PauseOnCondition: deployed
+	RevealsShroud:
+		Range: 7c0
+		Type: CenterPosition
+	GrantConditionOnDeploy:
+		DeployedCondition: deployed
+		UndeployedCondition: undeployed
+		CanDeployOnRamps: true
+		Voice: Move
+	AttackAircraft:
+		Voice: Attack
+		FacingTolerance: 512
+		AttackType: Hover
+		RequiresCondition: undeployed
+	AttackTurreted:
+		Voice: Attack
+		RequiresCondition: deployed
+	Turreted:
+		TurnSpeed: 24
+		RequiresCondition: deployed
+	Armament@air:
+		Name: primary
+		Weapon: SiegeChopperCannon
+		RequiresCondition: undeployed && !rank-elite
+	Armament@air-elite:
+		Name: primary
+		Weapon: SiegeChopperCannonE
+		RequiresCondition: undeployed && rank-elite
+	Armament@artillery:
+		Name: secondary
+		Weapon: SiegeChopper160mm
+		LocalOffset: 200,0,250
+		RequiresCondition: deployed && !rank-elite
+	Armament@artillery-elite:
+		Name: secondary
+		Weapon: SiegeChopper160mmE
+		LocalOffset: 200,0,250
+		RequiresCondition: deployed && rank-elite
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+		RequiresCondition: undeployed
+	WithVoxelBody@DEPLOYED:
+		Sequence: deployed
+		RequiresCondition: deployed
+	WithVoxelTurret@DEPLOYED:
+		Sequence: deployed-turret
+		RequiresCondition: deployed
+	Voiced:
+		VoiceSet: SiegeChopperVoice
+	Selectable:
+		Bounds: 1200, 1200, 0, -200
+
+nabnkr:
+	Inherits: ^SupportBuilding
+	Inherits@shape: ^2x2Shape
+	Inherits@AUTOTARGET: ^AutoTargetGround
+	Buildable:
+		Queue: Support
+		BuildPaletteOrder: 15
+		Prerequisites: ~structures.soviets, ~techlevel.1
+		Description: actor-nabnkr.description
+	Valued:
+		Cost: 500
+	Tooltip:
+		Name: actor-nabnkr.name
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 55
+	Health:
+		HP: 600
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 6c0
+	Garrisonable:
+		MaxOccupants: 5
+		GarrisonedCondition: garrisoned
+	DamageMultiplier@GARRISONED:
+		Modifier: 80
+		RequiresCondition: garrisoned
+	AttackGarrison:
+		Armaments: garrison
+	WithGarrisonPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+
+naindp:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^3x3Shape
+	Buildable:
+		Queue: Building
+		BuildLimit: 1
+		BuildPaletteOrder: 95
+		Prerequisites: natech, refinery, ~structures.soviets, ~techlevel.10
+		Description: actor-naindp.description
+	Valued:
+		Cost: 2500
+	Tooltip:
+		Name: actor-naindp.name
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 110
+	Health:
+		HP: 1000
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 4c0
+	Power:
+		Amount: -200
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	ProvidesPrerequisite@industrialplant:
+		Prerequisite: industrialplant
+		RequiresCondition: !lowpower && !disk-disabled
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure
+
+naradr:
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	AirstrikePower@SpyPlane:
+		OrderName: SpyPlane
+		Icon: spypicon
+		Cursor: ability
+		ChargeInterval: 6000
+		UnitType: spyp
+		SquadSize: 1
+		CameraActor: camera.psychicreveal
+		CameraRemoveDelay: 150
+		Name: support-power-spy-plane.name
+		Description: support-power-spy-plane.description
+		EndChargeSpeechNotification: SpyPlaneReady
+		SelectTargetSpeechNotification: SelectTarget
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+
+natech:
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	ForceShieldPower@ForceShield:
+		OrderName: ForceShield
+		Icon: forcicon
+		Cursor: ability
+		BlockedCursor: move-blocked
+		ChargeInterval: 7500
+		Condition: forceshield
+		Duration: 500
+		PowerOutageDuration: 1000
+		Radius: 4c0
+		Name: support-power-force-shield.name
+		Description: support-power-force-shield.description
+		EndChargeSpeechNotification: ForceShieldReady
+		SelectTargetSpeechNotification: SelectTarget
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+
+narefn:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash
+
+# YR v1.001 Soviet balance updates
+dtruck:
+	Mobile:
+		Speed: 75
+
+terror:
+	Health:
+		HP: 75
+
+zep:
+	Armor:
+		Type: Medium

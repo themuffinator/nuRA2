@@ -1,0 +1,279 @@
+# -----------------------------------------------------------------------------------
+# Allied Yuri's Revenge Additions & v1.001 Balance Updates (YR-03)
+# -----------------------------------------------------------------------------------
+
+ggi:
+	Inherits@1: ^Infantry
+	Inherits@2: ^Parachutable
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~gapile, ~techlevel.2
+		BuildPaletteOrder: 25
+		Description: actor-ggi.description
+	Valued:
+		Cost: 400
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-ggi.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 100
+	Armor:
+		Type: None
+	Mobile:
+		Speed: 48
+		PauseOnCondition: !undeployed || chronodisable
+	Passenger:
+		CustomPipType: red
+	Garrisoner:
+		CustomPipType: blue
+	Armament@garrison:
+		Name: garrison
+		Weapon: AlliedOccupyW
+		RequiresCondition: in-garrison
+	RevealsShroud:
+		Range: 6c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+		RequiresCondition: undeployed
+	AttackTurreted:
+		Voice: Attack
+		RequiresCondition: !undeployed
+	Armament@primary:
+		Name: primary
+		Weapon: M60
+		RequiresCondition: undeployed && !rank-elite
+	Armament@primary-elite:
+		Name: primary
+		Weapon: M60E
+		RequiresCondition: undeployed && rank-elite
+	Armament@deployed:
+		Name: deployed
+		Weapon: GuardianMissile
+		RequiresCondition: !undeployed && !rank-elite
+	Armament@deployed-elite:
+		Name: deployed
+		Weapon: GuardianMissileE
+		RequiresCondition: !undeployed && rank-elite
+	GrantConditionOnDeploy:
+		DeployedCondition: deployed
+		UndeployedCondition: undeployed
+		CanDeployOnRamps: true
+		SmartDeploy: true
+		Facing: 512
+		RequiresCondition: !parachute
+		DeploySounds: igidepa.wav, igidepb.wav
+		UndeploySounds: igidepa.wav, igidepb.wav
+		Voice: Move
+	TakeCover:
+		RequiresCondition: undeployed
+	Turreted:
+		RealignDelay: -1
+		TurnSpeed: 200
+		InitialFacing: 512
+	RejectsOrders@deployment:
+		Reject: Move, EnterTransport, EnterTransports, EnterGarrison
+		RequiresCondition: deployed
+	Voiced:
+		VoiceSet: GuardianGIVoice
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+
+robo:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Berserkable:
+	-WithColoredOverlay@BERSERK:
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: garobo, ~gaweap, ~techlevel.5
+		BuildPaletteOrder: 25
+		Description: actor-robo.description
+	Valued:
+		Cost: 600
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-robo.name
+	Health:
+		HP: 180
+	HitShape:
+	Armor:
+		Type: Heavy
+	Mobile:
+		Speed: 150
+		Locomotor: hover
+		PauseOnCondition: !robot-online || chronodisable
+	RevealsShroud:
+		Range: 6c0
+	GrantConditionOnPrerequisite@ROBOTCONTROL:
+		Condition: robot-online
+		Prerequisites: robotcontrol
+	WithColoredOverlay@OFFLINE:
+		RequiresCondition: !robot-online
+		Color: 70709080
+	Turreted:
+		TurnSpeed: 32
+		PauseOnCondition: !robot-online
+	AttackTurreted:
+		Voice: Attack
+		PauseOnCondition: !robot-online
+	Armament@primary:
+		Weapon: Robogun
+		LocalOffset: 150,0,100
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	WithVoxelTurret:
+	Voiced:
+		VoiceSet: RobotTankVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+
+garobo:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^2x2Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 55
+		Prerequisites: gaweap, ~structures.allies, ~techlevel.5
+		Description: actor-garobo.description
+	Valued:
+		Cost: 600
+	Tooltip:
+		Name: actor-garobo.name
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 65
+	Health:
+		HP: 600
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: -100
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	ProvidesPrerequisite@robotcontrol:
+		Prerequisite: robotcontrol
+		RequiresCondition: !lowpower && !disk-disabled
+	ProvidesPrerequisite@default:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure
+
+bfrt:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	Inherits@MC: ^MindControllable
+	-Crushable@VEHICLE:
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: gatech, ~gaweap, ~techlevel.10
+		BuildPaletteOrder: 90
+		Description: actor-bfrt.description
+	Valued:
+		Cost: 2000
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-bfrt.name
+	Health:
+		HP: 600
+	HitShape:
+	Armor:
+		Type: Heavy
+	Mobile:
+		Speed: 64
+		Locomotor: omnicrusher
+	RevealsShroud:
+		Range: 6c0
+	Cargo:
+		Types: Infantry
+		MaxWeight: 5
+		EjectOnDeath: false
+	WithCargoPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+		Palette: pips
+	AttackOpenTopped:
+		Armaments: primary
+		FireZOffset: 512
+	Armament@primary:
+		Name: primary
+		Weapon: 20mmRapid
+		LocalOffset: 220,0,130
+	Turreted:
+		TurnSpeed: 20
+	AttackTurreted:
+		Voice: Attack
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	Voiced:
+		VoiceSet: BattleFortressVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+
+gatech:
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	ForceShieldPower@ForceShield:
+		OrderName: ForceShield
+		Icon: forcicon
+		Cursor: ability
+		BlockedCursor: move-blocked
+		ChargeInterval: 7500
+		Condition: forceshield
+		Duration: 500
+		PowerOutageDuration: 1000
+		Radius: 4c0
+		Name: support-power-force-shield.name
+		Description: support-power-force-shield.description
+		EndChargeSpeechNotification: ForceShieldReady
+		SelectTargetSpeechNotification: SelectTarget
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+
+garefn:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash
+
+# YR v1.001 Allied balance & infiltration updates
+ghost:
+	Buildable:
+		Prerequisites: gatech, ~gapile, ~techlevel.9, ~!mode.meatgrinder
+
+tany:
+	Valued:
+		Cost: 1500
+	Health:
+		HP: 200
+	Mobile:
+		Speed: 90
+	Armament@c4vehicle:
+		Name: secondary
+		Weapon: TanyaVehicleC4
+
+ccomand:
+	Buildable:
+		Prerequisites: ~barracks, ~allies.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
+
+ptroop:
+	Buildable:
+		Prerequisites: ~barracks, ~yuri.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
+
+civan:
+	Valued:
+		Cost: 1750
+	Buildable:
+		Prerequisites: ~barracks, ~soviets.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder

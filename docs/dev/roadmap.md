@@ -14,12 +14,12 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **7 / 34** (27 open) |
-| Categories | 11: 1 complete, 6 partial, 4 not started; the 4 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `650 / 652` tests passing (2 upstream skipped), including `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest` (28-map sweep + 750-tick lockstep soak), `RA2Wave4RegressionTest`, `RA2EngineAndFormatRegressionTest`, and `BinkVideoTest` (all 142 retail RA2 & YR `.bik` movies) |
-| `ra2 --check-yaml` baseline | `0` errors, `0` warnings across all rules, sequences, chrome, hotkeys, tilesets, and 28 system maps (`ENG-01` closed; Fluent migration complete under `UI-03`); `ra2-content` clean (`0` errors, `0` warnings) |
+| Roadmap tasks closed | **11 / 34** (23 open) |
+| Categories | 11: 2 complete, 6 partial, 3 not started; the 4 OPT decisions are not scored |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `RA2` + `YR` suites passing (`136 / 136`, including `YRExpansionTest` 12/12 with 3-way Allies/Soviets/Yuri AI lockstep soak, `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest`, `RA2Wave4RegressionTest`, `RA2EngineAndFormatRegressionTest`, and `BinkVideoTest`) |
+| `ra2` & `yr --check-yaml` baseline | `0` errors, `0` warnings across `ra2` (28 maps, 3 tilesets), `yr` (31 maps, 6 tilesets, 0 missing sprites across all 6 tilesets), and `ra2-content` |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 6 / 28 gate tasks closed (proposed, awaiting owner review) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 10 / 28 gate tasks closed (proposed, awaiting owner review) |
 
 Completion estimates are engineering judgments, accurate to roughly ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -28,7 +28,7 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 | [Governance (GOV)](#governance-and-retail-baseline) | 75% | 1 / 3 | Linux/macOS retail discovery qualification (`GOV-02`), visual capture harness (`GOV-03`) |
 | [Engine (ENG)](#engine-modernization-and-performance) | 30% | 1 / 4 | High-refresh interpolation, modern GPU pipeline, save reliability |
 | [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 100% | 4 / 4 | Complete; all classic RA2 parity tasks closed |
-| [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 0% | 0 / 4 | Unified YR content mounting, full Yuri faction, Allied/Soviet YR additions, Lunar/Desert/New Urban theaters |
+| [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 100% | 4 / 4 | Complete; unified mode toggle, Yuri faction, Allied/Soviet/Tech YR additions, and Desert/Lunar/New Urban theaters closed |
 | [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
 | [UI and QoL (UI)](#user-interface-and-quality-of-life) | 50% | 0 / 3 | Authentic RA2/YR in-game sidebars & HUDs, full modern RTS QoL suite, accessibility controls (retail menu tree & Fluent migration done) |
 | [Audio and video (AV)](#audio-and-fmv-playback) | 65% | 1 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline (`AV-01`); native Bink `.bik` FMV playback closed (`AV-02`) |
@@ -51,7 +51,7 @@ Full dependencies between workstreams live in [baseline and dependencies](roadma
 
 ## The road to 1.0
 
-Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (6 closed, 22 open); 5 open tasks continue after 1.0.
+Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (10 closed, 18 open); 5 open tasks continue after 1.0.
 
 Gate, decisions, and version-number policy: [roadmap/version-1.md](roadmap/version-1.md).
 
@@ -88,12 +88,9 @@ Checkpoints, acceptance, and evidence: [roadmap/classic-ra2-parity.md](roadmap/c
 
 ## Yuri's Revenge expansion
 
-Not started. Yuri's Revenge will mount cleanly alongside base Red Alert 2 inside the unified nuRA2 build, delivering the full Yuri faction, Allied/Soviet expansion units and buildings, tech structures, and all three expansion theaters.
+Complete. Seamless in-process `[ Red Alert 2 | Yuri's Revenge ]` mode toggling and unified retail expansion mounting (`YR-01`), the complete Yuri faction roster, purple sidebar chrome, voices/EVA/music, psychic/genetic/grinder/slave-miner/gatling/chaos/magnetron/mastermind/floating-disc/boomer mechanics, and Easy/Medium/Brutal AI (`YR-02`), all Allied, Soviet, and Tech Building expansion additions and v1.001 balance rules (`YR-03`), and full Desert, Lunar, and New Urban theaters, `.yrm` map import parity, and 3 playable YR skirmish maps (`YR-04`) are implemented and verified.
 
-- **YR-01** Unified Yuri's Revenge content mounting and mode selection. *P1, not started.*
-- **YR-02** Complete Yuri faction roster, structures, and psychic/genetic mechanics. *P1, not started.*
-- **YR-03** Allied, Soviet, and Tech Building Yuri's Revenge additions and balance parity. *P1, not started.*
-- **YR-04** Yuri's Revenge theaters (Lunar, Desert, New Urban) and official map compatibility. *P1, not started.*
+Closed: YR-01, YR-02, YR-03, YR-04.
 
 Checkpoints, acceptance, and evidence: [roadmap/yuris-revenge.md](roadmap/yuris-revenge.md).
 

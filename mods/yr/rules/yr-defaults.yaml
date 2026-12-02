@@ -1,0 +1,115 @@
+^ForceShieldable:
+	ExternalCondition@FORCESHIELD:
+		Condition: forceshield
+		SourceCap: 1
+	WithColoredOverlay@FORCESHIELD:
+		RequiresCondition: forceshield
+		Color: 30A8FF80
+	DamageMultiplier@FORCESHIELD:
+		RequiresCondition: forceshield
+		Modifier: 0
+	TimedConditionBar@FORCESHIELD:
+		Condition: forceshield
+		Color: 30A8FF
+
+^MachineShopRepairable:
+	GrantConditionOnPrerequisite@MACHINESHOP:
+		Condition: machineshop-heal
+		Prerequisites: machineshop
+	ChangesHealth@MACHINESHOP:
+		Step: 5
+		Delay: 50
+		StartIfBelow: 100
+		DamageCooldown: 125
+		RequiresCondition: machineshop-heal
+
+^IndustrialPlantDiscount:
+	ProductionCostMultiplier@INDUSTRIALPLANT:
+		Multiplier: 75
+		Prerequisites: industrialplant
+		Queue: Vehicle, Ship
+
+^BaseBuilding:
+	Inherits@FORCESHIELD: ^ForceShieldable
+	MindControllable:
+		Condition: controlled
+	WithMindControlArc:
+		UsePlayerColor: true
+		Offset: 0,0,1280
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled
+	WithColoredOverlay@MC_BLD:
+		RequiresCondition: controlled
+		Color: B432FF50
+	ExternalCondition@DISKDISABLED:
+		Condition: disk-disabled
+		SourceCap: 1
+	WithColoredOverlay@DISKDISABLED:
+		RequiresCondition: disk-disabled
+		Color: A040FF60
+
+^SupportBuilding:
+	Inherits@FORCESHIELD: ^ForceShieldable
+	ExternalCondition@DISKDISABLED:
+		Condition: disk-disabled
+		SourceCap: 1
+	WithColoredOverlay@DISKDISABLED:
+		RequiresCondition: disk-disabled
+		Color: A040FF60
+
+^Infantry:
+	Grindable:
+	Berserkable:
+	WithColoredOverlay@BERSERK:
+		RequiresCondition: berserk
+		Color: FF284860
+	DamagedByTintedCells@VIRUS:
+		LayerName: virus
+		Damage: 30
+		DamageLevel: 80
+		DamageInterval: 14
+		DamageTypes: RadiationDeath, DefaultDeath
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 80
+			Light: 0
+			Medium: 0
+			Heavy: 0
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 0
+			Rocket: 100
+
+^Vehicle:
+	Inherits@MACHINESHOP: ^MachineShopRepairable
+	Inherits@INDPLANT: ^IndustrialPlantDiscount
+	Grindable:
+	Berserkable:
+	WithColoredOverlay@BERSERK:
+		RequiresCondition: berserk
+		Color: FF284860
+	Crushable@VEHICLE:
+		CrushClasses: vehicle
+		CrushSound: vgenmova.wav
+	ExternalCondition@TANKBUNKER:
+		Condition: in-tank-bunker
+		SourceCap: 1
+	FirepowerMultiplier@TANKBUNKER:
+		RequiresCondition: in-tank-bunker
+		Modifier: 130
+	ReloadDelayMultiplier@TANKBUNKER:
+		RequiresCondition: in-tank-bunker
+		Modifier: 77
+	RangeMultiplier@TANKBUNKER:
+		RequiresCondition: in-tank-bunker
+		Modifier: 125
+
+^Ship:
+	Inherits@MACHINESHOP: ^MachineShopRepairable
+	Inherits@INDPLANT: ^IndustrialPlantDiscount
+
+^Aircraft:
+	Inherits@MACHINESHOP: ^MachineShopRepairable

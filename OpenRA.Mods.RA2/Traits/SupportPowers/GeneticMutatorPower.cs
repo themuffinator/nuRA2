@@ -1,0 +1,224 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using OpenRA.Graphics;
+using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Effects;
+using OpenRA.Mods.Common.Orders;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Traits.SupportPowers
+{
+	[Desc("Yuri Genetic Mutator superweapon: transforms all eligible infantry in a 3x3 area into Brutes controlled by the firing player.")]
+	public sealed class GeneticMutatorPowerInfo : SupportPowerInfo
+	{
+		[ActorReference]
+		[Desc("Actor type created from each mutated infantry unit.")]
+		public readonly string MutatedActor = "brute";
+
+		[Desc("Size of the affected footprint.")]
+		public readonly CVec Dimensions = new(3, 3);
+
+		[Desc("Affected cells marked with 'x'.")]
+		public readonly string Footprint = "xxx xxx xxx";
+
+		[Desc("Target types eligible for genetic mutation.")]
+		public readonly BitSet<TargetableType> ValidTargetTypes = new("Infantry");
+
+		[Desc("Actor types immune to Genetic Mutator (e.g. dogs, brutes, heroes).")]
+		public readonly FrozenSet<string> ImmuneActors = new HashSet<string>
+		{
+			"brute", "dog", "adog", "tany", "boris", "yuripr"
+		}.ToFrozenSet();
+
+		[Desc("Sound played when the Genetic Mutator strikes.")]
+		public readonly string OnFireSound = "sgenm.wav";
+
+		[Desc("Optional visual effect sprite image played at the strike center.")]
+		public readonly string EffectImage = "genmut";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		public readonly string EffectSequence = "idle";
+
+		[PaletteReference]
+		public readonly string EffectPalette = "effect";
+
+		public readonly string FootprintImage = "overlay";
+
+		[SequenceReference(nameof(FootprintImage))]
+		public readonly string FootprintSequence = "target-select";
+
+		public override object Create(ActorInitializer init) { return new GeneticMutatorPower(init.Self, this); }
+	}
+
+	public sealed class GeneticMutatorPower : SupportPower
+	{
+		readonly GeneticMutatorPowerInfo info;
+		readonly char[] footprint;
+
+		public GeneticMutatorPower(Actor self, GeneticMutatorPowerInfo info)
+			: base(self, info)
+		{
+			this.info = info;
+			footprint = info.Footprint.Where(c => !char.IsWhiteSpace(c)).ToArray();
+		}
+
+		public override void SelectTarget(Actor self, string order, SupportPowerManager manager)
+		{
+			self.World.OrderGenerator = new SelectGeneticMutatorTarget(Self.World, order, manager, this);
+		}
+
+		public override void Activate(Actor self, Order order, SupportPowerManager manager)
+		{
+			if (order.Target.Type == TargetType.Invalid)
+				return;
+
+			base.Activate(self, order, manager);
+			PlayLaunchSounds();
+
+			var world = self.World;
+			var targetPos = order.Target.CenterPosition;
+			var centerCell = world.Map.CellContaining(targetPos);
+
+			if (!string.IsNullOrEmpty(info.OnFireSound))
+				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
+
+			if (!string.IsNullOrEmpty(info.EffectImage)
+				&& !string.IsNullOrEmpty(info.EffectSequence)
+				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
+			{
+				world.AddFrameEndTask(w => w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette)));
+			}
+
+			var victims = CollectEligibleInfantry(centerCell).ToArray();
+			var mutatedType = info.MutatedActor.ToLowerInvariant();
+			if (victims.Length == 0 || !world.Map.Rules.Actors.ContainsKey(mutatedType))
+				return;
+
+			world.AddFrameEndTask(w =>
+			{
+				foreach (var victim in victims)
+				{
+					if (victim.IsDead || victim.Disposed || !victim.IsInWorld)
+						continue;
+
+					var cell = victim.Location;
+					var facing = victim.TraitOrDefault<IFacing>()?.Facing ?? WAngle.Zero;
+					var subCell = victim.TraitOrDefault<Mobile>()?.FromSubCell ?? SubCell.Any;
+
+					// Release any mind-control link cleanly before replacing the actor.
+					var mc = victim.TraitOrDefault<MindControllable>();
+					if (mc != null && mc.Master != null)
+						mc.UnlinkMaster(victim, mc.Master);
+
+					victim.Dispose();
+
+					var freeSubCell = w.ActorMap.FreeSubCell(cell, subCell);
+					if (freeSubCell == SubCell.Invalid)
+						freeSubCell = w.ActorMap.FreeSubCell(cell);
+					if (freeSubCell == SubCell.Invalid)
+						freeSubCell = SubCell.First;
+
+					w.CreateActor(mutatedType,
+					[
+						new OwnerInit(self.Owner),
+						new LocationInit(cell),
+						new SubCellInit(freeSubCell),
+						new FacingInit(facing),
+					]);
+				}
+			});
+		}
+
+		IEnumerable<Actor> CollectEligibleInfantry(CPos centerCell)
+		{
+			var seen = new HashSet<Actor>();
+			foreach (var cell in CellsMatching(centerCell, footprint, info.Dimensions))
+			{
+				foreach (var actor in Self.World.ActorMap.GetActorsAt(cell))
+				{
+					if (!seen.Add(actor) || actor.IsDead || actor.Disposed)
+						continue;
+
+					if (info.ImmuneActors.Contains(actor.Info.Name))
+						continue;
+
+					if (!info.ValidTargetTypes.IsEmpty && !actor.GetEnabledTargetTypes().Overlaps(info.ValidTargetTypes))
+						continue;
+
+					yield return actor;
+				}
+			}
+		}
+
+		sealed class SelectGeneticMutatorTarget : OrderGenerator
+		{
+			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+			readonly GeneticMutatorPower power;
+			readonly SupportPowerManager manager;
+			readonly string order;
+			readonly char[] footprint;
+			readonly CVec dimensions;
+			readonly Sprite tile;
+			readonly float alpha;
+
+			public SelectGeneticMutatorTarget(World world, string order, SupportPowerManager manager, GeneticMutatorPower power)
+				: base(world)
+			{
+				this.manager = manager;
+				this.order = order;
+				this.power = power;
+				footprint = power.footprint;
+				dimensions = power.info.Dimensions;
+
+				var sequence = world.Map.Sequences.GetSequence(power.info.FootprintImage, power.info.FootprintSequence);
+				tile = sequence.GetSprite(0);
+				alpha = sequence.GetAlpha(0);
+			}
+
+			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				world.CancelInputMode();
+				if (world.Map.Contains(cell))
+					yield return new Order(order, manager.Self, Target.FromCell(world, cell), false) { SuppressVisualFeedback = true };
+			}
+
+			protected override void Tick(World world)
+			{
+				if (!manager.Powers.TryGetValue(order, out var p) || !p.Active || !p.Ready)
+					world.CancelInputMode();
+			}
+
+			protected override IEnumerable<IRenderable> RenderAboveShroud(WorldRenderer wr, World world) { yield break; }
+			protected override IEnumerable<IRenderable> RenderAnnotations(WorldRenderer wr, World world) { yield break; }
+
+			protected override IEnumerable<IRenderable> Render(WorldRenderer wr, World world)
+			{
+				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
+				var pal = wr.Palette(TileSet.TerrainPaletteInternalName);
+
+				foreach (var t in power.CellsMatching(xy, footprint, dimensions))
+					yield return new SpriteRenderable(tile, wr.World.Map.CenterOfCell(t), WVec.Zero, -511, pal, 1f, alpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+			}
+
+			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+			{
+				return world.Map.Contains(cell) ? power.info.Cursor : power.info.BlockedCursor;
+			}
+		}
+	}
+}

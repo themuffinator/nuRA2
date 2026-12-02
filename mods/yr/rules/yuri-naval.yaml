@@ -1,0 +1,70 @@
+bsub:
+	Inherits@1: ^Ship
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Ship
+		Prerequisites: napsis, ~yayard, ~techlevel.6
+		BuildPaletteOrder: 40
+		Description: actor-bsub.description
+	Valued:
+		Cost: 2000
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-bsub.name
+	Health:
+		HP: 1200
+	HitShape:
+	Armor:
+		Type: Heavy
+	Mobile:
+		Speed: 75
+		TurnSpeed: 12
+		Locomotor: naval
+	RevealsShroud:
+		Range: 8c0
+	Cloak:
+		InitialDelay: 125
+		CloakDelay: 125
+		UncloakOn: Attack, Damage
+		IsPlayerPalette: true
+		DetectionTypes: Underwater
+	Targetable@underwater:
+		TargetTypes: Water, Underwater, Ship
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 64
+	Armament@primary:
+		Name: primary
+		Weapon: BoomerTorpedo
+		LocalOffset: 225,65,0, 225,-65,0
+		RequiresCondition: !rank-elite
+	Armament@primary-elite:
+		Name: primary
+		Weapon: BoomerTorpedoE
+		LocalOffset: 225,65,0, 225,-65,0
+		RequiresCondition: rank-elite
+	Armament@cruise:
+		Name: secondary
+		Weapon: CruiseLauncher
+		LocalOffset: -70,0,128
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	Voiced:
+		VoiceSet: BoomerVoice
+
+yhvr:
+	Inherits: lcrf
+	Buildable:
+		Queue: Ship
+		Prerequisites: ~yayard, ~techlevel.2
+		BuildPaletteOrder: 10
+		Description: actor-yhvr.description
+	Tooltip:
+		Name: actor-yhvr.name
+	Voiced:
+		VoiceSet: YuriHoverVoice
+	RenderVoxels:
+		Image: yhvr

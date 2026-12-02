@@ -1,0 +1,15 @@
+Speech:
+	Prefixes:
+		yuri: cyur
+	Notifications:
+		GeneticMutatorDetected: 138
+		GeneticMutatorReady: 139
+		GeneticMutatorActivated: 140
+		PsychicDominatorDetected: 141
+		PsychicDominatorReady: 142
+		PsychicDominatorActivated: 143
+		ForceShieldReady: 144
+		PsychicRevealReady: 145
+		SpyPlaneReady: 146
+		SecretLabCaptured: 105
+		MachineShopCaptured: 105

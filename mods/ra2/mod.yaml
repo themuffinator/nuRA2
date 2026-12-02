@@ -16,26 +16,19 @@ FileSystem: RA2FileSystem
 		ra2|uibits
 	ContentPackages:
 		ra2.mix
-		~ra2md.mix
 		~language.mix: language
-		~langmd.mix: langmd
 		~audio.mix
-		~audiomd.mix
+		~audio.bag
 		~cache.mix
-		~cachemd.mix
 		~cameo.mix
-		~cameomd.mix
 		~conquer.mix: conquer
-		~conqmd.mix
 		~generic.mix
 		~isogen.mix
 		~isosnow.mix
 		~isotemp.mix
 		~isourb.mix
 		~load.mix
-		~loadmd.mix
 		~local.mix
-		~localmd.mix
 		~movmd03.mix: movmd03
 		~movies02.mix: movies02
 		~movies01.mix: movies01
@@ -47,11 +40,8 @@ FileSystem: RA2FileSystem
 		~tem.mix
 		~temperat.mix
 		~theme.mix
-		~thememd.mix
 		~urb.mix
 		~urban.mix
-		~audio.bag
-		~audiomd.bag
 	OverridePackages:
 		ra2|bits
 		ra2|bits/cameos
@@ -151,7 +141,7 @@ ChromeLayout:
 	common|chrome/settings-hotkeys.yaml
 	ra2|chrome/settings-advanced.yaml
 	common|chrome/credits.yaml
-	common|chrome/lobby.yaml
+	ra2|chrome/lobby.yaml
 	common|chrome/lobby-players.yaml
 	common|chrome/lobby-options.yaml
 	common|chrome/lobby-music.yaml
@@ -245,7 +235,7 @@ Hotkeys:
 	common|hotkeys/control-groups.yaml
 	ra2|hotkeys.yaml
 
-LoadScreen: LogoStripeLoadScreen
+LoadScreen: RA2LoadScreen
 	Image: ra2|uibits/loadscreen.png
 
 ServerTraits:
@@ -304,7 +294,7 @@ VideoFormats: Bink, Vqa
 
 TerrainFormat: DefaultTerrain
 
-SpriteSequenceFormat: TilesetSpecificSpriteSequence
+SpriteSequenceFormat: RA2TilesetSpecificSpriteSequence
 
 AssetBrowser:
 	SpriteExtensions: .shp, .tem, .urb, .sno

@@ -1,0 +1,81 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Traits
+{
+	[Desc("Yuri's Grinder structure: recycles friendly and mind-controlled units for a cash refund.")]
+	public sealed class GrinderInfo : ConditionalTraitInfo
+	{
+		[Desc("Percentage of the unit's Valued.Cost refunded when ground.")]
+		public readonly int RefundPercentage = 100;
+
+		[Desc("Sound played when a unit enters the Grinder.")]
+		public readonly string GrindSound = "bgrnd.wav";
+
+		[SequenceReference]
+		[Desc("Optional custom building sequence played while grinding a unit.")]
+		public readonly string ActiveSequence = "active";
+
+		public override object Create(ActorInitializer init) { return new Grinder(this); }
+	}
+
+	public sealed class Grinder : ConditionalTrait<GrinderInfo>
+	{
+		public Grinder(GrinderInfo info)
+			: base(info) { }
+
+		public bool CanAccept(Actor self, Actor candidate)
+		{
+			if (IsTraitDisabled || self.IsDead || self.Disposed || candidate == null || candidate.IsDead || candidate.Disposed)
+				return false;
+
+			if (candidate.Owner != self.Owner)
+				return false;
+
+			var grindable = candidate.TraitOrDefault<Grindable>();
+			return grindable != null && !grindable.IsTraitDisabled;
+		}
+
+		public int GrindUnit(Actor self, Actor unit)
+		{
+			if (!CanAccept(self, unit))
+				return 0;
+
+			var grindable = unit.Trait<Grindable>();
+			var baseValue = grindable.Info.CustomRefundValue >= 0
+				? grindable.Info.CustomRefundValue
+				: unit.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+
+			var refund = baseValue * Info.RefundPercentage / 100;
+			if (refund > 0)
+				self.Owner.PlayerActor.TraitOrDefault<PlayerResources>()?.GiveCash(refund);
+
+			if (!string.IsNullOrEmpty(Info.GrindSound))
+				Game.Sound.Play(SoundType.World, Info.GrindSound, self.CenterPosition);
+
+			var wsb = self.TraitOrDefault<WithSpriteBody>();
+			if (wsb != null && !string.IsNullOrEmpty(Info.ActiveSequence) && wsb.DefaultAnimation.HasSequence(Info.ActiveSequence))
+				wsb.PlayCustomAnimation(self, Info.ActiveSequence);
+
+			// Unlink any mind-control master cleanly so the unit is recycled without reverting to its original owner.
+			var mc = unit.TraitOrDefault<MindControllable>();
+			if (mc != null && mc.Master != null)
+				mc.UnlinkMaster(unit, mc.Master);
+
+			unit.Dispose();
+			return refund;
+		}
+	}
+}

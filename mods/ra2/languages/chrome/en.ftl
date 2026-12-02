@@ -70,6 +70,11 @@ button-production-types-naval-tooltip = Naval
 ## mainmenu.yaml
 label-ra2-mainmenu-subtitle = Red Alert 2
 label-ra2-main-menu-title = Main Menu
+button-ra2-toggle-ra2 = Red Alert 2
+button-ra2-toggle-yr = Yuri's Revenge
+tooltip-ra2-toggle-ra2 = Switch to classic Red Alert 2 (v1.006) rules, campaigns, factions, and soundtrack.
+tooltip-ra2-toggle-yr = Switch to Yuri's Revenge expansion with Yuri's Army, new units, superweapons, theaters, and soundtrack.
+tooltip-ra2-toggle-yr-unavailable = Yuri's Revenge retail archives (ra2md.mix, langmd.mix) were not detected. Use Extras > Manage Content to configure them.
 button-ra2-main-singleplayer = Single Player
 button-ra2-main-internet = Internet
 button-ra2-main-network = Network
@@ -141,9 +146,13 @@ button-ra2-campaign-start = Start Campaign
 
 label-ra2-campaign-allied-subtitle = 12 Missions — Operation: Lone Guardian to Chrono Storm
 label-ra2-campaign-allied-briefing = Soviet forces have launched a full-scale surprise invasion of the United States. Take command of Allied forces under General Carville and President Dugan, repel the Red Army, secure Albert Einstein's Chronosphere technology, and strike Moscow to end the war.
+label-yr-campaign-allied-subtitle = 7 Missions — Operation: Time Shift to Brain Dead
+label-yr-campaign-allied-briefing = Yuri has emerged from the shadows with a global network of Psychic Dominators ready to enslave humanity. Use Professor Einstein's Time Machine in San Francisco to travel back in time, rally Allied forces, and stop Yuri before his psychic empire can rise.
 
 label-ra2-campaign-soviet-subtitle = 12 Missions — Operation: Red Dawn to Polar Storm
 label-ra2-campaign-soviet-briefing = Premier Romanov and his psychic advisor Yuri have ordered an all-out assault across North America and Europe. Lead the Red Army from Washington D.C. to Paris and beyond, crush Allied resistance, and establish total Soviet supremacy.
+label-yr-campaign-soviet-subtitle = 7 Missions — Operation: Time Shift to Head Games
+label-yr-campaign-soviet-briefing = Betrayed by Yuri and pushed back to the brink, the Soviet Union seizes the Allied Time Machine to rewrite history. Command the Red Army across the globe — and even to the Moon — to crush both Yuri's psychic legion and the Allies.
 
 label-ra2-campaign-bootcamp-subtitle = Tactical Training — Basic & Advanced Operations
 label-ra2-campaign-bootcamp-briefing = Complete tactical exercises covering base construction, ore harvesting, power management, infantry garrisoning, combined-arms assaults, and battlefield command before entering active combat.

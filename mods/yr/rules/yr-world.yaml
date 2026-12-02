@@ -1,0 +1,82 @@
+^BaseWorld:
+	Locomotor@OMNICRUSHER:
+		Name: omnicrusher
+		Crushes: wall, fence, crate, infantry, vehicle
+		TerrainSpeeds:
+			Clear: 100
+			Rough: 100
+			Rail: 50
+			Road: 100
+			Bridge: 100
+			DirtRoad: 100
+			Beach: 100
+			Ore: 70
+			Gems: 70
+	Locomotor@HOVER:
+		Name: hover
+		Crushes: crate
+		TerrainSpeeds:
+			Clear: 100
+			Rough: 100
+			Rail: 100
+			Road: 100
+			Bridge: 100
+			DirtRoad: 100
+			Beach: 100
+			Ore: 100
+			Gems: 100
+			Water: 100
+	Faction@random:
+		RandomFactionMembers: random-allies, random-soviets, yuri
+	Faction@10:
+		Name: faction-yuri.name
+		InternalName: yuri
+		Side: Yuri
+		Description: faction-yuri.description
+
+World:
+	StartingUnits@pcv:
+		Class: none
+		ClassName: options-starting-units.mcv-only
+		Factions: yuri
+		BaseActor: pcv
+		BaseActorFacing: 896
+	StartingUnits@lightyuri:
+		Class: light
+		ClassName: options-starting-units.light
+		Factions: yuri
+		BaseActor: pcv
+		BaseActorFacing: 896
+		SupportActors: init,init,init
+		SupportActorsFacing: 896
+		InnerSupportRadius: 3
+		OuterSupportRadius: 5
+	StartingUnits@mediumyuri:
+		Class: medium
+		ClassName: options-starting-units.medium
+		Factions: yuri
+		BaseActor: pcv
+		BaseActorFacing: 896
+		SupportActors: init,init,init,ltnk,yengineer
+		SupportActorsFacing: 896
+		InnerSupportRadius: 3
+		OuterSupportRadius: 5
+	StartingUnits@heavyyuri:
+		Class: heavy
+		ClassName: options-starting-units.heavy
+		Factions: yuri
+		BaseActor: pcv
+		BaseActorFacing: 896
+		SupportActors: init,init,init,init,ltnk,ltnk,ytnk,yengineer
+		SupportActorsFacing: 896
+		InnerSupportRadius: 3
+		OuterSupportRadius: 5
+	TintedCellsLayer@virus:
+		Name: virus
+		Color: 33FF55
+		MaxLevel: 300
+		UpdateDelay: 12
+		FadeoutDelay: 160
+		FadeoutType: Linear
+		Darkest: 32
+		Brightest: 160

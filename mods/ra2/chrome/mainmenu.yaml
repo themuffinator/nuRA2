@@ -48,8 +48,8 @@ Container@MAINMENU:
 		Container@MENUS:
 			X: WINDOW_WIDTH - WIDTH - 45
 			Y: (WINDOW_HEIGHT - HEIGHT) / 2
-			Width: 230
-			Height: 366
+			Width: 264
+			Height: 416
 			Children:
 				Background@MAIN_MENU:
 					Width: PARENT_WIDTH
@@ -57,58 +57,82 @@ Container@MAINMENU:
 					Children:
 						Label@MAINMENU_LABEL_TITLE:
 							X: 0
-							Y: 18
+							Y: 16
 							Width: PARENT_WIDTH
-							Height: 28
+							Height: 26
 							Text: label-ra2-main-menu-title
 							Align: Center
 							Font: Bold
+						Container@EXPANSION_TOGGLE:
+							X: (PARENT_WIDTH - WIDTH) / 2
+							Y: 46
+							Width: 232
+							Height: 28
+							Children:
+								Button@EXPANSION_RA2_BUTTON:
+									X: 0
+									Y: 0
+									Width: 112
+									Height: 28
+									Text: button-ra2-toggle-ra2
+									Font: Small
+									TooltipContainer: TOOLTIP_CONTAINER
+									TooltipTemplate: SIMPLE_TOOLTIP
+								Button@EXPANSION_YR_BUTTON:
+									X: 116
+									Y: 0
+									Width: 116
+									Height: 28
+									Text: button-ra2-toggle-yr
+									Font: Small
+									TooltipContainer: TOOLTIP_CONTAINER
+									TooltipTemplate: SIMPLE_TOOLTIP
 						Button@SINGLEPLAYER_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 54
-							Width: 180
+							Y: 90
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-singleplayer
 							Font: Bold
 						Button@INTERNET_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 92
-							Width: 180
+							Y: 128
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-internet
 							Font: Bold
 						Button@NETWORK_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 130
-							Width: 180
+							Y: 166
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-network
 							Font: Bold
 						Button@SETTINGS_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 168
-							Width: 180
+							Y: 204
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-options
 							Font: Bold
 						Button@MOVIES_CREDITS_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 206
-							Width: 180
+							Y: 242
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-movies-credits
 							Font: Bold
 						Button@EXTRAS_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 244
-							Width: 180
+							Y: 280
+							Width: 204
 							Height: 30
 							Text: button-extras-title
 							Font: Bold
 						Button@QUIT_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
-							Y: 310
-							Width: 180
+							Y: 356
+							Width: 204
 							Height: 30
 							Text: button-ra2-main-exit
 							Font: Bold
@@ -127,36 +151,36 @@ Container@MAINMENU:
 						Button@NEW_CAMPAIGN_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 54
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-ra2-single-new-campaign
 							Font: Bold
 						Button@LOAD_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 92
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-ra2-single-load-saved-game
 							Font: Bold
 						Button@SKIRMISH_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 130
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-singleplayer-menu-skirmish
 							Font: Bold
 						Button@REPLAYS_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 168
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-extras-menu-replays
 							Font: Bold
 						Button@BACK_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Key: escape
-							Y: 310
-							Width: 180
+							Y: 356
+							Width: 204
 							Height: 30
 							Text: button-back
 							Font: Bold
@@ -175,29 +199,29 @@ Container@MAINMENU:
 						Button@PLAY_MOVIES_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 54
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-ra2-movies-play-movies
 							Font: Bold
 						Button@MUSIC_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 92
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: label-music-title
 							Font: Bold
 						Button@CREDITS_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 130
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-ra2-movies-view-credits
 							Font: Bold
 						Button@BACK_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Key: escape
-							Y: 310
-							Width: 180
+							Y: 356
+							Width: 204
 							Height: 30
 							Text: button-back
 							Font: Bold
@@ -216,29 +240,29 @@ Container@MAINMENU:
 						Button@MAP_EDITOR_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 54
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: label-map-editor-title
 							Font: Bold
 						Button@ASSETBROWSER_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 92
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-extras-menu-assetbrowser
 							Font: Bold
 						Button@CONTENT_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 130
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-main-menu-content
 							Font: Bold
 						Button@BACK_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Key: escape
-							Y: 310
-							Width: 180
+							Y: 356
+							Width: 204
 							Height: 30
 							Text: button-back
 							Font: Bold
@@ -257,22 +281,22 @@ Container@MAINMENU:
 						Button@NEW_MAP_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 54
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-map-editor-new-map
 							Font: Bold
 						Button@LOAD_MAP_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Y: 92
-							Width: 180
+							Width: 204
 							Height: 30
 							Text: button-map-editor-load-map
 							Font: Bold
 						Button@BACK_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
 							Key: escape
-							Y: 310
-							Width: 180
+							Y: 356
+							Width: 204
 							Height: 30
 							Text: button-back
 							Font: Bold
@@ -312,3 +336,4 @@ Container@MAINMENU:
 							Y: 5
 							Width: 200
 							Height: 200
+		TooltipContainer@TOOLTIP_CONTAINER:

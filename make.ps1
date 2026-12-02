@@ -88,25 +88,27 @@ function Invoke-YamlCheck {
 	dotnet $utilityDll ra2-content --check-yaml
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-	Write-Host "Checking ra2 MiniYAML..." -ForegroundColor Cyan
-	$prevPref = $ErrorActionPreference
-	$ErrorActionPreference = "Continue"
-	try {
-		$out = dotnet $utilityDll ra2 --check-yaml 2>&1
-		$rc = $LASTEXITCODE
-	} finally {
-		$ErrorActionPreference = $prevPref
-	}
-	$errors = @($out | Where-Object { $_ -match "^Error:" })
-	$warnings = @($out | Where-Object { $_ -match "^Warning:" })
-	Write-Host ("ra2 --check-yaml: {0} errors, {1} warnings" -f $errors.Count, $warnings.Count) -ForegroundColor Cyan
-	if ($rc -ne 0 -or $errors.Count -gt 0) {
-		if ($errors.Count -gt 0) {
-			$errors | ForEach-Object { Write-Host $_ -ForegroundColor Red }
-		} else {
-			$out | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+	foreach ($modId in @("ra2", "yr")) {
+		Write-Host "Checking $modId MiniYAML..." -ForegroundColor Cyan
+		$prevPref = $ErrorActionPreference
+		$ErrorActionPreference = "Continue"
+		try {
+			$out = dotnet $utilityDll $modId --check-yaml 2>&1
+			$rc = $LASTEXITCODE
+		} finally {
+			$ErrorActionPreference = $prevPref
 		}
-		exit 1
+		$errors = @($out | Where-Object { $_ -match "^Error:" })
+		$warnings = @($out | Where-Object { $_ -match "^Warning:" })
+		Write-Host ("{0} --check-yaml: {1} errors, {2} warnings" -f $modId, $errors.Count, $warnings.Count) -ForegroundColor Cyan
+		if ($rc -ne 0 -or $errors.Count -gt 0) {
+			if ($errors.Count -gt 0) {
+				$errors | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+			} else {
+				$out | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+			}
+			exit 1
+		}
 	}
 }
 
@@ -137,7 +139,7 @@ if ([string]::IsNullOrWhiteSpace($Command)) {
 	Write-Host "  clean, c        Remove bin/ and obj/ directories"
 	Write-Host "  tests, ut       Run .NET unit test suite (OpenRA.Test)"
 	Write-Host "  check, ck       Debug build (-warnaserror) + explicit interface / conditional trait checks"
-	Write-Host "  test, t         Run OpenRA.Utility ra2-content and ra2 --check-yaml"
+	Write-Host "  test, t         Run OpenRA.Utility ra2-content, ra2, and yr --check-yaml"
 	Write-Host "  docs            Run roadmap contract and docs link integrity checks"
 	Write-Host "  version, v      Update VERSION file"
 	exit 0

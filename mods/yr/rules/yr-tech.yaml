@@ -1,0 +1,162 @@
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge Tech Structures, Secret Lab, Machine Shop, Power Plant & Lunar Infantry
+# -----------------------------------------------------------------------------------
+
+caslab:
+	Inherits: ^TechBuilding
+	Inherits@shape: ^3x3Shape
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 95
+	Tooltip:
+		Name: actor-caslab.name
+	Health:
+		HP: 1000
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 6c0
+	TechSecretLab:
+		SecretPrerequisites: infantry.england, infantry.cuba, infantry.iraq, vehicles.germany, vehicles.russia, vehicles.libya, structures.france
+		NativeFactions:
+			infantry.england: england
+			infantry.cuba: cuba
+			infantry.iraq: iraq
+			vehicles.germany: germany
+			vehicles.russia: russia
+			vehicles.libya: libya
+			structures.france: france
+
+camach:
+	Inherits: ^TechBuilding
+	Inherits@shape: ^3x3Shape
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 85
+	Tooltip:
+		Name: actor-camach.name
+	Health:
+		HP: 800
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 6c0
+	ProvidesPrerequisite@machineshop:
+		Prerequisite: machineshop
+		ResetOnOwnerChange: true
+
+capowr:
+	Inherits: ^TechBuilding
+	Inherits@shape: ^2x2Shape
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 85
+	Tooltip:
+		Name: actor-capowr.name
+	Health:
+		HP: 800
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: 200
+	PowerTooltip:
+
+# Tech Airport gains Yuri Paratroopers (6 Initiates) in Yuri's Revenge
+caairp:
+	RevealsShroud:
+		Range: 6c0
+	ProvidesPrerequisite@Yuri:
+		Prerequisite: techparadrops.yuri
+		Factions: yuri
+		ResetOnOwnerChange: true
+	ParatroopersPower@Yuri:
+		OrderName: YuriParatroopers
+		Icon: paradrop
+		Cursor: paradrop
+		ChargeInterval: 6000
+		Name: support-power-yuri-paratroopers.name
+		Description: support-power-yuri-paratroopers.description
+		EndChargeSpeechNotification: ReinforcementsReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ReinforcementsArrived
+		DropItems: init,init,init,init,init,init
+		QuantizedFacings: 8
+		UnitType: pdplane
+		CameraActor: camera
+		Prerequisites: ~techparadrops.yuri
+		ArrowSequence: arrow
+
+caoild:
+	RevealsShroud:
+		Range: 6c0
+
+# Allow secret units unlocked via Tech Secret Lab to be trained by ANY faction with Barracks/War Factory
+snipe:
+	Buildable:
+		Prerequisites: radar, ~barracks, ~infantry.england, ~techlevel.1
+
+terror:
+	Buildable:
+		Prerequisites: radar, ~barracks, ~infantry.cuba, ~techlevel.1
+
+deso:
+	Buildable:
+		Prerequisites: radar, ~barracks, ~infantry.iraq, ~techlevel.1
+
+tnkd:
+	Buildable:
+		Prerequisites: radar, ~warfactory, ~vehicles.germany, ~techlevel.2
+
+ttnk:
+	Buildable:
+		Prerequisites: radar, ~warfactory, ~vehicles.russia, ~techlevel.2
+
+dtruck:
+	Buildable:
+		Prerequisites: radar, ~warfactory, ~vehicles.libya, ~techlevel.2
+
+gtgcan:
+	Buildable:
+		Prerequisites: radar, ~structures.france, ~techlevel.5
+
+# Lunar Infantry (low-gravity space cosmonaut featured in Lunar theater!)
+lunr:
+	Inherits@1: ^Infantry
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~disabled
+		BuildPaletteOrder: 190
+		Description: actor-lunr.description
+	Valued:
+		Cost: 600
+	Tooltip:
+		Name: actor-lunr.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 125
+	Armor:
+		Type: None
+	Mobile:
+		Speed: 135
+		Locomotor: hover
+	-TakeCover:
+	RevealsShroud:
+		Range: 8c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Weapon: LunarLaser
+	Voiced:
+		VoiceSet: LunarInfantryVoice

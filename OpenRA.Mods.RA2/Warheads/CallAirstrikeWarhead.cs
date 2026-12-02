@@ -1,0 +1,88 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System;
+using OpenRA.GameRules;
+using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Activities;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Warheads;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Warheads
+{
+	[Desc("Summons a flight of airstrike aircraft (Boris MiG airstrike) from the map edge to bomb the designated target.")]
+	public sealed class CallAirstrikeWarhead : Warhead
+	{
+		[ActorReference]
+		[Desc("Aircraft actor type spawned to perform the airstrike.")]
+		public readonly string UnitType = "bpln";
+
+		[Desc("Number of aircraft summoned per strike.")]
+		public readonly int SquadSize = 2;
+
+		[Desc("Spacing between wingmen in the strike squad.")]
+		public readonly WVec SquadOffset = new(-1536, 1536, 0);
+
+		[Desc("Distance past the map edge where the aircraft spawn and exit.")]
+		public readonly WDist Cordon = WDist.FromCells(5);
+
+		public override void DoImpact(in Target target, WarheadArgs args)
+		{
+			var firedBy = args.SourceActor;
+			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
+				return;
+
+			var world = firedBy.World;
+			var actorName = UnitType.ToLowerInvariant();
+			if (!world.Map.Rules.Actors.TryGetValue(actorName, out var planeRules))
+				return;
+
+			var targetPos = target.CenterPosition;
+			var aircraftInfo = planeRules.TraitInfoOrDefault<AircraftInfo>();
+			var altitude = aircraftInfo?.CruiseAltitude.Length ?? 2048;
+
+			var facing = new WAngle(world.SharedRandom.Next(1024));
+			var attackRotation = WRot.FromYaw(facing);
+			var delta = new WVec(0, -1024, 0).Rotate(attackRotation);
+			var flyTarget = targetPos + new WVec(0, 0, altitude);
+			var startEdge = flyTarget - (world.Map.DistanceToEdge(flyTarget, -delta) + Cordon).Length * delta / 1024;
+			var finishEdge = flyTarget + (world.Map.DistanceToEdge(flyTarget, delta) + Cordon).Length * delta / 1024;
+
+			var owner = firedBy.Owner;
+			world.AddFrameEndTask(w =>
+			{
+				for (var i = -SquadSize / 2; i <= SquadSize / 2; i++)
+				{
+					if (i == 0 && (SquadSize & 1) == 0)
+						continue;
+
+					var spawnOffset = new WVec(i * SquadOffset.Y, -Math.Abs(i) * SquadOffset.X, 0).Rotate(attackRotation);
+					var targetOffset = new WVec(i * SquadOffset.Y, 0, 0).Rotate(attackRotation);
+
+					var plane = w.CreateActor(actorName,
+					[
+						new CenterPositionInit(startEdge + spawnOffset),
+						new OwnerInit(owner),
+						new FacingInit(facing),
+					]);
+
+					var bomber = plane.TraitOrDefault<AttackBomber>();
+					bomber?.SetTarget(flyTarget + targetOffset);
+
+					plane.QueueActivity(new Fly(plane, Target.FromPos(flyTarget + spawnOffset)));
+					plane.QueueActivity(new Fly(plane, Target.FromPos(finishEdge + spawnOffset)));
+					plane.QueueActivity(new RemoveSelf());
+				}
+			});
+		}
+	}
+}

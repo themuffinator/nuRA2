@@ -1,0 +1,245 @@
+init:
+	Inherits@1: ^Infantry
+	Inherits@2: ^Parachutable
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~yabrck, ~techlevel.1
+		BuildPaletteOrder: 10
+		Description: actor-init.description
+	Valued:
+		Cost: 200
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-init.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 100
+	Armor:
+		Type: None
+	Mobile:
+		Speed: 60
+	Passenger:
+		CustomPipType: green
+	Garrisoner:
+		CustomPipType: purple
+	Armament@garrison:
+		Name: garrison
+		Weapon: YuriOccupyW
+		RequiresCondition: in-garrison && !rank-elite
+	Armament@garrison-elite:
+		Name: garrison
+		Weapon: YuriOccupyWE
+		RequiresCondition: in-garrison && rank-elite
+	RevealsShroud:
+		Range: 9c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Weapon: PsychicJab
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: PsychicJabE
+		RequiresCondition: rank-elite
+	Voiced:
+		VoiceSet: InitiateVoice
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+
+brute:
+	Inherits@1: ^Infantry
+	Inherits@2: ^Parachutable
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~yabrck, ~techlevel.5
+		BuildPaletteOrder: 40
+		Description: actor-brute.description
+	Valued:
+		Cost: 500
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-brute.name
+	Selectable:
+		Bounds: 600, 1600, 0, -550
+	Health:
+		HP: 200
+	Armor:
+		Type: Plate
+	Mobile:
+		Speed: 90
+	-Crushable:
+	-TakeCover:
+	Passenger:
+		Weight: 2
+		CustomPipType: red
+	RevealsShroud:
+		Range: 8c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Weapon: BrutePunch
+	Armament@secondary:
+		Weapon: BruteSmash
+	Voiced:
+		VoiceSet: BruteVoice
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+
+virus:
+	Inherits@1: ^Infantry
+	Inherits@2: ^Parachutable
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Infantry
+		Prerequisites: napsis, ~yabrck, ~techlevel.4
+		BuildPaletteOrder: 50
+		Description: actor-virus.description
+	Valued:
+		Cost: 700
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-virus.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 100
+	Armor:
+		Type: None
+	Mobile:
+		Speed: 60
+	Passenger:
+		CustomPipType: green
+	RevealsShroud:
+		Range: 9c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Weapon: Virusgun
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: VirusgunE
+		RequiresCondition: rank-elite
+	Voiced:
+		VoiceSet: VirusVoice
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+
+viruscloud:
+	Inherits: ^ExistsInWorld
+	-AppearsOnRadar:
+	-UpdatesPlayerStatistics:
+	-GivesExperience:
+	-Huntable:
+	Interactable:
+	Immobile:
+		OccupiesSpace: false
+	HiddenUnderFog:
+		Type: CenterPosition
+	Tooltip:
+		Name: actor-viruscloud.name
+	PeriodicExplosion:
+		Weapon: VirusCloudEmit
+	KillsSelf:
+		Delay: 175
+		RemoveInstead: true
+
+yuri:
+	Buildable:
+		Prerequisites: napsis, ~yabrck, ~techlevel.7
+		BuildPaletteOrder: 80
+		Description: actor-yuriclone.description
+	Valued:
+		Cost: 800
+	Tooltip:
+		Name: actor-yuriclone.name
+	RevealsShroud:
+		Range: 12c0
+	Voiced:
+		VoiceSet: YuriCloneVoice
+
+yuripr:
+	Buildable:
+		BuildLimit: 1
+		Prerequisites: yatech, ~yabrck, ~techlevel.10
+		BuildPaletteOrder: 95
+		Description: actor-yuripr.description
+	Valued:
+		Cost: 1500
+	Tooltip:
+		Name: actor-yuripr.name
+	Health:
+		HP: 150
+	RevealsShroud:
+		Range: 9c0
+	PeriodicExplosion:
+		Weapon: SuperPsiWave
+	Armament:
+		Weapon: SuperMindControl
+		-MuzzleSequence:
+	MindController:
+		InvalidTargetTypes:
+	Voiced:
+		VoiceSet: YuriPrimeVoice
+	RenderSprites:
+		Image: yurix
+
+slav:
+	Inherits@1: ^Infantry
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Grindable:
+	-Cloneable:
+	Valued:
+		Cost: 10
+	Tooltip:
+		Name: actor-slav.name
+	Selectable:
+		Bounds: 482, 1448, 0, -530
+	Health:
+		HP: 125
+	Armor:
+		Type: None
+	Mobile:
+		Speed: 48
+	-TakeCover:
+	RevealsShroud:
+		Range: 5c0
+	AttackFrontal:
+		Voice: Attack
+		FacingTolerance: 0
+	Armament@primary:
+		Weapon: SlaveShovel
+	SlaveWorker:
+		MineDuration: 35
+		OreValue: 25
+		GemsValue: 50
+		ScanInterval: 25
+		FreedCondition: freed
+	SpeedMultiplier@FREED:
+		Modifier: 115
+		RequiresCondition: freed
+	Voiced:
+		VoiceSet: SlaveVoice
+
+yengineer:
+	Inherits: engineer
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~yabrck, ~techlevel.1
+		BuildPaletteOrder: 30
+		Description: actor-yengineer.description
+	Tooltip:
+		Name: actor-yengineer.name
+	RenderSprites:
+		Image: engineer
+	Voiced:
+		VoiceSet: EngineerVoice

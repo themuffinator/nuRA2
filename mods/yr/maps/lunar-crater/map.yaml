@@ -1,0 +1,62 @@
+MapFormat: 12
+
+RequiresMod: yr
+
+Title: Sea of Tranquility
+
+Author: nuRA2
+
+Tileset: LUNAR
+
+MapSize: 56,84
+
+Bounds: 2,6,52,72
+
+Visibility: Lobby
+
+Categories: Conquest
+
+Players:
+	PlayerReference@Neutral:
+		Name: Neutral
+		OwnsWorld: True
+		NonCombatant: True
+		Faction: Random
+	PlayerReference@Creeps:
+		Name: Creeps
+		NonCombatant: True
+		Faction: Random
+		Enemies: Multi0, Multi1
+	PlayerReference@Multi0:
+		Name: Multi0
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+	PlayerReference@Multi1:
+		Name: Multi1
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+
+Actors:
+	Actor0: mpspawn
+		Owner: Neutral
+		Location: 25,-3
+	Actor1: mpspawn
+		Owner: Neutral
+		Location: 73,-11
+	Actor2: caslab
+		Owner: Neutral
+		Location: 48,-7
+	Actor3: camach
+		Owner: Neutral
+		Location: 44,12
+	Actor4: capowr
+		Owner: Neutral
+		Location: 51,-25
+	Actor5: caoild
+		Owner: Neutral
+		Location: 53,-31
+	Actor6: caoild
+		Owner: Neutral
+		Location: 45,17

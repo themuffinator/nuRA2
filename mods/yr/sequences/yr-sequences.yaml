@@ -1,0 +1,804 @@
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge Sprite Sequences, Cameos, Theater Overlays, & Structures
+# -----------------------------------------------------------------------------------
+
+overlay:
+	build-valid-desert:
+	build-valid-lunar:
+	build-valid-urbann:
+	target-valid-desert:
+		Start: 2
+	target-valid-lunar:
+		Start: 2
+	target-valid-urbann:
+		Start: 2
+
+icon:
+	forcicon:
+		Filename: forcicon.shp
+	muteicon:
+		Filename: muteicon.shp
+	pdomicon:
+		Filename: pdomicon.shp
+	psyricon:
+		Filename: psyricon.shp
+	spypicon:
+		Filename: spypicon.shp
+
+beacon:
+	muteicon:
+		Filename: muteicon.shp
+		ZOffset: 2047
+	pdomicon:
+		Filename: pdomicon.shp
+		ZOffset: 2047
+
+crate:
+	Defaults:
+		TilesetFilenames:
+			DESERT: crate.des
+			LUNAR: crate.lun
+			URBANN: crate.ubn
+	water:
+		TilesetFilenames:
+			DESERT: wcrate.des
+			LUNAR: wcrate.lun
+			URBANN: wcrate.ubn
+
+# -----------------------------------------------------------------------------------
+# Yuri Infantry
+# -----------------------------------------------------------------------------------
+
+init:
+	Inherits: ^ArmedInfantry
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: init.shp
+	idle2:
+		Start: 71
+		Length: 20
+	prone-stand:
+		Frames: 91, 97, 103, 109, 115, 121, 127, 133
+	prone-run:
+		Start: 91
+	die1:
+		Start: 139
+		Length: 15
+	die2:
+		Start: 154
+		Length: 15
+	liedown:
+		Start: 169
+	standup:
+		Start: 185
+	cheer:
+		Start: 201
+	shoot:
+		Start: 209
+	prone-shoot:
+		Start: 257
+	paradrop:
+		Start: 305
+	icon:
+		Filename: initicon.shp
+
+brute:
+	Inherits: ^BasicInfantry
+	Defaults:
+		Filename: brute.shp
+	die1:
+		Start: 86
+		Length: 15
+	die2:
+		Start: 101
+		Length: 15
+	shoot:
+		Start: 116
+		Length: 10
+		Facings: 8
+		Tick: 80
+	cheer:
+		Start: 276
+	paradrop:
+		Start: 284
+	icon:
+		Filename: bruticon.shp
+
+virus:
+	Inherits: ^ArmedInfantry
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: virus.shp
+	liedown:
+		Start: 164
+	standup:
+		Start: 180
+	cheer:
+		Start: 196
+	shoot:
+		Start: 204
+	prone-shoot:
+		Start: 252
+	paradrop:
+		Start: 300
+	icon:
+		Filename: vrusicon.shp
+
+yuri:
+	icon:
+		Filename: yclnicon.shp
+
+yurix:
+	Inherits: ^ArmedInfantry
+	Defaults:
+		Filename: yurix.shp
+	die1:
+		Start: 134
+		Length: 20
+	die2:
+		Start: 154
+		Length: 15
+	shoot:
+		Start: 169
+	prone-shoot:
+		Start: 217
+	deploy:
+		Start: 265
+		Length: 7
+		Tick: 120
+	deployed:
+		Start: 272
+		Length: 2
+		Tick: 120
+	undeploy:
+		Start: 274
+		Length: 6
+		Tick: 120
+	cheer:
+		Start: 280
+	swim-stand:
+		Start: 0
+		Facings: 8
+	swim-run:
+		Start: 8
+		Length: 6
+		Facings: 8
+		Tick: 100
+	swim-shoot:
+		Start: 169
+		Length: 6
+		Facings: 8
+		Tick: 80
+	swim-idle1:
+		Start: 56
+		Length: 15
+	swim-idle2:
+		Start: 71
+		Length: 15
+	swim-die1:
+		Start: 134
+		Length: 20
+	swim-die2:
+		Start: 154
+		Length: 15
+	icon:
+		Filename: yypricon.shp
+
+slav:
+	Inherits: ^BasicInfantry
+	Defaults:
+		Filename: slav.shp
+	die1:
+		Start: 86
+		Length: 15
+	die2:
+		Start: 101
+		Length: 15
+	shoot:
+		Start: 164
+		Length: 8
+		Facings: 8
+		Tick: 80
+	cheer:
+		Start: 276
+	icon:
+		Filename: e2icon.shp
+
+# -----------------------------------------------------------------------------------
+# Allied, Soviet, & Theater Infantry Additions
+# -----------------------------------------------------------------------------------
+
+ggi:
+	Inherits: ^ArmedInfantry
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: ggi.shp
+	liedown:
+		Start: 164
+	standup:
+		Start: 180
+	cheer:
+		Start: 196
+	shoot:
+		Start: 204
+	prone-shoot:
+		Start: 252
+	deploy:
+		Start: 300
+		Length: 15
+	deployed:
+		Start: 315
+		Facings: 8
+	undeploy:
+		Frames: 314, 313, 312, 311, 310, 309, 308, 307, 306, 305, 304, 303, 302, 301, 300
+		Length: 15
+	shoot-deployed:
+		Start: 323
+		Length: 6
+		Facings: 8
+	paradrop:
+		Start: 371
+	icon:
+		Filename: gdgiicon.shp
+
+boris:
+	Inherits: ^BasicInfantry
+	Defaults:
+		Filename: boris.shp
+	idle2:
+		Start: 71
+		Length: 20
+	die1:
+		Start: 139
+		Length: 15
+	die2:
+		Start: 154
+		Length: 15
+	shoot:
+		Start: 169
+		Length: 6
+		Facings: 8
+		Tick: 80
+	paradrop:
+		Start: 292
+	cheer:
+		Start: 297
+	icon:
+		Filename: brisicon.shp
+
+lunr:
+	Inherits: jumpjet
+	Defaults:
+		Filename: lunr.shp
+	icon:
+		Filename: lunricon.shp
+
+# -----------------------------------------------------------------------------------
+# Vehicles, Aircraft, & Naval Units (Cameos, Muzzles, & Mind Control Icons)
+# -----------------------------------------------------------------------------------
+
+pcv:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: ypcvicon.shp
+
+smin:
+	Inherits@MC: ^MindControllable
+	Inherits@Muzzle: ^WithMachineGunMuzzle
+	icon:
+		Filename: sminicon.shp
+
+ltnk:
+	Inherits@MC: ^MindControllable
+	Inherits@Muzzle: ^WithCannonMuzzle
+	icon:
+		Filename: ltnkicon.shp
+
+ytnk:
+	Inherits@MC: ^MindControllable
+	Inherits@Muzzle: ^WithMachineGunMuzzle
+	icon:
+		Filename: ytnkicon.shp
+
+caos:
+	icon:
+		Filename: caosicon.shp
+
+tele:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: teleicon.shp
+
+mind:
+	icon:
+		Filename: mindicon.shp
+
+disk:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: diskicon.shp
+
+bsub:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: bsubicon.shp
+
+yhvr:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: yhvricon.shp
+
+robo:
+	Inherits@Muzzle: ^WithCannonMuzzle
+	icon:
+		Filename: roboicon.shp
+
+bfrt:
+	Inherits@MC: ^MindControllable
+	Inherits@Muzzle: ^WithMachineGunMuzzle
+	icon:
+		Filename: bfrticon.shp
+
+schp:
+	Inherits@MC: ^MindControllable
+	Inherits@Muzzle: ^WithCannonMuzzle
+	icon:
+		Filename: schpicon.shp
+
+bpln:
+	icon:
+		Filename: bplnicon.shp
+
+spyp:
+	icon:
+		Filename: spypicon.shp
+
+# -----------------------------------------------------------------------------------
+# Yuri Structures
+# -----------------------------------------------------------------------------------
+
+yacnst:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygcnst.shp
+		Offset: 3, -60, 60
+	idle:
+		Filename: ygcnst.shp
+		TilesetFilenames:
+			SNOW: yacnst.shp
+	damaged-idle:
+		Filename: ygcnst.shp
+		TilesetFilenames:
+			SNOW: yacnst.shp
+	make:
+		Filename: ygcnstmk.shp
+		TilesetFilenames:
+			SNOW: yacnstmk.shp
+		Length: 27
+		ShadowStart: 27
+	build:
+		Filename: ygcnst_b.shp
+		TilesetFilenames:
+			SNOW: yacnst_b.shp
+		Length: 36
+		ShadowStart: 36
+		Tick: 80
+	icon:
+		Filename: yconicon.shp
+
+yapowr:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygpowr.shp
+		Offset: 0, -30, 30
+	idle:
+		Filename: ygpowr.shp
+		TilesetFilenames:
+			SNOW: yapowr.shp
+	damaged-idle:
+		Filename: ygpowr.shp
+		TilesetFilenames:
+			SNOW: yapowr.shp
+	make:
+		Filename: ygpowrmk.shp
+		TilesetFilenames:
+			SNOW: yapowrmk.shp
+		Length: 23
+		ShadowStart: 23
+	icon:
+		Filename: ypwricon.shp
+
+yabrck:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygbrck.shp
+		Offset: -15, -37, 37
+	idle:
+		Filename: ygbrck.shp
+		TilesetFilenames:
+			SNOW: yabrck.shp
+	damaged-idle:
+		Filename: ygbrck.shp
+		TilesetFilenames:
+			SNOW: yabrck.shp
+	make:
+		Filename: ygbrckmk.shp
+		TilesetFilenames:
+			SNOW: yabrckmk.shp
+		Length: 25
+		ShadowStart: 25
+	icon:
+		Filename: brckicon.shp
+
+yarefn:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygrefn.shp
+		Offset: 0, -30, 30
+	idle:
+		Filename: ygrefn.shp
+		TilesetFilenames:
+			SNOW: yarefn.shp
+	damaged-idle:
+		Filename: ygrefn.shp
+		TilesetFilenames:
+			SNOW: yarefn.shp
+	make:
+		Filename: ygrefnmk.shp
+		TilesetFilenames:
+			SNOW: yarefnmk.shp
+		Length: 17
+		ShadowStart: 17
+	icon:
+		Filename: sminicon.shp
+
+yaweap:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygweap.shp
+		Offset: -30, -60, 60
+	idle:
+		Filename: ygweap.shp
+		TilesetFilenames:
+			SNOW: yaweap.shp
+	damaged-idle:
+		Filename: ygweap.shp
+		TilesetFilenames:
+			SNOW: yaweap.shp
+	make:
+		Filename: ygweapmk.shp
+		TilesetFilenames:
+			SNOW: yaweapmk.shp
+		Length: 25
+		ShadowStart: 25
+	icon:
+		Filename: ywepicon.shp
+
+yayard:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygyard.shp
+		Offset: 0, -60, 60
+	idle:
+		Filename: ygyard.shp
+		TilesetFilenames:
+			SNOW: yayard.shp
+	damaged-idle:
+		Filename: ygyard.shp
+		TilesetFilenames:
+			SNOW: yayard.shp
+	make:
+		Filename: ygyardmk.shp
+		TilesetFilenames:
+			SNOW: yayardmk.shp
+		Length: 25
+		ShadowStart: 25
+	icon:
+		Filename: yyrdicon.shp
+
+yagrnd:
+	Inherits: ^Structure
+	Defaults:
+		Filename: yggrnd.shp
+		Offset: 0, -45, 45
+	idle:
+		Filename: yggrnd.shp
+		TilesetFilenames:
+			SNOW: yagrnd.shp
+	damaged-idle:
+		Filename: yggrnd.shp
+		TilesetFilenames:
+			SNOW: yagrnd.shp
+	make:
+		Filename: yggrndmk.shp
+		TilesetFilenames:
+			SNOW: yagrndmk.shp
+		Length: 30
+		ShadowStart: 30
+	active:
+		Filename: yggrnd_b.shp
+		TilesetFilenames:
+			SNOW: yagrnd_b.shp
+		Length: 96
+		ShadowStart: 96
+		Tick: 80
+	icon:
+		Filename: grndicon.shp
+
+yatech:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygtech.shp
+		Offset: 15, -37, 37
+	idle:
+		Filename: ygtech.shp
+		TilesetFilenames:
+			SNOW: yatech.shp
+	damaged-idle:
+		Filename: ygtech.shp
+		TilesetFilenames:
+			SNOW: yatech.shp
+	make:
+		Filename: ygtechmk.shp
+		TilesetFilenames:
+			SNOW: yatechmk.shp
+		Length: 25
+		ShadowStart: 25
+	icon:
+		Filename: ytchicon.shp
+
+gafwll:
+	Inherits: ^Wall
+	Defaults:
+		Filename: ggfwll.shp
+		TilesetFilenames:
+			SNOW: gafwll.shp
+	idle:
+	damaged-idle:
+	critical-idle:
+	icon:
+		Filename: citwicon.shp
+
+natbnk:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ngtbnk.shp
+		Offset: 0, -30, 30
+	idle:
+		Filename: ngtbnk.shp
+		TilesetFilenames:
+			SNOW: natbnk.shp
+	damaged-idle:
+		Filename: ngtbnk.shp
+		TilesetFilenames:
+			SNOW: natbnk.shp
+	make:
+		Filename: ngtbnkmk.shp
+		TilesetFilenames:
+			SNOW: natbnkmk.shp
+		Length: 10
+		ShadowStart: 10
+	icon:
+		Filename: tbnkicon.shp
+
+yaggun:
+	Inherits: ^Structure
+	Inherits@Muzzle: ^WithMachineGunMuzzle
+	Defaults:
+		Filename: ygggun.shp
+		Offset: 0, -15, 15
+	idle:
+		Filename: ygggun.shp
+		TilesetFilenames:
+			SNOW: yaggun.shp
+			URBAN: yuggun.shp
+			URBANN: yuggun.shp
+			DESERT: ydggun.shp
+			LUNAR: ylggun.shp
+	damaged-idle:
+		Filename: ygggun.shp
+		TilesetFilenames:
+			SNOW: yaggun.shp
+			URBAN: yuggun.shp
+			URBANN: yuggun.shp
+			DESERT: ydggun.shp
+			LUNAR: ylggun.shp
+	make:
+		Filename: ygggunmk.shp
+		TilesetFilenames:
+			SNOW: yaggunmk.shp
+			URBAN: yuggunmk.shp
+			URBANN: yuggunmk.shp
+			DESERT: ydggunmk.shp
+			LUNAR: ylggunmk.shp
+		Length: 13
+		ShadowStart: 13
+	icon:
+		Filename: ggunicon.shp
+
+yapsyt:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygpsyt.shp
+		Offset: 0, -15, 15
+	idle:
+		Filename: ygpsyt.shp
+		TilesetFilenames:
+			SNOW: yapsyt.shp
+	damaged-idle:
+		Filename: ygpsyt.shp
+		TilesetFilenames:
+			SNOW: yapsyt.shp
+	make:
+		Filename: ygpsytmk.shp
+		TilesetFilenames:
+			SNOW: yapsytmk.shp
+		Length: 31
+		ShadowStart: 31
+	icon:
+		Filename: psyticon.shp
+
+yagntc:
+	Inherits: ^Structure
+	Defaults:
+		Filename: yggntc.shp
+		Offset: 0, -45, 45
+	idle:
+		Filename: yggntc.shp
+		TilesetFilenames:
+			SNOW: yagntc.shp
+	damaged-idle:
+		Filename: yggntc.shp
+		TilesetFilenames:
+			SNOW: yagntc.shp
+	make:
+		Filename: yggntcmk.shp
+		TilesetFilenames:
+			SNOW: yagntcmk.shp
+		Length: 26
+		ShadowStart: 26
+	icon:
+		Filename: gtncicon.shp
+
+yappet:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ygppet.shp
+		Offset: 0, -45, 45
+	idle:
+		Filename: ygppet.shp
+		TilesetFilenames:
+			SNOW: yappet.shp
+	damaged-idle:
+		Filename: ygppet.shp
+		TilesetFilenames:
+			SNOW: yappet.shp
+	make:
+		Filename: ygppetmk.shp
+		TilesetFilenames:
+			SNOW: yappetmk.shp
+		Length: 24
+		ShadowStart: 24
+	icon:
+		Filename: pupticon.shp
+
+# -----------------------------------------------------------------------------------
+# Allied, Soviet, & Tech Structure Additions
+# -----------------------------------------------------------------------------------
+
+garobo:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ggrobo.shp
+		Offset: 0, -30, 30
+	idle:
+		Filename: ggrobo.shp
+		TilesetFilenames:
+			SNOW: garobo.shp
+	damaged-idle:
+		Filename: ggrobo.shp
+		TilesetFilenames:
+			SNOW: garobo.shp
+	make:
+		Filename: ggrobomk.shp
+		TilesetFilenames:
+			SNOW: garobomk.shp
+		Length: 20
+		ShadowStart: 20
+	icon:
+		Filename: rbccicon.shp
+
+nabnkr:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ngbnkr.shp
+		Offset: 0, -30, 30
+	idle:
+		Filename: ngbnkr.shp
+		TilesetFilenames:
+			SNOW: nabnkr.shp
+		ShadowStart: 4
+	damaged-idle:
+		Filename: ngbnkr.shp
+		TilesetFilenames:
+			SNOW: nabnkr.shp
+		Start: 1
+		ShadowStart: 5
+	garrison:
+		Filename: ngbnkr.shp
+		TilesetFilenames:
+			SNOW: nabnkr.shp
+		Start: 2
+		ShadowStart: 6
+	make:
+		Filename: ngbnkrmk.shp
+		TilesetFilenames:
+			SNOW: nabnkrmk.shp
+		Length: 25
+		ShadowStart: 25
+	icon:
+		Filename: bnkricon.shp
+
+naindp:
+	Inherits: ^Structure
+	Defaults:
+		Filename: ngindp.shp
+		Offset: 0, -45, 45
+	idle:
+		Filename: ngindp.shp
+		TilesetFilenames:
+			SNOW: naindp.shp
+	damaged-idle:
+		Filename: ngindp.shp
+		TilesetFilenames:
+			SNOW: naindp.shp
+	make:
+		Filename: ngindpmk.shp
+		TilesetFilenames:
+			SNOW: naindpmk.shp
+		Length: 26
+		ShadowStart: 26
+	icon:
+		Filename: indpicon.shp
+
+caslab:
+	Inherits: ^TechStructure
+	Defaults:
+		Filename: cgslab.shp
+		TilesetFilenames:
+			SNOW: caslab.shp
+		Offset: 0, -45, 45
+	flag:
+		Filename: cgslab_f.shp
+		TilesetFilenames:
+			SNOW: caslab_f.shp
+
+camach:
+	Inherits: ^TechStructure
+	Defaults:
+		Filename: cgmach.shp
+		TilesetFilenames:
+			SNOW: camach.shp
+		Offset: 0, -45, 45
+	flag:
+		Filename: cgmach_f.shp
+		TilesetFilenames:
+			SNOW: camach_f.shp
+
+capowr:
+	Inherits: ^TechStructure
+	-flag:
+	Defaults:
+		Filename: cgpowr.shp
+		TilesetFilenames:
+			SNOW: capowr.shp
+			URBAN: cupowr.shp
+			URBANN: cnpowr.shp
+		Offset: 0, -30, 30
+	active:
+		Filename: cgpowr_a.shp
+		TilesetFilenames:
+			SNOW: capowr_a.shp
+		Length: 15
+		ShadowStart: 15
+		Tick: 160

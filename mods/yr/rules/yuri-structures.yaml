@@ -1,0 +1,801 @@
+yacnst:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^4x4Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 1000
+		Prerequisites: ~disabled
+		Description: actor-yacnst.description
+	Building:
+		Footprint: xxxx xxxx xxxx xxxx
+		Dimensions: 4,4
+	IsometricSelectable:
+		Height: 90
+	ProvidesPrerequisite@yuri:
+		Prerequisite: structures.yuri
+	Health:
+		HP: 1000
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 10c0
+	Valued:
+		Cost: 3000
+	Production:
+		Produces: Building, Support
+	Tooltip:
+		Name: actor-yacnst.name
+	BaseBuilding:
+	BaseProvider:
+		Range: 0
+	Transforms:
+		IntoActor: pcv
+		Offset: 1,1
+		Facing: 384
+		DeployCursor: undeploy
+		RequiresCondition: factundeploy && !build-incomplete
+	GrantConditionOnPrerequisite@GLOBALFACTUNDEPLOY:
+		Condition: factundeploy
+		Prerequisites: global-factundeploy
+	ProductionBar@Building:
+		ProductionType: Building
+	ProductionBar@Support:
+		ProductionType: Support
+	WithBuildingPlacedAnimation:
+	SpawnActorsOnSell@yuri:
+		ActorTypes: init, init, init, yengineer
+		Factions: yuri
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: yengineer, init, init, init, init
+
+yapowr:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^2x2Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 10
+		Prerequisites: ~structures.yuri, ~techlevel.1
+		Description: actor-yapowr.description
+	Valued:
+		Cost: 600
+	Tooltip:
+		Name: actor-yapowr.name
+	ProvidesPrerequisite:
+		Prerequisite: power
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 65
+	Health:
+		HP: 700
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 4c0
+	Cargo:
+		Types: Infantry
+		MaxWeight: 5
+		LoadedCondition: bio-infantry
+		EjectOnDeath: false
+		EjectOnSell: true
+	WithCargoPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+		Palette: pips
+	Power@base:
+		Amount: 150
+		RequiresCondition: !power-outage
+	Power@slot1:
+		Amount: 100
+		RequiresCondition: !power-outage && bio-infantry >= 1
+	Power@slot2:
+		Amount: 100
+		RequiresCondition: !power-outage && bio-infantry >= 2
+	Power@slot3:
+		Amount: 100
+		RequiresCondition: !power-outage && bio-infantry >= 3
+	Power@slot4:
+		Amount: 100
+		RequiresCondition: !power-outage && bio-infantry >= 4
+	Power@slot5:
+		Amount: 100
+		RequiresCondition: !power-outage && bio-infantry >= 5
+	InfiltrateForPowerOutage:
+		Types: SpyInfiltrate
+		Duration: 1000
+		InfiltrationNotification: BuildingInfiltratedPowerSabotaged
+		InfiltratedNotification: PowerSabotaged
+	AffectedByPowerOutage:
+		Condition: power-outage
+	ScalePowerWithHealth:
+	PowerTooltip:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init
+
+yabrck:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^2x3Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 20
+		Prerequisites: power, ~structures.yuri, ~techlevel.2
+		Description: actor-yabrck.description
+	Valued:
+		Cost: 500
+	Tooltip:
+		Name: actor-yabrck.name
+	ProvidesPrerequisite:
+		Prerequisite: barracks
+	ProvidesPrerequisite@megawealth-refinery:
+		Prerequisite: refinery
+		RequiresPrerequisites: mode.megawealth
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xx xx xx
+		Dimensions: 2,3
+	IsometricSelectable:
+		Height: 110
+	Health:
+		HP: 500
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 5c0
+	Power:
+		Amount: -10
+	Production:
+		Produces: Infantry
+	ProductionBar:
+		ProductionType: Infantry
+	PrimaryBuilding:
+		PrimaryCondition: primary
+		SelectionNotification: PrimaryBuildingSelected
+	WithTextDecoration@primary:
+		RequiresSelection: true
+		Text: PRIMARY
+		Position: Top
+		RequiresCondition: primary
+	Exit@1:
+		SpawnOffset: 256,512,0
+		ExitCell: 1,3
+	RallyPoint:
+		Path: 1,4
+		Notification: NewRallyPointEstablished
+	InfiltrateForSupportPower:
+		Types: SpyInfiltrate
+		Proxy: barracks.infiltrated
+		InfiltrationNotification: BuildingInfiltratedTechnologyStolen
+		InfiltratedNotification: TechnologyStolen
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init
+
+yarefn:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^2x2Shape
+	Inherits@AUTOTARGET: ^AutoTargetGround
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 30
+		Prerequisites: power, ~structures.yuri, ~techlevel.1, ~!mode.megawealth
+		Description: actor-yarefn.description
+	Valued:
+		Cost: 1500
+	Tooltip:
+		Name: actor-yarefn.name
+	ProvidesPrerequisite@refinery:
+		Prerequisite: refinery
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 65
+	Health:
+		HP: 2000
+	Armor:
+		Type: Medium
+	RevealsShroud:
+		Range: 6c0
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Refinery, DrainCash, ImmuneToRadiation
+	SlaveMiner:
+		SlaveActor: slav
+		MaxSlaves: 5
+		RespawnTicks: 150
+		ScanRadius: 14
+	Turreted:
+		TurnSpeed: 28
+		Offset: 0,0,185
+	AttackTurreted:
+		Voice: Attack
+	Armament@primary:
+		Weapon: 20mmRapid
+		LocalOffset: 120,0,185
+	Transforms:
+		IntoActor: smin
+		Offset: 0,0
+		Facing: 384
+		DeployCursor: undeploy
+		RequiresCondition: !build-incomplete
+	InfiltrateForCash:
+		Types: SpyInfiltrate
+		Percentage: 50
+		Minimum: 500
+		InfiltrationNotification: BuildingInfiltratedCashStolen
+		InfiltratedNotification: CreditsStolen
+	Voiced:
+		VoiceSet: SlaveMinerVoice
+
+yaweap:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^5x3Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 40
+		Prerequisites: refinery, yabrck, ~structures.yuri, ~techlevel.2
+		Description: actor-yaweap.description
+	Valued:
+		Cost: 2000
+	Tooltip:
+		Name: actor-yaweap.name
+	ProvidesPrerequisite@warfactory:
+		Prerequisite: warfactory
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xxxxx xxxxx xxxxx
+		Dimensions: 5,3
+	IsometricSelectable:
+		Height: 95
+	Health:
+		HP: 1000
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 5c0
+	Power:
+		Amount: -25
+	Production:
+		Produces: Vehicle, Aircraft
+	ProductionBar@Vehicle:
+		ProductionType: Vehicle
+	ProductionBar@Aircraft:
+		ProductionType: Aircraft
+	PrimaryBuilding:
+		PrimaryCondition: primary
+		SelectionNotification: PrimaryBuildingSelected
+	WithTextDecoration@primary:
+		RequiresSelection: true
+		Text: PRIMARY
+		Position: Top
+		RequiresCondition: primary
+	Exit@1:
+		SpawnOffset: 0,0,0
+		ExitCell: 5,1
+	RallyPoint:
+		Path: 6,1
+		Notification: NewRallyPointEstablished
+	InfiltrateForSupportPower:
+		Types: SpyInfiltrate
+		Proxy: warfactory.infiltrated
+		InfiltrationNotification: BuildingInfiltratedTechnologyStolen
+		InfiltratedNotification: TechnologyStolen
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init, init
+
+yayard:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^4x4Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 45
+		Prerequisites: power, refinery, ~structures.yuri, ~techlevel.4
+		Description: actor-yayard.description
+	Valued:
+		Cost: 1000
+	Tooltip:
+		Name: actor-yayard.name
+	ProvidesPrerequisite@naval:
+		Prerequisite: naval
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xxxx xxxx xxxx xxxx
+		Dimensions: 4,4
+		TerrainTypes: Water
+	IsometricSelectable:
+		Height: 90
+	Health:
+		HP: 1500
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 10c0
+	Power:
+		Amount: -25
+	Production:
+		Produces: Ship
+	ProductionBar:
+		ProductionType: Ship
+	PrimaryBuilding:
+		PrimaryCondition: primary
+		SelectionNotification: PrimaryBuildingSelected
+	WithTextDecoration@primary:
+		RequiresSelection: true
+		Text: PRIMARY
+		Position: Top
+		RequiresCondition: primary
+	Exit@1:
+		SpawnOffset: 0,0,0
+		ExitCell: 2,4
+	RallyPoint:
+		Path: 2,5
+		Notification: NewRallyPointEstablished
+	RequiresBuildableArea:
+		Adjacent: 12
+	Targetable:
+		TargetTypes: Water, C4, DetonateAttack, Structure
+
+yagrnd:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^3x3Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 50
+		Prerequisites: yaweap, ~structures.yuri, ~techlevel.5
+		Description: actor-yagrnd.description
+	Valued:
+		Cost: 600
+	Tooltip:
+		Name: actor-yagrnd.name
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 85
+	Health:
+		HP: 900
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: -50
+	Grinder:
+		RefundPercentage: 100
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure
+
+napsis:
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 55
+		Prerequisites: refinery, ~structures.yuri, ~techlevel.3
+		Description: actor-napsis-yr.description
+	Valued:
+		Cost: 1000
+	Tooltip:
+		Name: actor-napsis-yr.name
+	Health:
+		HP: 750
+	Power:
+		Amount: -50
+	ProvidesRadar:
+		RequiresCondition: !lowpower
+	ProvidesPrerequisite@radar:
+		Prerequisite: radar
+	ProvidesPrerequisite@default:
+	SpawnActorPower@PsychicReveal:
+		OrderName: PsychicReveal
+		Icon: psyricon
+		Cursor: ability
+		ChargeInterval: 6000
+		Name: support-power-psychic-reveal.name
+		Description: support-power-psychic-reveal.description
+		EndChargeSpeechNotification: PsychicRevealReady
+		SelectTargetSpeechNotification: SelectTarget
+		Actor: camera.psychicreveal
+		LifeTime: 250
+		EffectImage: explosion
+		EffectSequence: psi_wave
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+
+yuri.tech.infiltrated:
+	ProvidesPrerequisite:
+
+camera.psychicreveal:
+	Interactable:
+	Immobile:
+		OccupiesSpace: false
+	ScriptTriggers:
+	RevealsShroud:
+		Range: 14c0
+		Type: CenterPosition
+	DetectCloaked:
+		Range: 14c0
+		DetectionTypes: Cloak, Underwater
+
+yatech:
+	Inherits: ^BaseBuilding
+	Inherits@shape: ^3x2Shape
+	Buildable:
+		Queue: Building
+		BuildPaletteOrder: 60
+		Prerequisites: yaweap, napsis, ~structures.yuri, ~techlevel.8
+		Description: actor-yatech.description
+	Valued:
+		Cost: 2000
+	Tooltip:
+		Name: actor-yatech.name
+	ProvidesPrerequisite@tech:
+		Prerequisite: tech
+	ProvidesPrerequisite@default:
+	Building:
+		Footprint: xxx xxx
+		Dimensions: 3,2
+	IsometricSelectable:
+		Height: 115
+	Health:
+		HP: 500
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: -100
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	ForceShieldPower@ForceShield:
+		OrderName: ForceShield
+		Icon: forcicon
+		Cursor: ability
+		BlockedCursor: move-blocked
+		ChargeInterval: 7500
+		Condition: forceshield
+		Duration: 500
+		PowerOutageDuration: 1000
+		Radius: 4c0
+		Name: support-power-force-shield.name
+		Description: support-power-force-shield.description
+		EndChargeSpeechNotification: ForceShieldReady
+		SelectTargetSpeechNotification: SelectTarget
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+	InfiltrateForSupportPower:
+		Types: SpyInfiltrate
+		Proxy: yuri.tech.infiltrated
+		InfiltrationNotification: BuildingInfiltratedTechnologyStolen
+		InfiltratedNotification: TechnologyStolen
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init
+
+naclon:
+	Buildable:
+		Prerequisites: yatech, ~structures.yuri, ~techlevel.9
+		BuildPaletteOrder: 70
+		Description: actor-naclon-yr.description
+	Tooltip:
+		Name: actor-naclon-yr.name
+
+gafwll:
+	Inherits: ^Wall
+	Buildable:
+		Queue: Support
+		BuildPaletteOrder: 10
+		Prerequisites: yabrck, ~structures.yuri, ~techlevel.2
+		Description: actor-gafwll.description
+	Tooltip:
+		Name: actor-gafwll.name
+	LineBuild:
+		NodeTypes: gafwll
+	LineBuildNode:
+		Types: gafwll
+	WithWallSpriteBody:
+		Type: gafwll
+
+natbnk:
+	Inherits: ^SupportBuilding
+	Inherits@shape: ^2x2Shape
+	Inherits@AUTOTARGET: ^AutoTargetGround
+	Buildable:
+		Queue: Support
+		BuildPaletteOrder: 20
+		Prerequisites: ~structures.yuri, ~techlevel.3
+		Description: actor-natbnk.description
+	Valued:
+		Cost: 400
+	Tooltip:
+		Name: actor-natbnk.name
+	Building:
+		Footprint: xx xx
+		Dimensions: 2,2
+	IsometricSelectable:
+		Height: 55
+	Health:
+		HP: 1000
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 6c0
+	Cargo:
+		Types: Vehicle
+		MaxWeight: 3
+		LoadedCondition: tank-bunkered
+		EjectOnDeath: true
+		EjectOnSell: true
+	WithCargoPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+		Palette: pips
+	AttackOpenTopped:
+		PassengerCondition: in-tank-bunker
+		FireZOffset: 384
+	DamageMultiplier@BUNKERED:
+		Modifier: 75
+		RequiresCondition: tank-bunkered
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+
+yaggun:
+	Inherits: ^VoxelLighting
+	Inherits@AUTOTARGET: ^AutoTargetAll
+	Buildable:
+		Queue: Support
+		BuildPaletteOrder: 30
+		Prerequisites: barracks, ~structures.yuri, ~techlevel.4
+		Description: actor-yaggun.description
+	Valued:
+		Cost: 1000
+	Tooltip:
+		Name: actor-yaggun.name
+	Building:
+		Footprint: x
+		Dimensions: 1,1
+	IsometricSelectable:
+		Height: 65
+	Health:
+		HP: 810
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 10c0
+	Power:
+		Amount: -50
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+	Turreted:
+		TurnSpeed: 40
+		InitialFacing: 896
+	AttackTurreted:
+		Voice: Attack
+		PauseOnCondition: lowpower || disk-disabled
+		RequiresCondition: !build-incomplete
+	GatlingWeapon:
+		Stage1Threshold: 200
+		Stage2Threshold: 400
+		MaxHeat: 600
+		HeatPerShot: 22
+		RateUp: 1
+		RateDown: 25
+		SpinDownDelay: 30
+		Stage2Condition: gatling-stage-2
+		Stage3Condition: gatling-stage-3
+	Armament@ag1:
+		Name: primary
+		Weapon: AGGattling1
+		LocalOffset: 150,60,200
+		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
+	Armament@ag2:
+		Name: primary
+		Weapon: AGGattling2
+		LocalOffset: 150,60,200
+		RequiresCondition: gatling-stage-2
+	Armament@ag3:
+		Name: primary
+		Weapon: AGGattling3
+		LocalOffset: 150,60,200
+		RequiresCondition: gatling-stage-3
+	Armament@aa1:
+		Name: secondary
+		Weapon: AAGattCann1
+		LocalOffset: 150,60,200
+		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
+	Armament@aa2:
+		Name: secondary
+		Weapon: AAGattCann2
+		LocalOffset: 150,60,200
+		RequiresCondition: gatling-stage-2
+	Armament@aa3:
+		Name: secondary
+		Weapon: AAGattCann3
+		LocalOffset: 150,60,200
+		RequiresCondition: gatling-stage-3
+	BodyOrientation:
+		QuantizedFacings: 16
+	RenderVoxels:
+	WithVoxelTurret:
+		ShowShadow: false
+		RequiresCondition: !build-incomplete
+	WithRangeCircle:
+		Range: 12c0
+		Type: flakcannon
+
+yapsyt:
+	Inherits: ^SupportBuilding
+	Inherits@AUTOTARGET: ^AutoTargetGround
+	Buildable:
+		Queue: Support
+		BuildPaletteOrder: 40
+		Prerequisites: napsis, ~structures.yuri, ~techlevel.7
+		Description: actor-yapsyt.description
+	Valued:
+		Cost: 1500
+	Tooltip:
+		Name: actor-yapsyt.name
+	Building:
+		Footprint: x
+		Dimensions: 1,1
+	IsometricSelectable:
+		Height: 115
+	Health:
+		HP: 455
+	Armor:
+		Type: Steel
+	RevealsShroud:
+		Range: 8c0
+	Power:
+		Amount: -100
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+	AttackOmni:
+		Voice: Attack
+		PauseOnCondition: lowpower || disk-disabled
+		RequiresCondition: !build-incomplete
+	Armament@primary:
+		Name: primary
+		Weapon: MultipleMindControlTower
+		LocalOffset: 0,0,2048
+	MindController:
+		ArmamentNames: primary
+		Capacity: 3
+		DiscardOldest: false
+		ControllingCondition: mindcontrol-active
+		Sounds: iyurat1a.wav
+	WithColoredOverlay@MINDCONTROL:
+		RequiresCondition: mindcontrol-active
+		Color: D040FF24
+	WithMindControlArc:
+		Color: D848FF
+	WithMindControllerPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+		Palette: pips
+	WithRangeCircle:
+		Range: 7c0
+		Type: teslacoil
+
+yagntc:
+	Inherits: ^SupportBuilding
+	Inherits@shape: ^3x3Shape
+	Buildable:
+		Queue: Support
+		BuildLimit: 1
+		BuildPaletteOrder: 80
+		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, global-superweapons
+		Description: actor-yagntc.description
+	Valued:
+		Cost: 2500
+	Tooltip:
+		Name: actor-yagntc.name
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 115
+	Health:
+		HP: 1000
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: -200
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	GeneticMutatorPower@GeneticMutator:
+		OrderName: GeneticMutator
+		Icon: muteicon
+		Cursor: ability
+		BlockedCursor: move-blocked
+		ChargeInterval: 7500
+		MutatedActor: brute
+		EffectImage: explosion
+		EffectSequence: psi_wave
+		Name: support-power-genetic-mutator.name
+		Description: support-power-genetic-mutator.description
+		DisplayTimerRelationships: Ally, Neutral, Enemy
+		DisplayBeacon: true
+		BeaconPoster: muteicon
+		BeginChargeSpeechNotification: GeneticMutatorDetected
+		EndChargeSpeechNotification: GeneticMutatorReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: GeneticMutatorActivated
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:
+
+yappet:
+	Inherits: ^SupportBuilding
+	Inherits@shape: ^3x3Shape
+	Buildable:
+		Queue: Support
+		BuildLimit: 1
+		BuildPaletteOrder: 90
+		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, global-superweapons
+		Description: actor-yappet.description
+	Valued:
+		Cost: 5000
+	Tooltip:
+		Name: actor-yappet.name
+	Building:
+		Footprint: xxx xxx xxx
+		Dimensions: 3,3
+	IsometricSelectable:
+		Height: 95
+	Health:
+		HP: 1000
+	Armor:
+		Type: Concrete
+	RevealsShroud:
+		Range: 6c0
+	Power:
+		Amount: -200
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	PsychicDominatorPower@PsychicDominator:
+		OrderName: PsychicDominator
+		Icon: pdomicon
+		Cursor: ability
+		BlockedCursor: move-blocked
+		ChargeInterval: 15000
+		BlastWeapon: PsychicDominatorBlast
+		ImpactDelay: 75
+		EffectImage: explosion
+		EffectSequence: psi_wave
+		Name: support-power-psychic-dominator.name
+		Description: support-power-psychic-dominator.description
+		DisplayTimerRelationships: Ally, Neutral, Enemy
+		DisplayBeacon: true
+		BeaconPoster: pdomicon
+		BeginChargeSpeechNotification: PsychicDominatorDetected
+		EndChargeSpeechNotification: PsychicDominatorReady
+		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: PsychicDominatorActivated
+		PauseOnCondition: lowpower
+	SupportPowerChargeBar:

@@ -14,11 +14,13 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Widgets;
+using OpenRA.Mods.RA2.Expansion;
 using OpenRA.Primitives;
 using OpenRA.Widgets;
 
 namespace OpenRA.Mods.RA2.Widgets.Logic
 {
+	[IncludeStaticFluentReferences(typeof(RA2ExpansionToggleHelper))]
 	public class RA2CampaignLogic : ChromeLogic
 	{
 		enum CampaignKind { Allied, Soviet, BootCamp }
@@ -34,6 +36,12 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		const string AlliedBriefing = "label-ra2-campaign-allied-briefing";
 
 		[FluentReference]
+		const string YrAlliedSubtitle = "label-yr-campaign-allied-subtitle";
+
+		[FluentReference]
+		const string YrAlliedBriefing = "label-yr-campaign-allied-briefing";
+
+		[FluentReference]
 		const string SovietName = "button-ra2-campaign-soviet";
 
 		[FluentReference]
@@ -41,6 +49,12 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 		[FluentReference]
 		const string SovietBriefing = "label-ra2-campaign-soviet-briefing";
+
+		[FluentReference]
+		const string YrSovietSubtitle = "label-yr-campaign-soviet-subtitle";
+
+		[FluentReference]
+		const string YrSovietBriefing = "label-yr-campaign-soviet-briefing";
 
 		[FluentReference]
 		const string BootCampName = "button-ra2-campaign-bootcamp";
@@ -76,6 +90,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		static CampaignDifficulty selectedDifficulty = CampaignDifficulty.Normal;
 
 		readonly ModData modData;
+		readonly bool isYurisRevenge;
 		readonly ImageWidget flagWidget;
 		readonly LabelWidget nameLabel;
 		readonly LabelWidget subtitleLabel;
@@ -93,6 +108,18 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		public RA2CampaignLogic(Widget widget, ModData modData, Action onExit, Action<string> openMissionBrowser)
 		{
 			this.modData = modData;
+			isYurisRevenge = RA2ExpansionManager.IsYurisRevenge(modData);
+			if (isYurisRevenge && selectedCampaign == CampaignKind.BootCamp)
+				selectedCampaign = CampaignKind.Allied;
+
+			RA2ExpansionToggleHelper.BindToggle(
+				widget.GetOrNull("EXPANSION_TOGGLE"),
+				modData,
+				onBeforeSwitch: () =>
+				{
+					Ui.CloseWindow();
+					RA2MainMenuLogic.RequestResumeCampaignOnNextLoad();
+				});
 
 			var missionMaps = modData.MapCache
 				.Where(p => p.Status == MapStatus.Available && p.Visibility.HasFlag(MapVisibility.MissionSelector))
@@ -130,6 +157,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			sovietButton.OnClick = () => SelectCampaign(CampaignKind.Soviet);
 
 			var bootCampButton = widget.Get<ButtonWidget>("BOOTCAMP_BUTTON");
+			bootCampButton.IsVisible = () => !isYurisRevenge;
 			bootCampButton.IsHighlighted = () => selectedCampaign == CampaignKind.BootCamp;
 			bootCampButton.Get<LabelWidget>("LABEL").GetColor = () => selectedCampaign == CampaignKind.BootCamp ? selectedColor : Color.White;
 			bootCampButton.OnClick = () => SelectCampaign(CampaignKind.BootCamp);
@@ -242,8 +270,8 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				case CampaignKind.Soviet:
 					flagName = "russia";
 					titleKey = SovietName;
-					subtitleKey = SovietSubtitle;
-					briefingKey = SovietBriefing;
+					subtitleKey = isYurisRevenge ? YrSovietSubtitle : SovietSubtitle;
+					briefingKey = isYurisRevenge ? YrSovietBriefing : SovietBriefing;
 					break;
 
 				case CampaignKind.BootCamp:
@@ -256,8 +284,8 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				default:
 					flagName = "america";
 					titleKey = AlliedName;
-					subtitleKey = AlliedSubtitle;
-					briefingKey = AlliedBriefing;
+					subtitleKey = isYurisRevenge ? YrAlliedSubtitle : AlliedSubtitle;
+					briefingKey = isYurisRevenge ? YrAlliedBriefing : AlliedBriefing;
 					break;
 			}
 

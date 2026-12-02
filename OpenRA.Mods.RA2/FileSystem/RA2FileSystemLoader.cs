@@ -9,8 +9,12 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using OpenRA.Mods.Common.FileSystem;
 
 namespace OpenRA.Mods.RA2.FileSystem
@@ -18,12 +22,20 @@ namespace OpenRA.Mods.RA2.FileSystem
 	[Desc("Mounts retail Red Alert 2 and Yuri's Revenge archives read-only from auto-discovered or user-installed directories.")]
 	public class RA2FileSystemLoader : IFileSystemLoader, IFileSystemExternalContent
 	{
+		static readonly Regex ExpandMdPattern = new(@"^expandmd(?<num>\d+)\.mix$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
 		[FieldLoader.Require]
 		[Desc("Mod to use for content installation when no retail directory is detected.")]
 		public readonly string ContentInstallerMod = null;
 
 		[Desc("Fallback user content folder inside SupportDir.")]
 		public readonly string SupportContentDirectory = "^SupportDir|Content/ra2";
+
+		[Desc("Whether this manifest represents the Yuri's Revenge expansion ruleset.")]
+		public readonly bool IsYurisRevenge = false;
+
+		[Desc("Whether to auto-discover and mount retail expandmd*.mix archives in ascending numeric order.")]
+		public readonly bool MountExpandMdArchives = false;
 
 		[Desc("Mod-provided packages mounted before retail content.")]
 		[FieldLoader.LoadUsing(nameof(LoadSystemPackages))]
@@ -38,8 +50,9 @@ namespace OpenRA.Mods.RA2.FileSystem
 		public readonly ImmutableArray<KeyValuePair<string, string>> OverridePackages = [];
 
 		public RetailInstallInfo DiscoveredInstall { get; private set; }
-
-		bool isContentAvailable = true;
+		public ImmutableArray<string> MountedExpandMdArchives { get; private set; } = [];
+		public bool IsYurisRevengeAvailable => DiscoveredInstall?.HasYurisRevenge ?? false;
+		public bool IsContentAvailable { get; private set; } = true;
 
 		static object LoadSystemPackages(MiniYaml yaml)
 		{
@@ -101,7 +114,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				Log.Write("debug",
 					"nuRA2 could not locate a retail Red Alert 2 installation (checked NURA2_RETAIL_DIR/RA2_PATH, " +
 					$"'{resolvedSupportContent}', Steam AppId {RetailInstallLocator.SteamAppId}, registry, and common paths).");
-				isContentAvailable = false;
+				IsContentAvailable = false;
 			}
 
 			foreach (var kv in ContentPackages)
@@ -117,29 +130,71 @@ namespace OpenRA.Mods.RA2.FileSystem
 						{
 							var resolved = RetailInstallLocator.FindFileCaseInsensitive(DiscoveredInstall.RootDirectory, bareName);
 							if (resolved != null)
-								mountName = (optional ? "~" : "") + System.IO.Path.GetFileName(resolved);
+								mountName = (optional ? "~" : "") + Path.GetFileName(resolved);
 						}
 					}
 
 					fileSystem.Mount(mountName, kv.Value);
 				}
-				catch (System.Exception ex)
+				catch (Exception ex)
 				{
 					Log.Write("debug", $"nuRA2 failed to mount content package '{kv.Key}': {ex.Message}");
-					isContentAvailable = false;
+					IsContentAvailable = false;
 				}
 			}
+
+			var mountedExpandMd = new List<string>();
+			if (MountExpandMdArchives && DiscoveredInstall != null && DiscoveredInstall.HasYurisRevenge)
+			{
+				foreach (var expandFile in EnumerateExpandMdArchives(DiscoveredInstall.RootDirectory))
+				{
+					try
+					{
+						fileSystem.Mount("~" + expandFile);
+						mountedExpandMd.Add(expandFile);
+						Log.Write("debug", $"nuRA2 mounted Yuri's Revenge expansion archive '{expandFile}'.");
+					}
+					catch (Exception ex)
+					{
+						Log.Write("debug", $"nuRA2 failed to mount Yuri's Revenge expansion archive '{expandFile}': {ex.Message}");
+					}
+				}
+			}
+
+			MountedExpandMdArchives = mountedExpandMd.ToImmutableArray();
 
 			foreach (var kv in OverridePackages)
 				fileSystem.Mount(kv.Key, kv.Value);
 		}
 
+		public static IEnumerable<string> EnumerateExpandMdArchives(string rootDirectory)
+		{
+			if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory))
+				return [];
+
+			try
+			{
+				return Directory.EnumerateFiles(rootDirectory)
+					.Select(path => (Path: path, Name: Path.GetFileName(path)))
+					.Select(entry => (entry.Path, entry.Name, Match: ExpandMdPattern.Match(entry.Name)))
+					.Where(entry => entry.Match.Success && RetailInstallLocator.IsValidMixHeader(entry.Path))
+					.OrderBy(entry => int.TryParse(entry.Match.Groups["num"].Value, out var n) ? n : int.MaxValue)
+					.ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+					.Select(entry => entry.Name)
+					.ToArray();
+			}
+			catch
+			{
+				return [];
+			}
+		}
+
 		bool IFileSystemExternalContent.InstallContentIfRequired(ModData modData)
 		{
-			if (!isContentAvailable && Game.Mods.TryGetValue(ContentInstallerMod, out var mod))
+			if (!IsContentAvailable && Game.Mods.TryGetValue(ContentInstallerMod, out var mod))
 				Game.InitializeMod(mod, new Arguments());
 
-			return !isContentAvailable;
+			return !IsContentAvailable;
 		}
 
 		void IFileSystemExternalContent.ManageContent(ModData modData)

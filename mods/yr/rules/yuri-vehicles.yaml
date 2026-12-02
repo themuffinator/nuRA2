@@ -1,0 +1,401 @@
+pcv:
+	Inherits: amcv
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: yagrnd, ~yaweap, ~techlevel.10
+		BuildPaletteOrder: 100
+		Description: actor-pcv.description
+	Tooltip:
+		Name: actor-pcv.name
+	Transforms:
+		IntoActor: yacnst
+		Offset: -1,-1
+		Facing: 384
+	Voiced:
+		VoiceSet: YuriMCVVoice
+	RenderVoxels:
+		Image: pcv
+
+smin:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Crushable@VEHICLE:
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: ~yaweap, ~techlevel.1
+		BuildPaletteOrder: 10
+		Description: actor-smin.description
+	Valued:
+		Cost: 1500
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-smin.name
+	Health:
+		HP: 2000
+	HitShape:
+	Armor:
+		Type: Medium
+	Mobile:
+		Speed: 50
+		Locomotor: heavytracked
+	Targetable:
+		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
+	RevealsShroud:
+		Range: 5c0
+	Turreted:
+		TurnSpeed: 28
+		Offset: 70,0,0
+	AttackTurreted:
+		Voice: Attack
+	Armament@primary:
+		Weapon: 20mmRapid
+		LocalOffset: 120,0,185
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: 20mmRapidE
+		LocalOffset: 120,0,185
+		RequiresCondition: rank-elite
+	ChangesHealth:
+		Step: 5
+		Delay: 100
+		StartIfBelow: 100
+		DamageCooldown: 125
+	Transforms:
+		IntoActor: yarefn
+		Offset: 0,0
+		Facing: 384
+		DeployCursor: deploy
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	WithVoxelTurret:
+	Voiced:
+		VoiceSet: SlaveMinerVoice
+
+ltnk:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: ~yaweap, ~techlevel.2
+		BuildPaletteOrder: 20
+		Description: actor-ltnk.description
+	Valued:
+		Cost: 700
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-ltnk.name
+	Health:
+		HP: 300
+	HitShape:
+	Armor:
+		Type: Heavy
+	Mobile:
+		Speed: 105
+		Locomotor: tracked
+	RevealsShroud:
+		Range: 8c0
+	Turreted:
+		TurnSpeed: 28
+	AttackTurreted:
+		Voice: Attack
+	Armament@primary:
+		Weapon: LasherCannon
+		LocalOffset: 225,0,100
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: LasherCannonE
+		LocalOffset: 225,0,100
+		RequiresCondition: rank-elite
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	WithVoxelTurret:
+	WithVoxelBarrel:
+	Voiced:
+		VoiceSet: LasherTankVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+
+ytnk:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: ~yaweap, ~techlevel.4
+		BuildPaletteOrder: 30
+		Description: actor-ytnk.description
+	Valued:
+		Cost: 600
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-ytnk.name
+	Health:
+		HP: 210
+	HitShape:
+	Armor:
+		Type: Light
+	Mobile:
+		Speed: 90
+		Locomotor: tracked
+	RevealsShroud:
+		Range: 10c0
+	Turreted:
+		TurnSpeed: 40
+	AttackTurreted:
+		Voice: Attack
+	GatlingWeapon:
+		Stage1Threshold: 200
+		Stage2Threshold: 400
+		MaxHeat: 600
+		HeatPerShot: 22
+		RateUp: 1
+		RateDown: 25
+		SpinDownDelay: 30
+		Stage2Condition: gatling-stage-2
+		Stage3Condition: gatling-stage-3
+	Armament@ag1:
+		Name: primary
+		Weapon: AGGattling1
+		LocalOffset: 160,30,150
+		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
+	Armament@ag2:
+		Name: primary
+		Weapon: AGGattling2
+		LocalOffset: 160,30,150
+		RequiresCondition: gatling-stage-2
+	Armament@ag3:
+		Name: primary
+		Weapon: AGGattling3
+		LocalOffset: 160,30,150
+		RequiresCondition: gatling-stage-3
+	Armament@aa1:
+		Name: secondary
+		Weapon: AAGattling1
+		LocalOffset: 160,30,150
+		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
+	Armament@aa2:
+		Name: secondary
+		Weapon: AAGattling2
+		LocalOffset: 160,30,150
+		RequiresCondition: gatling-stage-2
+	Armament@aa3:
+		Name: secondary
+		Weapon: AAGattling3
+		LocalOffset: 160,30,150
+		RequiresCondition: gatling-stage-3
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	WithVoxelTurret:
+	Voiced:
+		VoiceSet: GatlingTankVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+
+caos:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Berserkable:
+	-WithColoredOverlay@BERSERK:
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: ~yaweap, ~techlevel.4
+		BuildPaletteOrder: 40
+		Description: actor-caos.description
+	Valued:
+		Cost: 800
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-caos.name
+	Health:
+		HP: 200
+	HitShape:
+	Armor:
+		Type: Light
+	Mobile:
+		Speed: 120
+		TurnSpeed: 40
+		Locomotor: wheeled
+	Targetable:
+		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
+	RevealsShroud:
+		Range: 6c0
+	AttackOmni:
+		Voice: Attack
+	Armament@primary:
+		Weapon: ChaosAttack
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	Voiced:
+		VoiceSet: ChaosDroneVoice
+
+tele:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: napsis, ~yaweap, ~techlevel.6
+		BuildPaletteOrder: 50
+		Description: actor-tele.description
+	Valued:
+		Cost: 1000
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-tele.name
+	Health:
+		HP: 150
+	HitShape:
+	Armor:
+		Type: Light
+	Mobile:
+		Speed: 75
+		Locomotor: tracked
+	RevealsShroud:
+		Range: 10c0
+	Turreted:
+		TurnSpeed: 28
+		Offset: -100,0,0
+	AttackTurreted:
+		Voice: Attack
+	Armament@primary:
+		Name: primary
+		Weapon: MagneticBeam
+		LocalOffset: 85,0,130
+	Armament@secondary:
+		Name: secondary
+		Weapon: MagneShake
+		LocalOffset: 85,0,130
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	WithVoxelTurret:
+	Voiced:
+		VoiceSet: MagnetronVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+
+mind:
+	Inherits@1: ^Vehicle
+	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Buildable:
+		Queue: Vehicle
+		Prerequisites: yatech, ~yaweap, ~techlevel.8
+		BuildPaletteOrder: 70
+		Description: actor-mind.description
+	Valued:
+		Cost: 1750
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-mind.name
+	Health:
+		HP: 500
+	HitShape:
+	Armor:
+		Type: Heavy
+	Mobile:
+		Speed: 60
+		Locomotor: tracked
+	RevealsShroud:
+		Range: 9c0
+	ChangesHealth:
+		Step: 5
+		Delay: 100
+		StartIfBelow: 100
+		DamageCooldown: 125
+	AttackOmni:
+		Voice: Attack
+	Armament@primary:
+		Name: primary
+		Weapon: MultipleMindControlTank
+		LocalOffset: 0,0,160
+	MindController:
+		ArmamentNames: primary
+		Capacity: 0
+		DiscardOldest: false
+		ControllingCondition: mindcontrol-active
+		OverloadCounts: 3, 6, 10
+		OverloadDamages: 50, 100, 250
+		OverloadIntervals: 60, 60, 60
+		OverloadCondition: mastermind-overload
+		Sounds: iyurat1a.wav
+	WithColoredOverlay@MINDCONTROL:
+		RequiresCondition: mindcontrol-active
+		Color: D040FF24
+	WithColoredOverlay@OVERLOAD:
+		RequiresCondition: mastermind-overload
+		Color: FF206070
+	WithMindControlArc:
+		Color: E040FF
+	WithMindControllerPipsDecoration:
+		Position: BottomLeft
+		Margin: 4, 3
+		Palette: pips
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	Voiced:
+		VoiceSet: MastermindVoice
+
+disk:
+	Inherits@1: ^Aircraft
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	Inherits@MC: ^MindControllable
+	Buildable:
+		Queue: Vehicle
+		BuildAtProductionType: Vehicle
+		Prerequisites: yatech, ~yaweap, ~techlevel.9
+		BuildPaletteOrder: 80
+		Description: actor-disk.description
+	Valued:
+		Cost: 1750
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
+	Tooltip:
+		Name: actor-disk.name
+	Health:
+		HP: 600
+	HitShape:
+	Armor:
+		Type: Light
+	Aircraft:
+		CruiseAltitude: 3072
+		Speed: 168
+		TurnSpeed: 24
+		CanHover: true
+		VTOL: true
+		CanSlide: true
+		IdleBehavior: None
+		LandableTerrainTypes:
+	RevealsShroud:
+		Range: 9c0
+		Type: CenterPosition
+	AttackAircraft:
+		Voice: Attack
+		FacingTolerance: 512
+		AttackType: Hover
+	Armament@primary:
+		Name: primary
+		Weapon: DiskLaser
+		LocalOffset: 0,0,75
+	Armament@drain:
+		Name: secondary
+		Weapon: DiskDrain
+		LocalOffset: 0,0,-128
+	RenderSprites:
+	RenderVoxels:
+	WithVoxelBody:
+	Voiced:
+		VoiceSet: FloatingDiscVoice
+	Selectable:
+		Bounds: 1200, 1200, 0, -200

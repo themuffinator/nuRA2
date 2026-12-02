@@ -1,0 +1,791 @@
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge Weapons (v1.001 retail rulesmd.ini parity)
+# -----------------------------------------------------------------------------------
+
+PsychicJab:
+	ReloadDelay: 15
+	Range: 4c512
+	Report: iiniat1a.wav, iiniat1b.wav, iiniat1c.wav
+	Projectile: InstantHit
+		Blockable: true
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 25
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 80
+			Light: 50
+			Medium: 25
+			Heavy: 25
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone70Percent, TriggerProne, FlameDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: piffpiff
+
+PsychicJabE:
+	Inherits: PsychicJab
+	Range: 6c0
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+
+YuriOccupyW:
+	Inherits: PsychicJab
+	Range: 6c0
+	Warhead@1Dam: SpreadDamage
+		Damage: 63
+		Versus:
+			Wood: 75
+			Steel: 30
+			Concrete: 20
+
+YuriOccupyWE:
+	Inherits: YuriOccupyW
+	Warhead@1Dam: SpreadDamage
+		Damage: 73
+
+BrutePunch:
+	ReloadDelay: 60
+	Range: 1c410
+	Report: ibruat1a.wav, ibruat1b.wav, ibruat1c.wav
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 100
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 0
+			Medium: 0
+			Heavy: 0
+			Wood: 30
+			Steel: 30
+			Concrete: 20
+			Drone: 200
+			Rocket: 100
+		DamageTypes: ExplosionDeath
+
+BruteSmash:
+	ReloadDelay: 60
+	Range: 1c256
+	Report: ibruat1a.wav, ibruat1b.wav, ibruat1c.wav
+	ValidTargets: Vehicle, Wall
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 100
+		ValidTargets: Vehicle, Wall
+		Versus:
+			None: 0
+			Flak: 0
+			Plate: 0
+			Light: 100
+			Medium: 45
+			Heavy: 100
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 100
+			Rocket: 0
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: piffpiff
+
+Virusgun:
+	ReloadDelay: 100
+	Range: 10c0
+	Report: ivirat1a.wav
+	ValidTargets: Infantry
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 125
+		ValidTargets: Infantry
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 1
+			Medium: 1
+			Heavy: 1
+			Wood: 1
+			Steel: 1
+			Concrete: 1
+			Drone: 1
+			Rocket: 100
+		DamageTypes: Prone100Percent, RadiationDeath
+	Warhead@2VirusCloud: SpawnActorOnKill
+		Actor: viruscloud
+		ValidTargets: Infantry
+	Warhead@3Eff: CreateEffect
+		Explosions: piff
+
+VirusgunE:
+	Inherits: Virusgun
+	ReloadDelay: 80
+	Range: 14c0
+
+VirusCloudEmit:
+	ReloadDelay: 15
+	Range: 2c0
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Tint: CreateTintedCells
+		LayerName: virus
+		Spread: 1c512
+		Level: 200
+		Falloff: 100, 60, 0
+		MaxLevel: 300
+
+SlaveShovel:
+	ReloadDelay: 30
+	Range: 1c512
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 30
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 80
+			Light: 50
+			Medium: 25
+			Heavy: 25
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+			Drone: 100
+			Rocket: 100
+		DamageTypes: BulletDeath
+
+SuperMindControl:
+	Inherits: MindControl
+	Range: 10c0
+	ValidTargets: Ground, Water, Structure
+
+SuperPsiWave:
+	ReloadDelay: 50
+	Range: 1c0
+	Report: iyurat2a.wav
+	ValidTargets: Infantry, Vehicle
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 5c0
+		Falloff: 100, 85
+		Damage: 250
+		ValidRelationships: Enemy
+		ValidTargets: Infantry, Vehicle
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 50
+			Medium: 50
+			Heavy: 50
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+		DamageTypes: PsychicDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: psi_wave
+
+MultipleMindControlTank:
+	Inherits: MindControl
+	ReloadDelay: 15
+	Range: 6c0
+
+MultipleMindControlTower:
+	Inherits: MindControl
+	ReloadDelay: 60
+	Range: 7c0
+
+LasherCannon:
+	Inherits: ^LargeBullet
+	ReloadDelay: 60
+	Range: 5c0
+	Report: vlasat1a.wav, vlasat1b.wav
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 65
+		Versus:
+			None: 25
+			Flak: 25
+			Plate: 15
+			Light: 75
+			Medium: 100
+			Heavy: 100
+			Wood: 65
+			Steel: 45
+			Concrete: 60
+			Drone: 60
+			Rocket: 100
+
+LasherCannonE:
+	Inherits: LasherCannon
+	ReloadDelay: 50
+	Burst: 2
+	BurstDelays: 5
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 100
+			Medium: 100
+			Heavy: 100
+
+AGGattling1:
+	ReloadDelay: 16
+	Range: 5c0
+	Burst: 2
+	BurstDelays: 4
+	Report: vgatat1a.wav
+	Projectile: InstantHit
+		Blockable: true
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 25
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 70
+			Light: 50
+			Medium: 30
+			Heavy: 10
+			Wood: 10
+			Steel: 5
+			Concrete: 3
+			Drone: 200
+			Rocket: 50
+		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: piffpiff
+
+AGGattling2:
+	Inherits: AGGattling1
+	ReloadDelay: 8
+	Report: vgatat2a.wav
+
+AGGattling3:
+	Inherits: AGGattling1
+	ReloadDelay: 4
+	Report: vgatat3a.wav
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 60
+			Medium: 40
+			Heavy: 40
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+
+AAGattling1:
+	Inherits: AGGattling1
+	Range: 8c0
+	ValidTargets: Air
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Air
+
+AAGattling2:
+	Inherits: AAGattling1
+	ReloadDelay: 8
+	Report: vgatat2a.wav
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+
+AAGattling3:
+	Inherits: AAGattling1
+	ReloadDelay: 4
+	Report: vgatat3a.wav
+	Warhead@1Dam: SpreadDamage
+		Damage: 40
+
+AAGattCann1:
+	Inherits: AAGattling1
+	Range: 12c0
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+
+AAGattCann2:
+	Inherits: AAGattCann1
+	ReloadDelay: 8
+	Report: vgatat2a.wav
+
+AAGattCann3:
+	Inherits: AAGattCann1
+	ReloadDelay: 4
+	Report: vgatat3a.wav
+
+ChaosAttack:
+	ReloadDelay: 45
+	Range: 3c0
+	Report: vchaat1a.wav
+	ValidTargets: Ground, Infantry, Vehicle
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Berserk: InflictBerserk
+		Range: 3c0
+		Duration: 250
+		AffectsAllies: true
+		ValidTargets: Ground, Infantry, Vehicle
+	Warhead@2Eff: CreateEffect
+		Explosions: psi_wave
+
+MagneticBeam:
+	ReloadDelay: 35
+	Range: 10c0
+	MinRange: 2c0
+	Report: vmagat1a.wav
+	ValidTargets: Vehicle
+	Projectile: LaserZap
+		Width: 0c080
+		Duration: 15
+		Color: A040FF
+		ZOffset: 2047
+	Warhead@1Pull: MagnetronPull
+		PullStep: 1c0
+		StopDistance: 2c0
+		DropDamage: 65
+		WaterDropDamage: 2500
+		ValidTargets: Vehicle
+		DamageTypes: ExplosionDeath
+
+MagneShake:
+	ReloadDelay: 110
+	Range: 10c0
+	Report: vmagat2a.wav
+	ValidTargets: Structure
+	Projectile: LaserZap
+		Width: 0c096
+		Duration: 18
+		Color: C060FF
+		ZOffset: 2047
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 80
+		ValidTargets: Structure
+		Versus:
+			Wood: 100
+			Steel: 100
+			Concrete: 100
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: medium_clsn
+
+DiskLaser:
+	ReloadDelay: 80
+	Range: 7c0
+	Report: vfloat1a.wav
+	ValidTargets: Ground, Air, Water, Structure
+	Projectile: LaserZap
+		Width: 0c085
+		Duration: 15
+		Color: D800B8
+		ZOffset: 2047
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 90
+		ValidTargets: Ground, Air, Water, Structure
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 50
+			Medium: 50
+			Heavy: 50
+			Wood: 100
+			Steel: 100
+			Concrete: 100
+			Drone: 100
+			Rocket: 100
+		DamageTypes: ElectroDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: small_clsn
+
+DiskDrain:
+	ReloadDelay: 30
+	Range: 2c0
+	Report: vflodr1a.wav
+	ValidTargets: Structure
+	Projectile: LaserZap
+		Width: 0c120
+		Duration: 25
+		Color: 60FF80
+		ZOffset: 2047
+	Warhead@1Drain: DrainTarget
+		CashDrainAmount: 30
+		PowerOutageDuration: 120
+		DefenseDisableCondition: disk-disabled
+		DefenseDisableDuration: 80
+		ValidTargets: Structure
+
+BoomerTorpedo:
+	ReloadDelay: 120
+	Range: 7c0
+	Burst: 2
+	BurstDelays: 12
+	Report: vbooat2a.wav
+	ValidTargets: Water, Underwater
+	Projectile: Bullet
+		Speed: 213
+		Image: 120mm
+	Warhead@1Dam: SpreadDamage
+		Spread: 512
+		Damage: 60
+		ValidTargets: Water, Underwater
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 75
+			Medium: 100
+			Heavy: 100
+			Wood: 65
+			Steel: 65
+			Concrete: 60
+			Drone: 25
+			Rocket: 100
+		DamageTypes: ExplosionDeath
+	Warhead@2EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water, Underwater
+
+BoomerTorpedoE:
+	Inherits: BoomerTorpedo
+	Burst: 4
+	BurstDelays: 8
+
+CruiseLauncher:
+	ReloadDelay: 140
+	Range: 20c0
+	MinRange: 8c0
+	Burst: 2
+	BurstDelays: 15
+	Report: vbooat1a.wav
+	ValidTargets: Ground, Structure, Water
+	Projectile: Missile
+		Blockable: false
+		Shadow: true
+		Speed: 240
+		RangeLimit: 24c0
+		HorizontalRateOfTurn: 20
+		MinimumLaunchAngle: 128
+		MaximumLaunchAngle: 192
+		CruiseAltitude: 4c0
+		TrailImage: smokey2
+	Warhead@1Dam: SpreadDamage
+		Spread: 1c256
+		Damage: 200
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 75
+			Medium: 85
+			Heavy: 85
+			Wood: 100
+			Steel: 100
+			Concrete: 80
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_explosion
+		ImpactSounds: gexp14a.wav
+		ValidTargets: Ground, Air
+	Warhead@3EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+
+PsychicDominatorBlast:
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 5c0
+		Falloff: 100, 80, 50, 25, 0
+		Damage: 900
+		ValidRelationships: Enemy, Neutral
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 90
+			Medium: 80
+			Heavy: 80
+			Wood: 100
+			Steel: 100
+			Concrete: 100
+		DamageTypes: PsychicDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_explosion
+		ImpactSounds: gexp14a.wav
+
+GuardianMissile:
+	Inherits: ^Missile
+	ReloadDelay: 40
+	Range: 8c0
+	MinRange: 1c0
+	Report: iggiat2a.wav
+	ValidTargets: Ground, Water, Air, Vehicle, Structure
+	Projectile: Missile
+		Speed: 280
+		HorizontalRateOfTurn: 30
+		RangeLimit: 10c0
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 40
+		ValidTargets: Ground, Water, Air, Vehicle, Structure
+		Versus:
+			None: 20
+			Flak: 20
+			Plate: 20
+			Light: 100
+			Medium: 50
+			Heavy: 100
+			Wood: 10
+			Steel: 10
+			Concrete: 10
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: small_clsn
+
+GuardianMissileE:
+	Inherits: GuardianMissile
+	ReloadDelay: 20
+	Warhead@1Dam: SpreadDamage
+		Damage: 50
+
+Robogun:
+	Inherits: ^LargeBullet
+	ReloadDelay: 60
+	Range: 5c0
+	Report: vroba1a.wav
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 65
+		Versus:
+			None: 25
+			Flak: 25
+			Plate: 15
+			Light: 75
+			Medium: 100
+			Heavy: 100
+			Wood: 65
+			Steel: 45
+			Concrete: 60
+			Drone: 60
+			Rocket: 100
+
+BorisAKM:
+	ReloadDelay: 20
+	Range: 7c0
+	Report: iborat1a.wav
+	Projectile: InstantHit
+		Blockable: true
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 65
+		Versus:
+			None: 200
+			Flak: 200
+			Plate: 100
+			Light: 50
+			Medium: 50
+			Heavy: 50
+			Wood: 1
+			Steel: 1
+			Concrete: 1
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: piffpiff
+
+BorisAKME:
+	Inherits: BorisAKM
+	Range: 9c0
+	Warhead@1Dam: SpreadDamage
+		Damage: 90
+
+BorisFlare:
+	ReloadDelay: 120
+	Range: 12c0
+	Report: iboraib.wav
+	ValidTargets: Structure
+	Projectile: LaserZap
+		Width: 0c048
+		Duration: 20
+		Color: FF2020
+		ZOffset: 2047
+	Warhead@1Strike: CallAirstrike
+		UnitType: bpln
+		SquadSize: 2
+		ValidTargets: Structure
+
+BorisMigMissile:
+	Inherits: ^Missile
+	ReloadDelay: 15
+	Range: 5c0
+	Burst: 2
+	BurstDelays: 4
+	Report: vmigat1a.wav
+	ValidTargets: Structure, Ground
+	Projectile: Missile
+		Speed: 380
+		RangeLimit: 8c0
+	Warhead@1Dam: SpreadDamage
+		Spread: 512
+		Damage: 400
+		ValidTargets: Structure, Ground
+		Versus:
+			None: 50
+			Flak: 50
+			Plate: 50
+			Light: 80
+			Medium: 80
+			Heavy: 80
+			Wood: 100
+			Steel: 100
+			Concrete: 100
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_explosion
+		ImpactSounds: gexp14a.wav
+
+SiegeChopperCannon:
+	ReloadDelay: 40
+	Range: 6c0
+	Report: vchoat1a.wav
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 35
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 80
+			Light: 50
+			Medium: 25
+			Heavy: 25
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: piffpiff
+
+SiegeChopperCannonE:
+	Inherits: SiegeChopperCannon
+	Warhead@1Dam: SpreadDamage
+		Damage: 40
+
+SiegeChopper160mm:
+	Inherits: ^LargeBullet
+	ReloadDelay: 100
+	Range: 12c0
+	Report: vchoat2a.wav
+	Projectile: Bullet
+		Speed: 280
+		LaunchAngle: 128
+	Warhead@1Dam: SpreadDamage
+		Spread: 1c0
+		Damage: 90
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 60
+			Light: 80
+			Medium: 50
+			Heavy: 50
+			Wood: 100
+			Steel: 100
+			Concrete: 60
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_explosion
+		ImpactSounds: gexp14a.wav
+
+SiegeChopper160mmE:
+	Inherits: SiegeChopper160mm
+	Burst: 2
+	BurstDelays: 8
+
+TanyaVehicleC4:
+	ReloadDelay: 40
+	Range: 1c512
+	Report: iseac4a.wav
+	ValidTargets: Vehicle
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 128
+		Damage: 2500
+		ValidTargets: Vehicle
+		Versus:
+			None: 0
+			Flak: 0
+			Plate: 0
+			Light: 100
+			Medium: 100
+			Heavy: 100
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 100
+			Rocket: 0
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_explosion
+		ImpactSounds: gexp14a.wav
+
+LunarLaser:
+	ReloadDelay: 20
+	Range: 7c0
+	Report: ilasat1a.wav
+	ValidTargets: Ground, Air, Water, Structure
+	Projectile: LaserZap
+		Width: 0c064
+		Duration: 15
+		Color: 60E0FF
+		ZOffset: 2047
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 25
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 75
+			Medium: 50
+			Heavy: 50
+			Wood: 100
+			Steel: 100
+			Concrete: 100
+			Drone: 100
+			Rocket: 100
+		DamageTypes: ElectroDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: small_clsn

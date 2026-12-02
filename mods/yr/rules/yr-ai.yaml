@@ -1,0 +1,257 @@
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge Skirmish AI (Allies, Soviets, and Yuri — Easy / Medium / Brutal)
+# -----------------------------------------------------------------------------------
+
+Player:
+	ResourceMapBotModule:
+		RefineryTypes: garefn, narefn, yarefn
+		HarvesterTypes: cmin, harv, smin
+		EnemyBaseBuildingTypes: gacnst, nacnst, yacnst, garefn, narefn, yarefn, gaweap, naweap, yaweap, gapile, nahand, yabrck, gayard, nayard, yayard, gatech, natech, yatech, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan, yaggun, yapsyt, nabnkr, natbnk, yagntc, yappet
+	McvManagerBotModule:
+		McvTypes: amcv, smcv, pcv
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvFactoryTypes: gaweap, naweap, yaweap
+	HarvesterBotModule@easy:
+		HarvesterTypes: cmin, harv, smin
+		RefineryTypes: garefn, narefn, yarefn
+	HarvesterBotModule@medium:
+		HarvesterTypes: cmin, harv, smin
+		RefineryTypes: garefn, narefn, yarefn
+	HarvesterBotModule@brutal:
+		HarvesterTypes: cmin, harv, smin
+		RefineryTypes: garefn, narefn, yarefn
+	CaptureManagerBotModule@easy:
+		CapturingActorTypes: engineer, yengineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+	CaptureManagerBotModule@medium:
+		CapturingActorTypes: engineer, yengineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+	CaptureManagerBotModule@brutal:
+		CapturingActorTypes: engineer, yengineer
+		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+	GarrisonBotModule@easy:
+		GarrisonerTypes: e1, e2, ggi, init
+	GarrisonBotModule@medium:
+		GarrisonerTypes: e1, e2, ggi, init
+	GarrisonBotModule@brutal:
+		GarrisonerTypes: e1, e2, ggi, init
+	BaseBuilderBotModule@easy:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		RefineryTypes: garefn, narefn, yarefn
+		PowerTypes: gapowr, napowr, nanrct, yapowr
+		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gayard, nayard, yayard
+		NavalProductionTypes: gayard, nayard, yayard
+		SiloTypes:
+		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
+		TechTypes: gaairc, amradr, naradr, napsis, gatech, natech, yatech, gadept, nadept, gaorep, naclon, yagrnd, garobo, naindp
+		BuildingLimits:
+			yapowr: 6
+			yabrck: 2
+			yarefn: 3
+			yaweap: 2
+			yayard: 1
+			yagrnd: 1
+			napsis: 1
+			yatech: 1
+			naclon: 1
+			yaggun: 4
+			yapsyt: 3
+			natbnk: 2
+			yagntc: 1
+			yappet: 1
+			garobo: 1
+			nabnkr: 2
+			naindp: 1
+		BuildingFractions:
+			yapowr: 22
+			yabrck: 10
+			yarefn: 18
+			yaweap: 14
+			napsis: 6
+			yatech: 6
+			yagrnd: 4
+			naclon: 3
+			yaggun: 10
+			yapsyt: 7
+			yagntc: 2
+			yappet: 2
+			garobo: 5
+			nabnkr: 5
+			naindp: 3
+	BaseBuilderBotModule@medium:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		RefineryTypes: garefn, narefn, yarefn
+		PowerTypes: gapowr, napowr, nanrct, yapowr
+		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gayard, nayard, yayard
+		NavalProductionTypes: gayard, nayard, yayard
+		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
+		TechTypes: gaairc, amradr, naradr, napsis, gatech, natech, yatech, gadept, nadept, gaorep, naclon, yagrnd, garobo, naindp
+		BuildingLimits:
+			yapowr: 8
+			yabrck: 2
+			yarefn: 4
+			yaweap: 2
+			yayard: 1
+			yagrnd: 1
+			napsis: 1
+			yatech: 1
+			naclon: 1
+			yaggun: 6
+			yapsyt: 4
+			natbnk: 2
+			yagntc: 1
+			yappet: 1
+			garobo: 1
+			nabnkr: 3
+			naindp: 1
+		BuildingFractions:
+			yapowr: 20
+			yabrck: 10
+			yarefn: 18
+			yaweap: 16
+			napsis: 6
+			yatech: 6
+			yagrnd: 4
+			naclon: 4
+			yaggun: 12
+			yapsyt: 8
+			yagntc: 4
+			yappet: 4
+			garobo: 6
+			nabnkr: 6
+			naindp: 4
+	BaseBuilderBotModule@brutal:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		RefineryTypes: garefn, narefn, yarefn
+		PowerTypes: gapowr, napowr, nanrct, yapowr
+		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gayard, nayard, yayard
+		NavalProductionTypes: gayard, nayard, yayard
+		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
+		TechTypes: gaairc, amradr, naradr, napsis, gatech, natech, yatech, gadept, nadept, gaorep, naclon, yagrnd, garobo, naindp
+		BuildingLimits:
+			yapowr: 10
+			yabrck: 3
+			yarefn: 4
+			yaweap: 3
+			yayard: 1
+			yagrnd: 1
+			napsis: 1
+			yatech: 1
+			naclon: 1
+			yaggun: 8
+			yapsyt: 6
+			natbnk: 3
+			yagntc: 1
+			yappet: 1
+			garobo: 1
+			nabnkr: 4
+			naindp: 1
+		BuildingFractions:
+			yapowr: 18
+			yabrck: 10
+			yarefn: 18
+			yaweap: 18
+			napsis: 6
+			yatech: 7
+			yagrnd: 4
+			naclon: 5
+			yaggun: 12
+			yapsyt: 10
+			yagntc: 6
+			yappet: 6
+			garobo: 7
+			nabnkr: 6
+			naindp: 5
+	UnitBuilderBotModule@easy:
+		UnitsToBuild:
+			init: 35
+			brute: 15
+			virus: 10
+			yuri: 10
+			yuripr: 3
+			ltnk: 35
+			ytnk: 25
+			caos: 10
+			tele: 12
+			mind: 10
+			disk: 12
+			bsub: 12
+			ggi: 25
+			robo: 20
+			bfrt: 10
+			boris: 4
+			schp: 15
+		UnitLimits:
+			yengineer: 2
+			yuripr: 1
+			boris: 1
+			smin: 2
+			mind: 2
+			disk: 2
+			bfrt: 2
+			schp: 3
+	UnitBuilderBotModule@medium:
+		UnitsToBuild:
+			init: 35
+			brute: 18
+			virus: 12
+			yuri: 14
+			yuripr: 5
+			ltnk: 38
+			ytnk: 28
+			caos: 12
+			tele: 15
+			mind: 14
+			disk: 16
+			bsub: 16
+			ggi: 30
+			robo: 24
+			bfrt: 14
+			boris: 6
+			schp: 20
+		UnitLimits:
+			yengineer: 2
+			yuripr: 1
+			boris: 1
+			smin: 3
+			mind: 3
+			disk: 4
+			bfrt: 3
+			schp: 5
+	UnitBuilderBotModule@brutal:
+		UnitsToBuild:
+			init: 35
+			brute: 20
+			virus: 15
+			yuri: 18
+			yuripr: 6
+			ltnk: 40
+			ytnk: 30
+			caos: 14
+			tele: 18
+			mind: 18
+			disk: 20
+			bsub: 20
+			ggi: 35
+			robo: 28
+			bfrt: 18
+			boris: 8
+			schp: 24
+		UnitLimits:
+			yengineer: 3
+			yuripr: 1
+			boris: 1
+			smin: 4
+			mind: 4
+			disk: 6
+			bfrt: 4
+			schp: 6
+	SquadManagerBotModule@easy:
+		ExcludeFromSquadsTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, dog
+		ProtectionTypes: gacnst, nacnst, yacnst, gapowr, napowr, yapowr, gapile, nahand, yabrck, garefn, narefn, yarefn, gaairc, amradr, naradr, napsis, gaweap, naweap, yaweap, gayard, nayard, yayard, gadept, nadept, yagrnd, gatech, natech, yatech, garobo, naindp, nabnkr, natbnk, yaggun, yapsyt, yagntc, yappet, amcv, smcv, pcv, cmin, harv, smin
+	SquadManagerBotModule@medium:
+		ExcludeFromSquadsTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, dog
+		ProtectionTypes: gacnst, nacnst, yacnst, gapowr, napowr, yapowr, gapile, nahand, yabrck, garefn, narefn, yarefn, gaairc, amradr, naradr, napsis, gaweap, naweap, yaweap, gayard, nayard, yayard, gadept, nadept, yagrnd, gatech, natech, yatech, garobo, naindp, nabnkr, natbnk, yaggun, yapsyt, yagntc, yappet, amcv, smcv, pcv, cmin, harv, smin
+	SquadManagerBotModule@brutal:
+		ExcludeFromSquadsTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, dog
+		ProtectionTypes: gacnst, nacnst, yacnst, gapowr, napowr, yapowr, gapile, nahand, yabrck, garefn, narefn, yarefn, gaairc, amradr, naradr, napsis, gaweap, naweap, yaweap, gayard, nayard, yayard, gadept, nadept, yagrnd, gatech, natech, yatech, garobo, naindp, nabnkr, natbnk, yaggun, yapsyt, yagntc, yappet, amcv, smcv, pcv, cmin, harv, smin

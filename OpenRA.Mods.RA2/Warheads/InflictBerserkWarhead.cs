@@ -1,0 +1,55 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using OpenRA.GameRules;
+using OpenRA.Mods.Common.Warheads;
+using OpenRA.Mods.RA2.Traits;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Warheads
+{
+	[Desc("Drives eligible actors within Range into a berserk state (Chaos Drone psychedelic gas).")]
+	public sealed class InflictBerserkWarhead : Warhead
+	{
+		[Desc("Effect radius around the impact position.")]
+		public readonly WDist Range = WDist.FromCells(3);
+
+		[Desc("Duration of the berserk state in ticks.")]
+		public readonly int Duration = 250;
+
+		[Desc("Whether friendly units (excluding the firer) are also affected.")]
+		public readonly bool AffectsAllies = true;
+
+		public override void DoImpact(in Target target, WarheadArgs args)
+		{
+			var firedBy = args.SourceActor;
+			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
+				return;
+
+			var world = firedBy.World;
+			foreach (var actor in world.FindActorsInCircle(target.CenterPosition, Range))
+			{
+				if (actor == firedBy || actor.IsDead || actor.Disposed)
+					continue;
+
+				if (!AffectsAllies && firedBy.Owner.RelationshipWith(actor.Owner) == PlayerRelationship.Ally)
+					continue;
+
+				if (!IsValidAgainst(actor, firedBy))
+					continue;
+
+				var berserkable = actor.TraitOrDefault<Berserkable>();
+				if (berserkable != null && !berserkable.IsTraitDisabled)
+					berserkable.TriggerBerserk(actor, Duration);
+			}
+		}
+	}
+}

@@ -6,12 +6,37 @@ Background@CAMPAIGN_PANEL:
 	Height: 500
 	Children:
 		Label@CAMPAIGN_TITLE:
+			X: 20
 			Y: 18
-			Width: PARENT_WIDTH
+			Width: 420
 			Height: 25
 			Text: label-ra2-campaign-title
-			Align: Center
+			Align: Left
 			Font: Bold
+		Container@EXPANSION_TOGGLE:
+			X: PARENT_WIDTH - WIDTH - 20
+			Y: 16
+			Width: 232
+			Height: 26
+			Children:
+				Button@EXPANSION_RA2_BUTTON:
+					X: 0
+					Y: 0
+					Width: 112
+					Height: 26
+					Text: button-ra2-toggle-ra2
+					Font: Small
+					TooltipContainer: TOOLTIP_CONTAINER
+					TooltipTemplate: SIMPLE_TOOLTIP
+				Button@EXPANSION_YR_BUTTON:
+					X: 116
+					Y: 0
+					Width: 116
+					Height: 26
+					Text: button-ra2-toggle-yr
+					Font: Small
+					TooltipContainer: TOOLTIP_CONTAINER
+					TooltipTemplate: SIMPLE_TOOLTIP
 		Container@CAMPAIGN_SELECTOR:
 			X: 20
 			Y: 54

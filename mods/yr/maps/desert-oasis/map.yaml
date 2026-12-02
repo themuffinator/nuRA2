@@ -1,0 +1,84 @@
+MapFormat: 12
+
+RequiresMod: yr
+
+Title: Desert Oasis
+
+Author: nuRA2
+
+Tileset: DESERT
+
+MapSize: 64,96
+
+Bounds: 2,6,60,84
+
+Visibility: Lobby
+
+Categories: Conquest
+
+Players:
+	PlayerReference@Neutral:
+		Name: Neutral
+		OwnsWorld: True
+		NonCombatant: True
+		Faction: Random
+	PlayerReference@Creeps:
+		Name: Creeps
+		NonCombatant: True
+		Faction: Random
+		Enemies: Multi0, Multi1, Multi2, Multi3
+	PlayerReference@Multi0:
+		Name: Multi0
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+	PlayerReference@Multi1:
+		Name: Multi1
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+	PlayerReference@Multi2:
+		Name: Multi2
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+	PlayerReference@Multi3:
+		Name: Multi3
+		Playable: True
+		Faction: Random
+		Enemies: Creeps
+
+Actors:
+	Actor0: mpspawn
+		Owner: Neutral
+		Location: 25,-3
+	Actor1: mpspawn
+		Owner: Neutral
+		Location: 61,-39
+	Actor2: mpspawn
+		Owner: Neutral
+		Location: 51,23
+	Actor3: mpspawn
+		Owner: Neutral
+		Location: 87,-13
+	Actor4: caslab
+		Owner: Neutral
+		Location: 54,-8
+	Actor5: camach
+		Owner: Neutral
+		Location: 39,7
+	Actor6: capowr
+		Owner: Neutral
+		Location: 69,-23
+	Actor7: caoild
+		Owner: Neutral
+		Location: 41,-21
+	Actor8: caoild
+		Owner: Neutral
+		Location: 68,6
+	Actor9: caairp
+		Owner: Neutral
+		Location: 48,-14
+	Actor10: caairp
+		Owner: Neutral
+		Location: 61,-1
