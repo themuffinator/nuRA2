@@ -526,8 +526,9 @@ namespace OpenRA
 			foreach (var t in mapDirectoryTrackers)
 				t.Dispose();
 
-			foreach (var p in previews.Values)
-				p.Dispose();
+			if (previews != null)
+				foreach (var p in previews.Values)
+					p.Dispose();
 
 			var thread = previewLoaderThread;
 			previewLoaderThread = null;
