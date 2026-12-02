@@ -9,14 +9,16 @@
       "args": [
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
-        "Game.Mod=ra2"
+        "Game.Mod=ra2",
+        "Expansion.ActiveMode=ra2"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.exe",
         "args": [
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
-          "Game.Mod=ra2"
+          "Game.Mod=ra2",
+          "Expansion.ActiveMode=ra2"
         ]
       },
       "cwd": "${workspaceFolder}",
@@ -24,7 +26,31 @@
       "stopAtEntry": false
     },
     {
-      "name": "Launch nuRA2 Dedicated Server",
+      "name": "Launch nuRA2 (Yuri's Revenge)",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/bin/OpenRA",
+      "args": [
+        "Engine.EngineDir=..",
+        "Engine.SupportDir=${workspaceFolder}/.home",
+        "Game.Mod=yr",
+        "Expansion.ActiveMode=yr"
+      ],
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.exe",
+        "args": [
+          "Engine.EngineDir=..",
+          "Engine.SupportDir=${workspaceFolder}\\.home",
+          "Game.Mod=yr",
+          "Expansion.ActiveMode=yr"
+        ]
+      },
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Launch nuRA2 Dedicated Server (Red Alert 2)",
       "type": "coreclr",
       "request": "launch",
       "program": "${workspaceFolder}/bin/OpenRA.Server",
@@ -32,7 +58,7 @@
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=ra2",
-        "Server.Name=nuRA2 Local Dev"
+        "Server.Name=nuRA2 Local Dev (RA2)"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe",
@@ -40,7 +66,31 @@
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
           "Game.Mod=ra2",
-          "Server.Name=nuRA2 Local Dev"
+          "Server.Name=nuRA2 Local Dev (RA2)"
+        ]
+      },
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Launch nuRA2 Dedicated Server (Yuri's Revenge)",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/bin/OpenRA.Server",
+      "args": [
+        "Engine.EngineDir=..",
+        "Engine.SupportDir=${workspaceFolder}/.home",
+        "Game.Mod=yr",
+        "Server.Name=nuRA2 Local Dev (YR)"
+      ],
+      "windows": {
+        "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe",
+        "args": [
+          "Engine.EngineDir=..",
+          "Engine.SupportDir=${workspaceFolder}\\.home",
+          "Game.Mod=yr",
+          "Server.Name=nuRA2 Local Dev (YR)"
         ]
       },
       "cwd": "${workspaceFolder}",

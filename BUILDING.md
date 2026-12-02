@@ -110,7 +110,7 @@ utility.cmd ra2 --check-yaml
 Workspace build tasks and direct launch configurations are provided in `.vscode/tasks.json` and `.vscode/launch.json`:
 
 - **Build:** `Ctrl+Shift+B` runs `Build nuRA2 (Release)` (`make.ps1 all`).
-- **Launch:** Select `Launch nuRA2 (Red Alert 2)` in the Run and Debug panel. Launch configurations intentionally omit `preLaunchTask` so launching is always direct; build first when code has changed.
+- **Launch:** Select `Launch nuRA2 (Red Alert 2)` or `Launch nuRA2 (Yuri's Revenge)` (or the matching dedicated server configuration) in the Run and Debug panel. Launch configurations intentionally omit `preLaunchTask` so launching is always direct; build first when code has changed.
 
 ## Cleaning build artifacts
 
