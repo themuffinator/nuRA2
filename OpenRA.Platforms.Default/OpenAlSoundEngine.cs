@@ -420,10 +420,14 @@ namespace OpenRA.Platforms.Default
 			GC.SuppressFinalize(this);
 		}
 
+		bool disposed;
+
 		void Dispose(bool disposing)
 		{
-			if (!disposing)
+			if (!disposing || disposed)
 				return;
+
+			disposed = true;
 
 			StopAllSounds();
 
@@ -611,6 +615,7 @@ namespace OpenRA.Platforms.Default
 		readonly Task playTask;
 		bool isLoaded;
 		bool isPaused;
+		bool stopped;
 
 		public OpenAlAsyncLoadSound(uint source, bool looping, bool relative, WPos pos, float volume, int channels, int sampleBits, int sampleRate, Stream stream)
 			: base(source, looping, relative, pos, volume, sampleRate)
@@ -715,7 +720,7 @@ namespace OpenRA.Platforms.Default
 			lock (syncObject)
 			{
 				isPaused = paused;
-				if (!isLoaded || cts.IsCancellationRequested)
+				if (!isLoaded || stopped || cts.IsCancellationRequested)
 					return;
 
 				AL10.alGetSourcei(Source, AL10.AL_SOURCE_STATE, out var state);
@@ -733,6 +738,10 @@ namespace OpenRA.Platforms.Default
 		{
 			lock (syncObject)
 			{
+				if (stopped)
+					return;
+
+				stopped = true;
 				StopSource();
 				cts.Cancel();
 			}

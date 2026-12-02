@@ -527,8 +527,15 @@ namespace OpenRA.Graphics
 			return new WPos(TileScale * screenPx.X / TileSize.Width, TileScale * screenPx.Y / TileSize.Height, 0);
 		}
 
+		bool disposed;
+
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
+
 			// HACK: Disposing the world from here violates ownership
 			// but the WorldRenderer lifetime matches the disposal
 			// behavior we want for the world, and the root object setup

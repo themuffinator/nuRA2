@@ -120,6 +120,10 @@ namespace OpenRA.Platforms.Default
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_RESTORED:
 								device.IsSuspended = false;
 								break;
+
+							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_CLOSE:
+								Game.Exit();
+								break;
 						}
 
 						break;

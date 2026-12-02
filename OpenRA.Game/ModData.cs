@@ -218,10 +218,17 @@ namespace OpenRA
 			return Game.Settings.GetOrCreate<T>(ObjectCreator, Manifest.Id);
 		}
 
+		bool disposed;
+
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
+
 			LoadScreen?.Dispose();
-			MapCache.Dispose();
+			MapCache?.Dispose();
 
 			ObjectCreator?.Dispose();
 
@@ -230,6 +237,8 @@ namespace OpenRA
 				var disposableModule = module as IDisposable;
 				disposableModule?.Dispose();
 			}
+
+			ModFiles?.UnmountAll();
 		}
 	}
 

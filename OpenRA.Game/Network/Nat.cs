@@ -81,12 +81,13 @@ namespace OpenRA.Network
 
 		public static bool TryRemovePortForward()
 		{
-			if (natDevice == null)
+			if (natDevice == null || mapping == null)
 				return false;
 
 			try
 			{
 				natDevice.DeletePortMap(mapping);
+				mapping = null;
 			}
 			catch (Exception e)
 			{
@@ -96,6 +97,20 @@ namespace OpenRA.Network
 			}
 
 			return true;
+		}
+
+		public static void Shutdown()
+		{
+			if (!initialized)
+				return;
+
+			initialized = false;
+			NatUtility.DeviceFound -= DeviceFound;
+			if (NatUtility.IsSearching)
+				NatUtility.StopDiscovery();
+
+			natDevice = null;
+			mapping = null;
 		}
 	}
 }

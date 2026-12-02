@@ -496,15 +496,22 @@ namespace OpenRA
 			return PlayPredefined(SoundType.UI, rules, player, null, type.ToLowerInvariant(), notification, variant, true, WPos.Zero, 1f, false);
 		}
 
+		bool disposed;
+
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
+
 			StopVideo();
 			StopAudio();
 			if (sounds != null)
 				foreach (var soundSource in sounds.Values)
 					soundSource?.Dispose();
 
-			soundEngine.Dispose();
+			soundEngine?.Dispose();
 		}
 	}
 }

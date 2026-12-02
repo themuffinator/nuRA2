@@ -37,6 +37,8 @@ namespace OpenRA
 		readonly SheetBuilder sheetBuilder;
 		Thread previewLoaderThread;
 		bool previewLoaderThreadShutDown = true;
+		volatile bool disposed;
+		readonly CancellationTokenSource loaderCts = new();
 		readonly Lock syncRoot = new();
 		readonly Queue<MapPreview> generateMinimap = [];
 
@@ -133,8 +135,15 @@ namespace OpenRA
 			// PERF: Load the mod YAML once outside the loop, and reuse it when resolving each maps custom YAML.
 			var modDataRules = modData.GetRulesYaml();
 			foreach (var kv in MapLocations)
+			{
 				foreach (var map in kv.Key.Contents)
+				{
+					if (Game.IsExiting)
+						return;
+
 					LoadMapInternal(map, kv.Key, kv.Value, null, gridType, modDataRules);
+				}
+			}
 
 			// We only want to track maps in runtime, not at loadtime
 			LastModifiedMap = null;
@@ -293,11 +302,17 @@ namespace OpenRA
 			const int MaxKeepAlive = 5000 / EmptyDelay;
 			var keepAlive = MaxKeepAlive;
 
-			while (true)
+			while (!disposed)
 			{
 				List<MapPreview> todo;
 				lock (syncRoot)
 				{
+					if (disposed)
+					{
+						previewLoaderThreadShutDown = true;
+						break;
+					}
+
 					todo = generateMinimap.Where(p => p.GetMinimap() == null).ToList();
 					generateMinimap.Clear();
 					if (keepAlive > 0)
@@ -311,7 +326,8 @@ namespace OpenRA
 
 				if (todo.Count == 0)
 				{
-					Thread.Sleep(EmptyDelay);
+					if (loaderCts.Token.WaitHandle.WaitOne(EmptyDelay))
+						break;
 					continue;
 				}
 				else
@@ -320,10 +336,16 @@ namespace OpenRA
 				// Render the minimap into the shared sheet
 				foreach (var p in todo)
 				{
+					if (disposed)
+						break;
+
 					if (p.Preview != null)
 					{
 						Game.RunAfterTick(() =>
 						{
+							if (disposed)
+								return;
+
 							try
 							{
 								p.SetMinimap(sheetBuilder.Add(p.Preview));
@@ -337,13 +359,18 @@ namespace OpenRA
 					}
 
 					// Yuck... But this helps the UI Jank when opening the map selector significantly.
-					Thread.Sleep(Environment.ProcessorCount == 1 ? 25 : 5);
+					if (loaderCts.Token.WaitHandle.WaitOne(Environment.ProcessorCount == 1 ? 25 : 5))
+						break;
 				}
 			}
 
 			// Release the buffer by forcing changes to be written out to the texture, allowing the buffer to be reclaimed by GC.
-			if (sheetBuilder.Current != null)
-				Game.RunAfterTick(sheetBuilder.Current.ReleaseBuffer);
+			if (!disposed && sheetBuilder.Current != null)
+				Game.RunAfterTick(() =>
+				{
+					if (!disposed)
+						sheetBuilder.Current?.ReleaseBuffer();
+				});
 
 			Log.Write("debug", "MapCache.LoadAsyncInternal ended");
 		}
@@ -366,9 +393,15 @@ namespace OpenRA
 
 		public void CacheMinimap(MapPreview preview)
 		{
+			if (disposed)
+				return;
+
 			bool launchPreviewLoaderThread;
 			lock (syncRoot)
 			{
+				if (disposed)
+					return;
+
 				generateMinimap.Enqueue(preview);
 				launchPreviewLoaderThread = previewLoaderThreadShutDown;
 				previewLoaderThreadShutDown = false;
@@ -377,6 +410,9 @@ namespace OpenRA
 			if (launchPreviewLoaderThread)
 				Game.RunAfterTick(() =>
 				{
+					if (disposed)
+						return;
+
 					// Wait for any existing thread to exit before starting a new one.
 					previewLoaderThread?.Join();
 
@@ -451,26 +487,25 @@ namespace OpenRA
 
 		public void Dispose()
 		{
-			if (previewLoaderThread == null)
-			{
-				sheetBuilder.Dispose();
+			if (disposed)
 				return;
-			}
 
-			foreach (var p in previews.Values)
-				p.Dispose();
+			disposed = true;
+			loaderCts.Cancel();
 
 			foreach (var t in mapDirectoryTrackers)
 				t.Dispose();
 
-			// We need to let the loader thread exit before we can dispose our sheet builder.
-			// Ideally we should dispose our resources before returning, but we don't to block waiting on the loader thread to exit.
-			// Instead, we'll queue disposal to be run once it has exited.
-			ThreadPool.QueueUserWorkItem(_ =>
-			{
-				previewLoaderThread.Join();
-				Game.RunAfterTick(sheetBuilder.Dispose);
-			});
+			foreach (var p in previews.Values)
+				p.Dispose();
+
+			var thread = previewLoaderThread;
+			previewLoaderThread = null;
+			if (thread != null && thread.IsAlive)
+				thread.Join(1000);
+
+			sheetBuilder.Dispose();
+			loaderCts.Dispose();
 		}
 	}
 }

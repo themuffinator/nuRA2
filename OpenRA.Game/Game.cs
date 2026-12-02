@@ -339,11 +339,21 @@ namespace OpenRA
 
 		public static RunStatus InitializeAndRun(string[] args)
 		{
-			Initialize(new Arguments(args));
+			try
+			{
+				Initialize(new Arguments(args));
 
-			// Proactively collect memory during loading to reduce peak memory.
-			GC.Collect();
-			return Run();
+				if (IsExiting)
+					return state;
+
+				// Proactively collect memory during loading to reduce peak memory.
+				GC.Collect();
+				return Run();
+			}
+			finally
+			{
+				DisposeResources();
+			}
 		}
 
 		static void Initialize(Arguments args)
@@ -455,8 +465,10 @@ namespace OpenRA
 					Console.WriteLine("Renderer initialization failed. Check graphics.log for details.");
 
 					Renderer?.Dispose();
+					Renderer = null;
 
 					Sound?.Dispose();
+					Sound = null;
 				}
 			}
 
@@ -508,14 +520,22 @@ namespace OpenRA
 
 			LocalPlayerProfile = new LocalPlayerProfile(Path.Combine(Platform.SupportDir, Settings.Game.AuthProfile), ModData.GetOrCreate<PlayerDatabase>());
 
-			if (!ModData.LoadScreen.BeforeLoad(ModData))
+			if (!ModData.LoadScreen.BeforeLoad(ModData) || IsExiting)
 				return;
 
 			ModData.InitializeLoaders(ModData.DefaultFileSystem);
+			if (IsExiting)
+				return;
+
 			Renderer.InitializeFonts(ModData);
+			if (IsExiting)
+				return;
 
 			using (new PerfTimer("LoadMaps"))
 				ModData.MapCache.LoadMaps(ModData);
+
+			if (IsExiting)
+				return;
 
 			Cursor?.Dispose();
 			Cursor = new CursorManager(ModData);
@@ -532,6 +552,9 @@ namespace OpenRA
 			PerfHistory.Items["terrain_lighting"].HasNormalTick = false;
 
 			JoinLocal();
+
+			if (IsExiting)
+				return;
 
 			ModData.LoadScreen.StartGame(args);
 		}
@@ -600,7 +623,8 @@ namespace OpenRA
 			}
 		}
 
-		static RunStatus state = RunStatus.Running;
+		static volatile RunStatus state = RunStatus.Running;
+		public static bool IsExiting => state != RunStatus.Running;
 		public static event Action OnQuit = () => { };
 
 		// Note: These delayed actions should only be used by widgets or disposing objects
@@ -869,6 +893,8 @@ namespace OpenRA
 						nextLogic += logicInterval;
 
 						LogicTick();
+						if (state != RunStatus.Running)
+							break;
 
 						// Force at least one render per tick during regular gameplay
 						if (OrderManager.World != null && !OrderManager.World.IsLoadingGameSave && !OrderManager.World.IsReplay)
@@ -919,26 +945,75 @@ namespace OpenRA
 				Settings.Graphics.CapFramerate = false;
 			}
 
-			try
-			{
-				Loop();
-			}
-			finally
-			{
-				// Ensure that the active replay is properly saved
-				OrderManager?.Dispose();
-			}
-
-			worldRenderer?.Dispose();
-			ModData.Dispose();
-			ChromeProvider.Deinitialize();
-
-			Sound.Dispose();
-			Renderer.Dispose();
-
-			OnQuit();
+			Loop();
 
 			return state;
+		}
+
+		static void SafeDispose(string name, Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception ex)
+			{
+				Log.Write("debug", $"Error during teardown ({name}): {ex}");
+			}
+		}
+
+		static void DisposeResources()
+		{
+			SafeDispose("Ui", Ui.ResetAll);
+
+			var wr = worldRenderer;
+			worldRenderer = null;
+			if (wr != null)
+				SafeDispose("WorldRenderer", wr.Dispose);
+
+			// Ensure that the active replay is properly saved
+			var om = OrderManager;
+			OrderManager = null;
+			if (om != null)
+				SafeDispose("OrderManager", om.Dispose);
+
+			var srv = server;
+			server = null;
+			if (srv != null)
+				SafeDispose("Server", () =>
+				{
+					srv.Shutdown();
+					srv.WaitForShutdown(2000);
+				});
+
+			var cur = Cursor;
+			Cursor = null;
+			if (cur != null)
+				SafeDispose("Cursor", cur.Dispose);
+
+			var modData = ModData;
+			ModData = null;
+			if (modData != null)
+				SafeDispose("ModData", modData.Dispose);
+
+			SafeDispose("ChromeProvider", ChromeProvider.Deinitialize);
+
+			var sound = Sound;
+			Sound = null;
+			if (sound != null)
+				SafeDispose("Sound", sound.Dispose);
+
+			var renderer = Renderer;
+			Renderer = null;
+			if (renderer != null)
+				SafeDispose("Renderer", renderer.Dispose);
+
+			SafeDispose("Nat", Nat.Shutdown);
+
+			cachedInputHandler = null;
+			cachedInputHandlerWorld = null;
+
+			SafeDispose("OnQuit", () => OnQuit());
 		}
 
 		public static void Exit()
@@ -957,7 +1032,9 @@ namespace OpenRA
 
 		public static void CloseServer()
 		{
-			server?.Shutdown();
+			var srv = server;
+			server = null;
+			srv?.Shutdown();
 		}
 
 		public static T CreateObject<T>(string name)

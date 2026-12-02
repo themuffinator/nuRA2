@@ -40,6 +40,7 @@ namespace OpenRA
 		static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(5);
 		static readonly Timer Timer;
 		static readonly Thread Thread;
+		static int disposed;
 
 		static Log()
 		{
@@ -58,17 +59,36 @@ namespace OpenRA
 
 		static void FlushToDisk(object state)
 		{
+			if (Volatile.Read(ref disposed) != 0)
+				return;
+
 			FlushToDisk();
 
 			var token = (CancellationToken)state;
-			if (!token.IsCancellationRequested)
-				Timer.Change(FlushInterval, Timeout.InfiniteTimeSpan);
+			if (!token.IsCancellationRequested && Volatile.Read(ref disposed) == 0)
+			{
+				try
+				{
+					Timer.Change(FlushInterval, Timeout.InfiniteTimeSpan);
+				}
+				catch (ObjectDisposedException)
+				{
+				}
+			}
 		}
 
 		static void FlushToDisk()
 		{
 			foreach (var (_, channel) in Channels)
-				channel.Writer?.Flush();
+			{
+				try
+				{
+					channel.Writer?.Flush();
+				}
+				catch (ObjectDisposedException)
+				{
+				}
+			}
 		}
 
 		static void DoWork(object obj)
@@ -76,12 +96,16 @@ namespace OpenRA
 			var token = (CancellationToken)obj;
 			var reader = Channel.Reader;
 
-			while (!token.IsCancellationRequested)
+			try
 			{
-				while (reader.TryRead(out var item))
-					WriteValue(item);
-
-				Thread.Sleep(1);
+				while (reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult())
+				{
+					while (reader.TryRead(out var item))
+						WriteValue(item);
+				}
+			}
+			catch (OperationCanceledException)
+			{
 			}
 
 			while (reader.TryRead(out var item))
@@ -92,17 +116,25 @@ namespace OpenRA
 
 		static void WriteValue(ChannelData item)
 		{
-			var channel = GetChannel(item.Channel);
+			if (!Channels.TryGetValue(item.Channel, out var channel))
+				return;
+
 			var writer = channel.Writer;
 			if (writer == null)
 				return;
 
-			if (!channel.IsTimestamped)
-				writer.WriteLine(item.Text);
-			else
+			try
 			{
-				var timestamp = DateTime.Now.ToString(Game.Settings.Server.TimestampFormat, CultureInfo.CurrentCulture);
-				writer.WriteLine("[{0}] {1}", timestamp, item.Text);
+				if (!channel.IsTimestamped)
+					writer.WriteLine(item.Text);
+				else
+				{
+					var timestamp = DateTime.Now.ToString(Game.Settings.Server.TimestampFormat, CultureInfo.CurrentCulture);
+					writer.WriteLine("[{0}] {1}", timestamp, item.Text);
+				}
+			}
+			catch (Exception)
+			{
 			}
 		}
 
@@ -115,14 +147,6 @@ namespace OpenRA
 				yield return Path.Combine(path, i > 0 ? $"{baseFilename}.{i}" : baseFilename);
 
 			throw new ApplicationException($"Error creating log file \"{baseFilename}\"");
-		}
-
-		static ChannelInfo GetChannel(string channelName)
-		{
-			if (!Channels.TryGetValue(channelName, out var info))
-				throw new ArgumentException("Tried logging to non-existent channel " + channelName, nameof(channelName));
-
-			return info;
 		}
 
 		public static void AddChannel(string channelName, string baseFilename, bool isTimestamped = false)
@@ -169,9 +193,19 @@ namespace OpenRA
 
 		public static void Dispose()
 		{
+			if (Interlocked.Exchange(ref disposed, 1) != 0)
+				return;
+
+			ChannelWriter.TryComplete();
 			CancellationToken.Cancel();
 			Timer.Dispose();
-			Thread.Join();
+			Thread.Join(2000);
+
+			foreach (var (_, channel) in Channels)
+				channel.Writer?.Dispose();
+
+			Channels.Clear();
+			CancellationToken.Dispose();
 		}
 	}
 }

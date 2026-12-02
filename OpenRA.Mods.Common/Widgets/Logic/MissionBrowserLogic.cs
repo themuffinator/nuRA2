@@ -211,8 +211,14 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			new Thread(() =>
 			{
 				foreach (var p in allPreviews)
+				{
+					if (disposed)
+						return;
+
 					p.GetMinimap();
-			}).Start();
+				}
+			})
+			{ IsBackground = true, Name = "MissionBrowserPreviewPreload" }.Start();
 
 			var startButton = widget.Get<ButtonWidget>("STARTGAME_BUTTON");
 			startButton.OnClick = () => StartMissionClicked(onExit);
@@ -246,7 +252,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			onStart();
 		}
 
-		bool disposed;
+		volatile bool disposed;
 		protected override void Dispose(bool disposing)
 		{
 			if (disposing && !disposed)
@@ -290,6 +296,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			new Thread(() =>
 			{
+				if (disposed)
+					return;
+
 				var missionData = preview.WorldActorInfo.TraitInfoOrDefault<MissionDataInfo>();
 				if (missionData != null)
 				{
@@ -313,7 +322,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 						}
 					});
 				}
-			}).Start();
+			})
+			{ IsBackground = true, Name = "MissionBrowserSelectMap" }.Start();
 
 			startBriefingVideoButton.IsVisible = () => briefingVideoVisible && playingVideo != PlayingVideo.Briefing;
 			startBriefingVideoButton.OnClick = () => PlayVideo(videoPlayer, briefingVideo, PlayingVideo.Briefing);

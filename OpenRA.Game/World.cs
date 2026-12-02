@@ -621,6 +621,9 @@ namespace OpenRA
 
 		public void Dispose()
 		{
+			if (Disposing)
+				return;
+
 			Disposing = true;
 
 			OrderGenerator?.Deactivate();

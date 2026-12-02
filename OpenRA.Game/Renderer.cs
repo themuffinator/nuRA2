@@ -551,9 +551,13 @@ namespace OpenRA
 			Window.ReleaseWindowMouseFocus();
 		}
 
+		int pendingScreenshots;
+		readonly ManualResetEventSlim screenshotsIdle = new(true);
+		bool disposed;
+
 		public void SaveScreenshot(string path)
 		{
-			if (screenBuffer == null || screenSprite == null)
+			if (disposed || screenBuffer == null || screenSprite == null)
 				return;
 
 			// Pull the data from the Texture directly to prevent the sheet from buffering it
@@ -563,6 +567,9 @@ namespace OpenRA
 			var destHeight = -screenSprite.Bounds.Height;
 			if (destWidth <= 0 || destHeight <= 0)
 				return;
+
+			Interlocked.Increment(ref pendingScreenshots);
+			screenshotsIdle.Reset();
 
 			ThreadPool.QueueUserWorkItem(_ =>
 			{
@@ -579,11 +586,24 @@ namespace OpenRA
 				{
 					Log.Write("debug", $"Failed to save screenshot '{path}': {ex}");
 				}
+				finally
+				{
+					if (Interlocked.Decrement(ref pendingScreenshots) == 0)
+						screenshotsIdle.Set();
+				}
 			});
 		}
 
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
+
+			screenshotsIdle.Wait(2000);
+			screenshotsIdle.Dispose();
+
 			if (windowScaleChangedHandler != null)
 			{
 				Window.OnWindowScaleChanged -= windowScaleChangedHandler;
@@ -592,14 +612,14 @@ namespace OpenRA
 
 			worldBuffer?.Dispose();
 			screenBuffer?.Dispose();
-			bufferSnapshot.Dispose();
-			tempVertexBuffer.Dispose();
-			quadIndexBuffer.Dispose();
+			bufferSnapshot?.Dispose();
+			tempVertexBuffer?.Dispose();
+			quadIndexBuffer?.Dispose();
 			fontSheetBuilder?.Dispose();
 			if (Fonts != null)
 				foreach (var font in Fonts.Values)
 					font.Dispose();
-			Window.Dispose();
+			Window?.Dispose();
 		}
 
 		public void SetVSyncEnabled(bool enabled)

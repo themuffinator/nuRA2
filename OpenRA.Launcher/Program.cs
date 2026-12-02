@@ -46,6 +46,17 @@ namespace OpenRA.Launcher
 		{
 			args = ApplyNuRA2Defaults(args);
 
+			var cancelRequested = false;
+			Console.CancelKeyPress += (_, e) =>
+			{
+				if (!cancelRequested)
+				{
+					cancelRequested = true;
+					e.Cancel = true;
+					Game.Exit();
+				}
+			};
+
 			if (Debugger.IsAttached || args.Contains("--just-die"))
 			{
 				try

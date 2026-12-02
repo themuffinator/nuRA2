@@ -146,6 +146,8 @@ namespace OpenRA.Server
 		volatile ServerState internalState = ServerState.WaitingPlayers;
 
 		readonly BlockingCollection<IServerEvent> events = [];
+		readonly CancellationTokenSource shutdownCts = new();
+		readonly Thread serverThread;
 
 		ReplayRecorder recorder;
 		GameInformation gameInfo;
@@ -181,6 +183,35 @@ namespace OpenRA.Server
 		public void Shutdown()
 		{
 			State = ServerState.ShuttingDown;
+			try
+			{
+				shutdownCts.Cancel();
+			}
+			catch (ObjectDisposedException)
+			{
+			}
+
+			lock (listeners)
+			{
+				foreach (var listener in listeners)
+				{
+					try
+					{
+						listener.Stop();
+					}
+					catch (SocketException)
+					{
+					}
+					catch (ObjectDisposedException)
+					{
+					}
+				}
+			}
+		}
+
+		public bool WaitForShutdown(int timeoutMilliseconds)
+		{
+			return serverThread == null || serverThread.Join(timeoutMilliseconds);
 		}
 
 		public void EndGame()
@@ -256,7 +287,8 @@ namespace OpenRA.Server
 					}
 
 					listener.Start();
-					listeners.Add(listener);
+					lock (listeners)
+						listeners.Add(listener);
 
 					new Thread(() =>
 					{
@@ -264,12 +296,35 @@ namespace OpenRA.Server
 						{
 							if (State != ServerState.WaitingPlayers)
 							{
-								listener.Stop();
+								try
+								{
+									listener.Stop();
+								}
+								catch (SocketException)
+								{
+								}
+								catch (ObjectDisposedException)
+								{
+								}
+
 								return;
 							}
 
 							// Use a 1s timeout so we can stop listening once the game starts
-							if (listener.Server.Poll(1000000, SelectMode.SelectRead))
+							bool hasPendingConnection;
+							try
+							{
+								hasPendingConnection = listener.Server.Poll(1000000, SelectMode.SelectRead);
+							}
+							catch (Exception ex) when (ex is ObjectDisposedException || ex is SocketException)
+							{
+								if (State != ServerState.WaitingPlayers)
+									return;
+
+								continue;
+							}
+
+							if (hasPendingConnection)
 							{
 								try
 								{
@@ -345,61 +400,92 @@ namespace OpenRA.Server
 				RecordFakeHandshake();
 			}
 
-			new Thread(_ =>
+			serverThread = new Thread(_ =>
 			{
-				// Note: at least one of these is required to set the initial LobbyInfo.Map and MapStatus
-				foreach (var t in serverTraits.WithInterface<INotifyServerStart>())
-					t.ServerStarted(this);
-
-				Log.Write("server", $"Initial mod: {ModData.Manifest.Id}");
-				Log.Write("server", $"Initial map: {LobbyInfo.GlobalSettings.Map}");
-
-				while (true)
+				try
 				{
-					if (State != ServerState.ShuttingDown)
+					// Note: at least one of these is required to set the initial LobbyInfo.Map and MapStatus
+					foreach (var t in serverTraits.WithInterface<INotifyServerStart>())
+						t.ServerStarted(this);
+
+					Log.Write("server", $"Initial mod: {ModData.Manifest.Id}");
+					Log.Write("server", $"Initial map: {LobbyInfo.GlobalSettings.Map}");
+
+					while (true)
 					{
-						if (events.TryTake(out var e, 1000))
-							e.Invoke(this);
-
-						// PERF: Dedicated servers need to drain the action queue to remove references blocking the GC from cleaning up disposed objects.
-						if (Type == ServerType.Dedicated)
-							Game.PerformDelayedActions();
-
-						foreach (var t in serverTraits.WithInterface<ITick>())
-							t.Tick(this);
-
-						if (State == ServerState.GameStarted)
+						if (State != ServerState.ShuttingDown)
 						{
-							foreach (var (playerIndex, scale) in orderBuffer.GetTickScales())
+							try
 							{
-								var frame = CreateTickScaleFrame(scale);
-								var con = Conns.SingleOrDefault(c => c.PlayerIndex == playerIndex);
+								if (events.TryTake(out var e, 1000, shutdownCts.Token))
+									e.Invoke(this);
+							}
+							catch (OperationCanceledException)
+							{
+							}
 
-								if (con != null && con.Validated)
-									DispatchFrameToClient(con, playerIndex, frame);
+							// PERF: Dedicated servers need to drain the action queue to remove references blocking the GC from cleaning up disposed objects.
+							if (Type == ServerType.Dedicated)
+								Game.PerformDelayedActions();
+
+							foreach (var t in serverTraits.WithInterface<ITick>())
+								t.Tick(this);
+
+							if (State == ServerState.GameStarted)
+							{
+								foreach (var (playerIndex, scale) in orderBuffer.GetTickScales())
+								{
+									var frame = CreateTickScaleFrame(scale);
+									var con = Conns.SingleOrDefault(c => c.PlayerIndex == playerIndex);
+
+									if (con != null && con.Validated)
+										DispatchFrameToClient(con, playerIndex, frame);
+								}
+							}
+						}
+
+						if (State == ServerState.ShuttingDown)
+						{
+							EndGame();
+							if (IsMultiplayer)
+								Nat.TryRemovePortForward();
+							break;
+						}
+					}
+
+					foreach (var t in serverTraits.WithInterface<INotifyServerShutdown>())
+						t.ServerShutdown(this);
+
+					// Make sure to immediately close connections after the server is shutdown, we don't want to keep clients waiting
+					foreach (var c in Conns)
+						c.Dispose();
+
+					Conns.Clear();
+				}
+				finally
+				{
+					lock (listeners)
+					{
+						foreach (var listener in listeners)
+						{
+							try
+							{
+								listener.Stop();
+							}
+							catch (SocketException)
+							{
+							}
+							catch (ObjectDisposedException)
+							{
 							}
 						}
 					}
 
-					if (State == ServerState.ShuttingDown)
-					{
-						EndGame();
-						if (IsMultiplayer)
-							Nat.TryRemovePortForward();
-						break;
-					}
+					shutdownCts.Dispose();
 				}
-
-				foreach (var t in serverTraits.WithInterface<INotifyServerShutdown>())
-					t.ServerShutdown(this);
-
-				// Make sure to immediately close connections after the server is shutdown, we don't want to keep clients waiting
-				foreach (var c in Conns)
-					c.Dispose();
-
-				Conns.Clear();
 			})
-			{ IsBackground = true, Name = "ServerThread" }.Start();
+			{ IsBackground = true, Name = "ServerThread" };
+			serverThread.Start();
 		}
 
 		int nextPlayerIndex;
