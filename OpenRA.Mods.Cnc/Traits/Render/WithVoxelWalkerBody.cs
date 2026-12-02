@@ -79,11 +79,11 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 				|| movement.CurrentMovementTypes.HasMovementType(MovementType.Turn))
 				tick++;
 
-			if (tick < Info.TickRate)
+			if (frames <= 1 || tick < Info.TickRate)
 				return;
 
 			tick = 0;
-			if (++frame == frames)
+			if (++frame >= frames)
 				frame = 0;
 		}
 

@@ -56,11 +56,11 @@ namespace OpenRA.Mods.Common.Traits
 
 			delay = info.Delay;
 
-			if (self.World.SharedRandom.Next(100) > info.Probability)
+			if (info.Probability <= 0 || self.World.SharedRandom.Next(100) >= info.Probability)
 				return;
 
 			var actorsInRange = self.World.FindActorsInCircle(self.CenterPosition, info.Range)
-				.Where(a => a.TraitOrDefault<SpreadsCondition>() != null);
+				.Where(a => a != self && !a.IsDead && !a.Disposed && a.TraitOrDefault<SpreadsCondition>() != null);
 
 			var target = actorsInRange.RandomOrDefault(self.World.SharedRandom);
 			target?.GrantCondition(info.SpreadCondition);

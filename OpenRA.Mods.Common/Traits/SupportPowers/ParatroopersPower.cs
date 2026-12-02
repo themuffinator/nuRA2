@@ -90,7 +90,10 @@ namespace OpenRA.Mods.Common.Traits
 			var units = new List<Actor>();
 
 			if (!facing.HasValue)
-				facing = new WAngle(1024 * self.World.SharedRandom.Next(info.QuantizedFacings) / info.QuantizedFacings);
+			{
+				var quantizedFacings = Math.Max(1, info.QuantizedFacings);
+				facing = new WAngle(1024 * self.World.SharedRandom.Next(quantizedFacings) / quantizedFacings);
+			}
 
 			var utLower = info.UnitType.ToLowerInvariant();
 			if (!self.World.Map.Rules.Actors.TryGetValue(utLower, out var unitType))
@@ -104,16 +107,23 @@ namespace OpenRA.Mods.Common.Traits
 			var finishEdge = target + (self.World.Map.DistanceToEdge(target, delta) + info.Cordon).Length * delta / 1024;
 
 			Actor camera = null;
+			var cameraScheduled = false;
+			var cameraCancelled = false;
 			Beacon beacon = null;
 			var aircraftInRange = new Dictionary<Actor, bool>();
 
 			void OnEnterRange(Actor a)
 			{
 				// Spawn a camera and remove the beacon when the first plane enters the target area
-				if (info.CameraActor != null && camera == null && !aircraftInRange.Any(kv => kv.Value))
+				if (info.CameraActor != null && camera == null && !cameraScheduled && !aircraftInRange.Any(kv => kv.Value))
 				{
+					cameraScheduled = true;
+					cameraCancelled = false;
 					self.World.AddFrameEndTask(w =>
 					{
+						if (w.Disposing || cameraCancelled)
+							return;
+
 						camera = w.CreateActor(info.CameraActor,
 						[
 							new LocationInit(self.World.Map.CellContaining(target)),
@@ -141,7 +151,10 @@ namespace OpenRA.Mods.Common.Traits
 
 				// Remove the camera when the final plane leaves the target area
 				if (!aircraftInRange.Any(kv => kv.Value))
+				{
+					cameraCancelled = true;
 					RemoveCamera(camera);
+				}
 			}
 
 			void OnRemovedFromWorld(Actor a)
@@ -153,23 +166,25 @@ namespace OpenRA.Mods.Common.Traits
 				// If at the map's edge, they may be removed from world before leaving.
 				if (aircraftInRange.All(kv => !kv.Key.IsInWorld))
 				{
+					cameraCancelled = true;
 					RemoveCamera(camera);
 					RemoveBeacon(beacon);
 				}
 			}
 
 			// Create the actors immediately so they can be returned
-			for (var i = -info.SquadSize / 2; i <= info.SquadSize / 2; i++)
+			var squadSize = Math.Max(0, info.SquadSize);
+			for (var i = -squadSize / 2; i <= squadSize / 2; i++)
 			{
 				// Even-sized squads skip the lead plane
-				if (i == 0 && (info.SquadSize & 1) == 0)
+				if (i == 0 && (squadSize & 1) == 0)
 					continue;
 
 				// Includes the 90 degree rotation between body and world coordinates
 				var so = info.SquadOffset;
 				var spawnOffset = new WVec(i * so.Y, -Math.Abs(i) * so.X, 0).Rotate(dropRotation);
 
-				aircraft.Add(self.World.CreateActor(false, info.UnitType,
+				aircraft.Add(self.World.CreateActor(false, utLower,
 				[
 					new CenterPositionInit(startEdge + spawnOffset),
 					new OwnerInit(self.Owner),
@@ -191,13 +206,13 @@ namespace OpenRA.Mods.Common.Traits
 
 				Actor distanceTestActor = null;
 
-				var passengersPerPlane = (info.DropItems.Length + info.SquadSize - 1) / info.SquadSize;
+				var passengersPerPlane = squadSize > 0 ? (info.DropItems.Length + squadSize - 1) / squadSize : 0;
 				var added = 0;
 				var j = 0;
-				for (var i = -info.SquadSize / 2; i <= info.SquadSize / 2; i++)
+				for (var i = -squadSize / 2; i <= squadSize / 2; i++)
 				{
 					// Even-sized squads skip the lead plane
-					if (i == 0 && (info.SquadSize & 1) == 0)
+					if (i == 0 && (squadSize & 1) == 0)
 						continue;
 
 					// Includes the 90 degree rotation between body and world coordinates
@@ -216,6 +231,9 @@ namespace OpenRA.Mods.Common.Traits
 					var cargo = a.Trait<Cargo>();
 					foreach (var unit in units.Skip(added).Take(passengersPerPlane))
 					{
+						if (!cargo.CanLoad(unit))
+							break;
+
 						cargo.Load(a, unit);
 						added++;
 					}
@@ -231,7 +249,7 @@ namespace OpenRA.Mods.Common.Traits
 				for (var i = added; i < units.Count; i++)
 					units[i].Dispose();
 
-				if (Info.DisplayBeacon)
+				if (Info.DisplayBeacon && distanceTestActor != null)
 				{
 					var distance = (target - startEdge).HorizontalLength;
 
@@ -247,7 +265,7 @@ namespace OpenRA.Mods.Common.Traits
 						Info.ArrowSequence,
 						Info.CircleSequence,
 						Info.ClockSequence,
-						() => 1 - ((distanceTestActor.CenterPosition - target).HorizontalLength - info.BeaconDistanceOffset.Length) * 1f / distance,
+						() => distance > 0 ? 1 - ((distanceTestActor.CenterPosition - target).HorizontalLength - info.BeaconDistanceOffset.Length) * 1f / distance : 1f,
 						Info.BeaconDelay);
 
 					w.Add(beacon);

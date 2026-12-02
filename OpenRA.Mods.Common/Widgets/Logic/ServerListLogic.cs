@@ -139,8 +139,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		SearchStatus searchStatus = SearchStatus.Fetching;
 
-		bool activeQuery;
-		IEnumerable<BeaconLocation> lanGameLocations;
+		volatile bool activeQuery;
+		volatile IEnumerable<BeaconLocation> lanGameLocations;
 
 		readonly CachedTransform<int, string> players;
 		readonly CachedTransform<int, string> bots;
@@ -457,6 +457,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (activeQuery)
 				return;
 
+			activeQuery = true;
 			searchStatus = SearchStatus.Fetching;
 
 			var queryRemote = !lanOnly && !string.IsNullOrEmpty(services.ServerList);
@@ -473,82 +474,99 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			Task.Run(async () =>
 			{
 				List<GameServer> games = queryRemote ? null : [];
-				activeQuery = true;
-
-				if (queryRemote)
+				try
 				{
-					try
+					if (queryRemote)
 					{
-						var client = HttpClientFactory.Create();
-						var httpResponseMessage = await client.GetAsync(queryURL);
-						var result = await httpResponseMessage.Content.ReadAsStreamAsync();
-
-						var yaml = MiniYaml.FromStream(result, queryURL);
-						games = [];
-						foreach (var node in yaml)
+						try
 						{
-							try
+							var client = HttpClientFactory.Create();
+							using (var httpResponseMessage = await client.GetAsync(queryURL))
+							await using (var result = await httpResponseMessage.Content.ReadAsStreamAsync())
 							{
-								var gs = new GameServer(node.Value);
-								if (gs.Address != null)
-									games.Add(gs);
-							}
-							catch
-							{
-								// Ignore any invalid games advertised.
+								var yaml = MiniYaml.FromStream(result, queryURL);
+								games = [];
+								foreach (var node in yaml)
+								{
+									try
+									{
+										var gs = new GameServer(node.Value);
+										if (gs.Address != null)
+											games.Add(gs);
+									}
+									catch
+									{
+										// Ignore any invalid games advertised.
+									}
+								}
 							}
 						}
-					}
-					catch (Exception e)
-					{
-						searchStatus = SearchStatus.Failed;
-						Log.Write("debug", $"Failed to query server list with exception: {e}");
-					}
-				}
-
-				var lanGames = new List<GameServer>();
-				var stringPool = new HashSet<string>(); // Reuse common strings in YAML
-				foreach (var bl in lanGameLocations)
-				{
-					try
-					{
-						if (string.IsNullOrEmpty(bl.Data))
-							continue;
-
-						var game = new MiniYamlBuilder(MiniYaml.FromString(
-							bl.Data, $"BeaconLocation_{bl.Address}_{bl.LastAdvertised:s}", stringPool: stringPool).First().Value);
-						var idNode = game.NodeWithKeyOrDefault("Id");
-
-						// Skip beacons created by this instance and replace Id by expected int value
-						if (idNode != null && idNode.Value.Value != Platform.SessionGUID.ToString())
+						catch (Exception e)
 						{
-							idNode.Value.Value = "-1";
-
-							// Rewrite the server address with the correct IP
-							var addressNode = game.NodeWithKeyOrDefault("Address");
-							if (addressNode != null)
-								addressNode.Value.Value = bl.Address.ToString().Split(':')[0] + ":" + addressNode.Value.Value.Split(':')[1];
-
-							game.Nodes.Add(new MiniYamlNodeBuilder("Location", "Local Network"));
-
-							lanGames.Add(new GameServer(game.Build()));
+							searchStatus = SearchStatus.Failed;
+							Log.Write("debug", $"Failed to query server list with exception: {e}");
 						}
 					}
-					catch
+
+					var lanGames = new List<GameServer>();
+					var stringPool = new HashSet<string>(); // Reuse common strings in YAML
+					foreach (var bl in lanGameLocations)
 					{
-						// Ignore any invalid LAN games advertised.
+						try
+						{
+							if (string.IsNullOrEmpty(bl.Data))
+								continue;
+
+							var game = new MiniYamlBuilder(MiniYaml.FromString(
+								bl.Data, $"BeaconLocation_{bl.Address}_{bl.LastAdvertised:s}", stringPool: stringPool).First().Value);
+							var idNode = game.NodeWithKeyOrDefault("Id");
+
+							// Skip beacons created by this instance and replace Id by expected int value
+							if (idNode != null && idNode.Value.Value != Platform.SessionGUID.ToString())
+							{
+								idNode.Value.Value = "-1";
+
+								// Rewrite the server address with the correct IP (supporting both IPv4 and IPv6)
+								var addressNode = game.NodeWithKeyOrDefault("Address");
+								if (addressNode != null && !string.IsNullOrEmpty(addressNode.Value.Value))
+								{
+									var lastColon = addressNode.Value.Value.LastIndexOf(':');
+									if (lastColon >= 0 && lastColon + 1 < addressNode.Value.Value.Length)
+									{
+										var port = addressNode.Value.Value[(lastColon + 1)..];
+										var ip = bl.Address.Address;
+										var host = ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{ip}]" : ip.ToString();
+										addressNode.Value.Value = $"{host}:{port}";
+									}
+								}
+
+								game.Nodes.Add(new MiniYamlNodeBuilder("Location", "Local Network"));
+
+								lanGames.Add(new GameServer(game.Build()));
+							}
+						}
+						catch
+						{
+							// Ignore any invalid LAN games advertised.
+						}
 					}
+
+					var groupedLanGames = lanGames.GroupBy(gs => gs.Address).Select(g => g.Last());
+					if (games != null)
+						games.AddRange(groupedLanGames);
+					else if (groupedLanGames.Any())
+						games = groupedLanGames.ToList();
+
+					Game.RunAfterTick(() =>
+					{
+						if (!disposed)
+							RefreshServerListInner(games);
+					});
 				}
-
-				var groupedLanGames = lanGames.GroupBy(gs => gs.Address).Select(g => g.Last());
-				if (games != null)
-					games.AddRange(groupedLanGames);
-				else if (groupedLanGames.Any())
-					games = groupedLanGames.ToList();
-
-				Game.RunAfterTick(() => RefreshServerListInner(games));
-
-				activeQuery = false;
+				finally
+				{
+					activeQuery = false;
+				}
 			});
 		}
 
@@ -575,9 +593,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (server != null && mapPreview != null)
 			{
 				var spawns = currentMap.SpawnPoints;
-				var occupants = server.Clients
-					.Where(c => (c.SpawnPoint - 1 >= 0) && (c.SpawnPoint - 1 < spawns.Length))
-					.ToDictionary(c => c.SpawnPoint, c => new SpawnOccupant(c, server.Mod != modData.Manifest.Id));
+				var occupants = new Dictionary<int, SpawnOccupant>();
+				foreach (var c in server.Clients)
+					if (c.SpawnPoint - 1 >= 0 && c.SpawnPoint - 1 < spawns.Length)
+						occupants[c.SpawnPoint] = new SpawnOccupant(c, server.Mod != modData.Manifest.Id);
 
 				mapPreview.SpawnOccupants = () => occupants;
 				mapPreview.DisabledSpawnPoints = () => server.DisabledSpawnPoints;
@@ -591,7 +610,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				return;
 			}
 
-			if (joinButton != null)
+			if (joinButton != null && clientContainer != null)
 				joinButton.Bounds.Y = clientContainer.Bounds.Bottom;
 
 			if (clientList == null)

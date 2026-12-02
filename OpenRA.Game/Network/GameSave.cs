@@ -75,7 +75,7 @@ namespace OpenRA.Network
 		}
 	}
 
-	public class GameSave
+	public class GameSave : IDisposable
 	{
 		public const int EOFMarker = -2;
 		public const int MetadataMarker = -1;
@@ -209,16 +209,21 @@ namespace OpenRA.Network
 		public void DispatchOrders(Connection conn, int frame, byte[] data)
 		{
 			// Sync packet - we only care about the last value
-			if (data.Length > 0 && data[0] == (byte)OrderType.SyncHash && frame > LastSyncFrame)
+			if (data.Length > 0 && data[0] == (byte)OrderType.SyncHash)
 			{
-				if (data.Length != Order.SyncHashOrderLength)
+				if (frame > LastSyncFrame)
 				{
-					Log.Write("debug", $"Dropped sync order with length {data.Length}. Expected length {Order.SyncHashOrderLength}.");
-					return;
+					if (data.Length != Order.SyncHashOrderLength)
+					{
+						Log.Write("debug", $"Dropped sync order with length {data.Length}. Expected length {Order.SyncHashOrderLength}.");
+						return;
+					}
+
+					LastSyncFrame = frame;
+					lastSyncPacket = data;
 				}
 
-				LastSyncFrame = frame;
-				lastSyncPacket = data;
+				return;
 			}
 
 			if (frame <= LastOrdersFrame)
@@ -317,42 +322,78 @@ namespace OpenRA.Network
 			// - File offset of metadata start marker
 			// - File offset of custom trait data
 			// - Metadata end marker
-			using (var file = File.Create(path))
+			if (ordersStream.Length > int.MaxValue)
+				throw new InvalidDataException($"Saved orders stream exceeds maximum supported length ({ordersStream.Length} bytes).");
+
+			var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+			var previousPos = ordersStream.Position;
+			try
 			{
-				ordersStream.Seek(0, SeekOrigin.Begin);
-				ordersStream.CopyTo(file);
-				file.Write(MetadataMarker);
-				file.Write(LastOrdersFrame);
-				file.Write(LastSyncFrame);
-				file.Write(lastSyncPacket, 0, Order.SyncHashOrderLength);
+				using (var file = File.Create(tempPath))
+				{
+					ordersStream.Seek(0, SeekOrigin.Begin);
+					ordersStream.CopyTo(file);
+					file.Write(MetadataMarker);
+					file.Write(LastOrdersFrame);
+					file.Write(LastSyncFrame);
+					file.Write(lastSyncPacket, 0, Order.SyncHashOrderLength);
 
-				var globalSettingsNodes = new List<MiniYamlNode>() { GlobalSettings.Serialize() };
-				file.WriteLengthPrefixedString(Encoding.UTF8, globalSettingsNodes.WriteToString());
+					var globalSettingsNodes = new List<MiniYamlNode>() { GlobalSettings.Serialize() };
+					file.WriteLengthPrefixedString(Encoding.UTF8, globalSettingsNodes.WriteToString());
 
-				var slotNodes = Slots
-					.Select(s => s.Value.Serialize())
-					.ToList();
-				file.WriteLengthPrefixedString(Encoding.UTF8, slotNodes.WriteToString());
+					var slotNodes = Slots
+						.Select(s => s.Value.Serialize())
+						.ToList();
+					file.WriteLengthPrefixedString(Encoding.UTF8, slotNodes.WriteToString());
 
-				var slotClientNodes = SlotClients
-					.Select(s => s.Value.Serialize(s.Key))
-					.ToList();
-				file.WriteLengthPrefixedString(Encoding.UTF8, slotClientNodes.WriteToString());
+					var slotClientNodes = SlotClients
+						.Select(s => s.Value.Serialize(s.Key))
+						.ToList();
+					file.WriteLengthPrefixedString(Encoding.UTF8, slotClientNodes.WriteToString());
 
-				file.WriteLengthPrefixedString(Encoding.UTF8, MapGenerationArgs?.Serialize().WriteToString() ?? string.Empty);
+					file.WriteLengthPrefixedString(Encoding.UTF8, MapGenerationArgs?.Serialize().WriteToString() ?? string.Empty);
 
-				var traitDataOffset = file.Length;
-				file.Write(TraitDataMarker);
+					var traitDataOffset = file.Length;
+					if (traitDataOffset > int.MaxValue)
+						throw new InvalidDataException($"Saved trait data offset exceeds maximum supported length ({traitDataOffset} bytes).");
 
-				var traitDataNodes = TraitData
-					.Select(kv => new MiniYamlNode(kv.Key.ToStringInvariant(), kv.Value))
-					.ToList();
-				file.WriteLengthPrefixedString(Encoding.UTF8, traitDataNodes.WriteToString());
+					file.Write(TraitDataMarker);
 
-				file.Write((int)ordersStream.Length);
-				file.Write((int)traitDataOffset);
-				file.Write(EOFMarker);
+					var traitDataNodes = TraitData
+						.Select(kv => new MiniYamlNode(kv.Key.ToStringInvariant(), kv.Value))
+						.ToList();
+					file.WriteLengthPrefixedString(Encoding.UTF8, traitDataNodes.WriteToString());
+
+					file.Write((int)ordersStream.Length);
+					file.Write((int)traitDataOffset);
+					file.Write(EOFMarker);
+				}
+
+				File.Move(tempPath, path, true);
 			}
+			catch
+			{
+				try
+				{
+					if (File.Exists(tempPath))
+						File.Delete(tempPath);
+				}
+				catch
+				{
+				}
+
+				throw;
+			}
+			finally
+			{
+				ordersStream.Position = previousPos;
+			}
+		}
+
+		public void Dispose()
+		{
+			ordersStream.Dispose();
+			GC.SuppressFinalize(this);
 		}
 	}
 }

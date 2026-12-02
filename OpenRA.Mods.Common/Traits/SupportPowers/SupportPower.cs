@@ -218,12 +218,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual void Activate(Actor self, Order order, SupportPowerManager manager)
 		{
-			if (Info.DisplayRadarPing && manager.RadarPings != null)
+			var radarPings = manager?.RadarPings?.Value;
+			if (Info.DisplayRadarPing && radarPings != null && order.Target.Type != TargetType.Invalid)
 			{
-				ping = manager.RadarPings.Value.Add(
-					() => order.Player.IsAlliedWith(self.World.RenderPlayer),
+				var player = order.Player ?? self.Owner;
+				ping = radarPings.Add(
+					() => player.IsAlliedWith(self.World.RenderPlayer),
 					order.Target.CenterPosition,
-					order.Player.Color,
+					player.Color,
 					Info.RadarPingDuration);
 			}
 

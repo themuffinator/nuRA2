@@ -89,6 +89,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly Actor self;
 		readonly IOrderTargeter[] orders;
 		readonly List<Actor> occupants = [];
+		readonly Queue<Player> expectedOwners = new();
 		IHealth health;
 		INotifyGarrisonChanged[] notifyGarrisonChanged;
 		TintedCellsLayer radiationLayer;
@@ -224,8 +225,9 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				originalOwner ??= self.Owner;
 				occupantOwner = unit.Owner;
-				if ((pendingOwner ?? self.Owner) != unit.Owner)
+				if (originalOwner.NonCombatant && (pendingOwner ?? self.Owner) != unit.Owner)
 				{
+					expectedOwners.Enqueue(unit.Owner);
 					pendingOwner = unit.Owner;
 					self.ChangeOwner(unit.Owner);
 				}
@@ -354,8 +356,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.CancelActivity();
 
-			if (!self.World.Disposing && !self.IsDead && !self.Disposed && originalOwner != null && (pendingOwner ?? self.Owner) != originalOwner)
+			if (!self.World.Disposing && !self.IsDead && !self.Disposed && originalOwner != null
+				&& originalOwner.NonCombatant && (pendingOwner ?? self.Owner) != originalOwner)
 			{
+				expectedOwners.Enqueue(originalOwner);
 				pendingOwner = originalOwner;
 				self.ChangeOwner(originalOwner);
 			}
@@ -452,8 +456,16 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
-			if (pendingOwner == newOwner)
-				pendingOwner = null;
+			if (expectedOwners.Count > 0 && expectedOwners.Peek() == newOwner)
+			{
+				expectedOwners.Dequeue();
+				if (expectedOwners.Count == 0)
+					pendingOwner = null;
+				return;
+			}
+
+			expectedOwners.Clear();
+			pendingOwner = null;
 
 			if (occupants.Count == 0)
 				return;
@@ -464,6 +476,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
+			expectedOwners.Clear();
+			pendingOwner = null;
 			if (occupants.Count == 0)
 				return;
 

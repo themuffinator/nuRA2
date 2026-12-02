@@ -131,12 +131,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				}
 
 				var buildTime = tooltipIcon.ProductionQueue?.GetBuildTime(actor, buildable) ?? 0;
-				var timeModifier = pm != null && pm.PowerState != PowerState.Normal ? tooltipIcon.ProductionQueue.Info.LowPowerModifier : 100;
+				var lowPowerModifier = tooltipIcon.ProductionQueue?.Info.LowPowerModifier ?? 100;
+				var timeModifier = pm != null && pm.PowerState != PowerState.Normal ? lowPowerModifier : 100;
 
 				var timeText = formatBuildTime.Update(buildTime * timeModifier / 100);
 				timeLabel.GetText = () => timeText;
 				timeLabel.TextColor =
-					(pm != null && pm.PowerState != PowerState.Normal && tooltipIcon.ProductionQueue.Info.LowPowerModifier > 100)
+					(pm != null && pm.PowerState != PowerState.Normal && lowPowerModifier > 100)
 						? Color.Red
 						: Color.White;
 				var timeSize = font.Measure(timeText);

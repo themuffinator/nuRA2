@@ -418,7 +418,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 		void RemoveShellmapUI()
 		{
-			rootMenu.Parent.RemoveChild(rootMenu);
+			rootMenu.Parent?.RemoveChild(rootMenu);
 		}
 
 		void StartSkirmishGame()

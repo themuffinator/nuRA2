@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
@@ -54,16 +53,30 @@ namespace OpenRA.Mods.Common.Traits.Render
 			if (IsTraitDisabled)
 				return r;
 
-			var renderables = r.ToList();
-			var height = self.World.Map.DistanceAboveTerrain(self.CenterPosition).Length;
-			var shadowSprites = renderables.Where(s => !s.IsDecoration && s is IModifyableRenderable)
-				.Select(ma => ((IModifyableRenderable)ma).WithTint(shadowColor, ((IModifyableRenderable)ma).TintModifiers | TintModifiers.ReplaceColor)
-					.WithAlpha(shadowAlpha)
-					.OffsetBy(info.Offset - new WVec(0, 0, height))
-					.WithZOffset(ma.ZOffset + height + info.ZOffset)
-					.AsDecoration());
+			var renderables = r as List<IRenderable> ?? [.. r];
+			if (renderables.Count == 0)
+				return renderables;
 
-			return shadowSprites.Concat(renderables);
+			var height = self.World.Map.DistanceAboveTerrain(self.CenterPosition).Length;
+			var shadowOffset = info.Offset - new WVec(0, 0, height);
+			var zShift = height + info.ZOffset;
+
+			var result = new List<IRenderable>(renderables.Count * 2);
+			for (var i = 0; i < renderables.Count; i++)
+			{
+				var s = renderables[i];
+				if (!s.IsDecoration && s is IModifyableRenderable ma)
+				{
+					result.Add(ma.WithTint(shadowColor, ma.TintModifiers | TintModifiers.ReplaceColor)
+						.WithAlpha(shadowAlpha)
+						.OffsetBy(shadowOffset)
+						.WithZOffset(s.ZOffset + zShift)
+						.AsDecoration());
+				}
+			}
+
+			result.AddRange(renderables);
+			return result;
 		}
 
 		IEnumerable<Rectangle> IRenderModifier.ModifyScreenBounds(Actor self, WorldRenderer wr, IEnumerable<Rectangle> bounds)
@@ -71,10 +84,21 @@ namespace OpenRA.Mods.Common.Traits.Render
 			if (IsTraitDisabled)
 				return bounds;
 
-			var boundsList = bounds.ToList();
+			var boundsList = bounds as List<Rectangle> ?? [.. bounds];
+			if (boundsList.Count == 0)
+				return boundsList;
+
 			var height = self.World.Map.DistanceAboveTerrain(self.CenterPosition).Length;
 			var offset = wr.ScreenPxOffset(info.Offset - new WVec(0, 0, height));
-			return boundsList.Concat(boundsList.Select(r => new Rectangle(r.X + offset.X, r.Y + offset.Y, r.Width, r.Height)));
+			var result = new List<Rectangle>(boundsList.Count * 2);
+			result.AddRange(boundsList);
+			for (var i = 0; i < boundsList.Count; i++)
+			{
+				var rect = boundsList[i];
+				result.Add(new Rectangle(rect.X + offset.X, rect.Y + offset.Y, rect.Width, rect.Height));
+			}
+
+			return result;
 		}
 	}
 }

@@ -9,7 +9,7 @@
  */
 #endregion
 
-using System.Linq;
+using System.Collections.Generic;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
@@ -56,31 +56,57 @@ namespace OpenRA.Mods.RA2.Warheads
 			var world = firedBy.World;
 			var primaryTargetActor = args.WeaponTarget.Type == TargetType.Actor ? args.WeaponTarget.Actor : null;
 
-			var candidates = world.FindActorsInCircle(pos, DispersalRange)
-				.Where(a => a != firedBy
-					&& a != primaryTargetActor
-					&& !a.IsDead
-					&& !a.Disposed
-					&& a.IsInWorld
-					&& a.Info.HasTraitInfo<IHealthInfo>()
-					&& IsValidAgainst(a, firedBy))
-				.Select(a => (Actor: a, Shape: a.EnabledTargetablePositions.OfType<HitShape>().FirstOrDefault()))
-				.Where(x => x.Shape != null)
-				.OrderBy(x => (x.Actor.CenterPosition - pos).HorizontalLengthSquared)
-				.ThenBy(x => x.Actor.ActorID)
-				.Take(MaxTargets)
-				.ToList();
+			var candidates = new List<(Actor Actor, HitShape Shape, long DistSq)>();
+			foreach (var a in world.FindActorsInCircle(pos, DispersalRange))
+			{
+				if (a == firedBy || a == primaryTargetActor || a.IsDead || a.Disposed || !a.IsInWorld
+					|| !a.Info.HasTraitInfo<IHealthInfo>() || !IsValidAgainst(a, firedBy))
+					continue;
 
+				HitShape shape = null;
+				foreach (var tp in a.EnabledTargetablePositions)
+				{
+					if (tp is HitShape hs)
+					{
+						shape = hs;
+						break;
+					}
+				}
+
+				if (shape != null)
+					candidates.Add((a, shape, (a.CenterPosition - pos).HorizontalLengthSquared));
+			}
+
+			if (candidates.Count == 0)
+				return;
+
+			candidates.Sort(static (x, y) =>
+			{
+				var cmp = x.DistSq.CompareTo(y.DistSq);
+				return cmp != 0 ? cmp : x.Actor.ActorID.CompareTo(y.Actor.ActorID);
+			});
+
+			var count = candidates.Count < MaxTargets ? candidates.Count : MaxTargets;
 			var color = UsePlayerColor ? firedBy.OwnerColor() : BeamColor;
 
-			foreach (var (victim, shape) in candidates)
+			if (Game.Renderer != null)
 			{
-				var victimPos = victim.CenterPosition;
-				world.AddFrameEndTask(w =>
-					w.Add(new PrismBeamEffect(pos, victimPos, color, BeamWidth, BeamDuration)));
+				var victimPositions = new WPos[count];
+				for (var i = 0; i < count; i++)
+					victimPositions[i] = candidates[i].Actor.CenterPosition;
 
-				InflictDamage(victim, firedBy, shape, args);
+				world.AddFrameEndTask(w =>
+				{
+					if (w.Disposing)
+						return;
+
+					for (var i = 0; i < victimPositions.Length; i++)
+						w.Add(new PrismBeamEffect(pos, victimPositions[i], color, BeamWidth, BeamDuration));
+				});
 			}
+
+			for (var i = 0; i < count; i++)
+				InflictDamage(candidates[i].Actor, firedBy, candidates[i].Shape, args);
 		}
 	}
 }

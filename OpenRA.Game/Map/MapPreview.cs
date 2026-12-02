@@ -449,18 +449,7 @@ namespace OpenRA
 			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null, bool modRulesPreFiltered = false,
 			byte[] preloadedMapYaml = null, HashSet<string> stringPool = null)
 		{
-			try
-			{
-				UpdateFromMap(p, classification, gridType, modDataRules, modRulesPreFiltered, preloadedMapYaml, stringPool);
-			}
-			finally
-			{
-				lock (syncRoot)
-				{
-					parentPackage = parent;
-					package = null;
-				}
-			}
+			UpdateFromMapInternal(p, parent, ownPackage: false, classification, gridType, modDataRules, modRulesPreFiltered, preloadedMapYaml, stringPool);
 		}
 
 		/// <summary>
@@ -471,9 +460,13 @@ namespace OpenRA
 			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null, bool modRulesPreFiltered = false,
 			byte[] preloadedMapYaml = null, HashSet<string> stringPool = null)
 		{
-			Path = p.Name;
-			package = p;
+			UpdateFromMapInternal(p, null, ownPackage: true, classification, gridType, modDataRules, modRulesPreFiltered, preloadedMapYaml, stringPool);
+		}
 
+		void UpdateFromMapInternal(IReadOnlyPackage p, IReadOnlyPackage parent, bool ownPackage, MapClassification classification,
+			MapGridType? gridType, MiniYamlNode[][] modDataRules, bool modRulesPreFiltered,
+			byte[] preloadedMapYaml, HashSet<string> stringPool)
+		{
 			var pool = stringPool ?? cache.StringPool;
 			Dictionary<string, MiniYaml> yaml;
 			if (preloadedMapYaml != null)
@@ -548,12 +541,12 @@ namespace OpenRA
 					newData.SpawnPoints = spawns.ToImmutableArray();
 
 					// Read spawn terrain heights from map.bin so isometric lobby previews project spawn markers accurately.
-					if (spawns.Count > 0 && gridType == MapGridType.RectangularIsometric && package.Contains("map.bin"))
+					if (spawns.Count > 0 && newData.GridType == MapGridType.RectangularIsometric && p.Contains("map.bin"))
 					{
 						var heights = ImmutableDictionary.CreateBuilder<CPos, byte>();
 						try
 						{
-							using var binStream = package.GetStream("map.bin");
+							using var binStream = p.GetStream("map.bin");
 							using var reader = new BinaryReader(binStream);
 							var format = reader.ReadByte();
 							if (format == 2)
@@ -566,7 +559,7 @@ namespace OpenRA
 								{
 									foreach (var sp in spawns)
 									{
-										var uv = sp.ToMPos(gridType.Value);
+										var uv = sp.ToMPos(newData.GridType);
 										if (uv.U >= 0 && uv.U < width && uv.V >= 0 && uv.V < height)
 										{
 											binStream.Position = heightsOffset + uv.U * height + uv.V;
@@ -607,7 +600,7 @@ namespace OpenRA
 				newData.Status = MapStatus.Unavailable;
 			}
 
-			newData.SetCustomRules(modData, this, yaml, modDataRules, modRulesPreFiltered);
+			newData.SetCustomRules(modData, new PackageFileSystemView(p, modData.DefaultFileSystem, modData.Manifest.Id), yaml, modDataRules, modRulesPreFiltered);
 
 			// PERF: Defer expensive Zlib PNG decoding of map.png until Preview/GetMinimap is actually accessed.
 			newData.Preview = null;
@@ -615,11 +608,68 @@ namespace OpenRA
 
 			newData.ModifiedDate = p.Name != null ? File.GetLastWriteTime(p.Name) : DateTime.Now;
 
-			// Assign the new data atomically
+			// Assign the new data and package references atomically
 			// Local maps have higher precedence than remote/generated maps,
 			// so should always replace their metadata
 			lock (syncRoot)
+			{
+				Path = p.Name;
+				package = ownPackage ? p : null;
+				parentPackage = ownPackage ? null : parent;
 				innerData = newData;
+			}
+		}
+
+		sealed class PackageFileSystemView : IReadOnlyFileSystem
+		{
+			readonly IReadOnlyPackage pkg;
+			readonly IReadOnlyFileSystem fallback;
+			readonly string modIdPrefix;
+
+			public PackageFileSystemView(IReadOnlyPackage pkg, IReadOnlyFileSystem fallback, string modId)
+			{
+				this.pkg = pkg;
+				this.fallback = fallback;
+				modIdPrefix = $"{modId}|";
+			}
+
+			public Stream Open(string filename)
+			{
+				if (!filename.Contains('|') && pkg != null && pkg.Contains(filename))
+					return pkg.GetStream(filename);
+
+				return fallback.Open(filename);
+			}
+
+			public bool TryGetPackageContaining(string path, out IReadOnlyPackage package, out string filename)
+			{
+				return fallback.TryGetPackageContaining(path, out package, out filename);
+			}
+
+			public bool TryOpen(string filename, out Stream s)
+			{
+				if (!filename.Contains('|') && pkg != null)
+				{
+					s = pkg.GetStream(filename);
+					if (s != null)
+						return true;
+				}
+
+				return fallback.TryOpen(filename, out s);
+			}
+
+			public bool Exists(string filename)
+			{
+				if (!filename.Contains('|') && pkg != null && pkg.Contains(filename))
+					return true;
+
+				return fallback.Exists(filename);
+			}
+
+			public bool IsExternalFile(string filename)
+			{
+				return filename.Contains('|') && !filename.StartsWith(modIdPrefix, StringComparison.Ordinal);
+			}
 		}
 
 		public void UpdateFromGenerationArgs(MapGenerationArgs args)

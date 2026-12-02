@@ -154,6 +154,8 @@ namespace OpenRA
 
 	public class TerrainTileInfo
 	{
+		public static readonly Riser DefaultRiser = new(null);
+
 		[FieldLoader.Ignore]
 		public readonly byte TerrainType = byte.MaxValue;
 		public readonly byte Height;
@@ -162,6 +164,18 @@ namespace OpenRA
 		public readonly Color MaxColor;
 		[FieldLoader.LoadUsing(nameof(LoadRiser))]
 		public readonly Riser Riser;
+
+		public TerrainTileInfo() { }
+
+		public TerrainTileInfo(byte terrainType, byte height, byte rampType, Color minColor, Color maxColor, Riser riser)
+		{
+			TerrainType = terrainType;
+			Height = height;
+			RampType = rampType;
+			MinColor = minColor;
+			MaxColor = maxColor;
+			Riser = riser;
+		}
 
 		// Needs to be defined for subclasses
 		public static object LoadRiser(MiniYaml my)

@@ -113,6 +113,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 		readonly HashSet<(CPos Src, CPos Dst)> scratchSeenEdges = [];
 		readonly HashSet<int> rebuildAffectedGrids = [];
 		readonly HashSet<CPos> rebuildAbstractNodes = [];
+		readonly HashSet<CPos> scratchDomainAbstractCells = [];
+		readonly Queue<CPos> scratchDomainBfsQueue = new(256);
+		readonly List<CPos> scratchAbstractNodesAlongPath = [];
 		Grid mapBounds;
 		int gridXs;
 		int gridYs;
@@ -709,6 +712,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		void RequireCostRefreshInCell(CPos cell, short oldCost, short newCost)
 		{
+			if (!mapBounds.Contains(cell))
+				return;
+
 			// We don't care about the specific cost of the cell, just whether it is reachable or not.
 			// This is good because updating the table is expensive, so only having to update it when
 			// the reachability changes rather than for all costs changes saves us a lot of time.
@@ -734,6 +740,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		void RequireBlockingRefreshInCell(CPos cell)
 		{
+			if (!mapBounds.Contains(cell))
+				return;
+
 			var cellHasBlockingActor = false;
 			var actors = actorMap.GetActorsAt(cell);
 			foreach (var actor in actors)
@@ -762,6 +771,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		void RequireProjectionRefreshInCell(CPos cell)
 		{
+			if (!mapBounds.Contains(cell))
+				return;
+
 			dirtyGridIndexes.Add(GridIndex(cell));
 		}
 
@@ -882,6 +894,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 			// Instead, what matters is whether any cell adjacent to the source cell can be reached.
 			var sourcesWithPathableNodes = new HashSet<CPos>(sources.Count);
 			var sourceEdges = new List<GraphEdge>(sources.Count);
+			HashSet<CPos> addedSourceEdgeLocals = null;
 			List<CPos> unpathableNodes = null;
 			foreach (var source in sources)
 			{
@@ -900,7 +913,12 @@ namespace OpenRA.Mods.Common.Pathfinder
 					sourcesWithPathableNodes.Add(source);
 					var sourceEdge = EdgeFromLocalToAbstract(source, sourceAbstractCell.Value);
 					if (sourceEdge != null)
-						sourceEdges.Add(sourceEdge.Value);
+					{
+						addedSourceEdgeLocals ??= [];
+						if (addedSourceEdgeLocals.Add(source))
+							sourceEdges.Add(sourceEdge.Value);
+					}
+
 					continue;
 				}
 
@@ -927,7 +945,11 @@ namespace OpenRA.Mods.Common.Pathfinder
 					sourcesWithPathableNodes.Add(source);
 					var sourceEdge = EdgeFromLocalToAbstract(adjacentSource, adjacentSourceAbstractCell.Value);
 					if (sourceEdge != null)
-						sourceEdges.Add(sourceEdge.Value);
+					{
+						addedSourceEdgeLocals ??= [];
+						if (addedSourceEdgeLocals.Add(adjacentSource))
+							sourceEdges.Add(sourceEdge.Value);
+					}
 				}
 			}
 
@@ -962,7 +984,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 			BlockedByActor check, int heuristicWeightPercentage, Func<CPos, int> customCost,
 			Actor ignoreActor, bool inReverse, bool laneBias, PathFinderOverlay pathFinderOverlay)
 		{
-			if (costEstimator == null)
+			if (costEstimator == null || !world.Map.Contains(source) || !world.Map.Contains(target))
 				return PathFinder.NoPath;
 
 			// If the source and target are close, see if they can be reached locally.
@@ -1183,22 +1205,22 @@ namespace OpenRA.Mods.Common.Pathfinder
 
 			// Flood fill the abstract graph with lightweight BFS until all disjoint domains are discovered.
 			var domain = 0u;
-			var abstractCells = new HashSet<CPos>(abstractGraph.Count);
+			scratchDomainAbstractCells.Clear();
 			for (var i = 0; i < gridInfos.Length; i++)
-				gridInfos[i].CopyAbstractCellsInto(abstractCells);
+				gridInfos[i].CopyAbstractCellsInto(scratchDomainAbstractCells);
 
-			var bfsQueue = new Queue<CPos>(Math.Min(abstractCells.Count, 256));
-			foreach (var startCell in abstractCells)
+			scratchDomainBfsQueue.Clear();
+			foreach (var startCell in scratchDomainAbstractCells)
 			{
 				if (abstractDomains.ContainsKey(startCell))
 					continue;
 
 				abstractDomains.Add(startCell, domain);
-				bfsQueue.Enqueue(startCell);
+				scratchDomainBfsQueue.Enqueue(startCell);
 
-				while (bfsQueue.Count > 0)
+				while (scratchDomainBfsQueue.Count > 0)
 				{
-					var current = bfsQueue.Dequeue();
+					var current = scratchDomainBfsQueue.Dequeue();
 					if (!abstractGraph.TryGetValue(current, out var edges))
 						continue;
 
@@ -1206,12 +1228,15 @@ namespace OpenRA.Mods.Common.Pathfinder
 					{
 						var next = edges[i].Destination;
 						if (abstractDomains.TryAdd(next, domain))
-							bfsQueue.Enqueue(next);
+							scratchDomainBfsQueue.Enqueue(next);
 					}
 				}
 
 				domain++;
 			}
+
+			scratchDomainAbstractCells.Clear();
+			scratchDomainBfsQueue.Clear();
 		}
 
 		/// <summary>
@@ -1361,7 +1386,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 			// when the highway is going to navigate it around an obstacle.
 			// When the heuristic weight is >100%, this greatly improves the resulting path.
 			// As when the weight is higher we may never get a chance to check for the shorter direct path.
-			var abstractNodesAlongPath = new List<CPos>();
+			var abstractNodesAlongPath = scratchAbstractNodesAlongPath;
+			abstractNodesAlongPath.Clear();
 			while (true)
 			{
 				var previousAbstractNode = graph[abstractNode].PreviousNode;
@@ -1374,9 +1400,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 				// within the boundary of the abstract path so far.
 				var intersectsAllNodes = true;
 				abstractNodesAlongPath.Add(abstractNode);
-				foreach (var node in abstractNodesAlongPath)
+				for (var i = 0; i < abstractNodesAlongPath.Count; i++)
 				{
-					if (!GetGrid(node, mapBounds).IntersectsLine(abstractCell, previousAbstractNode))
+					if (!GetGrid(abstractNodesAlongPath[i], mapBounds).IntersectsLine(abstractCell, previousAbstractNode))
 					{
 						intersectsAllNodes = false;
 						break;
@@ -1389,6 +1415,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 				abstractNode = previousAbstractNode;
 			}
 
+			abstractNodesAlongPath.Clear();
 			return abstractNode;
 		}
 

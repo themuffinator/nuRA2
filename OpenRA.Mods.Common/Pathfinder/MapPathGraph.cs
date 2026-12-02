@@ -39,6 +39,11 @@ namespace OpenRA.Mods.Common.Pathfinder
 					cellInfoForLayer[cml.Index] = pooledLayer.GetLayer();
 		}
 
+		protected override bool IsValidNeighbor(CPos neighbor)
+		{
+			return World.Map.Contains(neighbor);
+		}
+
 		public override CellInfo this[CPos pos]
 		{
 			get

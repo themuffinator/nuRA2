@@ -55,12 +55,12 @@ namespace OpenRA
 		// Resolve an array index from cell coordinates
 		int Index(CPos cell)
 		{
-			// PERF: Inline CPos.ToMPos to avoid MPos allocation
+			// PERF: Inline CPos.ToMPos and use unsigned range checks to eliminate redundant branches.
 			var x = cell.X;
 			var y = cell.Y;
 			if (GridType == MapGridType.Rectangular)
 			{
-				if (!Bounds.Contains(x, y))
+				if ((uint)x >= (uint)Size.Width || (uint)y >= (uint)Size.Height)
 					throw new IndexOutOfRangeException();
 				return y * Size.Width + x;
 			}
@@ -68,9 +68,9 @@ namespace OpenRA
 			if (x < y)
 				throw new IndexOutOfRangeException();
 
-			var u = (x - y) / 2;
+			var u = (x - y) >> 1;
 			var v = x + y;
-			if (!Bounds.Contains(u, v))
+			if ((uint)u >= (uint)Size.Width || (uint)v >= (uint)Size.Height)
 				throw new IndexOutOfRangeException();
 			return v * Size.Width + u;
 		}
@@ -78,7 +78,7 @@ namespace OpenRA
 		// Resolve an array index from map coordinates
 		int Index(MPos uv)
 		{
-			if (!Bounds.Contains(uv.U, uv.V))
+			if ((uint)uv.U >= (uint)Size.Width || (uint)uv.V >= (uint)Size.Height)
 				throw new IndexOutOfRangeException();
 			return uv.V * Size.Width + uv.U;
 		}
@@ -111,19 +111,32 @@ namespace OpenRA
 
 		public bool TryGetValue(CPos cell, out T value)
 		{
-			// .ToMPos() returns the same result if the X and Y coordinates
-			// are switched. X < Y is invalid in the RectangularIsometric coordinate system,
-			// so we pre-filter these to avoid returning the wrong result
-			if (GridType == MapGridType.RectangularIsometric && cell.X < cell.Y)
+			var x = cell.X;
+			var y = cell.Y;
+			int u, v;
+			if (GridType == MapGridType.Rectangular)
 			{
-				value = default;
-				return false;
+				u = x;
+				v = y;
+			}
+			else
+			{
+				// .ToMPos() returns the same result if the X and Y coordinates
+				// are switched. X < Y is invalid in the RectangularIsometric coordinate system,
+				// so we pre-filter these to avoid returning the wrong result
+				if (x < y)
+				{
+					value = default;
+					return false;
+				}
+
+				u = (x - y) >> 1;
+				v = x + y;
 			}
 
-			var uv = cell.ToMPos(GridType);
-			if (Bounds.Contains(uv.U, uv.V))
+			if ((uint)u < (uint)Size.Width && (uint)v < (uint)Size.Height)
 			{
-				value = Entries[Index(uv)];
+				value = Entries[v * Size.Width + u];
 				return true;
 			}
 
@@ -133,18 +146,22 @@ namespace OpenRA
 
 		public bool Contains(CPos cell)
 		{
-			// .ToMPos() returns the same result if the X and Y coordinates
-			// are switched. X < Y is invalid in the RectangularIsometric coordinate system,
-			// so we pre-filter these to avoid returning the wrong result
-			if (GridType == MapGridType.RectangularIsometric && cell.X < cell.Y)
+			var x = cell.X;
+			var y = cell.Y;
+			if (GridType == MapGridType.Rectangular)
+				return (uint)x < (uint)Size.Width && (uint)y < (uint)Size.Height;
+
+			if (x < y)
 				return false;
 
-			return Contains(cell.ToMPos(GridType));
+			var u = (x - y) >> 1;
+			var v = x + y;
+			return (uint)u < (uint)Size.Width && (uint)v < (uint)Size.Height;
 		}
 
 		public bool Contains(MPos uv)
 		{
-			return Bounds.Contains(uv.U, uv.V);
+			return (uint)uv.U < (uint)Size.Width && (uint)uv.V < (uint)Size.Height;
 		}
 
 		public CPos Clamp(CPos uv)

@@ -54,6 +54,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		readonly string chatLineSound = ChromeMetrics.Get<string>("ChatLineSound");
 
 		bool chatEnabled;
+		bool disableTeamChat;
 
 		readonly bool isMenuChat;
 
@@ -68,7 +69,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var players = world.Players.Where(p => p != world.LocalPlayer && !p.NonCombatant && !p.IsBot);
 			var isObserver = orderManager.LocalClient != null && orderManager.LocalClient.IsObserver;
 			var alwaysDisabled = world.IsReplay || world.LobbyInfo.NonBotClients.Count() == 1;
-			var disableTeamChat = alwaysDisabled || (world.LocalPlayer != null && !players.Any(p => p.IsAlliedWith(world.LocalPlayer)));
+			disableTeamChat = alwaysDisabled || (world.LocalPlayer != null && !players.Any(p => p.IsAlliedWith(world.LocalPlayer)));
 			var teamChat = !disableTeamChat;
 
 			var teamMessage = FluentProvider.GetMessage(TeamChat);
@@ -135,7 +136,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				chatMode.IsDisabled = () => disableTeamChat || !chatEnabled;
 
 			// Disable team chat after the game ended
-			world.GameOver += () => disableTeamChat = true;
+			world.GameOver += OnGameOver;
 
 			chatText = chatChrome.Get<TextFieldWidget>("CHAT_TEXTFIELD");
 			chatText.MaxLength = UnitOrders.ChatMessageMaxLength;
@@ -326,7 +327,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (!IsNotificationEligible(notification))
 				return;
 
-			if (notification.ClientId != TextNotificationsManager.SystemClientId && TextNotificationsManager.MutedPlayers[notification.ClientId])
+			if (notification.ClientId != TextNotificationsManager.SystemClientId
+				&& TextNotificationsManager.MutedPlayers.TryGetValue(notification.ClientId, out var isMuted)
+				&& isMuted)
 				return;
 
 			if (!IsNotificationMuted(notification))
@@ -339,7 +342,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void AddNotification(TextNotification notification, bool suppressSound)
 		{
-			var chatLine = templates[notification.Pool].Clone();
+			if (!templates.TryGetValue(notification.Pool, out var template))
+				return;
+
+			var chatLine = template.Clone();
 			WidgetUtils.SetupTextNotification(chatLine, notification, chatScrollPanel.Bounds.Width - chatScrollPanel.ScrollbarWidth, isMenuChat && !world.IsReplay);
 
 			var scrolledToBottom = chatScrollPanel.ScrolledToBottom;
@@ -382,6 +388,19 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		bool IsNotificationMuted(TextNotification notification)
 		{
 			return Game.Settings.Game.HideReplayChat && world.IsReplay && notification.ClientId != TextNotificationsManager.SystemClientId;
+		}
+
+		void OnGameOver()
+		{
+			disableTeamChat = true;
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				world.GameOver -= OnGameOver;
+
+			base.Dispose(disposing);
 		}
 	}
 }

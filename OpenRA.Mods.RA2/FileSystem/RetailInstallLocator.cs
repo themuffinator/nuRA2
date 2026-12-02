@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -33,6 +34,8 @@ namespace OpenRA.Mods.RA2.FileSystem
 		public const string SteamAppId = "2229850";
 
 		static readonly string[] EnvVarNames = ["NURA2_RETAIL_DIR", "RA2_PATH"];
+		static readonly Regex KeyValueManifestRegex = new("^\\s*\"(?<key>[^\"]*)\"\\s*\"(?<value>[^\"]*)\"\\s*$", RegexOptions.Compiled);
+		static readonly Regex LibraryFolderPathRegex = new("^\\s*\"path\"\\s*\"(?<value>[^\"]*)\"\\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
 		static readonly (string KeyPath, string ValueName, string SubDirectory, string Label)[] WindowsRegistryLocations =
 		[
@@ -161,7 +164,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				if (read < 10)
 					return false;
 
-				var firstWord = BitConverter.ToUInt16(header[..2]);
+				var firstWord = BinaryPrimitives.ReadUInt16LittleEndian(header[..2]);
 				if (firstWord != 0)
 				{
 					// Classic C&C unencrypted MIX: [numFiles:u16][dataSize:u32][entries...]
@@ -169,7 +172,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				}
 
 				// RA/TS/RA2 MIX: [0x0000:u16][flags:u16][...]
-				var flags = BitConverter.ToUInt16(header[2..4]);
+				var flags = BinaryPrimitives.ReadUInt16LittleEndian(header[2..4]);
 				var isEncrypted = (flags & 0x2) != 0;
 				if (isEncrypted)
 				{
@@ -185,7 +188,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				}
 
 				// Unencrypted RA/TS/RA2 MIX: [0x0000:u16][flags:u16][numFiles:u16][dataSize:u32]
-				var numFiles = BitConverter.ToUInt16(header[4..6]);
+				var numFiles = BinaryPrimitives.ReadUInt16LittleEndian(header[4..6]);
 				return numFiles > 0;
 			}
 			catch
@@ -455,13 +458,12 @@ namespace OpenRA.Mods.RA2.FileSystem
 		static Dictionary<string, string> ParseKeyValueManifest(string path)
 		{
 			var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			var regex = new Regex("^\\s*\"(?<key>[^\"]*)\"\\s*\"(?<value>[^\"]*)\"\\s*$");
 
 			try
 			{
 				foreach (var line in File.ReadLines(path))
 				{
-					var match = regex.Match(line);
+					var match = KeyValueManifestRegex.Match(line);
 					if (match.Success)
 						result[match.Groups["key"].Value] = match.Groups["value"].Value;
 				}
@@ -476,14 +478,13 @@ namespace OpenRA.Mods.RA2.FileSystem
 
 		static IEnumerable<string> ParseLibraryFolderPaths(string path)
 		{
-			var regex = new Regex("^\\s*\"path\"\\s*\"(?<value>[^\"]*)\"\\s*$", RegexOptions.IgnoreCase);
 			var paths = new List<string>();
 
 			try
 			{
 				foreach (var line in File.ReadLines(path))
 				{
-					var match = regex.Match(line);
+					var match = LibraryFolderPathRegex.Match(line);
 					if (match.Success)
 						paths.Add(match.Groups["value"].Value.Replace(@"\\", @"\"));
 				}

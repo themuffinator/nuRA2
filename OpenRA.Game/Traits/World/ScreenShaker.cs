@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using OpenRA.Graphics;
 
@@ -43,13 +42,23 @@ namespace OpenRA.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			shakeEffects.RemoveAll(t => t.ExpiryTime == ticks);
-
-			var newOffset = shakeEffects.Count > 0 ? GetScrollOffset() : Vector2.Zero;
-			if (newOffset != previousOffset)
+			if (shakeEffects.Count > 0)
 			{
-				worldRenderer.Viewport.Scroll(newOffset - previousOffset, true);
-				previousOffset = newOffset;
+				for (var i = shakeEffects.Count - 1; i >= 0; i--)
+				{
+					if (shakeEffects[i].ExpiryTime <= ticks)
+						shakeEffects.RemoveAt(i);
+				}
+			}
+
+			if (worldRenderer != null)
+			{
+				var newOffset = shakeEffects.Count > 0 ? GetScrollOffset() : Vector2.Zero;
+				if (newOffset != previousOffset)
+				{
+					worldRenderer.Viewport.Scroll(newOffset - previousOffset, true);
+					previousOffset = newOffset;
+				}
 			}
 
 			ticks++;
@@ -62,6 +71,9 @@ namespace OpenRA.Traits
 
 		public void AddEffect(int time, WPos position, int intensity, Vector2 multiplier)
 		{
+			if (time <= 0 || intensity <= 0)
+				return;
+
 			shakeEffects.Add(new ShakeEffect { ExpiryTime = ticks + time, Position = position, Intensity = intensity, Multiplier = multiplier });
 		}
 
@@ -74,17 +86,26 @@ namespace OpenRA.Traits
 
 		Vector2 GetMultiplier()
 		{
-			return Vector2.Clamp(shakeEffects.Aggregate(Vector2.Zero, (sum, next) => sum + next.Multiplier),
-				info.MinMultiplier, info.MaxMultiplier);
+			var sum = Vector2.Zero;
+			for (var i = 0; i < shakeEffects.Count; i++)
+				sum += shakeEffects[i].Multiplier;
+
+			return Vector2.Clamp(sum, info.MinMultiplier, info.MaxMultiplier);
 		}
 
 		float GetIntensity()
 		{
 			var cp = worldRenderer.Viewport.CenterPosition;
-			var intensity = 100 * 1024 * 1024 * shakeEffects.Sum(
-				e => (float)e.Intensity / (e.Position - cp).LengthSquared);
+			var sum = 0f;
+			for (var i = 0; i < shakeEffects.Count; i++)
+			{
+				var e = shakeEffects[i];
+				var distSq = Math.Max(1L, (e.Position - cp).LengthSquared);
+				sum += (float)e.Intensity / distSq;
+			}
 
-			return Math.Min(intensity, 10);
+			var intensity = 100 * 1024 * 1024 * sum;
+			return float.IsFinite(intensity) ? Math.Clamp(intensity, 0f, 10f) : 10f;
 		}
 	}
 

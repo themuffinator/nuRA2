@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -119,46 +118,39 @@ namespace OpenRA.Mods.Cnc.Graphics
 				return Screen3DBounds(wr).Bounds;
 			}
 
-			static readonly uint[] CornerXIndex = [0, 0, 0, 0, 3, 3, 3, 3];
-			static readonly uint[] CornerYIndex = [1, 1, 4, 4, 1, 1, 4, 4];
-			static readonly uint[] CornerZIndex = [2, 5, 2, 5, 2, 5, 2, 5];
 			(Rectangle Bounds, Vector2 Z) Screen3DBounds(WorldRenderer wr)
 			{
-				var pxOrigin = model.screenPos;
-				var draw = model.models.Where(v => v.IsVisible);
-				var scaleTransform = Util.ScaleMatrix(model.scale, model.scale, model.scale);
-				var cameraTransform = Util.MakeFloatMatrix(model.camera.AsMatrix());
+				var pxOrigin = model.screenPos.ToVector3();
+				var scaleTransform = Matrix4x4.CreateScale(model.scale, model.scale, model.scale);
+				var cameraTransform = Util.MakeMatrix4x4(model.camera.AsMatrix());
+				var scaleCamera = scaleTransform * cameraTransform;
 
-				var minX = float.MaxValue;
-				var minY = float.MaxValue;
-				var minZ = float.MaxValue;
-				var maxX = float.MinValue;
-				var maxY = float.MinValue;
-				var maxZ = float.MinValue;
+				var min = new Vector3(float.MaxValue);
+				var max = new Vector3(float.MinValue);
+				var anyVisible = false;
 
-				foreach (var v in draw)
+				foreach (var v in model.models)
 				{
+					if (!v.IsVisible)
+						continue;
+
+					anyVisible = true;
 					var bounds = v.Model.Bounds(v.FrameFunc());
-					var rotation = Util.MakeFloatMatrix(v.RotationFunc().AsMatrix());
-					var worldTransform = Util.MatrixMultiply(scaleTransform, rotation);
+					var rotation = Util.MakeMatrix4x4(v.RotationFunc().AsMatrix());
 
-					var pxPos = pxOrigin.ToVector3() + wr.ScreenVectorComponents(v.OffsetFunc());
-					var screenTransform = Util.MatrixMultiply(cameraTransform, worldTransform);
+					// Column-major: cameraTransform * (scaleTransform * rotation) == Row-major: rotation * scaleTransform * cameraTransform
+					var screenTransform = rotation * scaleCamera;
+					Util.TransformAABB(screenTransform, bounds, out var modelMin, out var modelMax);
 
-					for (var i = 0; i < 8; i++)
-					{
-						var vec = new float[] { bounds[CornerXIndex[i]], bounds[CornerYIndex[i]], bounds[CornerZIndex[i]], 1 };
-						var screen = Util.MatrixVectorMultiply(screenTransform, vec);
-						minX = Math.Min(minX, pxPos.X + screen[0]);
-						minY = Math.Min(minY, pxPos.Y + screen[1]);
-						minZ = Math.Min(minZ, pxPos.Z + screen[2]);
-						maxX = Math.Max(maxX, pxPos.X + screen[0]);
-						maxY = Math.Max(maxY, pxPos.Y + screen[1]);
-						maxZ = Math.Max(maxZ, pxPos.Z + screen[2]);
-					}
+					var pxPos = pxOrigin + wr.ScreenVectorComponents(v.OffsetFunc());
+					min = Vector3.Min(min, pxPos + modelMin);
+					max = Vector3.Max(max, pxPos + modelMax);
 				}
 
-				return (Rectangle.FromLTRB((int)minX, (int)minY, (int)maxX, (int)maxY), new Vector2(minZ, maxZ));
+				if (!anyVisible)
+					return (Rectangle.Empty, Vector2.Zero);
+
+				return (Rectangle.FromLTRB((int)min.X, (int)min.Y, (int)max.X, (int)max.Y), new Vector2(min.Z, max.Z));
 			}
 		}
 	}

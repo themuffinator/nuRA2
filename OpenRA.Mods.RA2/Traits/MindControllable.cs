@@ -35,6 +35,7 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		readonly MindControllableInfo info;
 		readonly Queue<Player> expectedOwners = new();
+		Player pendingOwner;
 
 		int token = Actor.InvalidConditionToken;
 
@@ -57,6 +58,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void QueueOwnerChange(Actor self, Player newOwner)
 		{
 			expectedOwners.Enqueue(newOwner);
+			pendingOwner = newOwner;
 			self.ChangeOwner(newOwner);
 		}
 
@@ -69,7 +71,7 @@ namespace OpenRA.Mods.RA2.Traits
 			UnlinkMaster(self, Master);
 			CreatorOwner = newOwner;
 
-			if (self.Owner != newOwner)
+			if ((pendingOwner ?? self.Owner) != newOwner)
 				QueueOwnerChange(self, newOwner);
 		}
 
@@ -81,12 +83,12 @@ namespace OpenRA.Mods.RA2.Traits
 			self.CancelActivity();
 
 			if (Master == null)
-				CreatorOwner = self.Owner;
+				CreatorOwner = pendingOwner ?? self.Owner;
 
 			var previousMaster = Master;
 			UnlinkMaster(self, previousMaster);
 
-			if (self.Owner != master.Owner)
+			if ((pendingOwner ?? self.Owner) != master.Owner)
 				QueueOwnerChange(self, master.Owner);
 
 			if (master.Owner == CreatorOwner)
@@ -135,7 +137,7 @@ namespace OpenRA.Mods.RA2.Traits
 				else
 					targetOwner = CreatorOwner;
 
-				if (targetOwner != self.Owner)
+				if (targetOwner != (pendingOwner ?? self.Owner))
 					QueueOwnerChange(self, targetOwner);
 			}
 
@@ -153,6 +155,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
 			expectedOwners.Clear();
+			pendingOwner = null;
 			UnlinkMaster(self, Master);
 		}
 
@@ -161,10 +164,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (expectedOwners.Count > 0 && expectedOwners.Peek() == newOwner)
 			{
 				expectedOwners.Dequeue();
+				if (expectedOwners.Count == 0)
+					pendingOwner = null;
 				return;
 			}
 
 			expectedOwners.Clear();
+			pendingOwner = null;
 			UnlinkMaster(self, Master);
 		}
 

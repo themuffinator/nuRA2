@@ -13,7 +13,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Expressions;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using OpenRA.Support;
 
@@ -43,14 +43,14 @@ namespace OpenRA
 	/// </summary>
 	sealed class TraitDictionary
 	{
+		static readonly MethodInfo CreateContainerMethod = typeof(TraitDictionary)
+			.GetMethod(nameof(CreateContainerGeneric), BindingFlags.Static | BindingFlags.NonPublic);
 		static readonly ConcurrentDictionary<Type, Func<ITraitContainer>> ContainerFactories = new();
 		static readonly Func<Type, ITraitContainer> CreateTraitContainer = t =>
 			ContainerFactories.GetOrAdd(t, static type =>
-			{
-				var containerType = typeof(TraitContainer<>).MakeGenericType(type);
-				var ctor = containerType.GetConstructor(Type.EmptyTypes);
-				return Expression.Lambda<Func<ITraitContainer>>(Expression.New(ctor)).Compile();
-			})();
+				CreateContainerMethod.MakeGenericMethod(type).CreateDelegate<Func<ITraitContainer>>())();
+
+		static ITraitContainer CreateContainerGeneric<T>() => new TraitContainer<T>();
 
 		static readonly ConcurrentDictionary<Type, Type[]> TraitTypesCache = new();
 
@@ -190,6 +190,7 @@ namespace OpenRA
 			readonly List<Actor> actors = [];
 			readonly List<T> traits = [];
 			readonly AllEnumerable allEnumerable;
+			int iterationDepth;
 
 			public TraitContainer()
 			{
@@ -200,6 +201,9 @@ namespace OpenRA
 
 			public void Add(Actor actor, object trait)
 			{
+				if (iterationDepth > 0)
+					throw new InvalidOperationException($"Cannot add trait of type `{typeof(T)}` while iterating over traits.");
+
 				var count = actors.Count;
 				if (count == 0 || actors[count - 1].ActorID <= actor.ActorID)
 				{
@@ -343,6 +347,9 @@ namespace OpenRA
 
 			public void RemoveActor(uint actor)
 			{
+				if (iterationDepth > 0)
+					throw new InvalidOperationException($"Cannot remove actor `{actor}` with trait `{typeof(T)}` while iterating over traits.");
+
 				var actorsSpan = CollectionsMarshal.AsSpan(actors);
 				var startIndex = actorsSpan.BinarySearchMany(actor);
 				if (startIndex >= actorsSpan.Length || actorsSpan[startIndex].ActorID != actor)
@@ -359,42 +366,66 @@ namespace OpenRA
 
 			public void ApplyToAll(Action<Actor, T> action)
 			{
-				var actorsSpan = CollectionsMarshal.AsSpan(actors);
-				var traitsSpan = CollectionsMarshal.AsSpan(traits);
+				iterationDepth++;
+				try
+				{
+					var actorsSpan = CollectionsMarshal.AsSpan(actors);
+					var traitsSpan = CollectionsMarshal.AsSpan(traits);
 
-				for (var i = 0; i < actorsSpan.Length; i++)
-					action(actorsSpan[i], traitsSpan[i]);
+					for (var i = 0; i < actorsSpan.Length; i++)
+						action(actorsSpan[i], traitsSpan[i]);
+				}
+				finally
+				{
+					iterationDepth--;
+				}
 			}
 
 			public void ApplyToAllTimed(Action<Actor, T> action, string text)
 			{
-				var start = PerfTickLogger.GetTimestamp();
-				var actorsSpan = CollectionsMarshal.AsSpan(actors);
-				var traitsSpan = CollectionsMarshal.AsSpan(traits);
-
-				for (var i = 0; i < actorsSpan.Length; i++)
+				iterationDepth++;
+				try
 				{
-					var actor = actorsSpan[i];
-					var trait = traitsSpan[i];
-					action(actor, trait);
+					var start = PerfTickLogger.GetTimestamp();
+					var actorsSpan = CollectionsMarshal.AsSpan(actors);
+					var traitsSpan = CollectionsMarshal.AsSpan(traits);
 
-					start = PerfTickLogger.LogLongTick(start, text, trait);
+					for (var i = 0; i < actorsSpan.Length; i++)
+					{
+						var actor = actorsSpan[i];
+						var trait = traitsSpan[i];
+						action(actor, trait);
+
+						start = PerfTickLogger.LogLongTick(start, text, trait);
+					}
+				}
+				finally
+				{
+					iterationDepth--;
 				}
 			}
 
 			public void ApplyToAllTimed<TState>(TState state, Action<Actor, T, TState> action, string text)
 			{
-				var start = PerfTickLogger.GetTimestamp();
-				var actorsSpan = CollectionsMarshal.AsSpan(actors);
-				var traitsSpan = CollectionsMarshal.AsSpan(traits);
-
-				for (var i = 0; i < actorsSpan.Length; i++)
+				iterationDepth++;
+				try
 				{
-					var actor = actorsSpan[i];
-					var trait = traitsSpan[i];
-					action(actor, trait, state);
+					var start = PerfTickLogger.GetTimestamp();
+					var actorsSpan = CollectionsMarshal.AsSpan(actors);
+					var traitsSpan = CollectionsMarshal.AsSpan(traits);
 
-					start = PerfTickLogger.LogLongTick(start, text, trait);
+					for (var i = 0; i < actorsSpan.Length; i++)
+					{
+						var actor = actorsSpan[i];
+						var trait = traitsSpan[i];
+						action(actor, trait, state);
+
+						start = PerfTickLogger.LogLongTick(start, text, trait);
+					}
+				}
+				finally
+				{
+					iterationDepth--;
 				}
 			}
 

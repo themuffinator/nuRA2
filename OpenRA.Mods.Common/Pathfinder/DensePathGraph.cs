@@ -26,11 +26,11 @@ namespace OpenRA.Mods.Common.Pathfinder
 		const int LaneBiasCost = 1;
 
 		protected readonly ICustomMovementLayer[] CustomMovementLayers;
+		protected readonly World World;
 		readonly ICustomMovementLayer[] enabledCustomMovementLayers;
 		readonly List<GraphConnection> connectionsBuffer;
 		readonly Locomotor locomotor;
 		readonly Actor actor;
-		readonly World world;
 		readonly BlockedByActor check;
 		readonly Func<CPos, int> customCost;
 		readonly Actor ignoreActor;
@@ -42,10 +42,10 @@ namespace OpenRA.Mods.Common.Pathfinder
 			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias, bool inReverse)
 		{
 			CustomMovementLayers = world.GetCustomMovementLayers();
+			World = world;
 			enabledCustomMovementLayers = locomotor.EnabledCustomMovementLayers;
 			connectionsBuffer = new List<GraphConnection>(8 + enabledCustomMovementLayers.Length);
 			this.locomotor = locomotor;
-			this.world = world;
 			this.actor = actor;
 			this.check = check;
 			this.customCost = customCost;
@@ -116,7 +116,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 			var dy = position.Y - previousNode.Y;
 			var index = dy * 3 + dx + 4;
 
-			var heightLayer = world.Map.Height;
+			var heightLayer = World.Map.Height;
 			var directions =
 				(checkTerrainHeight && layer == 0 && previousNode.Layer == 0 && heightLayer[position] != heightLayer[previousNode]
 				? DirectedNeighborsConservative
@@ -128,12 +128,11 @@ namespace OpenRA.Mods.Common.Pathfinder
 			{
 				var dir = directions[i];
 				var neighbor = position + dir;
-				if (!IsValidNeighbor(neighbor))
+				if (!IsValidNeighbor(neighbor) || this[neighbor].Status == CellStatus.Closed)
 					continue;
 
 				var pathCost = GetPathCostToNode(position, neighbor, dir, targetPredicate);
-				if (pathCost != PathGraph.PathCostForInvalidPath &&
-					this[neighbor].Status != CellStatus.Closed)
+				if (pathCost != PathGraph.PathCostForInvalidPath)
 					validNeighbors.Add(new GraphConnection(neighbor, pathCost));
 			}
 
@@ -143,25 +142,23 @@ namespace OpenRA.Mods.Common.Pathfinder
 				{
 					var cml = enabledCustomMovementLayers[i];
 					var layerPosition = new CPos(position.X, position.Y, cml.Index);
-					if (!IsValidNeighbor(layerPosition))
+					if (!IsValidNeighbor(layerPosition) || this[layerPosition].Status == CellStatus.Closed)
 						continue;
 
 					var entryCost = cml.EntryMovementCost(locomotor.Info, layerPosition);
 					if (entryCost != PathGraph.MovementCostForUnreachableCell &&
-						CanEnterNode(position, layerPosition, targetPredicate) &&
-						this[layerPosition].Status != CellStatus.Closed)
+						CanEnterNode(position, layerPosition, targetPredicate))
 						validNeighbors.Add(new GraphConnection(layerPosition, entryCost));
 				}
 			}
 			else
 			{
 				var groundPosition = new CPos(position.X, position.Y, 0);
-				if (IsValidNeighbor(groundPosition))
+				if (IsValidNeighbor(groundPosition) && this[groundPosition].Status != CellStatus.Closed)
 				{
 					var exitCost = CustomMovementLayers[layer].ExitMovementCost(locomotor.Info, groundPosition);
 					if (exitCost != PathGraph.MovementCostForUnreachableCell &&
-						CanEnterNode(position, groundPosition, targetPredicate) &&
-						this[groundPosition].Status != CellStatus.Closed)
+						CanEnterNode(position, groundPosition, targetPredicate))
 						validNeighbors.Add(new GraphConnection(groundPosition, exitCost));
 				}
 			}

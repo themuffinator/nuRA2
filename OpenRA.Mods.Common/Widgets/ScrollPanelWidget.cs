@@ -181,7 +181,7 @@ namespace OpenRA.Mods.Common.Widgets
 			switch (ScrollBar)
 			{
 				case ScrollBar.Left:
-					backgroundRect = new Rectangle(rb.X + ScrollbarWidth, rb.Y, rb.Width + 1, rb.Height);
+					backgroundRect = new Rectangle(rb.X + ScrollbarWidth, rb.Y, rb.Width - ScrollbarWidth + 1, rb.Height);
 					upButtonRect = new Rectangle(rb.X, rb.Y, ScrollbarWidth, ScrollbarWidth);
 					downButtonRect = new Rectangle(rb.X, rb.Bottom - ScrollbarWidth, ScrollbarWidth, ScrollbarWidth);
 					scrollbarRect = new Rectangle(rb.X, rb.Y + ScrollbarWidth - 1, ScrollbarWidth, scrollbarHeight + 2);
@@ -413,9 +413,11 @@ namespace OpenRA.Mods.Common.Widgets
 		Func<object, Widget> makeWidget;
 		Func<Widget, object, bool> widgetItemEquals;
 		bool autoScroll;
+		bool removed;
 
 		public override void Removed()
 		{
+			removed = true;
 			if (collection != null)
 			{
 				collection.OnAdd -= BindingAdd;
@@ -442,6 +444,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 			Game.RunAfterTick(() =>
 			{
+				if (removed)
+					return;
+
 				if (collection != null)
 				{
 					collection.OnAdd -= BindingAdd;

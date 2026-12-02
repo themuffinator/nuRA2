@@ -249,12 +249,45 @@ namespace OpenRA.Mods.Common.Traits
 			// Check units are in fact enemies and not hidden.
 			// Then check which are in weapons range of the source.
 			var activeAttackBases = sourceActor.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled).ToArray();
-			var enemiesAndSourceAttackRanges = actors
-				.Where(IsPreferredEnemyUnit)
-				.Select(a => (Actor: a, AttackBases: activeAttackBases.Where(ab => ab.HasAnyValidWeapons(Target.FromActor(a))).ToList()))
-				.Where(x => x.AttackBases.Count > 0)
-				.Select(x => (x.Actor, Range: x.AttackBases.Max(ab => ab.GetMaximumRangeVersusTarget(Target.FromActor(x.Actor)))))
-				.ToDictionary(x => x.Actor, x => x.Range);
+			if (activeAttackBases.Length == 0)
+				return [];
+
+			Actor cachedActor = null;
+			var cachedRange = WDist.Zero;
+
+			bool TryGetMaxRange(Actor targetActor, out WDist maxRange)
+			{
+				if (targetActor == cachedActor)
+				{
+					maxRange = cachedRange;
+					return true;
+				}
+
+				var target = Target.FromActor(targetActor);
+				var found = false;
+				maxRange = WDist.Zero;
+				for (var i = 0; i < activeAttackBases.Length; i++)
+				{
+					var ab = activeAttackBases[i];
+					if (!ab.HasAnyValidWeapons(target))
+						continue;
+
+					var r = ab.GetMaximumRangeVersusTarget(target);
+					if (!found || r > maxRange)
+					{
+						maxRange = r;
+						found = true;
+					}
+				}
+
+				if (found)
+				{
+					cachedActor = targetActor;
+					cachedRange = maxRange;
+				}
+
+				return found;
+			}
 
 			// Now determine if the source actor can path directly to the target,
 			// or if it can path to a nearby location at the edge of its weapon range to the target
@@ -263,10 +296,12 @@ namespace OpenRA.Mods.Common.Traits
 			// We need to account for the weapons range here to account for units such as boats.
 			// They can't path directly to a land target,
 			// but might be able to get close enough to shore to attack the target from range.
-			return enemiesAndSourceAttackRanges.Keys
+			return actors
+				.Where(a => IsPreferredEnemyUnit(a) && TryGetMaxRange(a, out _))
 				.WithPathFrom(sourceActor, a =>
 				{
-					var range = enemiesAndSourceAttackRanges[a].Length;
+					TryGetMaxRange(a, out var maxRange);
+					var range = maxRange.Length;
 					var rangeDiag = Exts.MultiplyBySqrtTwoOverTwo(range);
 					return
 					[

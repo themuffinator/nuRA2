@@ -51,6 +51,11 @@ namespace OpenRA.Mods.RA2.Graphics
 
 		public void Render(WorldRenderer wr)
 		{
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && color.A < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && color.A >= 253))
+				return;
+
 			var totalLength = sourceToTarget.Length;
 			if (totalLength <= 0 || wavelength.Length <= 0 || quantizationCount <= 0)
 				return;

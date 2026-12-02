@@ -58,8 +58,8 @@ namespace OpenRA.Mods.Common.Effects
 			this.upSequence = upSequence;
 			this.downSequence = downSequence;
 			this.launchDelay = launchDelay;
-			this.impactDelay = impactDelay;
-			turn = skipAscent ? 0 : impactDelay / 2;
+			this.impactDelay = System.Math.Max(1, impactDelay);
+			turn = skipAscent ? 0 : this.impactDelay / 2;
 			this.trailImage = trailImage;
 			this.trailSequences = trailSequences;
 			this.trailPalette = trailPalette;
@@ -112,15 +112,16 @@ namespace OpenRA.Mods.Common.Effects
 			}
 
 			var isDescending = ticks >= turn;
+			var descendTicks = System.Math.Max(1, impactDelay - turn);
 			if (!isDescending)
-				pos = WPos.LerpQuadratic(ascendSource, ascendTarget, WAngle.Zero, ticks, turn);
+				pos = WPos.LerpQuadratic(ascendSource, ascendTarget, WAngle.Zero, ticks, System.Math.Max(1, turn));
 			else
-				pos = WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn, impactDelay - turn);
+				pos = WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn, descendTicks);
 
 			if (!string.IsNullOrEmpty(trailImage) && --trailTicks < 0)
 			{
-				var trailPos = !isDescending ? WPos.LerpQuadratic(ascendSource, ascendTarget, WAngle.Zero, ticks - trailDelay, turn)
-					: WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn - trailDelay, impactDelay - turn);
+				var trailPos = !isDescending ? WPos.LerpQuadratic(ascendSource, ascendTarget, WAngle.Zero, ticks - trailDelay, System.Math.Max(1, turn))
+					: WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn - trailDelay, descendTicks);
 
 				world.AddFrameEndTask(w => w.Add(new SpriteEffect(trailPos, w, trailImage, trailSequences.Random(world.SharedRandom),
 					trailPalette)));
@@ -129,8 +130,8 @@ namespace OpenRA.Mods.Common.Effects
 			}
 
 			var dat = world.Map.DistanceAboveTerrain(pos);
-			if (ticks == impactDelay || (isDescending && dat <= detonationAltitude))
-				Explode(world, ticks == impactDelay || removeOnDetonation);
+			if (ticks >= impactDelay || (isDescending && dat <= detonationAltitude))
+				Explode(world, ticks >= impactDelay || removeOnDetonation);
 
 			if (anim != null)
 				world.ScreenMap.Update(this, pos, anim.Image);

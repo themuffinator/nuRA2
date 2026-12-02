@@ -297,7 +297,7 @@ namespace OpenRA.Mods.Cnc.Traits
 			protected override IEnumerable<IRenderable> RenderAboveShroud(WorldRenderer wr, World world)
 			{
 				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
-				var palette = wr.Palette(power.Info.IconPalette);
+				var palette = wr.Palette(((ChronoshiftPowerInfo)power.Info).TargetOverlayPalette);
 
 				// Destination tiles
 				var delta = xy - sourceLocation;
@@ -316,8 +316,9 @@ namespace OpenRA.Mods.Cnc.Traits
 					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
 					{
 						var targetCell = unit.Location + (xy - sourceLocation);
-						var canEnter = manager.Self.Owner.Shroud.IsExplored(targetCell) &&
-							unit.Trait<Chronoshiftable>().CanChronoshiftTo(unit, targetCell);
+						var cs = unit.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
+						var canEnter = cs != null && manager.Self.Owner.Shroud.IsExplored(targetCell) &&
+							cs.CanChronoshiftTo(unit, targetCell);
 						var tile = canEnter ? validTile : invalidTile;
 						var alpha = canEnter ? validAlpha : invalidAlpha;
 						yield return new SpriteRenderable(
@@ -347,7 +348,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			protected override IEnumerable<IRenderable> Render(WorldRenderer wr, World world)
 			{
-				var palette = wr.Palette(power.Info.IconPalette);
+				var palette = wr.Palette(((ChronoshiftPowerInfo)power.Info).TargetOverlayPalette);
 
 				// Source tiles
 				foreach (var t in power.CellsMatching(sourceLocation, footprint, dimensions))
@@ -363,7 +364,8 @@ namespace OpenRA.Mods.Cnc.Traits
 				{
 					anyUnitsInRange = true;
 					var targetCell = unit.Location + (xy - sourceLocation);
-					if (manager.Self.Owner.Shroud.IsExplored(targetCell) && unit.Trait<Chronoshiftable>().CanChronoshiftTo(unit, targetCell))
+					var cs = unit.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
+					if (cs != null && manager.Self.Owner.Shroud.IsExplored(targetCell) && cs.CanChronoshiftTo(unit, targetCell))
 					{
 						canTeleport = true;
 						break;

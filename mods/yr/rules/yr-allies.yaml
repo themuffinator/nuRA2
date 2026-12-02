@@ -168,7 +168,7 @@ garobo:
 		RequiresCondition: !lowpower && !disk-disabled
 	ProvidesPrerequisite@default:
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure
+		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
 
 bfrt:
 	Inherits@1: ^Vehicle
@@ -212,8 +212,6 @@ bfrt:
 		Name: primary
 		Weapon: 20mmRapid
 		LocalOffset: 220,0,130
-	Turreted:
-		TurnSpeed: 20
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
@@ -276,3 +274,29 @@ civan:
 		Cost: 1750
 	Buildable:
 		Prerequisites: ~barracks, ~soviets.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
+
+gapill:
+	AttackTurreted:
+		PauseOnCondition: disk-disabled
+
+nasam:
+	AttackTurreted:
+		PauseOnCondition: lowpower || disk-disabled
+
+gtgcan:
+	AttackTurreted:
+		PauseOnCondition: lowpower || disk-disabled
+
+atesla:
+	PrismSupport:
+		PauseOnCondition: lowpower || disk-disabled
+	AttackTesla:
+		PauseOnCondition: lowpower || prism-cooldown || disk-disabled
+
+jumpjet:
+	DamagedByTintedCells@VIRUS:
+		RequiresCondition: !airborne
+
+dlph:
+	RepairableNear:
+		RepairActors: gayard, nayard, yayard

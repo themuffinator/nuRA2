@@ -10,11 +10,13 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.FileFormats;
 using OpenRA.Primitives;
@@ -96,6 +98,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			readonly Dictionary<string, PackageEntry> index;
 			readonly long dataStart;
 			readonly Stream s;
+			readonly SharedFileHandle sharedFileHandle;
 
 			public MixFile(Stream s, string filename, string[] globalFilenames)
 				: this(s, filename, globalFilenames.Length == 0 ? GlobalFilenameLookup.Empty : new GlobalFilenameLookup(globalFilenames))
@@ -105,6 +108,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			{
 				Name = filename;
 				this.s = s;
+				if (s.GetType() == typeof(FileStream))
+					sharedFileHandle = new SharedFileHandle(((FileStream)s).Name);
 
 				try
 				{
@@ -187,10 +192,22 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				s.ReadUInt32(); // dataSize
 
 				var items = new List<PackageEntry>(numFiles);
-				for (var i = 0; i < numFiles; i++)
-					items.Add(new PackageEntry(s));
+				var tableBytes = numFiles * PackageEntry.Size;
+				if (tableBytes > 0)
+				{
+					var buffer = s.ReadBytes(tableBytes);
+					var span = buffer.AsSpan();
+					for (var i = 0; i < numFiles; i++)
+					{
+						var entryOffset = i * PackageEntry.Size;
+						var hash = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(entryOffset, 4));
+						var dataOffset = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(entryOffset + 4, 4));
+						var length = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(entryOffset + 8, 4));
+						items.Add(new PackageEntry(hash, dataOffset, length));
+					}
+				}
 
-				headerEnd = offset + 6 + numFiles * PackageEntry.Size;
+				headerEnd = offset + 6 + tableBytes;
 				return items;
 			}
 
@@ -243,8 +260,13 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 				// A block is a single encryption unit (represented as two 32-bit integers)
 				var ret = new uint[2 * count];
-				for (var i = 0; i < ret.Length; i++)
-					ret[i] = s.ReadUInt32();
+				if (count > 0)
+				{
+					var raw = s.ReadBytes(count * 8);
+					var span = raw.AsSpan();
+					for (var i = 0; i < ret.Length; i++)
+						ret[i] = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(i * 4, 4));
+				}
 
 				return ret;
 			}
@@ -253,6 +275,9 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			{
 				if (entry.Length > int.MaxValue || dataStart + entry.Offset + entry.Length > s.Length)
 					throw new InvalidDataException($"Mix entry in `{Name}` (offset={entry.Offset}, length={entry.Length}) exceeds stream length {s.Length}.");
+
+				if (sharedFileHandle != null)
+					return new SharedFileSegmentStream(sharedFileHandle, dataStart + entry.Offset, (int)entry.Length);
 
 				return SegmentStream.CreateWithoutOwningStream(s, dataStart + entry.Offset, (int)entry.Length);
 			}
@@ -294,11 +319,13 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			public void Dispose()
 			{
+				sharedFileHandle?.Dispose();
 				s.Dispose();
 			}
 		}
 
-		GlobalFilenameLookup globalLookup;
+		readonly Lock globalLookupLock = new();
+		volatile GlobalFilenameLookup globalLookup;
 
 		bool IPackageLoader.TryParsePackage(Stream s, string filename, FS context, out IReadOnlyPackage package)
 		{
@@ -309,13 +336,21 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			}
 
 			// Load and pre-hash the global mix database once
-			if (globalLookup == null && context.TryOpen("global mix database.dat", out var mixDatabase))
+			var lookup = globalLookup;
+			if (lookup == null)
 			{
-				using (var db = new XccGlobalDatabase(mixDatabase))
-					globalLookup = new GlobalFilenameLookup(db.Entries);
+				lock (globalLookupLock)
+				{
+					lookup = globalLookup;
+					if (lookup == null && context.TryOpen("global mix database.dat", out var mixDatabase))
+					{
+						using (var db = new XccGlobalDatabase(mixDatabase))
+							lookup = globalLookup = new GlobalFilenameLookup(db.Entries);
+					}
+				}
 			}
 
-			package = new MixFile(s, filename, globalLookup ?? GlobalFilenameLookup.Empty);
+			package = new MixFile(s, filename, lookup ?? GlobalFilenameLookup.Empty);
 			return true;
 		}
 	}

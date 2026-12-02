@@ -60,6 +60,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		public readonly ImmutableArray<string> UndeploySounds = [];
 
+		CVec[] cachedTiles;
+		CVec[] cachedFrozenUnderFogTiles;
+		CVec[] cachedOccupiedTiles;
+		CVec[] cachedPathableTiles;
+		CVec[] cachedTransitOnlyTiles;
+
 		public override object Create(ActorInitializer init) { return new Building(init, this); }
 
 		protected static object LoadFootprint(MiniYaml yaml)
@@ -72,7 +78,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (footprintChars.Length != dim.X * dim.Y)
 			{
-				var fp = footprintYaml.Value.Value;
+				var fp = footprintYaml?.Value.Value ?? "x";
 				var dims = dim.X + "x" + dim.Y;
 				throw new YamlException($"Invalid footprint: {fp} does not match dimensions {dims}");
 			}
@@ -94,60 +100,97 @@ namespace OpenRA.Mods.Common.Traits
 			return ret.ToFrozenDictionary();
 		}
 
+		void EnsureFootprintCaches()
+		{
+			if (cachedTiles != null)
+				return;
+
+			var empty = new List<CVec>();
+			var passable = new List<CVec>();
+			var occupied = new List<CVec>();
+			var untargetable = new List<CVec>();
+			var transitOnly = new List<CVec>();
+			foreach (var kv in Footprint)
+			{
+				switch (kv.Value)
+				{
+					case FootprintCellType.Empty: empty.Add(kv.Key); break;
+					case FootprintCellType.OccupiedPassable: passable.Add(kv.Key); break;
+					case FootprintCellType.Occupied: occupied.Add(kv.Key); break;
+					case FootprintCellType.OccupiedUntargetable: untargetable.Add(kv.Key); break;
+					case FootprintCellType.OccupiedPassableTransitOnly: transitOnly.Add(kv.Key); break;
+				}
+			}
+
+			var tiles = new CVec[passable.Count + occupied.Count + untargetable.Count + transitOnly.Count];
+			var idx = 0;
+			passable.CopyTo(tiles, idx); idx += passable.Count;
+			occupied.CopyTo(tiles, idx); idx += occupied.Count;
+			untargetable.CopyTo(tiles, idx); idx += untargetable.Count;
+			transitOnly.CopyTo(tiles, idx);
+
+			var frozen = new CVec[empty.Count + tiles.Length];
+			empty.CopyTo(frozen, 0);
+			tiles.CopyTo(frozen, empty.Count);
+
+			var occupiedAll = new CVec[occupied.Count + untargetable.Count + transitOnly.Count];
+			idx = 0;
+			occupied.CopyTo(occupiedAll, idx); idx += occupied.Count;
+			untargetable.CopyTo(occupiedAll, idx); idx += untargetable.Count;
+			transitOnly.CopyTo(occupiedAll, idx);
+
+			var pathable = new CVec[empty.Count + passable.Count];
+			empty.CopyTo(pathable, 0);
+			passable.CopyTo(pathable, empty.Count);
+
+			cachedFrozenUnderFogTiles = frozen;
+			cachedOccupiedTiles = occupiedAll;
+			cachedPathableTiles = pathable;
+			cachedTransitOnlyTiles = transitOnly.ToArray();
+			cachedTiles = tiles;
+		}
+
+		static IEnumerable<CPos> OffsetTiles(CPos location, CVec[] offsets)
+		{
+			for (var i = 0; i < offsets.Length; i++)
+				yield return location + offsets[i];
+		}
+
 		public IEnumerable<CPos> FootprintTiles(CPos location, FootprintCellType type)
 		{
-			return Footprint.Where(kv => kv.Value == type).Select(kv => location + kv.Key);
+			foreach (var kv in Footprint)
+				if (kv.Value == type)
+					yield return location + kv.Key;
 		}
 
 		public IEnumerable<CPos> Tiles(CPos location)
 		{
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedPassable))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.Occupied))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedUntargetable))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedPassableTransitOnly))
-				yield return t;
+			EnsureFootprintCaches();
+			return OffsetTiles(location, cachedTiles);
 		}
 
 		public IEnumerable<CPos> FrozenUnderFogTiles(CPos location)
 		{
-			foreach (var t in FootprintTiles(location, FootprintCellType.Empty))
-				yield return t;
-
-			foreach (var t in Tiles(location))
-				yield return t;
+			EnsureFootprintCaches();
+			return OffsetTiles(location, cachedFrozenUnderFogTiles);
 		}
 
 		public IEnumerable<CPos> OccupiedTiles(CPos location)
 		{
-			foreach (var t in FootprintTiles(location, FootprintCellType.Occupied))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedUntargetable))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedPassableTransitOnly))
-				yield return t;
+			EnsureFootprintCaches();
+			return OffsetTiles(location, cachedOccupiedTiles);
 		}
 
 		public IEnumerable<CPos> PathableTiles(CPos location)
 		{
-			foreach (var t in FootprintTiles(location, FootprintCellType.Empty))
-				yield return t;
-
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedPassable))
-				yield return t;
+			EnsureFootprintCaches();
+			return OffsetTiles(location, cachedPathableTiles);
 		}
 
 		public IEnumerable<CPos> TransitOnlyTiles(CPos location)
 		{
-			foreach (var t in FootprintTiles(location, FootprintCellType.OccupiedPassableTransitOnly))
-				yield return t;
+			EnsureFootprintCaches();
+			return OffsetTiles(location, cachedTransitOnlyTiles);
 		}
 
 		public WVec CenterOffset(World w)
@@ -190,10 +233,20 @@ namespace OpenRA.Mods.Common.Traits
 				if (a.Owner != p && (!allyBuildEnabled || a.Owner.RelationshipWith(p) != PlayerRelationship.Ally))
 					continue;
 
-				var overlaps = rba.AreaTypes.Overlaps(a.TraitsImplementing<GivesBuildableArea>()
-					.SelectMany(gba => gba.AreaTypes));
+				foreach (var gba in a.TraitsImplementing<GivesBuildableArea>())
+					if (rba.AreaTypes.Overlaps(gba.AreaTypes))
+						return true;
+			}
 
-				if (overlaps)
+			return false;
+		}
+
+		bool IsWithinAdjacentOfTiles(CPos topLeft, CPos candidate, int adjacent)
+		{
+			for (var i = 0; i < cachedTiles.Length; i++)
+			{
+				var tile = topLeft + cachedTiles[i];
+				if (Math.Abs(candidate.X - tile.X) <= adjacent && Math.Abs(candidate.Y - tile.Y) <= adjacent)
 					return true;
 			}
 
@@ -211,13 +264,16 @@ namespace OpenRA.Mods.Common.Traits
 			if (mapBuildRadius != null && mapBuildRadius.BuildRadiusEnabled && RequiresBaseProvider && FindBaseProvider(world, p, topLeft) == null)
 				return false;
 
+			EnsureFootprintCaches();
+			if (cachedTiles.Length == 0)
+				return false;
+
 			var adjacent = requiresBuildableArea.Adjacent;
 			var buildingMaxBounds = Dimensions;
 
 			var scanStart = world.Map.Clamp(topLeft - new CVec(adjacent, adjacent));
 			var scanEnd = world.Map.Clamp(topLeft + buildingMaxBounds + new CVec(adjacent, adjacent));
 
-			var nearnessCandidates = new List<CPos>();
 			var bi = world.WorldActor.Trait<BuildingInfluence>();
 			var allyBuildEnabled = mapBuildRadius != null && mapBuildRadius.AllyBuildRadiusEnabled;
 
@@ -226,24 +282,20 @@ namespace OpenRA.Mods.Common.Traits
 				for (var x = scanStart.X; x < scanEnd.X; x++)
 				{
 					var c = new CPos(x, y);
-					if (AnyGivesBuildableArea(world.ActorMap.GetActorsAt(c), p, allyBuildEnabled, requiresBuildableArea))
-					{
-						nearnessCandidates.Add(c);
+					if (!IsWithinAdjacentOfTiles(topLeft, c, adjacent))
 						continue;
-					}
+
+					if (AnyGivesBuildableArea(world.ActorMap.GetActorsAt(c), p, allyBuildEnabled, requiresBuildableArea))
+						return true;
 
 					// Building bibs and pathable footprint cells are not included in the ActorMap
 					// TODO: Allow ActorMap to track these and finally remove the BuildingInfluence layer completely
 					if (AnyGivesBuildableArea(bi.GetBuildingsAt(c), p, allyBuildEnabled, requiresBuildableArea))
-						nearnessCandidates.Add(c);
+						return true;
 				}
 			}
 
-			var buildingTiles = Tiles(topLeft).ToList();
-			return nearnessCandidates
-				.Any(a => buildingTiles
-					.Any(b => Math.Abs(a.X - b.X) <= adjacent
-						&& Math.Abs(a.Y - b.Y) <= adjacent));
+			return false;
 		}
 
 		public IReadOnlyDictionary<CPos, SubCell> OccupiedCells(ActorInfo info, CPos topLeft, SubCell subCell = SubCell.Any)

@@ -80,7 +80,7 @@ namespace OpenRA.Mods.Common.Traits
 			: base(info)
 		{
 			self = init.Self;
-			actorInfo = self.World.Map.Rules.Actors[info.IntoActor];
+			actorInfo = self.World.Map.Rules.Actors[info.IntoActor.ToLowerInvariant()];
 			buildingInfo = actorInfo.TraitInfoOrDefault<BuildingInfo>();
 			faction = init.GetValue<FactionInit, string>(self.Owner.Faction.InternalName);
 		}
@@ -100,6 +100,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		IEnumerable<Order> ClearBlockersOrders(CPos topLeft)
 		{
+			if (buildingInfo == null)
+				return [];
+
 			return AIUtils.ClearBlockersOrders(buildingInfo.Tiles(topLeft).ToList(), self.Owner, self);
 		}
 

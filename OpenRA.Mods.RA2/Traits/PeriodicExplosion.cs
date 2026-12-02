@@ -127,7 +127,7 @@ namespace OpenRA.Mods.RA2.Traits
 				delayedActions.RemoveAll(a => a.Ticks <= 0);
 			}
 
-			if (IsTraitDisabled || self.IsDead || self.Disposed)
+			if (IsTraitDisabled || self.IsDead || self.Disposed || !self.IsInWorld)
 				return;
 
 			if (fireDelay > 0)
@@ -143,13 +143,15 @@ namespace OpenRA.Mods.RA2.Traits
 				? body.LocalToWorld(info.LocalOffset.Rotate(body.QuantizeOrientation(self.Orientation)))
 				: info.LocalOffset;
 
+			var impactPos = self.CenterPosition + localoffset;
 			var args = new WarheadArgs
 			{
 				Weapon = weapon,
 				DamageModifiers = GetFirepowerModifiers(),
 				Source = self.CenterPosition,
 				SourceActor = self,
-				WeaponTarget = Target.FromPos(self.CenterPosition + localoffset)
+				WeaponTarget = Target.FromPos(impactPos),
+				ImpactPosition = impactPos
 			};
 
 			weapon.Impact(args.WeaponTarget, args);

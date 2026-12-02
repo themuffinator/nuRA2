@@ -90,7 +90,7 @@ namespace OpenRA.Mods.Common.Scripting
 		{
 			var result = new List<Actor>();
 
-			if (!Context.World.Map.Rules.Actors.TryGetValue(type, out var ai))
+			if (string.IsNullOrEmpty(type) || !Context.World.Map.Rules.Actors.TryGetValue(type, out var ai))
 				throw new LuaException($"Unknown actor type '{type}'");
 
 			result.AddRange(Player.World.Actors
@@ -102,10 +102,13 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Returns all living actors of the specified types of this player.")]
 		public Actor[] GetActorsByTypes(string[] types)
 		{
+			if (types == null)
+				throw new LuaException("GetActorsByTypes requires a non-nil array of actor types.");
+
 			var result = new List<Actor>();
 
 			foreach (var type in types)
-				if (!Context.World.Map.Rules.Actors.ContainsKey(type))
+				if (string.IsNullOrEmpty(type) || !Context.World.Map.Rules.Actors.ContainsKey(type))
 					throw new LuaException($"Unknown actor type '{type}'");
 
 			result.AddRange(Player.World.Actors

@@ -27,11 +27,19 @@ bsub:
 	Cloak:
 		InitialDelay: 125
 		CloakDelay: 125
+		CloakedCondition: underwater
 		UncloakOn: Attack, Damage
 		IsPlayerPalette: true
 		DetectionTypes: Underwater
+	Targetable:
+		TargetTypes: Ground, Water, Submergeable
+		RequiresCondition: !underwater
 	Targetable@underwater:
-		TargetTypes: Water, Underwater, Ship
+		TargetTypes: Underwater, Submergeable
+		RequiresCondition: underwater
+	DetectCloaked:
+		DetectionTypes: Underwater
+		Range: 4c0
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 64

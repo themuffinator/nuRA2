@@ -82,9 +82,12 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var t in a.TraitsImplementing<SupportPower>())
 			{
 				var key = MakeKey(t);
-				Powers[key].Instances.Remove(t);
+				if (!Powers.TryGetValue(key, out var spi))
+					continue;
 
-				if (Powers[key].Instances.Count == 0 && !Powers[key].Disabled)
+				spi.Instances.Remove(t);
+
+				if (spi.Instances.Count == 0 && !spi.OneShotFired)
 				{
 					Powers.Remove(key);
 					TechTree.Remove(key);
@@ -113,9 +116,16 @@ namespace OpenRA.Mods.Common.Traits
 			if (Powers.Count == 0 || a.Owner != Self.Owner || !a.Info.HasTraitInfo<SupportPowerInfo>())
 				return NoInstances;
 
-			return a.TraitsImplementing<SupportPower>()
-				.Select(t => Powers[MakeKey(t)])
-				.Where(p => p.Instances.Any(i => !i.IsTraitDisabled && i.Self == a));
+			return GetPowersForActorIterator(a);
+		}
+
+		IEnumerable<SupportPowerInstance> GetPowersForActorIterator(Actor a)
+		{
+			foreach (var t in a.TraitsImplementing<SupportPower>())
+			{
+				if (!t.IsTraitDisabled && Powers.TryGetValue(MakeKey(t), out var spi) && spi.Instances.Contains(t))
+					yield return spi;
+			}
 		}
 
 		public void PrerequisitesAvailable(string key)
@@ -154,16 +164,16 @@ namespace OpenRA.Mods.Common.Traits
 			Manager.Self.Owner.WinState == WinState.Lost ||
 			(!prereqsAvailable && !Manager.DevMode.AllTech) ||
 			!instancesEnabled ||
-			oneShotFired;
+			OneShotFired;
 
-		public SupportPowerInfo Info { get { return Instances.Select(i => i.Info).FirstOrDefault(); } }
+		public SupportPowerInfo Info => Instances.Count > 0 ? Instances[0].Info : null;
 		public readonly string Name;
 		public readonly string Description;
 		public bool Ready => Active && RemainingTicks == 0;
+		public bool OneShotFired { get; private set; }
 
 		bool instancesEnabled;
 		bool prereqsAvailable = true;
-		bool oneShotFired;
 		protected bool notifiedCharging;
 		bool notifiedReady;
 
@@ -193,15 +203,27 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual void Tick()
 		{
-			instancesEnabled = Instances.Any(i => !i.IsTraitDisabled);
+			instancesEnabled = false;
+			SupportPower activePower = null;
+			for (var i = 0; i < Instances.Count; i++)
+			{
+				var candidate = Instances[i];
+				if (!candidate.IsTraitDisabled)
+				{
+					instancesEnabled = true;
+					if (activePower == null && !candidate.IsTraitPaused)
+						activePower = candidate;
+				}
+			}
+
 			if (!instancesEnabled)
 				remainingSubTicks = TotalTicks * 100;
 
-			Active = !Disabled && Instances.Any(i => !i.IsTraitPaused);
+			Active = !Disabled && activePower != null;
 			if (!Active)
 				return;
 
-			var power = Instances[0];
+			var power = activePower;
 			if (Manager.DevMode.FastCharge && remainingSubTicks > 2500)
 				remainingSubTicks = 2500;
 
@@ -226,7 +248,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (!Ready)
 				return;
 
-			var power = Instances.FirstOrDefault(i => !i.IsTraitPaused);
+			var power = Instances.FirstOrDefault(i => !i.IsTraitPaused && !i.IsTraitDisabled);
 
 			if (power == null)
 				return;
@@ -265,7 +287,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (Info.OneShot)
 			{
 				PrerequisitesAvailable(false);
-				oneShotFired = true;
+				OneShotFired = true;
 			}
 		}
 

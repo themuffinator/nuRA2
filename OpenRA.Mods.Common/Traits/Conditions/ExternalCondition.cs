@@ -61,6 +61,15 @@ namespace OpenRA.Mods.Common.Traits
 			Info = info;
 		}
 
+		int CountPermanentTokens()
+		{
+			var total = 0;
+			foreach (var set in permanentTokens.Values)
+				total += set.Count;
+
+			return total;
+		}
+
 		public bool CanGrantCondition(object source)
 		{
 			if (source == null)
@@ -73,11 +82,50 @@ namespace OpenRA.Mods.Common.Traits
 				permanentTokensForSource.Count >= Info.SourceCap)
 				return false;
 
-			if (Info.TotalCap > 0 &&
-				permanentTokens.Values.Sum(t => t.Count) >= Info.TotalCap)
+			if (Info.TotalCap > 0 && CountPermanentTokens() >= Info.TotalCap)
 				return false;
 
 			return true;
+		}
+
+		void EnforceCapsBeforeGrant(Actor self, object source, HashSet<int> permanent)
+		{
+			if (Info.SourceCap > 0)
+			{
+				var timedCount = 0;
+				var expireIndex = -1;
+				for (var i = 0; i < timedTokens.Count; i++)
+				{
+					if (timedTokens[i].Source == source)
+					{
+						if (expireIndex < 0)
+							expireIndex = i;
+
+						timedCount++;
+					}
+				}
+
+				if ((permanent?.Count ?? 0) + timedCount >= Info.SourceCap && expireIndex >= 0)
+				{
+					// Get timed token from the same source with closest expiration.
+					var expireToken = timedTokens[expireIndex].Token;
+					timedTokens.RemoveAt(expireIndex);
+					if (self.TokenValid(expireToken))
+						self.RevokeCondition(expireToken);
+				}
+			}
+
+			if (Info.TotalCap > 0)
+			{
+				var totalCount = CountPermanentTokens() + timedTokens.Count;
+				if (totalCount >= Info.TotalCap && timedTokens.Count > 0)
+				{
+					var expire = timedTokens[0].Token;
+					timedTokens.RemoveAt(0);
+					if (self.TokenValid(expire))
+						self.RevokeCondition(expire);
+				}
+			}
 		}
 
 		public int GrantCondition(Actor self, object source, int duration = 0, int remaining = 0)
@@ -93,39 +141,11 @@ namespace OpenRA.Mods.Common.Traits
 			if (remaining <= 0 || remaining > duration)
 				remaining = duration;
 
+			// Check level caps for both timed and permanent grants so permanent + timed never exceeds caps.
+			EnforceCapsBeforeGrant(self, source, permanent);
+
 			if (duration > 0)
 			{
-				// Check level caps
-				if (Info.SourceCap > 0)
-				{
-					var timedCount = timedTokens.Count(t => t.Source == source);
-					if ((permanent?.Count ?? 0) + timedCount >= Info.SourceCap)
-					{
-						// Get timed token from the same source with closest expiration.
-						var expireIndex = timedTokens.FindIndex(t => t.Source == source);
-						if (expireIndex >= 0)
-						{
-							var expireToken = timedTokens[expireIndex].Token;
-							timedTokens.RemoveAt(expireIndex);
-							if (self.TokenValid(expireToken))
-								self.RevokeCondition(expireToken);
-						}
-					}
-				}
-
-				if (Info.TotalCap > 0)
-				{
-					var totalCount = permanentTokens.Values.Sum(t => t.Count) + timedTokens.Count;
-					if (totalCount >= Info.TotalCap && timedTokens.Count > 0)
-					{
-						var expire = timedTokens[0].Token;
-						if (self.TokenValid(expire))
-							self.RevokeCondition(expire);
-
-						timedTokens.RemoveAt(0);
-					}
-				}
-
 				var timedToken = new TimedToken(token, self, source, remaining);
 				var index = timedTokens.FindIndex(t => t.Expires >= timedToken.Expires);
 				if (index >= 0)
@@ -139,10 +159,14 @@ namespace OpenRA.Mods.Common.Traits
 					this.duration = duration;
 				}
 			}
-			else if (permanent == null)
-				permanentTokens.Add(source, [token]);
 			else
-				permanent.Add(token);
+			{
+				// Re-fetch in case cap eviction triggered a re-entrant revocation.
+				if (!permanentTokens.TryGetValue(source, out permanent))
+					permanentTokens.Add(source, [token]);
+				else
+					permanent.Add(token);
+			}
 
 			return token;
 		}
@@ -154,22 +178,46 @@ namespace OpenRA.Mods.Common.Traits
 			if (source == null)
 				return false;
 
-			if (permanentTokens.TryGetValue(source, out var permanentTokensForSource))
+			var removed = false;
+			var removedTimed = false;
+			if (permanentTokens.TryGetValue(source, out var permanentTokensForSource) && permanentTokensForSource.Remove(token))
 			{
-				if (!permanentTokensForSource.Remove(token))
-					return false;
+				if (permanentTokensForSource.Count == 0)
+					permanentTokens.Remove(source);
+
+				removed = true;
 			}
 			else
 			{
-				var index = timedTokens.FindIndex(p => p.Token == token);
-				if (index >= 0 && timedTokens[index].Source == source)
-					timedTokens.RemoveAt(index);
-				else
-					return false;
+				for (var i = 0; i < timedTokens.Count; i++)
+				{
+					if (timedTokens[i].Token == token && timedTokens[i].Source == source)
+					{
+						timedTokens.RemoveAt(i);
+						removed = true;
+						removedTimed = true;
+						break;
+					}
+				}
 			}
+
+			if (!removed)
+				return false;
 
 			if (self.TokenValid(token))
 				self.RevokeCondition(token);
+
+			if (removedTimed)
+			{
+				if (timedTokens.Count == 0)
+				{
+					if (watchers != null)
+						foreach (var w in watchers)
+							w.Update(0, 0);
+				}
+				else
+					expires = timedTokens[^1].Expires;
+			}
 
 			return true;
 		}
@@ -179,21 +227,33 @@ namespace OpenRA.Mods.Common.Traits
 			if (timedTokens.Count == 0)
 				return;
 
-			// Remove expired tokens
+			// Collect and remove expired tokens before revoking so re-entrant callbacks cannot corrupt timedTokens.
 			var worldTick = self.World.WorldTick;
 			var count = 0;
 			while (count < timedTokens.Count && timedTokens[count].Expires < worldTick)
-			{
-				var token = timedTokens[count].Token;
-				if (self.TokenValid(token))
-					self.RevokeCondition(token);
-
 				count++;
-			}
 
 			if (count > 0)
 			{
-				timedTokens.RemoveRange(0, count);
+				if (count == 1)
+				{
+					var token = timedTokens[0].Token;
+					timedTokens.RemoveAt(0);
+					if (self.TokenValid(token))
+						self.RevokeCondition(token);
+				}
+				else
+				{
+					var expired = new int[count];
+					for (var i = 0; i < count; i++)
+						expired[i] = timedTokens[i].Token;
+
+					timedTokens.RemoveRange(0, count);
+					for (var i = 0; i < expired.Length; i++)
+						if (self.TokenValid(expired[i]))
+							self.RevokeCondition(expired[i]);
+				}
+
 				if (timedTokens.Count == 0)
 				{
 					// Notify watchers that all timers have expired.

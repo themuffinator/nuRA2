@@ -37,6 +37,15 @@ namespace OpenRA.Mods.Common.Terrain
 	{
 		public readonly float ZOffset = 0.0f;
 		public readonly float ZRamp = 1.0f;
+
+		public DefaultTerrainTileInfo() { }
+
+		public DefaultTerrainTileInfo(byte terrainType, byte height, byte rampType, Color minColor, Color maxColor, Riser riser, float zOffset, float zRamp)
+			: base(terrainType, height, rampType, minColor, maxColor, riser)
+		{
+			ZOffset = zOffset;
+			ZRamp = zRamp;
+		}
 	}
 
 	public class DefaultTerrainTemplateInfo : TerrainTemplateInfo
@@ -51,21 +60,69 @@ namespace OpenRA.Mods.Common.Terrain
 
 		protected override DefaultTerrainTileInfo LoadTileInfo(ITerrainInfo terrainInfo, MiniYaml my)
 		{
-			var tile = new DefaultTerrainTileInfo();
-			FieldLoader.Load(tile, my);
+			var terrainType = terrainInfo.GetTerrainIndex(my.Value);
+			var overrideColor = terrainInfo.TerrainTypes[terrainType].Color;
+			byte height = 0;
+			byte rampType = 0;
+			var minColor = overrideColor;
+			var maxColor = overrideColor;
+			var riser = TerrainTileInfo.DefaultRiser;
+			var zOffset = 0.0f;
+			var zRamp = 1.0f;
 
-			// Terrain type must be converted from a string to an index
-			tile.GetType().GetField(nameof(tile.TerrainType)).SetValue(tile, terrainInfo.GetTerrainIndex(my.Value));
+			foreach (var node in my.Nodes)
+			{
+				switch (node.Key)
+				{
+					case nameof(TerrainTileInfo.Height):
+						height = FieldLoader.GetValue<byte>(node.Key, node.Value.Value);
+						break;
+					case nameof(TerrainTileInfo.RampType):
+						rampType = FieldLoader.GetValue<byte>(node.Key, node.Value.Value);
+						break;
+					case nameof(TerrainTileInfo.MinColor):
+					{
+						var c = FieldLoader.GetValue<Color>(node.Key, node.Value.Value);
+						if (c != default)
+							minColor = c;
+						break;
+					}
 
-			// Fall back to the terrain-type color if necessary
-			var overrideColor = terrainInfo.TerrainTypes[tile.TerrainType].Color;
-			if (tile.MinColor == default)
-				tile.GetType().GetField(nameof(tile.MinColor)).SetValue(tile, overrideColor);
+					case nameof(TerrainTileInfo.MaxColor):
+					{
+						var c = FieldLoader.GetValue<Color>(node.Key, node.Value.Value);
+						if (c != default)
+							maxColor = c;
+						break;
+					}
 
-			if (tile.MaxColor == default)
-				tile.GetType().GetField(nameof(tile.MaxColor)).SetValue(tile, overrideColor);
+					case nameof(TerrainTileInfo.Riser):
+						riser = new Riser(node.Value);
+						break;
+					case nameof(DefaultTerrainTileInfo.ZOffset):
+						zOffset = FieldLoader.GetValue<float>(node.Key, node.Value.Value);
+						break;
+					case nameof(DefaultTerrainTileInfo.ZRamp):
+						zRamp = FieldLoader.GetValue<float>(node.Key, node.Value.Value);
+						break;
+					default:
+					{
+						var fallback = new DefaultTerrainTileInfo();
+						FieldLoader.Load(fallback, my);
+						return new DefaultTerrainTileInfo(
+							terrainType,
+							fallback.Height,
+							fallback.RampType,
+							fallback.MinColor == default ? overrideColor : fallback.MinColor,
+							fallback.MaxColor == default ? overrideColor : fallback.MaxColor,
+							fallback.Riser,
+							fallback.ZOffset,
+							fallback.ZRamp);
+					}
+				}
+			}
 
-			return tile;
+			return new DefaultTerrainTileInfo(terrainType, height, rampType, minColor, maxColor, riser, zOffset, zRamp);
 		}
 	}
 

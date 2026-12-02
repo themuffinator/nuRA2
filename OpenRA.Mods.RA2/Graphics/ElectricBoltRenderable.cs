@@ -54,6 +54,11 @@ namespace OpenRA.Mods.RA2.Graphics
 			if (offsets == null || offsets.Length < 2)
 				return;
 
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && color.A < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && color.A >= 253))
+				return;
+
 			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
 			var renderer = Game.Renderer.WorldRgbaColorRenderer;
 			var prev = wr.Screen3DPosition(offsets[0]);

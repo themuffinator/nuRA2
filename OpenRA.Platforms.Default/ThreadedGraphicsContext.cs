@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using OpenRA.Primitives;
@@ -230,8 +231,18 @@ namespace OpenRA.Platforms.Default
 		internal void ReturnVertices<T>(T[] vertices)
 		{
 			if (vertices.Length == VertexBatchSize)
+			{
 				lock (vertexBufferPoolsLock)
-					((Stack<T[]>)vertexBufferPools[typeof(T)]).Push(vertices);
+				{
+					if (!vertexBufferPools.TryGetValue(typeof(T), out var poolObject))
+					{
+						poolObject = new Stack<T[]>();
+						vertexBufferPools.Add(typeof(T), poolObject);
+					}
+
+					((Stack<T[]>)poolObject).Push(vertices);
+				}
+			}
 		}
 
 		sealed class Message
@@ -929,11 +940,13 @@ namespace OpenRA.Platforms.Default
 		readonly Action prepareRender;
 		readonly Action<object> setBool;
 		readonly Action<object> setMatrix;
+		readonly Action<object> setMatrix4x4;
 		readonly Action<object> setTexture;
 		readonly Action<object> setVec1;
 		readonly Action<object> setVec2;
 		readonly Action<object> setVec3;
 		readonly Action<object> setVec4;
+		readonly Action<object> setVec5;
 		readonly Action bind;
 
 		public ThreadedShader(ThreadedGraphicsContext device, IShader shader)
@@ -943,11 +956,13 @@ namespace OpenRA.Platforms.Default
 			prepareRender = shader.PrepareRender;
 			setBool = tuple => { var t = ((string, bool))tuple; shader.SetBool(t.Item1, t.Item2); };
 			setMatrix = tuple => { var t = ((string, float[]))tuple; shader.SetMatrix(t.Item1, t.Item2); };
+			setMatrix4x4 = tuple => { var t = ((string, Matrix4x4))tuple; shader.SetMatrix(t.Item1, t.Item2); };
 			setTexture = tuple => { var t = ((string, ITexture))tuple; shader.SetTexture(t.Item1, t.Item2); };
 			setVec1 = tuple => { var t = ((string, float))tuple; shader.SetVec(t.Item1, t.Item2); };
 			setVec2 = tuple => { var t = ((string, ReadOnlyMemory<float>, int))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3); };
 			setVec3 = tuple => { var t = ((string, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3); };
 			setVec4 = tuple => { var t = ((string, float, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3, t.Item4); };
+			setVec5 = tuple => { var t = ((string, float, float, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
 		}
 
 		public void Bind()
@@ -968,6 +983,11 @@ namespace OpenRA.Platforms.Default
 		public void SetMatrix(string param, float[] mtx)
 		{
 			device.Post(setMatrix, (param, mtx));
+		}
+
+		public void SetMatrix(string param, in Matrix4x4 mtx)
+		{
+			device.Post(setMatrix4x4, (param, mtx));
 		}
 
 		public void SetTexture(string param, ITexture texture)
@@ -993,6 +1013,11 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, float x, float y, float z)
 		{
 			device.Post(setVec4, (name, x, y, z));
+		}
+
+		public void SetVec(string name, float x, float y, float z, float w)
+		{
+			device.Post(setVec5, (name, x, y, z, w));
 		}
 	}
 }

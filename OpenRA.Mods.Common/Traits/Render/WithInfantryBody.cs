@@ -52,7 +52,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		public IEnumerable<IActorPreview> RenderPreviewSprites(ActorPreviewInitializer init, string image, int facings, PaletteReference p)
 		{
-			if (!EnabledByDefault)
+			if (!EnabledByDefault || StandSequences.Length == 0)
 				yield break;
 
 			var anim = new Animation(init.World, image, init.GetFacing());
@@ -152,15 +152,22 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 				// Find the sequence corresponding to this barrel/burst.
 				if (barrel != null && sequences.Length > 1)
-					for (var i = 0; i < sequences.Length; i++)
+				{
+					var barrelCount = System.Math.Min(sequences.Length, a.Barrels.Length);
+					for (var i = 0; i < barrelCount; i++)
 						if (a.Barrels[i] == barrel)
 							sequence = sequences[i];
+				}
 			}
 
-			if (!string.IsNullOrEmpty(sequence) && DefaultAnimation.HasSequence(NormalizeInfantrySequence(self, sequence)))
+			if (!string.IsNullOrEmpty(sequence))
 			{
-				state = AnimationState.Attacking;
-				DefaultAnimation.PlayThen(NormalizeInfantrySequence(self, sequence), () => PlayStandAnimation(self));
+				var normalized = NormalizeInfantrySequence(self, sequence);
+				if (DefaultAnimation.HasSequence(normalized))
+				{
+					state = AnimationState.Attacking;
+					DefaultAnimation.PlayThen(normalized, () => PlayStandAnimation(self));
+				}
 			}
 		}
 
@@ -215,7 +222,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 				idleSequence = info.IdleSequences.Random(self.World.SharedRandom);
 				idleDelay = self.World.SharedRandom.Next(info.MinIdleDelay, info.MaxIdleDelay);
 			}
-			else if (state == AnimationState.Idle && idleDelay > 0 && --idleDelay == 0)
+			else if (state == AnimationState.Idle && (idleDelay <= 0 || --idleDelay == 0))
 			{
 				state = AnimationState.IdleAnimating;
 				DefaultAnimation.PlayThen(idleSequence, () => PlayStandAnimation(self));

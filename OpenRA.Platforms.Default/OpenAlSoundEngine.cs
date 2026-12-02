@@ -383,8 +383,11 @@ namespace OpenRA.Platforms.Default
 			currentMasterVolume = volume;
 			foreach (var kv in sourcePool)
 			{
-				var key = kv.Key;
 				var slot = kv.Value;
+				if (!slot.IsActive)
+					continue;
+
+				var key = kv.Key;
 				AL10.alGetSourcei(key, AL10.AL_SOURCE_STATE, out var state);
 				if ((state == AL10.AL_PLAYING || state == AL10.AL_PAUSED) &&
 					(music == null || key != ((OpenAlSound)music).Source) &&
@@ -403,8 +406,15 @@ namespace OpenRA.Platforms.Default
 
 		public void StopAllSounds()
 		{
-			foreach (var slot in sourcePool.Values)
+			foreach (var kv in sourcePool)
+			{
+				var slot = kv.Value;
+				if (!slot.IsActive)
+					continue;
+
 				slot.Sound?.Stop();
+				ReclaimSlot(kv.Key, slot);
+			}
 		}
 
 		public void SetListenerPosition(WPos position)

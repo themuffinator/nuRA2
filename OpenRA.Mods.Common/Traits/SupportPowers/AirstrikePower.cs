@@ -72,9 +72,13 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var aircraft = new List<Actor>();
 			if (!facing.HasValue)
-				facing = new WAngle(1024 * self.World.SharedRandom.Next(info.QuantizedFacings) / info.QuantizedFacings);
+			{
+				var quantizedFacings = Math.Max(1, info.QuantizedFacings);
+				facing = new WAngle(1024 * self.World.SharedRandom.Next(quantizedFacings) / quantizedFacings);
+			}
 
-			var altitude = self.World.Map.Rules.Actors[info.UnitType].TraitInfo<AircraftInfo>().CruiseAltitude.Length;
+			var unitTypeKey = info.UnitType.ToLowerInvariant();
+			var altitude = self.World.Map.Rules.Actors[unitTypeKey].TraitInfo<AircraftInfo>().CruiseAltitude.Length;
 			var attackRotation = WRot.FromYaw(facing.Value);
 			var delta = new WVec(0, -1024, 0).Rotate(attackRotation);
 			target += new WVec(0, 0, altitude);
@@ -82,16 +86,23 @@ namespace OpenRA.Mods.Common.Traits
 			var finishEdge = target + (self.World.Map.DistanceToEdge(target, delta) + info.Cordon).Length * delta / 1024;
 
 			Actor camera = null;
+			var cameraScheduled = false;
+			var cameraCancelled = false;
 			Beacon beacon = null;
 			var aircraftInRange = new Dictionary<Actor, bool>();
 
 			void OnEnterRange(Actor a)
 			{
 				// Spawn a camera and remove the beacon when the first plane enters the target area
-				if (info.CameraActor != null && camera == null && !aircraftInRange.Any(kv => kv.Value))
+				if (info.CameraActor != null && camera == null && !cameraScheduled && !aircraftInRange.Any(kv => kv.Value))
 				{
+					cameraScheduled = true;
+					cameraCancelled = false;
 					self.World.AddFrameEndTask(w =>
 					{
+						if (w.Disposing || cameraCancelled)
+							return;
+
 						camera = w.CreateActor(info.CameraActor,
 						[
 							new LocationInit(self.World.Map.CellContaining(target)),
@@ -111,7 +122,10 @@ namespace OpenRA.Mods.Common.Traits
 
 				// Remove the camera when the final plane leaves the target area
 				if (!aircraftInRange.Any(kv => kv.Value))
+				{
+					cameraCancelled = true;
 					RemoveCamera(camera);
+				}
 			}
 
 			void OnRemovedFromWorld(Actor a)
@@ -123,6 +137,7 @@ namespace OpenRA.Mods.Common.Traits
 				// If at the map's edge, they may be removed from world before leaving.
 				if (aircraftInRange.All(kv => !kv.Key.IsInWorld))
 				{
+					cameraCancelled = true;
 					RemoveCamera(camera);
 					RemoveBeacon(beacon);
 				}
@@ -139,7 +154,7 @@ namespace OpenRA.Mods.Common.Traits
 				var so = info.SquadOffset;
 				var spawnOffset = new WVec(i * so.Y, -Math.Abs(i) * so.X, 0).Rotate(attackRotation);
 				var targetOffset = new WVec(i * so.Y, 0, 0).Rotate(attackRotation);
-				var a = self.World.CreateActor(false, info.UnitType,
+				var a = self.World.CreateActor(false, unitTypeKey,
 				[
 					new CenterPositionInit(startEdge + spawnOffset),
 					new OwnerInit(self.Owner),
@@ -181,7 +196,7 @@ namespace OpenRA.Mods.Common.Traits
 					distanceTestActor = a;
 				}
 
-				if (Info.DisplayBeacon)
+				if (Info.DisplayBeacon && distanceTestActor != null)
 				{
 					var distance = (target - startEdge).HorizontalLength;
 
@@ -197,7 +212,7 @@ namespace OpenRA.Mods.Common.Traits
 						Info.ArrowSequence,
 						Info.CircleSequence,
 						Info.ClockSequence,
-						() => 1 - ((distanceTestActor.CenterPosition - target).HorizontalLength - info.BeaconDistanceOffset.Length) * 1f / distance,
+						() => distance > 0 ? 1 - ((distanceTestActor.CenterPosition - target).HorizontalLength - info.BeaconDistanceOffset.Length) * 1f / distance : 1f,
 						Info.BeaconDelay);
 
 					w.Add(beacon);

@@ -226,7 +226,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || child == null || child.IsDead || child.Disposed || child.IsInWorld)
+				if (w.Disposing || self.IsDead || self.Disposed || child == null || child.IsDead || child.Disposed || child.IsInWorld)
 					return;
 
 				var localOffset = exit == null ? WVec.Zero : exit.Info.SpawnOffset;

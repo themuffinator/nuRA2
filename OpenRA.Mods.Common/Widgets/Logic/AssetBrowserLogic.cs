@@ -180,7 +180,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				paletteDropDown.OnMouseDown = _ => ShowPaletteDropdown(paletteDropDown);
 				paletteDropDown.GetText = () => currentPalette;
 				paletteDropDown.IsVisible = () => currentSprites != null || currentVoxel != null;
-				panel.GetOrNull<LabelWidget>("PALETTE_DESC").IsVisible = () => currentSprites != null || currentVoxel != null;
+				var paletteDesc = panel.GetOrNull<LabelWidget>("PALETTE_DESC");
+				if (paletteDesc != null)
+					paletteDesc.IsVisible = () => currentSprites != null || currentVoxel != null;
 			}
 
 			var colorManager = modData.DefaultRules.Actors[SystemActors.World].TraitInfo<IColorPickerManagerInfo>();
@@ -345,7 +347,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				spriteScaleSlider.OnChange += x => spriteScale = x;
 				spriteScaleSlider.GetValue = () => spriteScale;
 				spriteScaleSlider.IsVisible = () => currentSprites != null;
-				panel.GetOrNull<LabelWidget>("SPRITE_SCALE").IsVisible = () => currentSprites != null;
+				var spriteScaleLabel = panel.GetOrNull<LabelWidget>("SPRITE_SCALE");
+				if (spriteScaleLabel != null)
+					spriteScaleLabel.IsVisible = () => currentSprites != null;
 			}
 
 			var voxelContainer = panel.GetOrNull("VOXEL_SELECTOR");
@@ -394,7 +398,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				modelScaleSlider.OnChange += x => modelScale = x;
 				modelScaleSlider.GetValue = () => modelScale;
 				modelScaleSlider.IsVisible = () => currentVoxel != null;
-				panel.GetOrNull<LabelWidget>("MODEL_SCALE").IsVisible = () => currentVoxel != null;
+				var modelScaleLabel = panel.GetOrNull<LabelWidget>("MODEL_SCALE");
+				if (modelScaleLabel != null)
+					modelScaleLabel.IsVisible = () => currentVoxel != null;
 			}
 
 			var assetBrowserModData = modData.GetOrCreate<AssetBrowser>();
@@ -427,6 +433,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void SelectNextFrame()
 		{
+			if (currentSprites == null || currentSprites.Length == 0)
+				return;
+
 			currentFrame++;
 			if (currentFrame >= currentSprites.Length)
 				currentFrame = 0;
@@ -434,6 +443,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void SelectPreviousFrame()
 		{
+			if (currentSprites == null || currentSprites.Length == 0)
+				return;
+
 			currentFrame--;
 			if (currentFrame < 0)
 				currentFrame = currentSprites.Length - 1;
@@ -573,7 +585,17 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					MuteSounds();
 
 					var videoStream = Game.ModData.DefaultFileSystem.Open(prefix + filename);
-					var video = VideoLoader.GetVideo(videoStream, true, Game.ModData.VideoLoaders);
+					IVideo video = null;
+					try
+					{
+						video = VideoLoader.GetVideo(videoStream, true, Game.ModData.VideoLoaders);
+					}
+					catch
+					{
+						videoStream.Dispose();
+						throw;
+					}
+
 					if (video != null)
 					{
 						player = panel.Get<VideoPlayerWidget>("PLAYER");
@@ -635,8 +657,15 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var files = new SortedList<string, List<IReadOnlyPackage>>();
 
 			if (assetSource != null)
+			{
 				foreach (var content in assetSource.Contents)
-					files.Add(content, [assetSource]);
+				{
+					if (!files.TryGetValue(content, out var list))
+						files.Add(content, [assetSource]);
+					else if (!list.Contains(assetSource))
+						list.Add(assetSource);
+				}
+			}
 			else
 			{
 				foreach (var mountedPackage in modData.ModFiles.MountedPackages)
@@ -698,7 +727,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				name = source.Name;
 				var compare = Platform.CurrentPlatform == PlatformType.Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 				if (name.StartsWith(modData.Manifest.Package.Name, compare))
-					name = "$" + modData.Manifest.Id + "/" + name[(modData.Manifest.Package.Name.Length + 1)..];
+				{
+					var prefixLen = modData.Manifest.Package.Name.Length;
+					name = name.Length > prefixLen + 1
+						? "$" + modData.Manifest.Id + "/" + name[(prefixLen + 1)..]
+						: "$" + modData.Manifest.Id;
+				}
 				else if (name.StartsWith(Platform.EngineDir, compare))
 					name = "./" + name[Platform.EngineDir.Length..];
 				else if (name.StartsWith(Platform.SupportDir, compare))
@@ -774,6 +808,20 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			}
 
 			return assetTypesPanel;
+		}
+
+		bool disposed;
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && !disposed)
+			{
+				disposed = true;
+				ClearLoadedAssets();
+				foreach (var sb in sheetBuilders.Values)
+					sb.Dispose();
+			}
+
+			base.Dispose(disposing);
 		}
 	}
 }

@@ -231,19 +231,19 @@ namespace OpenRA.Mods.Common.Traits
 			if (sequence != null)
 			{
 				shadowLayer?.Update(cell, sequence.GetShadow(frame, WAngle.Zero), palette, 1f, 1f, sequence.IgnoreWorldTint);
-				spriteLayer.Update(cell, sequence, palette, frame);
+				spriteLayer?.Update(cell, sequence, palette, frame);
 			}
 			else
 			{
 				shadowLayer?.Clear(cell);
-				spriteLayer.Clear(cell);
+				spriteLayer?.Clear(cell);
 			}
 		}
 
 		void IRenderOverlay.Render(WorldRenderer wr)
 		{
 			shadowLayer?.Draw(wr.Viewport);
-			spriteLayer.Draw(wr.Viewport);
+			spriteLayer?.Draw(wr.Viewport);
 		}
 
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
@@ -277,10 +277,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void UpdateRenderedSprite(CPos cell, RendererCellContents content)
 		{
-			if (content.Density > 0)
+			if (content.Density > 0 && content.Sequence != null && content.Sequence.Length > 0)
 			{
 				var maxDensity = ResourceLayer.GetMaxDensity(content.Type);
-				var frame = int2.Lerp(0, content.Sequence.Length - 1, content.Density, maxDensity);
+				var frame = maxDensity > 0
+					? int2.Lerp(0, content.Sequence.Length - 1, Math.Min(content.Density, maxDensity), maxDensity)
+					: content.Sequence.Length - 1;
 				UpdateSpriteLayers(cell, content.Sequence, frame, content.Palette);
 			}
 			else
@@ -293,7 +295,7 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			shadowLayer?.Dispose();
-			spriteLayer.Dispose();
+			spriteLayer?.Dispose();
 
 			ResourceLayer.CellChanged -= AddDirtyCell;
 
@@ -308,10 +310,16 @@ namespace OpenRA.Mods.Common.Traits
 			return sequences[World.LocalRandom.Next(sequences.Length)];
 		}
 
-		protected virtual string GetRenderedResourceType(CPos cell) { return RenderContents[cell].Type; }
+		protected virtual string GetRenderedResourceType(CPos cell)
+		{
+			return RenderContents.Contains(cell) ? RenderContents[cell].Type : null;
+		}
 
 		protected virtual string GetRenderedResourceTooltip(CPos cell)
 		{
+			if (!RenderContents.Contains(cell))
+				return null;
+
 			var info = RenderContents[cell].Info;
 			if (info == null)
 				return null;
@@ -327,7 +335,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		IEnumerable<IRenderable> IResourceRenderer.RenderUIPreview(WorldRenderer wr, string resourceType, int2 origin, float scale)
 		{
-			if (!Variants.TryGetValue(resourceType, out var variant))
+			if (!Variants.TryGetValue(resourceType, out var variant) || variant.Count == 0)
 				yield break;
 
 			if (!Info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))
@@ -346,7 +354,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		IEnumerable<IRenderable> IResourceRenderer.RenderPreview(WorldRenderer wr, string resourceType, WPos origin)
 		{
-			if (!Variants.TryGetValue(resourceType, out var variant))
+			if (!Variants.TryGetValue(resourceType, out var variant) || variant.Count == 0)
 				yield break;
 
 			if (!Info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))

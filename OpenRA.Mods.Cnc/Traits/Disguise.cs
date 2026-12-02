@@ -38,7 +38,7 @@ namespace OpenRA.Mods.Cnc.Traits
 			disguise = self.Trait<Disguise>();
 		}
 
-		public ITooltipInfo TooltipInfo => disguise.Disguised ? disguise.AsTooltipInfo : Info;
+		public ITooltipInfo TooltipInfo => disguise.Disguised ? disguise.AsTooltipInfo ?? Info : Info;
 
 		public Player Owner
 		{
@@ -147,10 +147,24 @@ namespace OpenRA.Mods.Cnc.Traits
 			{
 				var target = order.Target;
 				if (target.Type == TargetType.Actor)
-					DisguiseAs((target.Actor != self && target.Actor.IsInWorld) ? target.Actor : null);
+				{
+					var targetActor = target.Actor;
+					if (targetActor != null && targetActor != self && targetActor.IsInWorld && !targetActor.IsDead && !targetActor.Disposed
+						&& info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(targetActor.Owner))
+						&& info.TargetTypes.Overlaps(targetActor.GetEnabledTargetTypes()))
+						DisguiseAs(targetActor);
+					else
+						DisguiseAs(null);
+				}
 
 				if (target.Type == TargetType.FrozenActor)
-					DisguiseAs(target.FrozenActor.Info, target.FrozenActor.Owner);
+				{
+					var frozen = target.FrozenActor;
+					if (frozen != null
+						&& info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(frozen.Owner))
+						&& info.TargetTypes.Overlaps(frozen.Info.GetAllTargetTypes()))
+						DisguiseAs(frozen.Info, frozen.Owner);
+				}
 			}
 		}
 
@@ -199,7 +213,7 @@ namespace OpenRA.Mods.Cnc.Traits
 					{
 						var tooltip = target.TraitsImplementing<ITooltip>().FirstEnabledTraitOrDefault();
 						if (tooltip == null)
-							throw new ArgumentException("Missing tooltip or invalid target.", nameof(target));
+							return;
 
 						AsPlayer = tooltip.Owner;
 						AsActor = target.Info;
@@ -223,9 +237,19 @@ namespace OpenRA.Mods.Cnc.Traits
 			var oldEffectiveOwner = AsPlayer;
 			var oldDisguiseSetting = Disguised;
 
-			AsPlayer = newOwner;
-			AsActor = actorInfo;
-			AsTooltipInfo = actorInfo.TraitInfos<TooltipInfo>().FirstOrDefault(info => info.EnabledByDefault);
+			if (actorInfo == null || newOwner == null || (actorInfo.Name == self.Info.Name && newOwner == self.Owner))
+			{
+				AsTooltipInfo = null;
+				AsPlayer = null;
+				AsActor = self.Info;
+			}
+			else
+			{
+				AsPlayer = newOwner;
+				AsActor = actorInfo;
+				AsTooltipInfo = actorInfo.TraitInfos<ITooltipInfo>().FirstOrDefault(i => i is not ConditionalTraitInfo cti || cti.EnabledByDefault)
+					?? actorInfo.TraitInfos<ITooltipInfo>().FirstOrDefault();
+			}
 
 			HandleDisguise(oldEffectiveActor, oldEffectiveOwner, oldDisguiseSetting);
 		}
@@ -320,7 +344,10 @@ namespace OpenRA.Mods.Cnc.Traits
 			if (target.Equals(self))
 				return false;
 
-			return info.TargetTypes.Overlaps(target.GetAllTargetTypes());
+			if (target.TraitsImplementing<ITooltip>().FirstEnabledTraitOrDefault() == null)
+				return false;
+
+			return info.TargetTypes.Overlaps(target.GetEnabledTargetTypes());
 		}
 
 		public override bool CanTargetFrozenActor(Actor self, FrozenActor target, TargetModifiers modifiers, ref string cursor)

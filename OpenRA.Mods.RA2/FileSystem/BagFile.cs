@@ -28,12 +28,15 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			public IEnumerable<string> Contents => index.Keys;
 
 			readonly Stream s;
+			readonly SharedFileHandle sharedFileHandle;
 			readonly Dictionary<string, IdxEntry> index;
 
 			public BagFile(Stream s, List<IdxEntry> entries, string filename)
 			{
 				Name = filename;
 				this.s = s;
+				if (s.GetType() == typeof(FileStream))
+					sharedFileHandle = new SharedFileHandle(((FileStream)s).Name);
 
 				// Populate directly with a case-insensitive comparer so case-variant duplicates in .idx never throw.
 				index = new Dictionary<string, IdxEntry>(entries.Count, StringComparer.OrdinalIgnoreCase);
@@ -66,7 +69,14 @@ namespace OpenRA.Mods.Cnc.FileSystem
 						return null;
 					}
 
-					var samplesPerChunk = (ushort)(2 * (chunkSize / channels - 4) + 1);
+					var rawSamplesPerChunk = 2u * (chunkSize / channels - 4) + 1;
+					if (rawSamplesPerChunk > ushort.MaxValue)
+					{
+						waveHeaderMemoryStream.Dispose();
+						return null;
+					}
+
+					var samplesPerChunk = (ushort)rawSamplesPerChunk;
 					var bytesPerSec = samplesPerChunk > 0
 						? (uint)Math.Floor((double)(2 * chunkSize) / samplesPerChunk * ((double)entry.SampleRate / 2))
 						: 0u;
@@ -125,7 +135,9 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				waveHeaderMemoryStream.Seek(0, SeekOrigin.Begin);
 
 				// Construct a merged stream
-				var waveStream = SegmentStream.CreateWithoutOwningStream(s, entry.Offset, (int)entry.Length);
+				var waveStream = sharedFileHandle != null
+					? new SharedFileSegmentStream(sharedFileHandle, entry.Offset, (int)entry.Length)
+					: SegmentStream.CreateWithoutOwningStream(s, entry.Offset, (int)entry.Length);
 				return new MergedStream(waveHeaderMemoryStream, waveStream);
 			}
 
@@ -142,6 +154,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			public void Dispose()
 			{
+				sharedFileHandle?.Dispose();
 				s.Dispose();
 			}
 		}

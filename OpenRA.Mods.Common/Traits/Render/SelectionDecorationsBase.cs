@@ -61,18 +61,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		IEnumerable<IRenderable> IRenderAnnotations.RenderAnnotations(Actor self, WorldRenderer wr)
 		{
-			if (self.World.FogObscures(self))
+			if (!Ui.WidgetsVisible || self.World.FogObscures(self))
 				return [];
-
-			return DrawDecorations(self, wr);
-		}
-
-		bool IRenderAnnotations.SpatiallyPartitionable => true;
-
-		IEnumerable<IRenderable> DrawDecorations(Actor self, WorldRenderer wr)
-		{
-			if (!Ui.WidgetsVisible)
-				yield break;
 
 			var selected = self.World.Selection.Contains(self);
 			var regularWorld = self.World.Type == WorldType.Regular;
@@ -95,6 +85,16 @@ namespace OpenRA.Mods.Common.Traits.Render
 				if (self.World.Selection.RolloverContains(self))
 					displayHealth = displayExtra = true;
 
+			if (!selected && !displayHealth && !displayExtra && decorations.Length == 0)
+				return [];
+
+			return DrawDecorations(self, wr, selected, displayHealth, displayExtra);
+		}
+
+		bool IRenderAnnotations.SpatiallyPartitionable => true;
+
+		IEnumerable<IRenderable> DrawDecorations(Actor self, WorldRenderer wr, bool selected, bool displayHealth, bool displayExtra)
+		{
 			if (selected)
 				foreach (var r in RenderSelectionBox(self, wr, Info.SelectionBoxColor))
 					yield return r;

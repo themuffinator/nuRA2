@@ -158,7 +158,8 @@ namespace OpenRA.Mods.Common.Widgets
 					UpdateStateIfNecessary();
 
 					var queued = Game.GetModifierKeys().HasModifier(Modifiers.Shift);
-					return !selectedDeploys.Any(pair => pair.Trait.CanIssueDeployOrder(pair.Actor, queued));
+					return !selectedDeploys.Any(pair => !pair.Actor.IsDead && !pair.Actor.Disposed && pair.Actor.Owner == world.LocalPlayer
+						&& pair.Trait.CanIssueDeployOrder(pair.Actor, queued));
 				};
 
 				deployButton.IsHighlighted = () => deployHighlighted > 0;
@@ -232,7 +233,7 @@ namespace OpenRA.Mods.Common.Widgets
 								continue;
 
 							// Event is not valid for this button
-							if (!(b.DisableKeyRepeat ^ e.IsRepeat) || (e.Event == KeyInputEvent.Up && !keyUpButtons.Contains(b)))
+							if ((b.DisableKeyRepeat && e.IsRepeat) || (e.Event == KeyInputEvent.Up && !keyUpButtons.Contains(b)))
 								continue;
 
 							b.OnKeyPress(e);
@@ -245,6 +246,7 @@ namespace OpenRA.Mods.Common.Widgets
 					var eNoMods = e;
 					eNoMods.Modifiers &= ~(Modifiers.Ctrl | Modifiers.Shift);
 
+					UpdateStateIfNecessary();
 					if (attackMoveButton != null && !attackMoveDisabled && attackMoveButton.Key.IsActivatedBy(eNoMods))
 					{
 						attackMoveButton.OnKeyPress(e);
@@ -324,7 +326,8 @@ namespace OpenRA.Mods.Common.Widgets
 			UpdateStateIfNecessary();
 
 			var orders = selectedDeploys
-				.Where(pair => pair.Trait.CanIssueDeployOrder(pair.Actor, queued))
+				.Where(pair => !pair.Actor.IsDead && !pair.Actor.Disposed && pair.Actor.Owner == world.LocalPlayer
+					&& pair.Trait.CanIssueDeployOrder(pair.Actor, queued))
 				.Select(d => d.Trait.IssueDeployOrder(d.Actor, queued))
 				.Where(d => d != null)
 				.ToArray();

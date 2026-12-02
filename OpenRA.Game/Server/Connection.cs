@@ -34,14 +34,14 @@ namespace OpenRA.Server
 		public readonly EndPoint EndPoint;
 		public readonly Stopwatch ConnectionTimer = Stopwatch.StartNew();
 
-		public long TimeSinceLastResponse => Game.RunTime - lastReceivedTime;
+		public long TimeSinceLastResponse => Game.RunTime - Volatile.Read(ref lastReceivedTime);
 
 		public bool TimeoutMessageShown;
 		public bool Validated;
 		public bool HandshakeReceived;
 		public int LastOrdersFrame;
 
-		long lastReceivedTime = 0;
+		long lastReceivedTime = Game.RunTime;
 
 		readonly Socket socket;
 		readonly BlockingCollection<byte[]> sendQueue = new(MaxSendQueueSize);
@@ -94,8 +94,9 @@ namespace OpenRA.Server
 			{
 				while (true)
 				{
-					// Wait up to 100ms for data to arrive before checking for data to send
-					if (socket.Poll(100000, SelectMode.SelectRead))
+					// Poll immediately if outbound packets are queued; otherwise wait briefly for inbound data.
+					var pollTimeoutMicros = sendQueue.Count > 0 ? 0 : 5000;
+					if (socket.Poll(pollTimeoutMicros, SelectMode.SelectRead))
 					{
 						var read = socket.Receive(receiveBuffer);
 						if (read == 0)
@@ -130,7 +131,7 @@ namespace OpenRA.Server
 
 							Buffer.BlockCopy(receiveBuffer, 0, readBuffer, readEnd, read);
 							readEnd += read;
-							lastReceivedTime = Game.RunTime;
+							Volatile.Write(ref lastReceivedTime, Game.RunTime);
 							TimeoutMessageShown = false;
 						}
 
@@ -143,16 +144,17 @@ namespace OpenRA.Server
 							{
 								case ReceiveState.Header:
 								{
-									expectLength = BitConverter.ToInt32(readBuffer, offset) - 4;
+									var rawLength = BitConverter.ToInt32(readBuffer, offset);
 									frame = BitConverter.ToInt32(readBuffer, offset + 4);
 									state = ReceiveState.Data;
 
-									if (expectLength < 0 || (server.IsMultiplayer && expectLength > MaxOrderLength))
+									if (rawLength < 4 || (server.IsMultiplayer && rawLength - 4 > MaxOrderLength))
 									{
-										Log.Write("server", $"Closing socket connection to {EndPoint} because of excessive order length: {expectLength}");
+										Log.Write("server", $"Closing socket connection to {EndPoint} because of excessive order length: {rawLength}");
 										return;
 									}
 
+									expectLength = rawLength - 4;
 									break;
 								}
 
@@ -234,6 +236,9 @@ namespace OpenRA.Server
 							}
 							else if (error != SocketError.Success)
 								throw new SocketException((int)error);
+
+							if (sent <= 0)
+								throw new SocketException((int)SocketError.ConnectionReset);
 
 							start += sent;
 						}

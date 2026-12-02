@@ -89,7 +89,8 @@ namespace OpenRA.Mods.Common.Traits
 
 					// IsValid check filters out Frozen Actors that have not initialized their Owner
 					foreach (var scrutinized in checkFrozen)
-						answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner));
+						if (scrutinized.IsValid && scrutinized.Visible)
+							answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner));
 				}
 			}
 
@@ -101,9 +102,12 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var answer = 0;
 
-			foreach (var consideration in Considerations)
-				foreach (var scrutinized in actors)
-					answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner), firedBy);
+			foreach (var scrutinized in actors)
+			{
+				var relationship = firedBy.RelationshipWith(scrutinized.Owner);
+				foreach (var consideration in Considerations)
+					answer += consideration.GetAttractiveness(scrutinized, relationship, firedBy);
+			}
 
 			return answer;
 		}
@@ -112,10 +116,15 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var answer = 0;
 
-			foreach (var consideration in Considerations)
-				foreach (var scrutinized in frozenActors)
-					if (scrutinized.IsValid && scrutinized.Visible)
-						answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner));
+			foreach (var scrutinized in frozenActors)
+			{
+				if (!scrutinized.IsValid || !scrutinized.Visible)
+					continue;
+
+				var relationship = firedBy.RelationshipWith(scrutinized.Owner);
+				foreach (var consideration in Considerations)
+					answer += consideration.GetAttractiveness(scrutinized, relationship);
+			}
 
 			return answer;
 		}

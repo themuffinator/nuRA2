@@ -232,6 +232,9 @@ namespace OpenRA.Mods.Common.Traits
 				return 0;
 
 			var density = (byte)Math.Min(resourceInfo.MaxDensity, oldDensity + amount);
+			if (density == oldDensity)
+				return 0;
+
 			Content[cell] = new ResourceLayerContents(content.Type, density);
 
 			CellChanged?.Invoke(cell, content.Type);
@@ -288,7 +291,7 @@ namespace OpenRA.Mods.Common.Traits
 		ResourceLayerContents IResourceLayer.GetResource(CPos cell) { return Content.Contains(cell) ? Content[cell] : default; }
 		byte IResourceLayer.GetMaxDensity(string resourceType)
 		{
-			if (!info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))
+			if (resourceType == null || !info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))
 				return 0;
 
 			return resourceInfo.MaxDensity;

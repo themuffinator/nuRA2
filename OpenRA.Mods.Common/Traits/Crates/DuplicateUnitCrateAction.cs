@@ -82,9 +82,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		public override void Activate(Actor collector)
 		{
-			var positionable = collector.OccupiesSpace as IPositionable;
+			if (collector.OccupiesSpace is not IPositionable positionable)
+			{
+				base.Activate(collector);
+				return;
+			}
+
 			collector.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || collector.Disposed)
+					return;
+
 				var candidateCells = collector.World.Map.FindTilesInCircle(collector.Location, info.MaxRadius)
 					.Where(c => positionable.CanEnterCell(c));
 
@@ -107,12 +115,12 @@ namespace OpenRA.Mods.Common.Traits
 
 				var duplicates = Math.Min(shuffledCandidateCells.Length, info.MaxAmount);
 
-				// Restrict duplicate count to a maximum value
+				// Restrict duplicate count to a maximum value (MinAmount overrules MaxDuplicateValue)
 				if (info.MaxDuplicateValue > 0)
 				{
 					var vi = collector.Info.TraitInfoOrDefault<ValuedInfo>();
 					if (vi != null && vi.Cost > 0)
-						duplicates = Math.Min(duplicates, info.MaxDuplicateValue / vi.Cost);
+						duplicates = Math.Min(shuffledCandidateCells.Length, Math.Max(info.MinAmount, Math.Min(duplicates, info.MaxDuplicateValue / vi.Cost)));
 				}
 
 				for (var i = 0; i < duplicates; i++)
@@ -124,8 +132,12 @@ namespace OpenRA.Mods.Common.Traits
 					]);
 
 					// Set the subcell and make sure to crush actors beneath.
-					var positionable = actor.OccupiesSpace as IPositionable;
-					positionable.SetPosition(actor, actor.Location, positionable.GetAvailableSubCell(actor.Location, ignoreActor: actor));
+					if (actor.OccupiesSpace is IPositionable spawnedPositionable)
+					{
+						var subCell = spawnedPositionable.GetAvailableSubCell(actor.Location, ignoreActor: actor);
+						if (subCell != SubCell.Invalid)
+							spawnedPositionable.SetPosition(actor, actor.Location, subCell);
+					}
 				}
 			});
 

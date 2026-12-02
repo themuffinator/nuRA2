@@ -72,6 +72,11 @@ bpln:
 	Armament:
 		Weapon: BorisMigMissile
 		LocalOffset: 25,100,0, 25,-100,0
+		AmmoUsage: 1
+		PauseOnCondition: !ammo
+	AmmoPool:
+		Ammo: 2
+		AmmoCondition: ammo
 	RevealsShroud:
 		Range: 6c0
 		Type: CenterPosition
@@ -137,7 +142,10 @@ schp:
 	GrantConditionOnDeploy:
 		DeployedCondition: deployed
 		UndeployedCondition: undeployed
+		AllowedTerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
 		CanDeployOnRamps: true
+		LandBeforeDeploy: true
+		UndeployOnMove: true
 		Voice: Move
 	AttackAircraft:
 		Voice: Attack
@@ -215,6 +223,7 @@ nabnkr:
 		RequiresCondition: garrisoned
 	AttackGarrison:
 		Armaments: garrison
+		PauseOnCondition: disk-disabled
 	WithGarrisonPipsDecoration:
 		Position: BottomLeft
 		Margin: 4, 3
@@ -254,7 +263,7 @@ naindp:
 		Prerequisite: industrialplant
 		RequiresCondition: !lowpower && !disk-disabled
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure
+		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
 
 naradr:
 	GrantConditionOnPowerState@LOWPOWER:
@@ -313,3 +322,19 @@ terror:
 zep:
 	Armor:
 		Type: Medium
+
+nalasr:
+	AttackTurreted:
+		PauseOnCondition: disk-disabled
+
+naflak:
+	AttackTurreted:
+		PauseOnCondition: lowpower || disk-disabled
+
+tesla:
+	AttackTesla:
+		PauseOnCondition: lowpower || disk-disabled
+
+sqd:
+	RepairableNear:
+		RepairActors: gayard, nayard, yayard

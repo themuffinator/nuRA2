@@ -173,6 +173,8 @@ namespace OpenRA
 		public readonly ISelection Selection;
 		public readonly IControlGroups ControlGroups;
 
+		static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Func<World, IOrderGenerator>> DefaultOrderGeneratorFactories = [];
+
 		readonly Func<World, IOrderGenerator> createDefaultOrderGenerator;
 		public void CancelInputMode() { OrderGenerator = createDefaultOrderGenerator?.Invoke(this); }
 
@@ -194,18 +196,21 @@ namespace OpenRA
 			if (defaultOrderGeneratorType == null)
 				throw new InvalidDataException($"{modData.Manifest.DefaultOrderGenerator} is not a valid DefaultOrderGenerator");
 
-			var defaultOrderGeneratorCtor = defaultOrderGeneratorType.GetConstructor([typeof(World)]);
-			if (defaultOrderGeneratorCtor != null)
+			createDefaultOrderGenerator = DefaultOrderGeneratorFactories.GetOrAdd(defaultOrderGeneratorType, static generatorType =>
 			{
+				var ctor = generatorType.GetConstructor([typeof(World)]);
+				if (ctor == null)
+					return null;
+
 				var worldParam = System.Linq.Expressions.Expression.Parameter(typeof(World), "world");
-				createDefaultOrderGenerator = System.Linq.Expressions.Expression
+				return System.Linq.Expressions.Expression
 					.Lambda<Func<World, IOrderGenerator>>(
 						System.Linq.Expressions.Expression.Convert(
-							System.Linq.Expressions.Expression.New(defaultOrderGeneratorCtor, worldParam),
+							System.Linq.Expressions.Expression.New(ctor, worldParam),
 							typeof(IOrderGenerator)),
 						worldParam)
 					.Compile();
-			}
+			});
 
 			orderGenerator = createDefaultOrderGenerator?.Invoke(this);
 

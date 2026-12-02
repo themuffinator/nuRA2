@@ -407,6 +407,8 @@ gaweap:
 		Cost: 2000
 	Tooltip:
 		Name: actor-gaweap.name
+	ProvidesPrerequisite@warfactory:
+		Prerequisite: warfactory
 	ProvidesPrerequisite@germany:
 		Prerequisite: vehicles.germany
 		Factions: germany

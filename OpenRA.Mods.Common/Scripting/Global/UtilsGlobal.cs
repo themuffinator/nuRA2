@@ -121,6 +121,9 @@ namespace OpenRA.Mods.Common.Scripting
 		[return: ScriptEmmyTypeOverride("T", "T")]
 		public LuaValue Random([ScriptEmmyTypeOverride("T[]", "T")] LuaValue[] collection)
 		{
+			if (collection == null || collection.Length == 0)
+				throw new LuaException("Utils.Random requires a non-empty collection.");
+
 			return collection.Random(Context.World.SharedRandom).CopyReference();
 		}
 
@@ -128,7 +131,10 @@ namespace OpenRA.Mods.Common.Scripting
 		[return: ScriptEmmyTypeOverride("T[]", "T")]
 		public LuaValue[] Shuffle([ScriptEmmyTypeOverride("T[]", "T")] LuaValue[] collection)
 		{
-			return collection.Shuffle(Context.World.SharedRandom).ToArray();
+			if (collection == null)
+				return [];
+
+			return collection.Select(v => v.CopyReference()).Shuffle(Context.World.SharedRandom).ToArray();
 		}
 
 		[Desc("Expands the given footprint one step along the coordinate axes, and (if requested) diagonals.")]

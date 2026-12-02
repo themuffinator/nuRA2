@@ -90,7 +90,10 @@ namespace OpenRA.Mods.Common.Traits.Render
 			var body = self.TraitOrDefault<BodyOrientation>();
 
 			WVec AnimationOffset() => body.LocalToWorld(info.Offset.Rotate(body.QuantizeOrientation(self.Orientation)));
-			rs.Add(new AnimationWithOffset(anim, info.Offset == WVec.Zero || body == null ? null : AnimationOffset, () => !isPlayingAnimation));
+			rs.Add(
+				new AnimationWithOffset(anim, info.Offset == WVec.Zero || body == null ? null : AnimationOffset, () => !isPlayingAnimation),
+				info.Palette,
+				info.IsPlayerPalette);
 			base.Created(self);
 		}
 
@@ -101,11 +104,15 @@ namespace OpenRA.Mods.Common.Traits.Render
 				|| e.DamageState > info.MaximumDamageState)
 			{
 				isPlayingAnimation = false;
+				delay = -1;
 				return;
 			}
 
 			// Getting healed.
 			if (e.Damage.Value < 0)
+				return;
+
+			if (!info.DamageTypes.IsEmpty && !e.Damage.DamageTypes.Overlaps(info.DamageTypes))
 				return;
 
 			if (!isPlayingAnimation && delay <= -1)
@@ -118,10 +125,10 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		void ITick.Tick(Actor self)
 		{
-			if (delay < 0)
+			if (IsTraitDisabled || delay < 0)
 				return;
 
-			// Actor DamgageState may have changed.
+			// Actor DamageState may have changed.
 			if (self.GetDamageState() < info.MinimumDamageState || self.GetDamageState() > info.MaximumDamageState)
 				delay = -1;
 			else if (--delay <= 0)
@@ -131,6 +138,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 		protected override void TraitDisabled(Actor self)
 		{
 			isPlayingAnimation = false;
+			delay = -1;
 		}
 
 		void StartAnimation(Actor self)

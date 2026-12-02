@@ -141,6 +141,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void Created(Actor self)
 		{
+			base.Created(self);
+
 			if (Info.CloakType != null)
 			{
 				otherCloaks = self.TraitsImplementing<Cloak>()
@@ -154,8 +156,6 @@ namespace OpenRA.Mods.Common.Traits
 				if (cloakedToken == Actor.InvalidConditionToken)
 					cloakedToken = self.GrantCondition(Info.CloakedCondition);
 			}
-
-			base.Created(self);
 		}
 
 		public bool Cloaked => !IsTraitDisabled && !IsTraitPaused && remainingTime <= 0;

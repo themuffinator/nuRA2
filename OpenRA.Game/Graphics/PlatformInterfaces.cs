@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
 
@@ -158,9 +159,11 @@ namespace OpenRA
 		void SetVec(string name, float x);
 		void SetVec(string name, float x, float y);
 		void SetVec(string name, float x, float y, float z);
+		void SetVec(string name, float x, float y, float z, float w);
 		void SetVec(string name, ReadOnlyMemory<float> vec, int length);
 		void SetTexture(string param, ITexture texture);
 		void SetMatrix(string param, float[] mtx);
+		void SetMatrix(string param, in Matrix4x4 mtx);
 		void PrepareRender();
 		void Bind();
 	}

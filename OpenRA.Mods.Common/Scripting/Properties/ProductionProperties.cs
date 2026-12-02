@@ -38,7 +38,7 @@ namespace OpenRA.Mods.Common.Scripting
 			"If 'Buildable.BuildAtProductionType' is not set either, a random exit will be selected.")]
 		public void Produce(string actorType, string factionVariant = null, string productionType = null)
 		{
-			if (!Self.World.Map.Rules.Actors.TryGetValue(actorType, out var actorInfo))
+			if (string.IsNullOrEmpty(actorType) || !Self.World.Map.Rules.Actors.TryGetValue(actorType, out var actorInfo))
 				throw new LuaException($"Unknown actor type '{actorType}'");
 
 			var bi = actorInfo.TraitInfoOrDefault<BuildableInfo>();
@@ -203,7 +203,7 @@ namespace OpenRA.Mods.Common.Scripting
 
 		BuildableInfo GetBuildableInfo(string actorType)
 		{
-			if (!Self.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
+			if (string.IsNullOrEmpty(actorType) || !Self.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
 				throw new LuaException($"Unknown actor type '{actorType}'");
 
 			var bi = ri.TraitInfoOrDefault<BuildableInfo>();
@@ -217,7 +217,15 @@ namespace OpenRA.Mods.Common.Scripting
 	[ScriptPropertyGroup("Production")]
 	public class ClassicProductionQueueProperties : ScriptPlayerProperties, Requires<ClassicProductionQueueInfo>, Requires<ScriptTriggersInfo>
 	{
-		readonly Dictionary<string, Action<Actor, Actor>> productionHandlers;
+		sealed class ActiveProductionHandler(ClassicProductionQueue[] queues, string[] queueTypes, Action<Actor, Actor> callback, Action cleanup)
+		{
+			public readonly ClassicProductionQueue[] Queues = queues;
+			public readonly string[] QueueTypes = queueTypes;
+			public readonly Action<Actor, Actor> Callback = callback;
+			public readonly Action Cleanup = cleanup;
+		}
+
+		readonly Dictionary<string, ActiveProductionHandler> productionHandlers;
 		readonly ClassicProductionQueue[] allQueues;
 
 		public ClassicProductionQueueProperties(ScriptContext context, Player player)
@@ -239,7 +247,7 @@ namespace OpenRA.Mods.Common.Scripting
 				{
 					if (productionHandlers.TryGetValue(queue, out var productionHandler))
 					{
-						productionHandler(factory, unit);
+						productionHandler.Callback(factory, unit);
 						break;
 					}
 				}
@@ -247,6 +255,45 @@ namespace OpenRA.Mods.Common.Scripting
 
 			var triggers = TriggerGlobal.GetScriptTriggers(player.PlayerActor);
 			triggers.OnOtherProducedInternal += GlobalProductionHandler;
+		}
+
+		void PruneStaleProductionHandlers()
+		{
+			if (productionHandlers.Count == 0)
+				return;
+
+			List<ActiveProductionHandler> stale = null;
+			foreach (var handler in productionHandlers.Values)
+			{
+				var anyActive = false;
+				for (var i = 0; i < handler.Queues.Length; i++)
+				{
+					var q = handler.Queues[i];
+					if (!q.Actor.IsDead && !q.Actor.Disposed && q.AllQueued().Any())
+					{
+						anyActive = true;
+						break;
+					}
+				}
+
+				if (!anyActive)
+				{
+					stale ??= [];
+					if (!stale.Contains(handler))
+						stale.Add(handler);
+				}
+			}
+
+			if (stale == null)
+				return;
+
+			for (var i = 0; i < stale.Count; i++)
+			{
+				var handler = stale[i];
+				foreach (var qt in handler.QueueTypes)
+					productionHandlers.Remove(qt);
+				handler.Cleanup();
+			}
 		}
 
 		ClassicProductionQueue FindEnabledQueue(BuildableInfo bi)
@@ -272,6 +319,8 @@ namespace OpenRA.Mods.Common.Scripting
 			if (actorTypes == null || actorTypes.Length == 0)
 				return false;
 
+			PruneStaleProductionHandlers();
+
 			var typeToQueueMap = new Dictionary<string, ClassicProductionQueue>();
 			foreach (var actorType in actorTypes.Distinct())
 			{
@@ -296,6 +345,16 @@ namespace OpenRA.Mods.Common.Scripting
 				var squadSize = actorTypes.Length;
 				var squad = new List<Actor>();
 				var func = actionFunc.CopyReference() as LuaFunction;
+				var disposedFunc = false;
+
+				void CleanupFunc()
+				{
+					if (!disposedFunc)
+					{
+						disposedFunc = true;
+						func?.Dispose();
+					}
+				}
 
 				void ProductionHandler(Actor factory, Actor unit)
 				{
@@ -307,6 +366,7 @@ namespace OpenRA.Mods.Common.Scripting
 
 						try
 						{
+							disposedFunc = true;
 							using (func)
 							using (var luaSquad = squad.Where(u => !u.IsDead).ToArray().ToLuaValue(Context))
 								func?.Call(luaSquad).Dispose();
@@ -318,8 +378,9 @@ namespace OpenRA.Mods.Common.Scripting
 					}
 				}
 
+				var activeHandler = new ActiveProductionHandler(queues, queueTypes, ProductionHandler, CleanupFunc);
 				foreach (var q in queueTypes)
-					productionHandlers.Add(q, ProductionHandler);
+					productionHandlers.Add(q, activeHandler);
 			}
 
 			foreach (var actorType in actorTypes)
@@ -335,6 +396,8 @@ namespace OpenRA.Mods.Common.Scripting
 			"Note: it does not check whether this particular type of actor is being produced.")]
 		public bool IsProducing(string actorType)
 		{
+			PruneStaleProductionHandlers();
+
 			var cpq = FindEnabledQueue(GetBuildableInfo(actorType));
 			if (cpq == null)
 				return true;
@@ -344,7 +407,7 @@ namespace OpenRA.Mods.Common.Scripting
 
 		BuildableInfo GetBuildableInfo(string actorType)
 		{
-			if (!Player.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
+			if (string.IsNullOrEmpty(actorType) || !Player.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
 				throw new LuaException($"Unknown actor type '{actorType}'");
 
 			var bi = ri.TraitInfoOrDefault<BuildableInfo>();

@@ -84,7 +84,11 @@ namespace OpenRA.Mods.Common.Scripting
 			{
 				using (var selfVal = Self.ToLuaValue(Context))
 				using (var ret = func.Call(selfVal))
-					repeat = ret.FirstOrDefault()?.ToBoolean() ?? false;
+				{
+					var first = ret.FirstOrDefault();
+					using (first)
+						repeat = first?.ToBoolean() ?? false;
+				}
 			}
 			catch (Exception e)
 			{
@@ -121,7 +125,7 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Attack the target actor. The target actor needs to be visible.")]
 		public void Attack(Actor targetActor, bool allowMove = true, bool forceAttack = false)
 		{
-			if (targetActor == null)
+			if (targetActor == null || targetActor.Disposed)
 				return;
 
 			var target = Target.FromActor(targetActor);

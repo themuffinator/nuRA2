@@ -33,6 +33,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 		readonly Dictionary<Barrel, AnimationWithOffset> anims = [];
 		readonly Func<WAngle> getFacing;
 		readonly Armament[] armaments;
+		int activeCount;
 
 		public WithMuzzleOverlay(Actor self, WithMuzzleOverlayInfo info)
 			: base(info)
@@ -80,23 +81,44 @@ namespace OpenRA.Mods.Common.Traits.Render
 				return;
 
 			var sequence = a.Info.MuzzleSequence;
-			visible[barrel] = true;
-			anims[barrel].Animation.PlayThen(sequence, () => visible[barrel] = false);
+			if (!visible[barrel])
+			{
+				visible[barrel] = true;
+				activeCount++;
+			}
+
+			anims[barrel].Animation.PlayThen(sequence, () =>
+			{
+				if (visible[barrel])
+				{
+					visible[barrel] = false;
+					activeCount--;
+				}
+			});
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
+			if (IsTraitDisabled || activeCount == 0)
+				return SpriteRenderable.None;
+
+			return RenderActive(self, wr);
+		}
+
+		IEnumerable<IRenderable> RenderActive(Actor self, WorldRenderer wr)
+		{
 			foreach (var arm in armaments)
 			{
-				var palette = wr.Palette(arm.Info.MuzzlePalette);
+				PaletteReference palette = null;
 				foreach (var b in arm.Barrels)
 				{
 					var anim = anims[b];
 					if (anim.DisableFunc != null && anim.DisableFunc())
 						continue;
 
+					palette ??= wr.Palette(arm.Info.MuzzlePalette);
 					foreach (var r in anim.Render(self, palette))
 						yield return r;
 				}
@@ -106,13 +128,17 @@ namespace OpenRA.Mods.Common.Traits.Render
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)
 		{
 			// Muzzle flashes don't contribute to actor bounds
-			yield break;
+			return [];
 		}
 
 		void ITick.Tick(Actor self)
 		{
-			foreach (var a in anims.Values)
-				a.Animation.Tick();
+			if (activeCount == 0)
+				return;
+
+			foreach (var kv in visible)
+				if (kv.Value)
+					anims[kv.Key].Animation.Tick();
 		}
 	}
 }

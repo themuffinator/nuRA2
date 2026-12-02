@@ -50,8 +50,8 @@ namespace OpenRA.Mods.Cnc.Traits
 	{
 		readonly record struct RenderCommand(
 			ModelRenderData RenderData,
-			float[] Transform,
-			float[] LightDirection,
+			Matrix4x4 Transform,
+			Vector4 LightDirection,
 			ImmutableArray<float> AmbientLight,
 			ImmutableArray<float> DiffuseLight,
 			float ColorPaletteTextureIndex,
@@ -76,7 +76,6 @@ namespace OpenRA.Mods.Cnc.Traits
 		// Static constants
 		static readonly ImmutableArray<float> ShadowDiffuse = [0, 0, 0];
 		static readonly ImmutableArray<float> ShadowAmbient = [1, 1, 1];
-		static readonly float[] ZeroLightDirection = [0f, 0f, 0f, 0f];
 		static readonly Vector2 SpritePadding = new(4, 4);
 		static readonly Vector4 ZeroVector = new(0, 0, 0, 1);
 		static readonly Vector4 ZVector = new(0, 0, 1, 1);
@@ -99,6 +98,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		SheetBuilder sheetBuilderForFrame;
 		bool isInFrame;
+		bool disposed;
 
 		public void SetPalette(HardwarePalette palette)
 		{
@@ -158,7 +158,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			var cameraTransform = Util.MakeMatrix4x4(camera.AsMatrix());
 			if (!Matrix4x4.Invert(cameraTransform, out var invCameraTransform))
-				throw new InvalidOperationException("Failed to invert the cameraTransform matrix during RenderAsync.");
+				invCameraTransform = Matrix4x4.Identity;
 
 			// Sprite rectangle
 			var tl = new Vector2(float.MaxValue, float.MaxValue);
@@ -301,13 +301,13 @@ namespace OpenRA.Mods.Cnc.Traits
 					{
 						t = voxel.GetTransformationMatrix(i, pm.Frame);
 						if (!voxel.TryGetInverseTransformationMatrix(i, pm.Frame, out it))
-							throw new InvalidOperationException($"Failed to invert the transformed matrix of frame {i} during RenderAsync.");
+							it = Matrix4x4.Identity;
 					}
 					else
 					{
 						t = Util.FromFloatArray(m.Model.TransformationMatrix(i, pm.Frame));
 						if (!Matrix4x4.Invert(t, out it))
-							throw new InvalidOperationException($"Failed to invert the transformed matrix of frame {i} during RenderAsync.");
+							it = Matrix4x4.Identity;
 					}
 
 					// Transform light vector from shadow -> world -> limb coords
@@ -326,7 +326,7 @@ namespace OpenRA.Mods.Cnc.Traits
 					// Column-major: transform * t == Row-major: t * transform
 					colorCommands.Add(new RenderCommand(
 						rd,
-						Util.ToFloatArray(t * transform),
+						t * transform,
 						lightDirection,
 						lightAmbientColor,
 						lightDiffuseColor,
@@ -338,8 +338,8 @@ namespace OpenRA.Mods.Cnc.Traits
 						// Disable shadow normals by forcing zero diffuse and identity ambient light
 						shadowCommands.Add(new RenderCommand(
 							rd,
-							Util.ToFloatArray(t * shadowMtx),
-							ZeroLightDirection,
+							t * shadowMtx,
+							Vector4.Zero,
 							ShadowAmbient,
 							ShadowDiffuse,
 							shadowPalette.TextureIndex,
@@ -384,7 +384,7 @@ namespace OpenRA.Mods.Cnc.Traits
 			size = new Size(width, height);
 		}
 
-		static float[] ExtractRotationVector(in Matrix4x4 mtx)
+		static Vector4 ExtractRotationVector(in Matrix4x4 mtx)
 		{
 			var tVec = Vector4.Transform(ZVector, mtx);
 			var tOrigin = Vector4.Transform(ZeroVector, mtx);
@@ -398,10 +398,10 @@ namespace OpenRA.Mods.Cnc.Traits
 			if (w > 1e-6f)
 			{
 				var invW = 1f / w;
-				return [vx * invW, vy * invW, vz * invW, 0f];
+				return new Vector4(vx * invW, vy * invW, vz * invW, 0f);
 			}
 
-			return ZeroLightDirection;
+			return Vector4.Zero;
 		}
 
 		public void BeginFrame()
@@ -445,42 +445,52 @@ namespace OpenRA.Mods.Cnc.Traits
 				return;
 
 			var vertexBuffer = ModelCache.VertexBuffer;
-			for (var s = 0; s < renderSheetOrder.Count; s++)
+			try
 			{
-				var sheet = renderSheetOrder[s];
-				var commands = renderCommandsBySheet[sheet];
-				if (commands.Count == 0)
-					continue;
-
-				var fbo = EnableFrameBuffer(sheet);
-				vertexBuffer.Bind();
-				shader.Bind();
-
-				Sheet lastDiffuseSheet = null;
-				for (var i = 0; i < commands.Count; i++)
+				for (var s = 0; s < renderSheetOrder.Count; s++)
 				{
-					var cmd = commands[i];
-					if (cmd.RenderData.Sheet != lastDiffuseSheet)
+					var sheet = renderSheetOrder[s];
+					var commands = renderCommandsBySheet[sheet];
+					if (commands.Count == 0)
+						continue;
+
+					var fbo = EnableFrameBuffer(sheet);
+					try
 					{
-						lastDiffuseSheet = cmd.RenderData.Sheet;
-						shader.SetTexture("DiffuseTexture", lastDiffuseSheet.GetTexture());
-						shader.PrepareRender();
+						vertexBuffer.Bind();
+						shader.Bind();
+
+						Sheet lastDiffuseSheet = null;
+						for (var i = 0; i < commands.Count; i++)
+						{
+							var cmd = commands[i];
+							if (cmd.RenderData.Sheet != lastDiffuseSheet)
+							{
+								lastDiffuseSheet = cmd.RenderData.Sheet;
+								shader.SetTexture("DiffuseTexture", lastDiffuseSheet.GetTexture());
+								shader.PrepareRender();
+							}
+
+							shader.SetVec("Palettes", cmd.ColorPaletteTextureIndex, cmd.NormalsPaletteTextureIndex);
+							shader.SetMatrix("TransformMatrix", cmd.Transform);
+							shader.SetVec("LightDirection", cmd.LightDirection.X, cmd.LightDirection.Y, cmd.LightDirection.Z, cmd.LightDirection.W);
+							shader.SetVec("AmbientLight", cmd.AmbientLight.AsMemory(), 3);
+							shader.SetVec("DiffuseLight", cmd.DiffuseLight.AsMemory(), 3);
+
+							renderer.DrawBoundPrimitives(cmd.RenderData.Start, cmd.RenderData.Count, PrimitiveType.TriangleList);
+						}
 					}
-
-					shader.SetVec("Palettes", cmd.ColorPaletteTextureIndex, cmd.NormalsPaletteTextureIndex);
-					shader.SetMatrix("TransformMatrix", cmd.Transform);
-					shader.SetVec("LightDirection", cmd.LightDirection, 4);
-					shader.SetVec("AmbientLight", cmd.AmbientLight.AsMemory(), 3);
-					shader.SetVec("DiffuseLight", cmd.DiffuseLight.AsMemory(), 3);
-
-					renderer.DrawBoundPrimitives(cmd.RenderData.Start, cmd.RenderData.Count, PrimitiveType.TriangleList);
+					finally
+					{
+						DisableFrameBuffer(fbo);
+						commands.Clear();
+					}
 				}
-
-				DisableFrameBuffer(fbo);
-				commands.Clear();
 			}
-
-			renderSheetOrder.Clear();
+			finally
+			{
+				renderSheetOrder.Clear();
+			}
 		}
 
 		public Sheet AllocateSheet()
@@ -502,6 +512,10 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
 			foreach (var kvp in mappedBuffers.Concat(unmappedBuffers))
 			{
 				kvp.Key.Dispose();

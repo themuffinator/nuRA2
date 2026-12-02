@@ -28,24 +28,25 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			var blockColor = Color.Transparent;
 			var radar = widget.Get<RadarWidget>("RADAR_MINIMAP");
 			radar.IsEnabled = () => radarEnabled;
-			var devMode = world.LocalPlayer?.PlayerActor.TraitOrDefault<DeveloperMode>();
 
 			var ticker = widget.Get<LogicTickerWidget>("RADAR_TICKER");
 			ticker.OnTick = () =>
 			{
-				var localPlayer = world.LocalPlayer;
-				if (localPlayer == null)
+				var renderPlayer = world.RenderPlayer;
+				if (renderPlayer == null)
 				{
-					radarEnabled = false;
+					radarEnabled = true;
 					hasOfflineRadar = false;
+					cachedRadarEnabled = true;
 					return;
 				}
 
+				var devMode = renderPlayer.PlayerActor.TraitOrDefault<DeveloperMode>();
 				var anyOwnedRadar = false;
 				var activeRadar = devMode != null && devMode.DisableShroud;
 				foreach (var tp in world.ActorsWithTrait<ProvidesRadar>())
 				{
-					if (tp.Actor.Owner != localPlayer)
+					if (tp.Actor.Owner != renderPlayer)
 						continue;
 
 					anyOwnedRadar = true;

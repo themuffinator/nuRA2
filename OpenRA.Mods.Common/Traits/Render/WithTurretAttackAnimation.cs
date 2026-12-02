@@ -78,8 +78,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		void ITick.Tick(Actor self)
 		{
-			if (!IsTraitDisabled && Info.Delay > 0 && --tick == 0)
+			if (!IsTraitDisabled && Info.Delay > 0 && tick > 0 && --tick == 0)
 				PlayAttackAnimation(self);
+		}
+
+		protected override void TraitDisabled(Actor self)
+		{
+			tick = 0;
 		}
 	}
 }

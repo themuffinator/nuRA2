@@ -82,6 +82,7 @@ namespace OpenRA.Network
 				writer.Flush();
 				var preStartData = preStartBuffer.ToArray();
 				writer.Dispose();
+				writer = null;
 				preStartBuffer.Dispose();
 				preStartBuffer = null;
 				StartSavingReplay(preStartData);
@@ -121,7 +122,7 @@ namespace OpenRA.Network
 				return;
 			disposed = true;
 
-			if (Metadata != null)
+			if (Metadata != null && writer != null)
 			{
 				if (Metadata.GameInfo != null)
 					Metadata.GameInfo.EndTimeUtc = DateTime.UtcNow;
@@ -129,7 +130,8 @@ namespace OpenRA.Network
 			}
 
 			preStartBuffer?.Dispose();
-			writer.Close();
+			writer?.Close();
+			writer = null;
 		}
 	}
 }

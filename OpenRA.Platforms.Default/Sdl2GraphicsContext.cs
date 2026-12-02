@@ -207,7 +207,7 @@ namespace OpenRA.Platforms.Default
 			var surfaceSize = window.SurfaceSize;
 			if (surfaceSize.Width > 0 && surfaceSize.Height > 0 && surfaceSize != lastViewportSize)
 			{
-				OpenGL.glViewport(0, 0, surfaceSize.Width, surfaceSize.Height);
+				OpenGL.SetViewport(0, 0, surfaceSize.Width, surfaceSize.Height);
 				OpenGL.CheckGLError();
 				lastViewportSize = surfaceSize;
 			}

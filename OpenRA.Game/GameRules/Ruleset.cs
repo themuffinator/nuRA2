@@ -130,30 +130,68 @@ namespace OpenRA
 				return defaults;
 
 			var baseYaml = modData.GetDefaultYaml(files);
-			var yamlNodes = MiniYaml.LoadWithCachedBase(baseYaml, fileSystem, additional);
+			List<MiniYamlNode> yamlNodes;
+			List<List<MiniYamlNode>> customSources = null;
 
-			// When a map only overrides non-inherited concrete actors (e.g. World/Player) without map-local YAML files
-			// or removals, reuse unmodified default ActorInfo instances instead of reflecting all 400+ actors from scratch.
-			if (defaults != null && additional != null && additional.Value == null)
+			if (additional != null)
+			{
+				customSources = [];
+				if (additional.Value != null)
+				{
+					var stringPool = new HashSet<string>();
+					var mapFiles = FieldLoader.GetValue<ImmutableArray<string>>("value", additional.Value);
+					foreach (var s in mapFiles)
+					{
+						using var stream = fileSystem.Open(s);
+						customSources.Add([.. MiniYaml.FromStream(stream, s, stringPool: stringPool)]);
+					}
+				}
+
+				if (additional.Nodes.Length > 0)
+					customSources.Add([.. additional.Nodes]);
+
+				var sources = new IEnumerable<MiniYamlNode>[baseYaml.Length + customSources.Count];
+				for (var i = 0; i < baseYaml.Length; i++)
+					sources[i] = baseYaml[i];
+				for (var i = 0; i < customSources.Count; i++)
+					sources[baseYaml.Length + i] = customSources[i];
+
+				yamlNodes = MiniYaml.Merge(sources);
+			}
+			else
+				yamlNodes = MiniYaml.Merge(baseYaml);
+
+			// When a map only overrides non-inherited concrete actors (e.g. World/Player) without modifying abstract
+			// templates or removals, reuse unmodified default ActorInfo instances instead of reflecting all 400+ actors from scratch.
+			if (defaults != null && customSources != null)
 			{
 				HashSet<string> modifiedActors = null;
 				var canReuseUnmodified = true;
 
 				var inheritedParents = GetInheritedParentNames(baseYaml);
-				foreach (var n in additional.Nodes)
+				foreach (var source in customSources)
 				{
-					if (string.IsNullOrEmpty(n.Key) || n.Key.StartsWith('-') || n.Key.StartsWith(ActorInfo.AbstractActorPrefix) || inheritedParents.Contains(n.Key))
+					foreach (var n in source)
 					{
-						canReuseUnmodified = false;
-						break;
+						if (string.IsNullOrEmpty(n.Key) || n.Key.StartsWith('-') || n.Key.StartsWith(ActorInfo.AbstractActorPrefix) || inheritedParents.Contains(n.Key))
+						{
+							canReuseUnmodified = false;
+							break;
+						}
+
+						modifiedActors ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+						modifiedActors.Add(n.Key);
 					}
 
-					modifiedActors ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-					modifiedActors.Add(n.Key);
+					if (!canReuseUnmodified)
+						break;
 				}
 
-				if (canReuseUnmodified && modifiedActors != null)
+				if (canReuseUnmodified)
 				{
+					if (modifiedActors == null)
+						return defaults;
+
 					var dict = new Dictionary<string, ActorInfo>(defaults.Count);
 					foreach (var node in yamlNodes)
 					{

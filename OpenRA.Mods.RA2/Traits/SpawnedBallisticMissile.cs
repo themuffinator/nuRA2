@@ -146,14 +146,18 @@ namespace OpenRA.Mods.RA2.Traits
 				aircraft.Facing = flightYaw;
 				aircraft.SetCenterPosition(self, nextPos);
 
-				if (!string.IsNullOrEmpty(trait.Info.TrailImage) && !string.IsNullOrEmpty(trait.Info.TrailSequence)
+				if (Game.Renderer != null && !string.IsNullOrEmpty(trait.Info.TrailImage) && !string.IsNullOrEmpty(trait.Info.TrailSequence)
 					&& ++trailTicks >= trailInterval)
 				{
 					trailTicks = 0;
 					var pos = nextPos;
-					if (self.World.Map.Sequences.HasSequence(trait.Info.TrailImage, trait.Info.TrailSequence))
+					if (self.World.Map.Sequences.Images.Contains(trait.Info.TrailImage)
+						&& self.World.Map.Sequences.HasSequence(trait.Info.TrailImage, trait.Info.TrailSequence))
 						self.World.AddFrameEndTask(w =>
-							w.Add(new SpriteEffect(pos, w, trait.Info.TrailImage, trait.Info.TrailSequence, trait.Info.TrailPalette)));
+						{
+							if (!w.Disposing)
+								w.Add(new SpriteEffect(pos, w, trait.Info.TrailImage, trait.Info.TrailSequence, trait.Info.TrailPalette));
+						});
 				}
 
 				return false;

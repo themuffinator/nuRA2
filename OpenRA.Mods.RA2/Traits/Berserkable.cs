@@ -131,8 +131,8 @@ namespace OpenRA.Mods.RA2.Traits
 				if (candidate.Owner.NonCombatant)
 					continue;
 
-				// Respect stealth/cloak and Fog of War so berserk units cannot act as maphacks
-				if (!candidate.CanBeViewedByPlayer(self.Owner) || self.World.FogObscures(candidate))
+				// Respect stealth/cloak and owner shroud deterministically (never call client-local World.FogObscures in synced simulation)
+				if (!candidate.CanBeViewedByPlayer(self.Owner))
 					continue;
 
 				var target = Target.FromActor(candidate);

@@ -54,20 +54,36 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			RebuildOptions();
 		}
 
+		bool rebuildScheduled;
+		bool disposed;
+
 		public override void Tick()
 		{
 			var newMapPreview = getMap();
 			if (newMapPreview == mapPreview && mapStatus == mapPreview.Status)
 				return;
 
+			mapPreview = newMapPreview;
+			mapStatus = mapPreview.Status;
+			if (rebuildScheduled)
+				return;
+
+			rebuildScheduled = true;
+
 			// We are currently enumerating the widget tree and so can't modify any layout
 			// Defer it to the end of tick instead
 			Game.RunAfterTick(() =>
 			{
-				mapPreview = newMapPreview;
-				mapStatus = mapPreview.Status;
-				RebuildOptions();
+				rebuildScheduled = false;
+				if (!disposed)
+					RebuildOptions();
 			});
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			disposed = true;
+			base.Dispose(disposing);
 		}
 
 		void RebuildOptions()
@@ -104,10 +120,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 				var checkbox = checkboxColumns.Dequeue();
 				var optionEnabled = new PredictedCachedTransform<Session.Global, bool>(
-					gs => gs.LobbyOptions[option.Id].IsEnabled);
+					gs => gs.LobbyOptions.TryGetValue(option.Id, out var state) ? state.IsEnabled : option.DefaultValue == "True");
 
 				var optionLocked = new CachedTransform<Session.Global, bool>(
-					gs => gs.LobbyOptions[option.Id].IsLocked);
+					gs => gs.LobbyOptions.TryGetValue(option.Id, out var state) ? state.IsLocked : option.IsLocked);
 
 				checkbox.GetText = () => option.Name;
 				if (option.Description != null)
@@ -143,8 +159,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				}
 
 				var dropdown = dropdownColumns.Dequeue();
+				var defaultOptionState = new Session.LobbyOptionState { Value = option.DefaultValue, IsLocked = option.IsLocked };
 				var optionValue = new CachedTransform<Session.Global, Session.LobbyOptionState>(
-					gs => gs.LobbyOptions[option.Id]);
+					gs => gs.LobbyOptions.TryGetValue(option.Id, out var state) ? state : defaultOptionState);
 
 				var getOptionLabel = new CachedTransform<string, string>(id =>
 				{

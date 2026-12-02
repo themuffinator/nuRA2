@@ -36,7 +36,8 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		readonly RefineryInfo info;
 		PlayerResources playerResources;
-		IEnumerable<int> resourceValueModifiers;
+		IResourceValueModifier[] resourceValueModifiers;
+		IEnumerable<int> resourceValueModifierValues;
 
 		int currentDisplayTick = 0;
 		int currentDisplayValue = 0;
@@ -49,15 +50,25 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCreated.Created(Actor self)
 		{
-			resourceValueModifiers = self.TraitsImplementing<IResourceValueModifier>().ToArray().Select(m => m.GetResourceValueModifier());
+			resourceValueModifiers = self.TraitsImplementing<IResourceValueModifier>().ToArray();
+			resourceValueModifierValues = resourceValueModifiers.Length > 0
+				? resourceValueModifiers.Select(m => m.GetResourceValueModifier())
+				: null;
+		}
+
+		int ApplyResourceModifiers(int amount)
+		{
+			return resourceValueModifierValues != null
+				? Util.ApplyPercentageModifiers(amount, resourceValueModifierValues)
+				: amount;
 		}
 
 		int IAcceptResources.AcceptResources(Actor self, string resourceType, int count)
 		{
-			if (!playerResources.Info.ResourceValues.TryGetValue(resourceType, out var resourceValue))
+			if (count <= 0 || !playerResources.Info.ResourceValues.TryGetValue(resourceType, out var resourceValue))
 				return 0;
 
-			var value = Util.ApplyPercentageModifiers(count * resourceValue, resourceValueModifiers);
+			var value = ApplyResourceModifiers(count * resourceValue);
 
 			if (info.UseStorage)
 			{
@@ -65,11 +76,11 @@ namespace OpenRA.Mods.Common.Traits
 				if (!info.DiscardExcessResources)
 				{
 					// Reduce amount if needed until it will fit the available storage
-					while (value > storageLimit)
-						value = Util.ApplyPercentageModifiers(--count * resourceValue, resourceValueModifiers);
+					while (count > 0 && value > storageLimit)
+						value = ApplyResourceModifiers(--count * resourceValue);
 				}
 				else
-					value = Math.Min(value, playerResources.ResourceCapacity - playerResources.Resources);
+					value = Math.Min(value, storageLimit);
 
 				playerResources.GiveResources(value);
 			}
@@ -96,7 +107,11 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				var temp = currentDisplayValue;
 				if (self.Owner.IsAlliedWith(self.World.RenderPlayer))
-					self.World.AddFrameEndTask(w => w.Add(new FloatingText(self.CenterPosition, self.OwnerColor(), FloatingText.FormatCashTick(temp), 30)));
+					self.World.AddFrameEndTask(w =>
+					{
+						if (!w.Disposing && !self.Disposed && Game.Renderer != null)
+							w.Add(new FloatingText(self.CenterPosition, self.OwnerColor(), FloatingText.FormatCashTick(temp), 30));
+					});
 				currentDisplayTick = info.TickRate;
 				currentDisplayValue = 0;
 			}

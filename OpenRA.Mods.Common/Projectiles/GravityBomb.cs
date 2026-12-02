@@ -74,9 +74,11 @@ namespace OpenRA.Mods.Common.Projectiles
 			this.info = info;
 			this.args = args;
 			pos = args.Source;
+			var yaw = WRot.FromYaw(args.Facing);
 			var convertedVelocity = new WVec(info.Velocity.Y, -info.Velocity.X, info.Velocity.Z);
-			velocity = convertedVelocity.Rotate(WRot.FromYaw(args.Facing));
-			acceleration = new WVec(info.Acceleration.Y, -info.Acceleration.X, info.Acceleration.Z);
+			velocity = convertedVelocity.Rotate(yaw);
+			var convertedAcceleration = new WVec(info.Acceleration.Y, -info.Acceleration.X, info.Acceleration.Z);
+			acceleration = convertedAcceleration.Rotate(yaw);
 
 			if (!string.IsNullOrEmpty(info.Image))
 			{

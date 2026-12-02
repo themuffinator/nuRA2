@@ -141,6 +141,7 @@ namespace OpenRA.Network
 
 			var queue = new BlockingCollection<TcpClient>();
 			var remainingAttempts = endpoints.Count;
+			var pendingDisposals = endpoints.Count + 1;
 
 			foreach (var endpoint in endpoints)
 			{
@@ -187,6 +188,9 @@ namespace OpenRA.Network
 							{
 							}
 						}
+
+						if (Interlocked.Decrement(ref pendingDisposals) == 0)
+							queue.Dispose();
 					}
 				})
 				{
@@ -237,7 +241,7 @@ namespace OpenRA.Network
 			foreach (var client in queue)
 				client.Close();
 
-			if (Volatile.Read(ref remainingAttempts) == 0)
+			if (Interlocked.Decrement(ref pendingDisposals) == 0)
 				queue.Dispose();
 		}
 

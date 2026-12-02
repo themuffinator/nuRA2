@@ -70,7 +70,8 @@ namespace OpenRA.Mods.Common.Traits
 					if (!baseBuilder.Info.DefenseTypes.Contains(lastFailedBuilding))
 					{
 						var stuckConyard = baseBuilder.ConstructionYardBuildings.Actors
-							.Where(a => (a.Location - baseCenterKeepsFailing.Value).LengthSquared <= baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius)
+							.Where(a => !a.IsDead && !a.Disposed
+								&& (a.Location - baseCenterKeepsFailing.Value).LengthSquared <= baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius)
 							.MinByOrDefault(a => (a.Location - baseCenterKeepsFailing.Value).LengthSquared);
 
 						if (stuckConyard != null)
@@ -83,19 +84,25 @@ namespace OpenRA.Mods.Common.Traits
 					failCount = 0;
 				}
 
-				// No BaseExpansionModules exist. Only bother resetting failCount when either
-				// a) the number of buildings has decreased since last failure M ticks ago,
-				// or b) number of BaseProviders (construction yard or similar) has increased since then.
-				// Otherwise reset failRetryTicks instead to wait again.
-				else if (!hasExpansionModules && --failRetryTicks <= 0)
+				// Either no BaseExpansionModules exist, or the placement failure had no base center (e.g. Plug).
+				// Retry after StructureProductionResumeDelay so the builder never deadlocks permanently.
+				else if (--failRetryTicks <= 0)
 				{
-					var currentBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
-					var baseProviders = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
-
-					if (currentBuildings < cachedBuildings || baseProviders > cachedBases)
+					if (hasExpansionModules)
+					{
 						failCount = 0;
-					else
 						failRetryTicks = baseBuilder.Info.StructureProductionResumeDelay;
+					}
+					else
+					{
+						var currentBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
+						var baseProviders = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
+
+						if (currentBuildings < cachedBuildings || baseProviders > cachedBases)
+							failCount = 0;
+						else
+							failRetryTicks = baseBuilder.Info.StructureProductionResumeDelay;
+					}
 				}
 
 				if (failCount >= baseBuilder.Info.MaximumFailedPlacementAttempts)
@@ -259,10 +266,14 @@ namespace OpenRA.Mods.Common.Traits
 
 						var tolerateOnCash = playerResources.GetCashAndResources() / Math.Max(baseBuilder.Info.PerExpansionTolerateOnCash, 1);
 
+						var expansionTolerate = baseBuilder.Info.ExpansionTolerate.Length > 0
+							? baseBuilder.Info.ExpansionTolerate.Random(world.LocalRandom) : 0;
 						if (numRef >= baseBuilder.Info.InititalMinimumRefineryCount + baseBuilder.Info.AdditionalMinimumRefineryCount
-							&& numProd > 0 && numProd + numTech - baseBuilder.Info.ExpansionTolerate.Random(world.LocalRandom) - tolerateOnCash >= numRef)
+							&& numProd > 0 && numProd + numTech - expansionTolerate - tolerateOnCash >= numRef)
 						{
-							var undeployEvenNoBase = numProd + numTech - baseBuilder.Info.ForceExpansionTolerate.Random(world.LocalRandom) - tolerateOnCash >= numRef;
+							var forceTolerate = baseBuilder.Info.ForceExpansionTolerate.Length > 0
+								? baseBuilder.Info.ForceExpansionTolerate.Random(world.LocalRandom) : 0;
+							var undeployEvenNoBase = numProd + numTech - forceTolerate - tolerateOnCash >= numRef;
 
 							foreach (var be in baseBuilder.BaseExpansionModules)
 								be.UpdateExpansionParams(bot, true, undeployEvenNoBase, null);
@@ -284,7 +295,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (!actors.Contains(actor.Name))
 					return false;
 
-				if (!baseBuilder.Info.BuildingLimits.TryGetValue(actor.Name, out var limit))
+				if (baseBuilder.Info.BuildingLimits == null || !baseBuilder.Info.BuildingLimits.TryGetValue(actor.Name, out var limit))
 					return true;
 
 				return playerBuildings.Count(a => a.Info.Name == actor.Name) < limit;
@@ -390,6 +401,9 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// Build everything else
+			if (baseBuilder.Info.BuildingFractions == null)
+				return null;
+
 			foreach (var frac in baseBuilder.Info.BuildingFractions.Shuffle(world.LocalRandom))
 			{
 				var name = frac.Key;
@@ -417,7 +431,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (count * 100 > frac.Value * playerBuildings.Length)
 					continue;
 
-				if (baseBuilder.Info.BuildingLimits.TryGetValue(name, out var limit) && limit <= count)
+				if (baseBuilder.Info.BuildingLimits != null && baseBuilder.Info.BuildingLimits.TryGetValue(name, out var limit) && limit <= count)
 					continue;
 
 				// If we're considering to build a naval structure, check whether there is enough water inside the base perimeter
@@ -492,23 +506,26 @@ namespace OpenRA.Mods.Common.Traits
 						if (buildingVariantInfo.Facings != null)
 						{
 							var vector = world.Map.CenterOfCell(target) - world.Map.CenterOfCell(center);
-
-							// The rotation Y point to upside vertically, so -Y = Y(rotation)
-							var desireFacing = new WAngle(WAngle.ArcSin((int)((long)Math.Abs(vector.X) * 1024 / vector.Length)).Angle);
-							if (vector.X > 0 && vector.Y >= 0)
-								desireFacing = new WAngle(512) - desireFacing;
-							else if (vector.X < 0 && vector.Y >= 0)
-								desireFacing = new WAngle(512) + desireFacing;
-							else if (vector.X < 0 && vector.Y < 0)
-								desireFacing = -desireFacing;
-
-							for (int i = 0, e = 1024; i < buildingVariantInfo.Facings.Length; i++)
+							var vectorLength = vector.Length;
+							if (vectorLength > 0)
 							{
-								var minDelta = Math.Min((desireFacing - buildingVariantInfo.Facings[i]).Angle, (buildingVariantInfo.Facings[i] - desireFacing).Angle);
-								if (e > minDelta)
+								// The rotation Y point to upside vertically, so -Y = Y(rotation)
+								var desireFacing = new WAngle(WAngle.ArcSin((int)((long)Math.Abs(vector.X) * 1024 / vectorLength)).Angle);
+								if (vector.X > 0 && vector.Y >= 0)
+									desireFacing = new WAngle(512) - desireFacing;
+								else if (vector.X < 0 && vector.Y >= 0)
+									desireFacing = new WAngle(512) + desireFacing;
+								else if (vector.X < 0 && vector.Y < 0)
+									desireFacing = -desireFacing;
+
+								for (int i = 0, e = 1024; i < buildingVariantInfo.Facings.Length; i++)
 								{
-									e = minDelta;
-									actorVariant = i;
+									var minDelta = Math.Min((desireFacing - buildingVariantInfo.Facings[i]).Angle, (buildingVariantInfo.Facings[i] - desireFacing).Angle);
+									if (e > minDelta)
+									{
+										e = minDelta;
+										actorVariant = i;
+									}
 								}
 							}
 						}
@@ -524,10 +541,16 @@ namespace OpenRA.Mods.Common.Traits
 						actorVariant = world.LocalRandom.Next(buildingVariantInfo.Actors.Length + 1);
 				}
 
-				if (actorVariant != 0)
+				if (actorVariant != 0 && actorVariant <= buildingVariantInfo.Actors.Length)
 				{
 					variantActorInfo = world.Map.Rules.Actors[buildingVariantInfo.Actors[actorVariant - 1]];
 					vbi = variantActorInfo.TraitInfoOrDefault<BuildingInfo>();
+					if (vbi == null)
+					{
+						variantActorInfo = actorInfo;
+						vbi = bi;
+						actorVariant = 0;
+					}
 				}
 
 				foreach (var cell in cells)

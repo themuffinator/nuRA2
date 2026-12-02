@@ -37,10 +37,21 @@ namespace OpenRA.Mods.Common.Scripting
 
 			set
 			{
+				if (Self.Disposed)
+					throw new LuaException($"Cannot change IsInWorld on disposed actor '{Self}'.");
+
 				if (value)
-					Self.World.AddFrameEndTask(w => w.Add(Self));
+					Self.World.AddFrameEndTask(w =>
+					{
+						if (!Self.Disposed)
+							w.Add(Self);
+					});
 				else
-					Self.World.AddFrameEndTask(w => w.Remove(Self));
+					Self.World.AddFrameEndTask(w =>
+					{
+						if (!Self.Disposed)
+							w.Remove(Self);
+					});
 			}
 		}
 
@@ -57,6 +68,9 @@ namespace OpenRA.Mods.Common.Scripting
 
 			set
 			{
+				if (Self.Disposed)
+					throw new LuaException($"Cannot change the owner of disposed actor '{Self}'.");
+
 				if (value == null)
 					throw new LuaException($"Attempted to change the owner of actor '{Self}' to nil value.");
 
@@ -77,8 +91,15 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Render a target flash on the actor.")]
 		public void Flash(Color color, int count = 2, int interval = 2, int delay = 0)
 		{
+			if (Self.Disposed)
+				return;
+
 			// TODO: We can't use floats with Lua, so use the default 0.5f here
-			Self.World.Add(new FlashTarget(Self, color, 0.5f, count, interval, delay));
+			Self.World.AddFrameEndTask(w =>
+			{
+				if (!Self.Disposed)
+					w.Add(new FlashTarget(Self, color, 0.5f, count, interval, delay));
+			});
 		}
 
 		[Desc("The effective (displayed) owner of the actor. " +

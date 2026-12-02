@@ -83,9 +83,12 @@ namespace OpenRA.Mods.Common.Traits
 			lightSources.Add(token, source);
 			partitionedLightSources.Add(source, bounds);
 
-			if (CellChanged != null)
-				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + 1023) / 1024))
+			if (CellChanged != null && source.Range.Length > 0)
+			{
+				var tileScale = Math.Max(1, map.Grid.TileScale);
+				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + tileScale - 1) / tileScale))
 					CellChanged(c.ToMPos(map));
+			}
 
 			return token;
 		}
@@ -97,9 +100,12 @@ namespace OpenRA.Mods.Common.Traits
 
 			lightSources.Remove(token);
 			partitionedLightSources.Remove(source);
-			if (CellChanged != null)
-				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + 1023) / 1024))
+			if (CellChanged != null && source.Range.Length > 0)
+			{
+				var tileScale = Math.Max(1, map.Grid.TileScale);
+				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + tileScale - 1) / tileScale))
 					CellChanged(c.ToMPos(map));
+			}
 		}
 
 		Vector3 ITerrainLighting.TintAt(WPos pos)
@@ -108,10 +114,10 @@ namespace OpenRA.Mods.Common.Traits
 				return defaultTint;
 
 			var uv = map.CellContaining(pos).ToMPos(map);
-			var tint = globalTint;
 			if (!map.Height.Contains(uv))
-				return tint;
+				return defaultTint;
 
+			var tint = globalTint;
 			var intensity = info.Intensity + info.HeightStep * map.Height[uv];
 			if (lightSources.Count > 0)
 			{
@@ -121,11 +127,13 @@ namespace OpenRA.Mods.Common.Traits
 					if (range <= 0)
 						continue;
 
-					var distance = (source.Pos - pos).Length;
-					if (distance > range)
+					var distSq = (source.Pos - pos).LengthSquared;
+					var rangeSq = (long)range * range;
+					if (distSq >= rangeSq)
 						continue;
 
-					var falloff = (range - distance) * 1f / range;
+					var distance = MathF.Sqrt(distSq);
+					var falloff = (range - distance) / range;
 					intensity += falloff * source.Intensity;
 					tint += falloff * source.Tint;
 				}

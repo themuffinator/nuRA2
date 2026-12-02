@@ -58,19 +58,29 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			// The terrain type may change between ticks without the actor moving
-			var currentTerrain = cell.Layer == 0 ? self.World.Map.GetTerrainInfo(cell).Type :
-				terrainTypes[self.World.GetCustomMovementLayers()[cell.Layer].GetTerrainIndex(cell)].Type;
+			string currentTerrain;
+			if (cell.Layer == 0)
+				currentTerrain = self.World.Map.GetTerrainInfo(cell).Type;
+			else
+			{
+				var customLayers = self.World.GetCustomMovementLayers();
+				var layer = cell.Layer < customLayers.Length ? customLayers[cell.Layer] : null;
+				var terrainIndex = layer != null ? layer.GetTerrainIndex(cell) : byte.MaxValue;
+				currentTerrain = terrainIndex < terrainTypes.Length
+					? terrainTypes[terrainIndex].Type
+					: self.World.Map.GetTerrainInfo(cell).Type;
+			}
 
-			var wantsGranted = info.TerrainTypes.Contains(currentTerrain);
 			if (currentTerrain != cachedTerrain)
 			{
+				var wantsGranted = info.TerrainTypes.Contains(currentTerrain);
 				if (wantsGranted && conditionToken == Actor.InvalidConditionToken)
 					conditionToken = self.GrantCondition(info.Condition);
 				else if (!wantsGranted && conditionToken != Actor.InvalidConditionToken)
 					conditionToken = self.RevokeCondition(conditionToken);
-			}
 
-			cachedTerrain = currentTerrain;
+				cachedTerrain = currentTerrain;
+			}
 		}
 	}
 }

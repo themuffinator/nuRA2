@@ -70,10 +70,15 @@ namespace OpenRA.Mods.Common.Traits
 			bridgeLayer = world.WorldActor.Trait<BridgeLayer>();
 		}
 
+		static readonly Damage DemolishProbeDamage = new(1);
+
 		void INotifyCreated.Created(Actor self)
 		{
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || self.Disposed)
+					return;
+
 				// Bridge segments and huts are expected to be placed in the map
 				// editor or spawned during the normal actor loading
 				//
@@ -155,9 +160,13 @@ namespace OpenRA.Mods.Common.Traits
 			// Find the next segment that needs to be repaired
 			while (repairStep < segmentLocations.Count)
 			{
-				var stepDamage = segmentLocations[repairStep]
-					.Select(c => segments[c])
-					.Max(s => s.DamageState);
+				var stepDamage = DamageState.Undamaged;
+				foreach (var c in segmentLocations[repairStep])
+				{
+					var state = segments[c].DamageState;
+					if (state > stepDamage)
+						stepDamage = state;
+				}
 
 				if (stepDamage > DamageState.Undamaged)
 					break;
@@ -170,6 +179,9 @@ namespace OpenRA.Mods.Common.Traits
 					segments[c].Repair(repairRepairer);
 
 			repairDelay = Info.RepairPropagationDelay;
+
+			// Always advance at least one step so blocked or non-repairable placeholders cannot stall forever
+			repairStep++;
 		}
 
 		bool IDemolishable.IsValidTarget(Actor self, Actor saboteur)
@@ -180,14 +192,14 @@ namespace OpenRA.Mods.Common.Traits
 		void IDemolishable.Demolish(Actor self, Actor saboteur, int delay, BitSet<DamageType> damageTypes)
 		{
 			// TODO: Handle using ITick
-			self.World.Add(new DelayedAction(delay, () =>
+			self.World.AddFrameEndTask(w => w.Add(new DelayedAction(delay, () =>
 			{
-				if (self.IsDead)
+				if (self.IsDead || self.Disposed)
 					return;
 
 				var modifiers = self.TraitsImplementing<IDamageModifier>()
 					.Concat(self.Owner.PlayerActor.TraitsImplementing<IDamageModifier>())
-					.Select(t => t.GetDamageModifier(self, null));
+					.Select(t => t.GetDamageModifier(self, DemolishProbeDamage));
 
 				if (Util.ApplyPercentageModifiers(100, modifiers) > 0)
 				{
@@ -202,7 +214,7 @@ namespace OpenRA.Mods.Common.Traits
 						foreach (var s in segments.Values)
 							s.Demolish(saboteur, damageTypes);
 				}
-			}));
+			})));
 		}
 
 		public void DemolishStep()
@@ -210,9 +222,13 @@ namespace OpenRA.Mods.Common.Traits
 			// Find the next segment to demolish
 			while (demolishStep < segmentLocations.Count)
 			{
-				var stepDamage = segmentLocations[demolishStep]
-					.Select(c => segments[c])
-					.Max(s => s.DamageState);
+				var stepDamage = DamageState.Undamaged;
+				foreach (var c in segmentLocations[demolishStep])
+				{
+					var state = segments[c].DamageState;
+					if (state > stepDamage)
+						stepDamage = state;
+				}
 
 				if (stepDamage < DamageState.Dead)
 					break;

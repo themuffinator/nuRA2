@@ -77,8 +77,11 @@ namespace OpenRA.Mods.Common.Traits
 				for (var i = 0; i < Footprint.Length; i++)
 				{
 					var cell = Footprint[i];
+					var layer = actorMap.GetInfluenceLayer(cell.Layer);
+					if (layer == null)
+						continue;
+
 					var uv = cell.ToMPos(actorMap.map);
-					var layer = actorMap.influence[cell.Layer];
 					if (!layer.Contains(uv))
 						continue;
 
@@ -298,11 +301,19 @@ namespace OpenRA.Mods.Common.Traits
 			IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
 		}
 
+		CellLayer<InfluenceNode> GetInfluenceLayer(byte layer)
+		{
+			return layer < influence.Length ? influence[layer] : null;
+		}
+
 		public IEnumerable<Actor> GetActorsAt(CPos a)
 		{
 			// PERF: Custom enumerator for efficiency - using `yield` is slower.
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return [];
+
 			var uv = a.ToMPos(map);
-			var layer = influence[a.Layer];
 			if (!layer.Contains(uv))
 				return [];
 
@@ -311,8 +322,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		public IEnumerable<Actor> GetActorsAt(CPos a, SubCell sub)
 		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				yield break;
+
 			var uv = a.ToMPos(map);
-			var layer = influence[a.Layer];
 			if (!layer.Contains(uv))
 				yield break;
 
@@ -329,9 +343,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public SubCell FreeSubCell(CPos cell, SubCell preferredSubCell = SubCell.Any, bool checkTransient = true)
 		{
+			var layer = GetInfluenceLayer(cell.Layer);
 			var uv = cell.ToMPos(map);
-			var layer = influence[cell.Layer];
-			if (!layer.Contains(uv))
+			if (layer == null || !layer.Contains(uv))
 				return preferredSubCell != SubCell.Any ? preferredSubCell : SubCell.First;
 
 			var influenceNode = layer[uv];
@@ -350,9 +364,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public SubCell FreeSubCell(CPos cell, SubCell preferredSubCell, Func<Actor, bool> checkIfBlocker)
 		{
+			var layer = GetInfluenceLayer(cell.Layer);
 			var uv = cell.ToMPos(map);
-			var layer = influence[cell.Layer];
-			if (!layer.Contains(uv))
+			if (layer == null || !layer.Contains(uv))
 				return preferredSubCell != SubCell.Any ? preferredSubCell : SubCell.First;
 
 			var influenceNode = layer[uv];
@@ -372,8 +386,11 @@ namespace OpenRA.Mods.Common.Traits
 		// NOTE: always includes transients with influence
 		public bool AnyActorsAt(CPos a)
 		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return false;
+
 			var uv = a.ToMPos(map);
-			var layer = influence[a.Layer];
 			if (!layer.Contains(uv))
 				return false;
 
@@ -403,8 +420,11 @@ namespace OpenRA.Mods.Common.Traits
 		// NOTE: can not check aircraft
 		public bool AnyActorsAt(CPos a, SubCell sub, bool checkTransient = true)
 		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return false;
+
 			var uv = a.ToMPos(map);
-			var layer = influence[a.Layer];
 			if (!layer.Contains(uv))
 				return false;
 
@@ -426,8 +446,11 @@ namespace OpenRA.Mods.Common.Traits
 		// NOTE: can not check aircraft
 		public bool AnyActorsAt(CPos a, SubCell sub, Func<Actor, bool> withCondition)
 		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return false;
+
 			var uv = a.ToMPos(map);
-			var layer = influence[a.Layer];
 			if (!layer.Contains(uv))
 				return false;
 
@@ -450,8 +473,11 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			foreach (var c in ios.OccupiedCells())
 			{
+				var layer = GetInfluenceLayer(c.Cell.Layer);
+				if (layer == null)
+					continue;
+
 				var uv = c.Cell.ToMPos(map);
-				var layer = influence[c.Cell.Layer];
 				if (!layer.Contains(uv))
 					continue;
 
@@ -469,8 +495,11 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			foreach (var c in ios.OccupiedCells())
 			{
+				var layer = GetInfluenceLayer(c.Cell.Layer);
+				if (layer == null)
+					continue;
+
 				var uv = c.Cell.ToMPos(map);
-				var layer = influence[c.Cell.Layer];
 				if (!layer.Contains(uv))
 					continue;
 
@@ -503,7 +532,11 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			foreach (var c in ios.OccupiedCells())
-				CellUpdated(c.Cell);
+			{
+				var layer = GetInfluenceLayer(c.Cell.Layer);
+				if (layer != null && layer.Contains(c.Cell.ToMPos(map)))
+					CellUpdated(c.Cell);
+			}
 		}
 
 		void ITick.Tick(Actor self)
@@ -572,10 +605,10 @@ namespace OpenRA.Mods.Common.Traits
 			var t = new CellTrigger(cells, onEntry, onExit);
 			cellTriggers.Add(id, t);
 
-			var layer = influence[0];
 			foreach (var c in cells)
 			{
-				if (!layer.Contains(c))
+				var layer = GetInfluenceLayer(c.Layer);
+				if (layer == null || !layer.Contains(c))
 					continue;
 
 				if (!cellTriggerInfluence.TryGetValue(c, out var list))
@@ -656,6 +689,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void RemovePosition(Actor a, IOccupySpace ios)
 		{
+			addActorPosition.Remove(a);
 			removeActorPosition.Add(a);
 		}
 

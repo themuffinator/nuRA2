@@ -88,9 +88,17 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		public static bool CellAllowsMovement(World world, Locomotor locomotor, CPos cell, Func<CPos, int> customCost)
 		{
-			return world.Map.Contains(cell) &&
-				(cell.Layer == 0 || world.GetCustomMovementLayers()[cell.Layer].EnabledForLocomotor(locomotor.Info)) &&
-				(customCost == null || customCost(cell) != PathGraph.PathCostForInvalidPath);
+			if (!world.Map.Contains(cell))
+				return false;
+
+			if (cell.Layer != 0)
+			{
+				var customLayers = world.GetCustomMovementLayers();
+				if (cell.Layer >= customLayers.Length || customLayers[cell.Layer] == null || !customLayers[cell.Layer].EnabledForLocomotor(locomotor.Info))
+					return false;
+			}
+
+			return customCost == null || customCost(cell) != PathGraph.PathCostForInvalidPath;
 		}
 
 		static void AddInitialCells(World world, Locomotor locomotor, Actor self, IEnumerable<CPos> froms,
@@ -212,8 +220,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 				return;
 
 			var estimatedCost = heuristicCost * heuristicWeightPercentage / 100;
-			Graph[location] = new CellInfo(CellStatus.Open, initialCost, initialCost + estimatedCost, location);
-			var connection = new GraphConnection(location, estimatedCost);
+			var totalEstimatedCost = initialCost + estimatedCost;
+			Graph[location] = new CellInfo(CellStatus.Open, initialCost, totalEstimatedCost, location);
+			var connection = new GraphConnection(location, totalEstimatedCost);
 			openQueue.Add(connection);
 		}
 

@@ -138,16 +138,19 @@ namespace OpenRA.Mods.Common.Traits
 
 			var p = pp.Value;
 			var crateActor = ChooseCrateActor();
+			if (string.IsNullOrEmpty(crateActor))
+				return;
 
 			self.World.AddFrameEndTask(w =>
 			{
 				if (info.DeliveryAircraft != null)
 				{
 					var crate = w.CreateActor(false, crateActor, [new OwnerInit(w.WorldActor.Owner)]);
-					var dropFacing = new WAngle(1024 * self.World.SharedRandom.Next(info.QuantizedFacings) / info.QuantizedFacings);
+					var quantizedFacings = Math.Max(1, info.QuantizedFacings);
+					var dropFacing = new WAngle(1024 * self.World.SharedRandom.Next(quantizedFacings) / quantizedFacings);
 					var delta = new WVec(0, -1024, 0).Rotate(WRot.FromYaw(dropFacing));
 
-					var altitude = self.World.Map.Rules.Actors[info.DeliveryAircraft].TraitInfo<AircraftInfo>().CruiseAltitude.Length;
+					var altitude = self.World.Map.Rules.Actors[info.DeliveryAircraft.ToLowerInvariant()].TraitInfo<AircraftInfo>().CruiseAltitude.Length;
 					var target = self.World.Map.CenterOfCell(p) + new WVec(0, 0, altitude);
 					var startEdge = target - (self.World.Map.DistanceToEdge(target, -delta) + info.Cordon).Length * delta / 1024;
 					var finishEdge = target + (self.World.Map.DistanceToEdge(target, delta) + info.Cordon).Length * delta / 1024;
@@ -195,13 +198,25 @@ namespace OpenRA.Mods.Common.Traits
 		string ChooseCrateActor()
 		{
 			var crateShares = info.CrateActorShares;
-			var n = self.World.SharedRandom.Next(crateShares.Sum());
+			var count = Math.Min(crateShares.Length, info.CrateActors.Length);
+			var totalShares = 0;
+			for (var i = 0; i < count; i++)
+				if (crateShares[i] > 0)
+					totalShares += crateShares[i];
+
+			if (totalShares <= 0)
+				return null;
+
+			var n = self.World.SharedRandom.Next(totalShares);
 
 			var cumulativeShares = 0;
-			for (var i = 0; i < crateShares.Length; i++)
+			for (var i = 0; i < count; i++)
 			{
+				if (crateShares[i] <= 0)
+					continue;
+
 				cumulativeShares += crateShares[i];
-				if (n <= cumulativeShares)
+				if (n < cumulativeShares)
 					return info.CrateActors[i];
 			}
 

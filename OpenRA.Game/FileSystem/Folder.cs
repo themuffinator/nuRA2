@@ -18,13 +18,45 @@ namespace OpenRA.FileSystem
 {
 	public sealed class Folder : IReadWritePackage
 	{
+		static readonly StringComparison PathComparison = OperatingSystem.IsWindows()
+			? StringComparison.OrdinalIgnoreCase
+			: StringComparison.Ordinal;
+
 		public string Name { get; }
+		readonly string fullRootWithSeparator;
 
 		public Folder(string path)
 		{
 			Name = path;
 			if (!Directory.Exists(path))
 				Directory.CreateDirectory(path);
+
+			var fullRoot = Path.GetFullPath(path);
+			fullRootWithSeparator = fullRoot.EndsWith(Path.DirectorySeparatorChar) || fullRoot.EndsWith(Path.AltDirectorySeparatorChar)
+				? fullRoot
+				: fullRoot + Path.DirectorySeparatorChar;
+		}
+
+		bool TryResolveContainedPath(string filename, out string fullPath)
+		{
+			fullPath = null;
+			if (string.IsNullOrEmpty(filename))
+				return false;
+
+			try
+			{
+				var candidate = Path.GetFullPath(Path.Combine(Name, filename));
+				if (candidate.StartsWith(fullRootWithSeparator, PathComparison))
+				{
+					fullPath = candidate;
+					return true;
+				}
+			}
+			catch
+			{
+			}
+
+			return false;
 		}
 
 		public IEnumerable<string> Contents
@@ -41,8 +73,7 @@ namespace OpenRA.FileSystem
 
 		public Stream GetStream(string filename)
 		{
-			var combined = Path.Combine(Name, filename);
-			if (!File.Exists(combined))
+			if (!TryResolveContainedPath(filename, out var combined) || !File.Exists(combined))
 				return null;
 
 			try { return File.OpenRead(combined); }
@@ -51,13 +82,23 @@ namespace OpenRA.FileSystem
 
 		public bool Contains(string filename)
 		{
-			var combined = Path.Combine(Name, filename);
-			return combined.StartsWith(Name, StringComparison.Ordinal) && File.Exists(combined);
+			return TryResolveContainedPath(filename, out var combined) && File.Exists(combined);
 		}
 
 		public IReadOnlyPackage OpenPackage(string filename, FileSystem context)
 		{
 			var resolvedPath = Platform.ResolvePath(Path.Combine(Name, filename));
+			try
+			{
+				var fullResolved = Path.GetFullPath(resolvedPath);
+				if (!fullResolved.StartsWith(fullRootWithSeparator, PathComparison))
+					return null;
+			}
+			catch
+			{
+				return null;
+			}
+
 			if (Directory.Exists(resolvedPath))
 				return new Folder(resolvedPath);
 
@@ -70,8 +111,16 @@ namespace OpenRA.FileSystem
 			if (s == null)
 				return null;
 
-			if (context.TryParsePackage(s, filename, out var package))
-				return package;
+			try
+			{
+				if (context.TryParsePackage(s, filename, out var package))
+					return package;
+			}
+			catch
+			{
+				s.Dispose();
+				throw;
+			}
 
 			s.Dispose();
 			return null;

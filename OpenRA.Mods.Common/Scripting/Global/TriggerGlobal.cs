@@ -35,13 +35,19 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Call a function after a specified delay. The callback function will be called as func().")]
 		public void AfterDelay(int delay, [ScriptEmmyTypeOverride("fun()")] LuaFunction func)
 		{
+			if (func == null)
+				throw new LuaException("Trigger.AfterDelay requires a callback function.");
+
 			var f = (LuaFunction)func.CopyReference();
 			void DoCall()
 			{
 				try
 				{
 					using (f)
-						f.Call().Dispose();
+					{
+						if (!Context.World.Disposing && !Context.FatalErrorOccurred)
+							f.Call().Dispose();
+					}
 				}
 				catch (Exception e)
 				{
@@ -49,7 +55,13 @@ namespace OpenRA.Mods.Common.Scripting
 				}
 			}
 
-			Context.World.AddFrameEndTask(w => w.Add(new DelayedAction(delay, DoCall)));
+			Context.World.AddFrameEndTask(w =>
+			{
+				if (w.Disposing)
+					f.Dispose();
+				else
+					w.Add(new DelayedAction(delay, DoCall));
+			});
 		}
 
 		[Desc("Call a function for each passenger when it enters a transport. " +
@@ -275,7 +287,12 @@ namespace OpenRA.Mods.Common.Scripting
 			if (actors == null)
 				throw new NullReferenceException(nameof(actors));
 
-			var group = actors.ToList();
+			if (func == null)
+				throw new LuaException("Trigger.OnAllRemovedFromWorld requires a callback function.");
+
+			var group = actors.Where(a => a != null).ToList();
+			if (group.Count == 0)
+				return;
 
 			var f = (LuaFunction)func.CopyReference();
 			void OnMemberRemoved(Actor m)
@@ -370,7 +387,12 @@ namespace OpenRA.Mods.Common.Scripting
 			if (actors == null)
 				throw new NullReferenceException(nameof(actors));
 
-			var group = actors.ToList();
+			if (func == null)
+				throw new LuaException("Trigger.OnAllKilledOrCaptured requires a callback function.");
+
+			var group = actors.Where(a => a != null).ToList();
+			if (group.Count == 0)
+				return;
 
 			var f = (LuaFunction)func.CopyReference();
 			void OnMemberKilledOrCaptured(Actor m)

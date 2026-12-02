@@ -120,7 +120,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				var destCenter = self.World.Map.CenterOfCell(destinationOrigin);
 				self.World.AddFrameEndTask(w =>
 				{
-					if (w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBubbleSequence))
+					if (!w.Disposing && w.Map.Sequences.Images.Contains(info.EffectImage)
+						&& w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBubbleSequence))
 					{
 						w.Add(new SpriteEffect(sourceCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
 						w.Add(new SpriteEffect(destCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
@@ -144,6 +145,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					.FirstEnabledConditionalTraitOrDefault();
 
 				if (cs == null || target.IsDead || target.Disposed)
+					continue;
+
+				var temporal = target.TraitOrDefault<TemporalErasable>();
+				if (temporal != null && temporal.IsFrozen)
 					continue;
 
 				var targetCell = target.Location + targetDelta;
@@ -173,6 +178,21 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				}
 				else if (info.KillOnInvalidTerrain)
 				{
+					// Iron-Curtained or invulnerable targets cannot be killed by lethal terrain chronoshift
+					var invulnerable = false;
+					var probe = new Damage(1, cs.Info.DamageTypes);
+					foreach (var mod in target.TraitsImplementing<IDamageModifier>())
+					{
+						if (mod.GetDamageModifier(self, probe) <= 0)
+						{
+							invulnerable = true;
+							break;
+						}
+					}
+
+					if (invulnerable)
+						continue;
+
 					// RA2 lethal chronoshift: tanks dropped in water or ships dropped on land are destroyed
 					var sourcePos = target.CenterPosition;
 					var destPos = self.World.Map.CenterOfCell(targetCell);
@@ -190,7 +210,11 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var victim = target;
 					self.World.AddFrameEndTask(w =>
 					{
-						if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage))
+						if (w.Disposing)
+							return;
+
+						if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage)
+							&& w.Map.Sequences.Images.Contains(info.EffectImage))
 						{
 							if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpInSequence))
 								w.Add(new SpriteEffect(sourcePos, w, info.EffectImage, info.WarpInSequence, info.EffectPalette));
@@ -224,12 +248,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 							continue;
 
 						var destCell = desiredCell;
-						if (!pos.CanEnterCell(destCell) || !self.Owner.Shroud.IsExplored(destCell))
+						if (!pos.CanEnterCell(destCell, target) || !self.Owner.Shroud.IsExplored(destCell))
 						{
 							CPos? fallback = null;
 							foreach (var tile in w.Map.FindTilesInCircle(desiredCell, maxSearchRange))
 							{
-								if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
+								if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile, target))
 								{
 									fallback = tile;
 									break;

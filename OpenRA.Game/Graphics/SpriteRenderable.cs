@@ -100,6 +100,19 @@ namespace OpenRA.Graphics
 		public void Render(WorldRenderer wr)
 		{
 			var wsr = Game.Renderer.WorldSpriteRenderer;
+			var depthPass = wsr.CurrentDepthPass;
+			if (depthPass == SpriteRenderer.DepthPass.Opaque)
+			{
+				if (Alpha < 0.99f || (sprite.BlendMode != BlendMode.None && sprite.BlendMode != BlendMode.Alpha))
+					return;
+			}
+			else if (depthPass == SpriteRenderer.DepthPass.Translucent)
+			{
+				if ((TintModifiers & TintModifiers.ReplaceColor) != 0 && Alpha >= 0.99f
+					&& (sprite.BlendMode == BlendMode.None || sprite.BlendMode == BlendMode.Alpha))
+					return;
+			}
+
 			var t = Alpha * Tint;
 			if (wr.TerrainLighting != null && (TintModifiers & TintModifiers.IgnoreWorldTint) == 0)
 				t *= wr.TerrainLighting.TintAt(pos);

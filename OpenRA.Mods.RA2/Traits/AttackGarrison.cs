@@ -125,14 +125,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			base.Tick(self);
 
-			// Garrisoned occupants are removed from the world so their Armaments must be ticked explicitly.
-			for (var i = 0; i < garrisonArmaments.Count; i++)
-			{
-				var armament = garrisonArmaments[i];
-				if (!armament.Actor.IsDead && !armament.Actor.Disposed)
-					((ITick)armament).Tick(armament.Actor);
-			}
-
+			// Note: World.Tick already ticks ITick traits (including Armament) for actors removed from the world while garrisoned.
 			for (var i = muzzles.Count - 1; i >= 0; i--)
 				muzzles[i].Animation.Tick();
 		}
@@ -173,10 +166,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void SpawnMuzzleFlash(Actor self, WVec windowOffset)
 		{
-			if (string.IsNullOrEmpty(Info.MuzzleImage) || string.IsNullOrEmpty(Info.MuzzleSequence))
+			if (Game.Renderer == null || string.IsNullOrEmpty(Info.MuzzleImage) || string.IsNullOrEmpty(Info.MuzzleSequence))
 				return;
 
-			if (!self.World.Map.Sequences.HasSequence(Info.MuzzleImage, Info.MuzzleSequence))
+			var sequences = self.World.Map.Sequences;
+			if (!sequences.Images.Contains(Info.MuzzleImage) || !sequences.HasSequence(Info.MuzzleImage, Info.MuzzleSequence))
 				return;
 
 			var muzzleAnim = new Animation(self.World, Info.MuzzleImage);

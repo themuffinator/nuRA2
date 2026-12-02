@@ -170,7 +170,6 @@ SlaveShovel:
 SuperMindControl:
 	Inherits: MindControl
 	Range: 10c0
-	ValidTargets: Ground, Water, Structure
 
 SuperPsiWave:
 	ReloadDelay: 50
@@ -647,14 +646,14 @@ BorisMigMissile:
 	Burst: 2
 	BurstDelays: 4
 	Report: vmigat1a.wav
-	ValidTargets: Structure, Ground
+	ValidTargets: Structure, Ground, Water
 	Projectile: Missile
 		Speed: 380
 		RangeLimit: 8c0
 	Warhead@1Dam: SpreadDamage
 		Spread: 512
 		Damage: 400
-		ValidTargets: Structure, Ground
+		ValidTargets: Structure, Ground, Water
 		Versus:
 			None: 50
 			Flak: 50

@@ -10,12 +10,13 @@
 #endregion
 
 using System;
+using System.Collections;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using OpenRA.FileSystem;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
@@ -119,15 +120,8 @@ namespace OpenRA
 				if (terrainType == null || !terrainType.GetInterfaces().Contains(typeof(ITerrainLoader)) || terrainCtor == null)
 					throw new InvalidOperationException($"Unable to find a terrain loader for type '{Manifest.TerrainFormat}'.");
 
-				var items = new Dictionary<string, ITerrainInfo>();
 				var terrainLoader = (ITerrainLoader)terrainCtor.Invoke([this]);
-				foreach (var file in Manifest.TileSets)
-				{
-					var t = terrainLoader.ParseTerrain(DefaultFileSystem, file);
-					items.Add(t.Id, t);
-				}
-
-				return (IReadOnlyDictionary<string, ITerrainInfo>)new ReadOnlyDictionary<string, ITerrainInfo>(items);
+				return (IReadOnlyDictionary<string, ITerrainInfo>)new LazyTerrainDictionary(DefaultFileSystem, terrainLoader, Manifest.TileSets);
 			});
 
 			initialThreadId = Environment.CurrentManagedThreadId;
@@ -279,6 +273,100 @@ namespace OpenRA
 			}
 
 			ModFiles?.UnmountAll();
+		}
+
+		sealed class LazyTerrainDictionary : IReadOnlyDictionary<string, ITerrainInfo>
+		{
+			readonly Dictionary<string, Lazy<ITerrainInfo>> entries = [];
+
+			public LazyTerrainDictionary(IReadOnlyFileSystem fileSystem, ITerrainLoader terrainLoader, ImmutableArray<string> tileSetFiles)
+			{
+				foreach (var file in tileSetFiles)
+				{
+					var id = TryReadTilesetId(fileSystem, file);
+					if (id != null)
+					{
+						var path = file;
+						entries.Add(id, new Lazy<ITerrainInfo>(() => terrainLoader.ParseTerrain(fileSystem, path), LazyThreadSafetyMode.ExecutionAndPublication));
+					}
+					else
+					{
+						var parsed = terrainLoader.ParseTerrain(fileSystem, file);
+						entries.Add(parsed.Id, new Lazy<ITerrainInfo>(() => parsed, LazyThreadSafetyMode.None));
+					}
+				}
+			}
+
+			static string TryReadTilesetId(IReadOnlyFileSystem fileSystem, string file)
+			{
+				if (!fileSystem.TryOpen(file, out var stream))
+					return null;
+
+				using (stream)
+				using (var reader = new StreamReader(stream))
+				{
+					var inGeneral = false;
+					string line;
+					while ((line = reader.ReadLine()) != null)
+					{
+						var span = line.AsSpan();
+						if (span.IsEmpty || span[0] == '#')
+							continue;
+
+						if (!char.IsWhiteSpace(span[0]))
+						{
+							if (inGeneral)
+								break;
+
+							inGeneral = span.TrimEnd().Equals("General:", StringComparison.Ordinal);
+							continue;
+						}
+
+						if (!inGeneral)
+							continue;
+
+						var trimmed = span.Trim();
+						if (trimmed.StartsWith("Id:", StringComparison.Ordinal))
+						{
+							var value = trimmed[3..].Trim();
+							var commentIdx = value.IndexOf('#');
+							if (commentIdx >= 0)
+								value = value[..commentIdx].TrimEnd();
+
+							if (!value.IsEmpty)
+								return value.ToString();
+						}
+					}
+				}
+
+				return null;
+			}
+
+			public ITerrainInfo this[string key] => entries[key].Value;
+			public IEnumerable<string> Keys => entries.Keys;
+			public IEnumerable<ITerrainInfo> Values => entries.Values.Select(v => v.Value);
+			public int Count => entries.Count;
+			public bool ContainsKey(string key) => entries.ContainsKey(key);
+
+			public bool TryGetValue(string key, out ITerrainInfo value)
+			{
+				if (entries.TryGetValue(key, out var lazy))
+				{
+					value = lazy.Value;
+					return true;
+				}
+
+				value = null;
+				return false;
+			}
+
+			public IEnumerator<KeyValuePair<string, ITerrainInfo>> GetEnumerator()
+			{
+				foreach (var kv in entries)
+					yield return new KeyValuePair<string, ITerrainInfo>(kv.Key, kv.Value.Value);
+			}
+
+			IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 		}
 	}
 

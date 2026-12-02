@@ -163,12 +163,6 @@ namespace OpenRA.Traits
 
 			anyCellTouched = false;
 
-			if (OnShroudChanged == null)
-			{
-				disabledChanged = false;
-				return;
-			}
-
 			// PERF: Parts of this loop are very hot.
 			// We loop over the direct index that represents the PPos in
 			// the ProjectedCellLayers, converting to a PPos only if
@@ -225,9 +219,12 @@ namespace OpenRA.Traits
 			if (type != oldResolvedType || disabledChanged)
 			{
 				resolvedType[index] = type;
-				var puv = touched.PPosFromIndex(index);
-				if (map.Contains(puv))
-					OnShroudChanged(puv);
+				if (OnShroudChanged != null)
+				{
+					var puv = touched.PPosFromIndex(index);
+					if (map.Contains(puv))
+						OnShroudChanged(puv);
+				}
 
 				if (!disabledChanged && (fogEnabled || !ExploreMapEnabled))
 				{

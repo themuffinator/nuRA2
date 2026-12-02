@@ -296,6 +296,28 @@ namespace OpenRA.Platforms.Default
 		public delegate void Viewport(int x, int y, int width, int height);
 		public static Viewport glViewport { get; private set; }
 
+		static (int X, int Y, int Width, int Height)? cachedViewport;
+
+		public static void SetViewport(int x, int y, int width, int height)
+		{
+			glViewport(x, y, width, height);
+			cachedViewport = (x, y, width, height);
+		}
+
+		public static (int X, int Y, int Width, int Height) GetViewport()
+		{
+			if (cachedViewport.HasValue)
+				return cachedViewport.Value;
+
+			unsafe
+			{
+				var cv = stackalloc int[4];
+				glGetIntegervPtr(GL_VIEWPORT, (IntPtr)cv);
+				cachedViewport = (cv[0], cv[1], cv[2], cv[3]);
+				return cachedViewport.Value;
+			}
+		}
+
 		public delegate void Clear(int mask);
 		public static Clear glClear { get; private set; }
 
@@ -651,6 +673,7 @@ namespace OpenRA.Platforms.Default
 			{
 				glFlush = Bind<Flush>("glFlush");
 				glViewport = Bind<Viewport>("glViewport");
+				cachedViewport = null;
 				glClear = Bind<Clear>("glClear");
 				glClearColor = Bind<ClearColor>("glClearColor");
 				glFinish = Bind<Finish>("glFinish");

@@ -91,7 +91,13 @@ namespace OpenRA.Mods.RA2.Traits
 				if (++respawnTimer >= Info.RespawnTicks)
 				{
 					respawnTimer = 0;
-					TrySpawnSlave(self);
+					self.World.AddFrameEndTask(w =>
+					{
+						if (w.Disposing || IsTraitDisabled || self.IsDead || self.Disposed || !self.IsInWorld || slaves.Count >= Info.MaxSlaves)
+							return;
+
+						TrySpawnSlave(self);
+					});
 				}
 			}
 			else

@@ -137,7 +137,7 @@ namespace OpenRA.Mods.Common.Traits
 
 					togglingBuildings.Add(bpw.Actor);
 					power += bpw.ExpectedPowerChanging;
-					toggled.RemoveAt(i);
+					toggled.RemoveAt(i--);
 				}
 			}
 

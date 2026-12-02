@@ -35,9 +35,12 @@ namespace OpenRA.Mods.Common.Orders
 
 		protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
+			if (world.LocalPlayer == null)
+				yield break;
+
 			var underCursor = world.ScreenMap.ActorsAtMouse(mi)
 				.Select(a => a.Actor)
-				.FirstOrDefault(a => a.Owner == world.LocalPlayer && a.TraitsImplementing<T>()
+				.FirstOrDefault(a => !a.IsDead && !a.Disposed && a.Owner == world.LocalPlayer && a.TraitsImplementing<T>()
 					.Any(IsValidTrait));
 
 			if (underCursor == null)

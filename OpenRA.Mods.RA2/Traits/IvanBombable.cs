@@ -103,6 +103,7 @@ namespace OpenRA.Mods.RA2.Traits
 			soundCooldown = 0;
 
 			if (Game.Renderer != null && !string.IsNullOrEmpty(Info.BombImage) && !string.IsNullOrEmpty(Info.BombSequence)
+				&& self.World.Map.Sequences.Images.Contains(Info.BombImage)
 				&& self.World.Map.Sequences.HasSequence(Info.BombImage, Info.BombSequence))
 			{
 				bombAnim = new Animation(self.World, Info.BombImage);
@@ -142,7 +143,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			var weapon = detonationWeapon;
-			var sourceActor = Bomber != null && !Bomber.Disposed ? Bomber : bomberOwner?.PlayerActor ?? self;
+			var sourceActor = Bomber != null && !Bomber.Disposed && Bomber.Owner == bomberOwner ? Bomber : bomberOwner?.PlayerActor ?? self;
 			var modifiers = bomberDamageModifiers;
 			var pos = self.CenterPosition;
 

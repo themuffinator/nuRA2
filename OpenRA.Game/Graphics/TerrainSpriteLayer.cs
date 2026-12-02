@@ -123,6 +123,7 @@ namespace OpenRA.Graphics
 					vertices[offset + i] = new Vertex(v.X, v.Y, v.Z, v.S, v.T, v.U, v.V, v.C, v.A * Vector3.One, v.A);
 				}
 
+				dirtyRows.Add(uv.V);
 				return;
 			}
 
@@ -206,7 +207,10 @@ namespace OpenRA.Graphics
 			{
 				this.ignoreTint[cellIndex] = ignoreTint;
 				if (!ignoreTint)
+				{
 					UpdateTint(uv);
+					return;
+				}
 			}
 
 			dirtyRows.Add(uv.V);

@@ -66,7 +66,8 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				}
 
 				var withSpriteBody = disguiseActor.TraitInfoOrDefault<WithSpriteBodyInfo>();
-				if (withSpriteBody != null && !string.IsNullOrEmpty(disguiseImage)
+				if (withSpriteBody != null
+					&& self.World.Map.Sequences.HasImage(disguiseImage)
 					&& self.World.Map.Sequences.HasSequence(disguiseImage, withSpriteBody.Sequence))
 				{
 					DefaultAnimation.ChangeImage(disguiseImage, withSpriteBody.Sequence);

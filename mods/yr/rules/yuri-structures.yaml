@@ -209,7 +209,7 @@ yarefn:
 	RevealsShroud:
 		Range: 6c0
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, Refinery, DrainCash, ImmuneToRadiation
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash, ImmuneToRadiation
 	SlaveMiner:
 		SlaveActor: slav
 		MaxSlaves: 5
@@ -344,10 +344,13 @@ yayard:
 	RallyPoint:
 		Path: 2,5
 		Notification: NewRallyPointEstablished
+	RepairsUnits:
+		StartRepairingNotification: Repairing
+		FinishRepairingNotification: UnitRepaired
 	RequiresBuildableArea:
 		Adjacent: 12
 	Targetable:
-		TargetTypes: Water, C4, DetonateAttack, Structure
+		TargetTypes: Ground, Water, C4, DetonateAttack, Structure, WaterStructure
 
 yagrnd:
 	Inherits: ^BaseBuilding
@@ -549,6 +552,7 @@ natbnk:
 	AttackOpenTopped:
 		PassengerCondition: in-tank-bunker
 		FireZOffset: 384
+		PauseOnCondition: disk-disabled
 	DamageMultiplier@BUNKERED:
 		Modifier: 75
 		RequiresCondition: tank-bunkered

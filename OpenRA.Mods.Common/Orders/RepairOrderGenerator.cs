@@ -26,9 +26,12 @@ namespace OpenRA.Mods.Common.Orders
 
 		protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
+			if (world.LocalPlayer == null)
+				yield break;
+
 			var candidates = world.ScreenMap.ActorsAtMouse(mi)
 				.Select(a => a.Actor)
-				.Where(a => a.AppearsFriendlyTo(world.LocalPlayer.PlayerActor) && !world.FogObscures(a)
+				.Where(a => !a.IsDead && !a.Disposed && a.AppearsFriendlyTo(world.LocalPlayer.PlayerActor) && !world.FogObscures(a)
 					&& a.GetDamageState() != DamageState.Undamaged
 					&& (a.Info.HasTraitInfo<RepairableBuildingInfo>()
 						|| (a.Owner == world.LocalPlayer && (a.Info.HasTraitInfo<RepairableInfo>() || a.Info.HasTraitInfo<RepairableNearInfo>()))))

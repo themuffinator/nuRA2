@@ -661,11 +661,12 @@ namespace OpenRA.Mods.Common.Scripting
 			if (list == null || list.Count == 0)
 				return;
 
+			var toDispose = list.ToArray();
+			list.Clear();
 			world.AddFrameEndTask(w =>
 			{
-				foreach (var f in list)
+				foreach (var f in toDispose)
 					f.Dispose();
-				list.Clear();
 			});
 		}
 
@@ -674,19 +675,24 @@ namespace OpenRA.Mods.Common.Scripting
 			if (triggerables == null)
 				return;
 
-			var arrays = triggerables;
+			var toDispose = new List<Triggerable>();
+			for (var i = 0; i < triggerables.Length; i++)
+			{
+				var list = triggerables[i];
+				if (list == null || list.Count == 0)
+					continue;
+
+				toDispose.AddRange(list);
+				list.Clear();
+			}
+
+			if (toDispose.Count == 0)
+				return;
+
 			world.AddFrameEndTask(w =>
 			{
-				for (var i = 0; i < arrays.Length; i++)
-				{
-					var list = arrays[i];
-					if (list == null || list.Count == 0)
-						continue;
-
-					foreach (var f in list)
-						f.Dispose();
-					list.Clear();
-				}
+				for (var i = 0; i < toDispose.Count; i++)
+					toDispose[i].Dispose();
 			});
 		}
 

@@ -335,14 +335,21 @@ namespace OpenRA.Mods.Common.Widgets
 					Game.Sound.PlayNotification(world.Map.Rules, null, "Sounds", ClickSound, null);
 				else
 					Game.Sound.PlayNotification(world.Map.Rules, null, "Sounds", ClickDisabledSound, null);
+
+				return true;
 			}
 
 			// Check production tabs
 			var offsetloc = mi.Location - new int2(leftButtonRect.Right - 1 + (int)listOffset, leftButtonRect.Y);
-			if (offsetloc.X > 0 && offsetloc.X < contentWidth)
+			if (offsetloc.X > 0 && offsetloc.X < contentWidth && queueGroup != null && Groups.TryGetValue(queueGroup, out var group))
 			{
-				CurrentQueue = Groups[queueGroup].Tabs[offsetloc.X / (TabWidth - 1)].Queue;
-				Game.Sound.PlayNotification(world.Map.Rules, null, "Sounds", ClickSound, null);
+				var tabIndex = offsetloc.X / (TabWidth - 1);
+				var visibleTabs = group.Tabs.Where(t => t.Queue.BuildableItems().Any()).ToList();
+				if (tabIndex >= 0 && tabIndex < visibleTabs.Count)
+				{
+					CurrentQueue = visibleTabs[tabIndex].Queue;
+					Game.Sound.PlayNotification(world.Map.Rules, null, "Sounds", ClickSound, null);
+				}
 			}
 
 			return true;

@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using ICSharpCode.SharpZipLib.Zip;
 
 namespace OpenRA.FileSystem
@@ -23,6 +24,7 @@ namespace OpenRA.FileSystem
 
 		public class ReadOnlyZipFile : IReadOnlyPackage
 		{
+			protected readonly Lock SyncRoot = new();
 			public string Name { get; protected set; }
 			protected ZipFile pkg;
 
@@ -37,17 +39,20 @@ namespace OpenRA.FileSystem
 
 			public Stream GetStream(string filename)
 			{
-				var entry = pkg.GetEntry(filename);
-				if (entry == null)
-					return null;
-
-				using (var z = pkg.GetInputStream(entry))
+				lock (SyncRoot)
 				{
-					var capacity = entry.Size >= 0 && entry.Size <= int.MaxValue ? (int)entry.Size : 0;
-					var ms = new MemoryStream(capacity);
-					z.CopyTo(ms);
-					ms.Seek(0, SeekOrigin.Begin);
-					return ms;
+					var entry = pkg.GetEntry(filename);
+					if (entry == null)
+						return null;
+
+					using (var z = pkg.GetInputStream(entry))
+					{
+						var capacity = entry.Size >= 0 && entry.Size <= int.MaxValue ? (int)entry.Size : 0;
+						var ms = new MemoryStream(capacity);
+						z.CopyTo(ms);
+						ms.Seek(0, SeekOrigin.Begin);
+						return ms;
+					}
 				}
 			}
 
@@ -55,31 +60,45 @@ namespace OpenRA.FileSystem
 			{
 				get
 				{
-					foreach (ZipEntry entry in pkg)
-						if (entry.IsFile)
-							yield return entry.Name;
+					var names = new List<string>();
+					lock (SyncRoot)
+					{
+						foreach (ZipEntry entry in pkg)
+							if (entry.IsFile)
+								names.Add(entry.Name);
+					}
+
+					return names;
 				}
 			}
 
 			public bool Contains(string filename)
 			{
-				return pkg.GetEntry(filename) != null;
+				lock (SyncRoot)
+					return pkg.GetEntry(filename) != null;
 			}
 
 			public void Dispose()
 			{
-				pkg?.Close();
+				lock (SyncRoot)
+					pkg?.Close();
 				GC.SuppressFinalize(this);
 			}
 
 			public IReadOnlyPackage OpenPackage(string filename, FileSystem context)
 			{
-				// Directories are stored with a trailing "/" in the index
-				var entry = pkg.GetEntry(filename) ?? pkg.GetEntry(filename + "/");
-				if (entry == null)
-					return null;
+				bool isDirectory;
+				lock (SyncRoot)
+				{
+					// Directories are stored with a trailing "/" in the index
+					var entry = pkg.GetEntry(filename) ?? pkg.GetEntry(filename + "/");
+					if (entry == null)
+						return null;
 
-				if (entry.IsDirectory)
+					isDirectory = entry.IsDirectory;
+				}
+
+				if (isDirectory)
 					return new ZipFolder(this, filename);
 
 				// Other package types can be loaded normally

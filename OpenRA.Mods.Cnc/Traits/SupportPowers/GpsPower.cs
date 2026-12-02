@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Mods.Cnc.Effects;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Radar;
@@ -53,11 +52,13 @@ namespace OpenRA.Mods.Cnc.Traits
 		public override object Create(ActorInitializer init) { return new GpsPower(init.Self, this); }
 	}
 
-	sealed class GpsPower : SupportPower, INotifyKilled, INotifySold, INotifyOwnerChanged, ITick
+	sealed class GpsPower : SupportPower, INotifyAddedToWorld, INotifyRemovedFromWorld, INotifyKilled, INotifySold, INotifyOwnerChanged, ITick
 	{
 		readonly Actor self;
 		readonly GpsPowerInfo info;
 		GpsWatcher owner;
+		bool registered;
+		bool wasPaused;
 
 		public GpsPower(Actor self, GpsPowerInfo info)
 			: base(self, info)
@@ -65,12 +66,12 @@ namespace OpenRA.Mods.Cnc.Traits
 			this.self = self;
 			this.info = info;
 			owner = self.Owner.PlayerActor.Trait<GpsWatcher>();
-			owner.GpsAdd(self);
 		}
 
 		public override void Charged(Actor self, string key)
 		{
-			self.Owner.PlayerActor.Trait<SupportPowerManager>().Powers[key].Activate(new Order());
+			if (self.Owner.PlayerActor.Trait<SupportPowerManager>().Powers.TryGetValue(key, out var power))
+				power.Activate(new Order(key, self.Owner.PlayerActor, false));
 		}
 
 		public override void Activate(Actor self, Order order, SupportPowerManager manager)
@@ -85,38 +86,72 @@ namespace OpenRA.Mods.Cnc.Traits
 			});
 		}
 
+		void INotifyAddedToWorld.AddedToWorld(Actor self)
+		{
+			if (!wasPaused)
+				AddGps(self);
+		}
+
+		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self) { RemoveGps(self); }
+
 		void INotifyKilled.Killed(Actor self, AttackInfo e) { RemoveGps(self); }
 
 		void INotifySold.Selling(Actor self) { }
 		void INotifySold.Sold(Actor self) { RemoveGps(self); }
 
+		void AddGps(Actor self)
+		{
+			if (registered)
+				return;
+
+			owner.GpsAdd(self);
+			registered = true;
+		}
+
 		void RemoveGps(Actor self)
 		{
-			// Extra function just in case something needs to be added later
+			if (!registered)
+				return;
+
 			owner.GpsRemove(self);
+			registered = false;
 		}
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
 			RemoveGps(self);
 			owner = newOwner.PlayerActor.Trait<GpsWatcher>();
-			owner.GpsAdd(self);
+			if (self.IsInWorld && !wasPaused)
+				AddGps(self);
 		}
 
-		bool NoActiveRadar { get { return !self.World.ActorsHavingTrait<ProvidesRadar>(r => !r.IsTraitDisabled).Any(a => a.Owner == self.Owner); } }
-		bool wasPaused;
+		bool NoActiveRadar
+		{
+			get
+			{
+				foreach (var pair in self.World.ActorsWithTrait<ProvidesRadar>())
+					if (pair.Actor.Owner == self.Owner && !pair.Trait.IsTraitDisabled)
+						return false;
+
+				return true;
+			}
+		}
 
 		void ITick.Tick(Actor self)
 		{
-			if (!wasPaused && (IsTraitPaused || (info.RequiresActiveRadar && NoActiveRadar)))
+			if (!self.IsInWorld)
+				return;
+
+			var shouldPause = IsTraitPaused || (info.RequiresActiveRadar && NoActiveRadar);
+			if (!wasPaused && shouldPause)
 			{
 				wasPaused = true;
 				RemoveGps(self);
 			}
-			else if (wasPaused && !IsTraitPaused && !(info.RequiresActiveRadar && NoActiveRadar))
+			else if (wasPaused && !shouldPause)
 			{
 				wasPaused = false;
-				owner.GpsAdd(self);
+				AddGps(self);
 			}
 		}
 	}

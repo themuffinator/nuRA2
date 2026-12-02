@@ -37,13 +37,17 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new SlaveWorker(this); }
 	}
 
-	public sealed class SlaveWorker : ITick, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing, ISync
+	public sealed class SlaveWorker : INotifyCreated, ITick, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing, ISync
 	{
 		enum State { Idle, MovingToResource, Mining, Returning, Freed }
 
 		readonly SlaveWorkerInfo info;
 
 		SlaveMiner parentTrait;
+		TemporalErasable temporal;
+		Mobile mobile;
+		IResourceLayer resLayer;
+		IPathFinder pathFinder;
 
 		[VerifySync]
 		State state = State.Idle;
@@ -53,6 +57,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[VerifySync]
 		int carryValue;
+
+		string carryResourceType;
 
 		[VerifySync]
 		int workTicks;
@@ -67,6 +73,14 @@ namespace OpenRA.Mods.RA2.Traits
 		public SlaveWorker(SlaveWorkerInfo info)
 		{
 			this.info = info;
+		}
+
+		void INotifyCreated.Created(Actor self)
+		{
+			temporal = self.TraitOrDefault<TemporalErasable>();
+			mobile = self.TraitOrDefault<Mobile>();
+			resLayer = self.World.WorldActor.TraitOrDefault<IResourceLayer>();
+			pathFinder = self.World.WorldActor.TraitOrDefault<IPathFinder>();
 		}
 
 		public void LinkMiner(Actor self, Actor miner, SlaveMiner trait)
@@ -104,11 +118,9 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
-			var temporal = self.TraitOrDefault<TemporalErasable>();
 			if (temporal != null && temporal.IsFrozen)
 				return;
 
-			var mobile = self.TraitOrDefault<Mobile>();
 			if (mobile == null || mobile.IsTraitDisabled || mobile.IsTraitPaused)
 				return;
 
@@ -153,7 +165,6 @@ namespace OpenRA.Mods.RA2.Traits
 						return;
 					}
 
-					var resLayer = self.World.WorldActor.TraitOrDefault<IResourceLayer>();
 					var contents = resLayer != null && self.World.Map.Contains(targetResourceCell)
 						? resLayer.GetResource(targetResourceCell)
 						: ResourceLayerContents.Empty;
@@ -163,9 +174,11 @@ namespace OpenRA.Mods.RA2.Traits
 						var removed = resLayer.RemoveResource(contents.Type, targetResourceCell, 1);
 						if (removed > 0)
 						{
+							carryResourceType = contents.Type;
 							carryValue = string.Equals(contents.Type, "Gems", StringComparison.OrdinalIgnoreCase)
 								? info.GemsValue
 								: info.OreValue;
+							workTicks = 0;
 							state = State.Returning;
 							self.QueueActivity(false, mobile.MoveTo(ParentMiner.Location, 2));
 							return;
@@ -176,18 +189,32 @@ namespace OpenRA.Mods.RA2.Traits
 					break;
 
 				case State.Returning:
-					if ((self.Location - ParentMiner.Location).LengthSquared <= 9)
+					if ((self.CenterPosition - ParentMiner.CenterPosition).HorizontalLengthSquared <= 3072L * 3072L
+						|| (self.Location - ParentMiner.Location).LengthSquared <= 9)
 					{
 						if (carryValue > 0)
 						{
-							self.Owner.PlayerActor.TraitOrDefault<PlayerResources>()?.GiveCash(carryValue);
+							var delivered = carryValue;
+							var resType = carryResourceType ?? "Ore";
 							carryValue = 0;
+							carryResourceType = null;
+							self.Owner.PlayerActor.TraitOrDefault<PlayerResources>()?.GiveCash(delivered);
+							foreach (var notify in self.Owner.PlayerActor.TraitsImplementing<INotifyResourceAccepted>())
+								notify.OnResourceAccepted(self.Owner.PlayerActor, ParentMiner, resType, 1, delivered);
 						}
 
+						workTicks = 0;
 						state = State.Idle;
 					}
 					else if (self.IsIdle)
 					{
+						if (workTicks > 0)
+						{
+							workTicks--;
+							return;
+						}
+
+						workTicks = info.ScanInterval;
 						self.QueueActivity(false, mobile.MoveTo(ParentMiner.Location, 2));
 					}
 
@@ -198,8 +225,7 @@ namespace OpenRA.Mods.RA2.Traits
 		bool TryFindResourceCell(Actor self, out CPos bestCell)
 		{
 			bestCell = CPos.Zero;
-			var resLayer = self.World.WorldActor.TraitOrDefault<IResourceLayer>();
-			if (resLayer == null || ParentMiner == null)
+			if (resLayer == null || ParentMiner == null || mobile == null)
 				return false;
 
 			var scanRadius = parentTrait?.Info.ScanRadius ?? 14;
@@ -213,12 +239,18 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				var distSq = (cell - ParentMiner.Location).LengthSquared;
-				if (distSq < bestDistSq)
-				{
-					bestDistSq = distSq;
-					bestCell = cell;
-					found = true;
-				}
+				if (distSq >= bestDistSq)
+					continue;
+
+				if (!mobile.CanEnterCell(cell, check: BlockedByActor.Immovable))
+					continue;
+
+				if (pathFinder != null && !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, self.Location, cell))
+					continue;
+
+				bestDistSq = distSq;
+				bestCell = cell;
+				found = true;
 			}
 
 			return found;

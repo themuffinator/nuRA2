@@ -182,7 +182,7 @@ namespace OpenRA.Graphics
 
 			// Phase 3: Deduplicate sprite frames before sorting by height for sheet packing.
 			var uniqueEntries = new List<UniqueFrameEntry>();
-			var keyToEntryIndex = new Dictionary<(string Filename, int FrameIndex, bool Premultiplied, AdjustFrame AdjustFrame), int>();
+			var keyToEntryIndex = new Dictionary<(string Filename, int FrameIndex, bool Premultiplied), int>();
 
 			for (var idx = 0; idx < fileCount; idx++)
 			{
@@ -220,13 +220,23 @@ namespace OpenRA.Graphics
 						for (var j = 0; j < total; j++)
 						{
 							var frameIndex = rs.Frames != null ? rs.Frames[j] : j;
-							var key = (filename, frameIndex, rs.Premultiplied, rs.AdjustFrame);
+							if (rs.AdjustFrame != null)
+							{
+								var adjusted = rs.AdjustFrame(loadedFrames[frameIndex], j, total);
+								uniqueEntries.Add(new UniqueFrameEntry
+								{
+									Frame = adjusted,
+									Premultiplied = rs.Premultiplied,
+									FirstTarget = resolved,
+									FirstFrameIndex = frameIndex
+								});
+								continue;
+							}
+
+							var key = (filename, frameIndex, rs.Premultiplied);
 							if (!keyToEntryIndex.TryGetValue(key, out var entryIdx))
 							{
 								var frame = loadedFrames[frameIndex];
-								if (rs.AdjustFrame != null)
-									frame = rs.AdjustFrame(frame, j, total);
-
 								entryIdx = uniqueEntries.Count;
 								keyToEntryIndex.Add(key, entryIdx);
 								uniqueEntries.Add(new UniqueFrameEntry

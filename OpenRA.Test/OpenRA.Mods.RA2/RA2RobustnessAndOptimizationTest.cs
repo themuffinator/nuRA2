@@ -16,6 +16,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using OpenRA.FileFormats;
 using OpenRA.FileSystem;
@@ -27,8 +28,10 @@ using OpenRA.Mods.Cnc.SpriteLoaders;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.HitShapes;
+using OpenRA.Mods.Common.Pathfinder;
 using OpenRA.Mods.Common.SpriteLoaders;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.BotModules.Squads;
 using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.Common.Widgets;
 using OpenRA.Mods.RA2.Traits;
@@ -1006,6 +1009,250 @@ namespace OpenRA.Test
 				badShp.Position = 0;
 				var shpLoader = new ShpTSLoader();
 				Assert.Throws<InvalidDataException>(() => shpLoader.TryParseSprite(badShp, "bad.shp", out _, out _));
+			}
+		}
+
+		[TestCase(TestName = "Round 4 SharedFileSegmentStream supports slicing, ref-counted disposal, and concurrent lock-free reads")]
+		public void Round4SharedFileSegmentStreamConcurrentReadsAndSlicing()
+		{
+			var tempFile = Path.Combine(Path.GetTempPath(), "nura2-r4-seg-" + Guid.NewGuid().ToString("N") + ".bin");
+			try
+			{
+				const int FileSize = 65536;
+				var expected = new byte[FileSize];
+				for (var i = 0; i < expected.Length; i++)
+					expected[i] = (byte)((i * 31 + 17) & 0xFF);
+
+				File.WriteAllBytes(tempFile, expected);
+
+				SharedFileSegmentStream outerSlice;
+				SharedFileSegmentStream nestedSlice;
+				using (var handle = new SharedFileHandle(tempFile))
+				{
+					outerSlice = new SharedFileSegmentStream(handle, 1024, 32768);
+					nestedSlice = outerSlice.CreateSlice(512, 8192);
+				}
+
+				// Both slices must remain readable after the owner handle released its own reference.
+				using (outerSlice)
+				using (nestedSlice)
+				{
+					// Small buffered reads + ReadByte
+					Assert.That(outerSlice.ReadByte(), Is.EqualTo(expected[1024]));
+					var small = new byte[128];
+					Assert.That(outerSlice.Read(small, 0, small.Length), Is.EqualTo(128));
+					Assert.That(small, Is.EqualTo(expected.AsSpan(1025, 128).ToArray()));
+
+					// Bulk direct RandomAccess.Read (>= 4096 bytes)
+					outerSlice.Seek(2000, SeekOrigin.Begin);
+					var bulk = new byte[12000];
+					Assert.That(outerSlice.Read(bulk, 0, bulk.Length), Is.EqualTo(12000));
+					Assert.That(bulk, Is.EqualTo(expected.AsSpan(1024 + 2000, 12000).ToArray()));
+
+					// Nested slice verifies relative offset + parallel multi-thread reads
+					var tasks = new Task[8];
+					for (var t = 0; t < tasks.Length; t++)
+					{
+						var sliceIndex = t;
+						tasks[t] = Task.Run(() =>
+						{
+							using var worker = nestedSlice.CreateSlice(sliceIndex * 1024, 1024);
+							var buf = new byte[1024];
+							var read = worker.Read(buf, 0, buf.Length);
+							Assert.That(read, Is.EqualTo(1024));
+							Assert.That(buf, Is.EqualTo(expected.AsSpan(1024 + 512 + sliceIndex * 1024, 1024).ToArray()));
+						});
+					}
+
+					Task.WaitAll(tasks);
+				}
+			}
+			finally
+			{
+				if (File.Exists(tempFile))
+					File.Delete(tempFile);
+			}
+		}
+
+		[TestCase(TestName = "Round 4 ScreenShaker ignores non-positive parameters and ticks safely without a WorldRenderer")]
+		public void Round4ScreenShakerGuardsAndNullRenderer()
+		{
+			var shaker = new ScreenShaker(new ScreenShakerInfo());
+			shaker.AddEffect(0, WPos.Zero, 10);
+			shaker.AddEffect(-5, WPos.Zero, 10);
+			shaker.AddEffect(10, WPos.Zero, 0);
+			shaker.AddEffect(10, WPos.Zero, -4);
+			shaker.AddEffect(3, WPos.Zero, 15);
+
+			Assert.DoesNotThrow(() =>
+			{
+				for (var i = 0; i < 6; i++)
+					((ITick)shaker).Tick(null);
+			});
+		}
+
+		[TestCase(TestName = "Round 4 engine/common invariants: LazyTerrain, Map.Resize, Shroud, ActorMap, ExternalCondition, Refinery, Fuzzy AI, GridPathGraph")]
+		public void Round4CoreEngineAndCommonTraitInvariants()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-r4-support-" + Guid.NewGuid().ToString("N"));
+			var previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var mapDir = Path.Combine(Path.GetTempPath(), "nura2-r4-map-" + Guid.NewGuid().ToString("N"));
+			var gameOrderManagerField = typeof(Game).GetField("OrderManager", BindingFlags.Static | BindingFlags.NonPublic);
+			var previousOrderManager = (OrderManager)gameOrderManagerField.GetValue(null);
+
+			try
+			{
+				Log.AddChannel("perf", null);
+				Log.AddChannel("debug", null);
+				Log.AddChannel("sound", null);
+				Log.AddChannel("graphics", null);
+				Log.AddChannel("client", null);
+
+				Game.InitializeSettings(Arguments.Empty);
+				Game.Sound = new Sound(new HeadlessPlatform(), new SoundSettings());
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				using var modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				// 1. LazyTerrainDictionary loads tilesets on demand without failing on unknown keys.
+				Assert.That(modData.DefaultTerrainInfo.ContainsKey("TEMPERATE"), Is.True);
+				Assert.That(modData.DefaultTerrainInfo.TryGetValue("TEMPERATE", out var terrainInfo), Is.True);
+				Assert.That(terrainInfo, Is.Not.Null);
+				Assert.That(modData.DefaultTerrainInfo.TryGetValue("NONEXISTENT_TILESET", out _), Is.False);
+
+				// 2. Map.Resize safely resizes CustomTerrain, clears caches, and refreshes AllEdgeCells.
+				var resizable = new Map(modData, terrainInfo, new Size(16, 16));
+				resizable.Resize(24, 20);
+				Assert.That(resizable.MapSize, Is.EqualTo(new Size(24, 20)));
+				Assert.That(resizable.CustomTerrain.Size, Is.EqualTo(new Size(24, 20)));
+				Assert.That(resizable.AllEdgeCells.Count, Is.GreaterThan(0));
+				Assert.DoesNotThrow(() => resizable.GetTerrainIndex(new MPos(22, 18)));
+
+				// Build a lightweight headless RA2 world for runtime trait invariants.
+				var map = new Map(modData, terrainInfo, new Size(28, 28))
+				{
+					Title = "Round4InvariantsMap",
+					Author = "nuRA2 Tests",
+					Bounds = new Rectangle(1, 1, 26, 26),
+					RequiresMod = modData.Manifest.Id
+				};
+				var mapPlayers = new MapPlayers(map.Rules, 2);
+				map.PlayerDefinitions = mapPlayers.ToMiniYaml();
+				var spawn0 = new MPos(5, 5).ToCPos(map);
+				var spawn1 = new MPos(22, 22).ToCPos(map);
+				map.ActorDefinitions =
+				[
+					new MiniYamlNode("Actor0", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn0.X},{spawn0.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor1", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn1.X},{spawn1.Y}"), new MiniYamlNode("Owner", "Neutral")]))
+				];
+				map.RuleDefinitions = new MiniYaml("", BuildHeadlessRules(modData,
+					["world", "player", "mpspawn", "mtnk", "e1", "garefn", "gapowr"]));
+				Directory.CreateDirectory(mapDir);
+				using (var folder = new Folder(mapDir))
+					map.Save(folder);
+
+				var reloaded = new Map(modData, new Folder(mapDir));
+				Assert.That(reloaded.InvalidCustomRules, Is.False,
+					$"Test map custom rules failed: {reloaded.InvalidCustomRulesException}");
+				using var orderManager = new OrderManager(new EchoConnection());
+				gameOrderManagerField.SetValue(null, orderManager);
+				var lobbyInfo = orderManager.LobbyInfo;
+				lobbyInfo.GlobalSettings.RandomSeed = 789;
+				lobbyInfo.Clients.Add(new Session.Client { Index = 1, Name = "Host", IsAdmin = true, Slot = null, Faction = "Random", Color = Color.White });
+				for (var i = 0; i < 2; i++)
+				{
+					var slotName = $"Multi{i}";
+					lobbyInfo.Slots[slotName] = new Session.Slot { PlayerReference = slotName };
+					lobbyInfo.Clients.Add(new Session.Client
+					{
+						Index = i + 2,
+						Name = $"P{i + 1}",
+						Slot = slotName,
+						Faction = i == 0 ? "america" : "russia",
+						Color = i == 0 ? Color.Blue : Color.Red
+					});
+				}
+
+				using var world = new World(reloaded, modData, orderManager, WorldType.Regular);
+				orderManager.World = world;
+				world.LoadComplete(null);
+
+				var p0 = world.Players.First(p => p.Playable);
+				var p1 = world.Players.Last(p => p.Playable);
+
+				// 3. Shroud updates Hash and Explored state even with zero OnShroudChanged subscribers.
+				var shroudHashBefore = p0.Shroud.Hash;
+				var revealCell = new MPos(14, 14).ToCPos(world.Map);
+				p0.Shroud.AddSource(this, Shroud.SourceType.Visibility, world.Map.ProjectedCellsCovering(revealCell.ToMPos(world.Map)).ToArray());
+				world.Tick();
+				Assert.That(p0.Shroud.IsExplored(revealCell), Is.True,
+					"Shroud must flush dirty explored cells even when no OnShroudChanged listeners exist.");
+				Assert.That(p0.Shroud.Hash, Is.Not.EqualTo(shroudHashBefore));
+				p0.Shroud.RemoveSource(this);
+
+				// 4. ActorMap.RemovePosition on the same tick as UpdatePosition must not re-add the actor on Tick().
+				var actorMap = (ActorMap)world.ActorMap;
+				var tankCell = new MPos(10, 10).ToCPos(world.Map);
+				var tank = world.CreateActor("mtnk", [new OwnerInit(p0), new LocationInit(tankCell), new FacingInit(WAngle.Zero)]);
+				world.Tick();
+				actorMap.UpdatePosition(tank, tank.Trait<IPositionable>());
+				actorMap.RemovePosition(tank, tank.Trait<IPositionable>());
+				world.Tick();
+				Assert.That(actorMap.ActorsInBox(tank.CenterPosition - new WVec(512, 512, 0), tank.CenterPosition + new WVec(512, 512, 0)),
+					Does.Not.Contain(tank), "Same-tick UpdatePosition + RemovePosition must not leak the actor back into proximity bins.");
+				actorMap.AddPosition(tank, tank.Trait<IPositionable>());
+
+				// 5. ExternalCondition revoking a timed token after same-source permanent grant must work cleanly.
+				var extCond = tank.TraitsImplementing<ExternalCondition>().FirstOrDefault();
+				if (extCond != null)
+				{
+					var src = new object();
+					var permToken = extCond.GrantCondition(tank, src);
+					var timedToken = extCond.GrantCondition(tank, src, duration: 50);
+					Assert.That(permToken, Is.Not.EqualTo(Actor.InvalidConditionToken));
+					Assert.That(timedToken, Is.Not.EqualTo(Actor.InvalidConditionToken));
+					Assert.That(extCond.TryRevokeCondition(tank, src, timedToken), Is.True,
+						"Revoking a timed token when the same source also holds a permanent token must succeed.");
+					Assert.That(extCond.TryRevokeCondition(tank, src, permToken), Is.True);
+				}
+
+				// 6. AttackOrFleeFuzzy handles 0-damage & 0-speed actors (0/0) without NaN or exceptions.
+				var powr0 = world.CreateActor("gapowr", [new OwnerInit(p0), new LocationInit(new MPos(6, 12).ToCPos(world.Map))]);
+				var powr1 = world.CreateActor("gapowr", [new OwnerInit(p1), new LocationInit(new MPos(18, 12).ToCPos(world.Map))]);
+				world.Tick();
+				Assert.DoesNotThrow(() => AttackOrFleeFuzzy.Default.CanAttack([powr0], [powr1]));
+
+				// 7. GridPathGraph isolates layer 0 from custom movement layer indices without aliasing.
+				var locomotor = world.WorldActor.TraitsImplementing<Locomotor>().First();
+				var grid = new Grid(new CPos(4, 4), new CPos(8, 8), false);
+				using var graph = new GridPathGraph(locomotor, tank, world, BlockedByActor.None, null, null, false, false, grid);
+				var layer0Cell = new CPos(5, 5, 0);
+				graph[layer0Cell] = new CellInfo(CellStatus.Closed, 10, 20, layer0Cell);
+				Assert.That(graph[layer0Cell].Status, Is.EqualTo(CellStatus.Closed));
+				if (locomotor.EnabledCustomMovementLayers.Length > 0)
+				{
+					var customLayer = locomotor.EnabledCustomMovementLayers[0].Index;
+					var customCell = new CPos(5, 5, customLayer);
+					Assert.That(graph[customCell].Status, Is.EqualTo(CellStatus.Unvisited),
+						"Setting layer 0 CellInfo must not alias onto a custom movement layer.");
+				}
+			}
+			finally
+			{
+				gameOrderManagerField.SetValue(null, previousOrderManager);
+				Platform.SetEngineDirForTests(previousEngineDir);
+				Platform.SetSupportDirForTests(previousSupportDir);
+				if (Directory.Exists(mapDir))
+					Directory.Delete(mapDir, true);
+				if (Directory.Exists(tempSupportDir))
+					Directory.Delete(tempSupportDir, true);
 			}
 		}
 

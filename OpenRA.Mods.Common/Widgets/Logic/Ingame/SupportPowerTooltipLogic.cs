@@ -22,7 +22,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		public SupportPowerTooltipLogic(Widget widget, TooltipContainerWidget tooltipContainer,
 			Func<SupportPowersWidget.SupportPowerIcon> getTooltipIcon, World world)
 		{
-			widget.IsVisible = () => getTooltipIcon() != null && getTooltipIcon().Power.Info != null;
+			widget.IsVisible = () => getTooltipIcon()?.Power?.Info != null;
 			var nameLabel = widget.Get<LabelWidget>("NAME");
 			var hotkeyLabel = widget.Get<LabelWidget>("HOTKEY");
 			var timeLabel = widget.Get<LabelWidget>("TIME");
@@ -92,7 +92,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				lastRemainingSeconds = remainingSeconds;
 			};
 
-			timeLabel.GetColor = () => getTooltipIcon() != null && !getTooltipIcon().Power.Active
+			timeLabel.GetColor = () => getTooltipIcon()?.Power is { Active: false }
 				? Color.Red : Color.White;
 		}
 	}

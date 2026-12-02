@@ -63,9 +63,13 @@ namespace OpenRA.Mods.RA2.Traits
 	public class TemporalErasable : ConditionalTrait<TemporalErasableInfo>, ITick, ISync,
 		IDamageModifier, ISpeedModifier, IRenderModifier, ISelectionBar
 	{
+		static readonly Damage ProbeDamage = new(1);
+
 		sealed class BeamSource
 		{
 			public Actor Attacker;
+			public TemporalErasable AttackerTemporal;
+			public Passenger AttackerPassenger;
 			public int PowerPerTick;
 			public int RemainingHoldTicks;
 		}
@@ -109,13 +113,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		bool IsExternallyInvulnerable(Actor attacker)
 		{
-			var probe = new Damage(1);
 			foreach (var mod in self.TraitsImplementing<IDamageModifier>())
 			{
 				if (ReferenceEquals(mod, this))
 					continue;
 
-				if (mod.GetDamageModifier(attacker, probe) <= 0)
+				if (mod.GetDamageModifier(attacker, ProbeDamage) <= 0)
 					return true;
 			}
 
@@ -151,6 +154,8 @@ namespace OpenRA.Mods.RA2.Traits
 				activeBeams.Add(new BeamSource
 				{
 					Attacker = attacker,
+					AttackerTemporal = attacker.TraitOrDefault<TemporalErasable>(),
+					AttackerPassenger = attacker.TraitOrDefault<Passenger>(),
 					PowerPerTick = powerPerTick,
 					RemainingHoldTicks = holdTicks
 				});
@@ -200,11 +205,19 @@ namespace OpenRA.Mods.RA2.Traits
 			for (var i = activeBeams.Count - 1; i >= 0; i--)
 			{
 				var beam = activeBeams[i];
-				var attackerTemporal = beam.Attacker != null && !beam.Attacker.Disposed
-					? beam.Attacker.TraitOrDefault<TemporalErasable>()
-					: null;
-				if (beam.Attacker == null || beam.Attacker.IsDead || beam.Attacker.Disposed || !beam.Attacker.IsInWorld
-					|| beam.RemainingHoldTicks <= 0 || (attackerTemporal != null && attackerTemporal.IsFrozen))
+				var attacker = beam.Attacker;
+				var attackerActive = attacker != null && !attacker.IsDead && !attacker.Disposed
+					&& (beam.AttackerTemporal == null || !beam.AttackerTemporal.IsFrozen);
+				if (attackerActive && !attacker.IsInWorld)
+				{
+					// Support Chrono Legionnaires firing from inside an open-topped transport (e.g. Battle Fortress).
+					var transport = beam.AttackerPassenger?.Transport;
+					var transportTemporal = transport != null && !transport.Disposed ? transport.TraitOrDefault<TemporalErasable>() : null;
+					attackerActive = transport != null && !transport.IsDead && !transport.Disposed && transport.IsInWorld
+						&& (transportTemporal == null || !transportTemporal.IsFrozen);
+				}
+
+				if (!attackerActive || beam.RemainingHoldTicks <= 0)
 				{
 					activeBeams.RemoveAt(i);
 					continue;
@@ -283,7 +296,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (!string.IsNullOrEmpty(Info.EraseEffectImage) && !string.IsNullOrEmpty(Info.EraseEffectSequence)
+				if (w.Disposing)
+					return;
+
+				if (Game.Renderer != null && !string.IsNullOrEmpty(Info.EraseEffectImage) && !string.IsNullOrEmpty(Info.EraseEffectSequence)
+					&& w.Map.Sequences.Images.Contains(Info.EraseEffectImage)
 					&& w.Map.Sequences.HasSequence(Info.EraseEffectImage, Info.EraseEffectSequence))
 					w.Add(new SpriteEffect(pos, w, Info.EraseEffectImage, Info.EraseEffectSequence, Info.EraseEffectPalette));
 

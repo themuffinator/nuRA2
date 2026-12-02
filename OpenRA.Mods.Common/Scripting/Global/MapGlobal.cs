@@ -96,6 +96,9 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Returns the type of the terrain at the target cell.")]
 		public string TerrainType(CPos cell)
 		{
+			if (!Context.World.Map.Contains(cell))
+				throw new LuaException($"Cell {cell} is outside the map bounds.");
+
 			return Context.World.Map.GetTerrainInfo(cell).Type;
 		}
 
@@ -151,6 +154,9 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Returns true if actor was originally specified in the map file.")]
 		public bool IsNamedActor(Actor actor)
 		{
+			if (actor == null)
+				return false;
+
 			return actor.ActorID <= sma.LastMapActorID && actor.ActorID > sma.LastMapActorID - sma.Actors.Count;
 		}
 

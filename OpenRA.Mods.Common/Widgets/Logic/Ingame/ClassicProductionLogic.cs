@@ -100,11 +100,11 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 							background.AddChild(row);
 						}
 
-						if (backgroundBottom == null)
-							return;
-
-						backgroundBottom.Bounds.Y = rows * rowHeight;
-						background.AddChild(backgroundBottom);
+						if (backgroundBottom != null)
+						{
+							backgroundBottom.Bounds.Y = rows * rowHeight;
+							background.AddChild(backgroundBottom);
+						}
 					}
 
 					if (foreground != null)

@@ -183,6 +183,10 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (depthPass == SpriteRenderer.DepthPass.Opaque && model.Alpha < 0.99f)
 					return;
 
+				if (depthPass == SpriteRenderer.DepthPass.Translucent
+					&& (model.TintModifiers & TintModifiers.ReplaceColor) != 0 && model.Alpha >= 0.99f)
+					return;
+
 				if (!renderStateCached)
 				{
 					var map = wr.World.Map;

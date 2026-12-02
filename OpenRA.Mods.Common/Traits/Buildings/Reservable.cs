@@ -109,17 +109,19 @@ namespace OpenRA.Mods.Common.Traits
 		public IDisposable Reserve(Actor self, Actor forActor, Aircraft forAircraft)
 		{
 			var existing = reservations.FirstOrDefault(r => r.Actor == forActor);
-			if (existing != null)
-				reservations.Remove(existing);
+			var projectedCount = existing != null ? reservations.Count - 1 : reservations.Count;
 
-			if (reservations.Count >= Info.MaxReservations)
+			if (projectedCount >= Info.MaxReservations)
 			{
-				var yielding = reservations.FirstOrDefault(r => r.Aircraft.MayYieldReservation);
+				var yielding = reservations.FirstOrDefault(r => r.Actor != forActor && r.Aircraft.MayYieldReservation);
 				if (yielding != null)
 					UnReserve(self, yielding);
 				else
 					return null;
 			}
+
+			if (existing != null)
+				reservations.Remove(existing);
 
 			var exit = existing?.Exit ?? PickAvailableExit(self, forActor);
 			var entry = new Reservation(forActor, forAircraft, exit);
@@ -166,7 +168,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void UnReserve(Actor self, Reservation entry)
 		{
-			if (entry.Aircraft.GetActorBelow() == self)
+			if (!entry.Actor.IsDead && !entry.Actor.Disposed && entry.Actor.IsInWorld && entry.Aircraft.GetActorBelow() == self)
 			{
 				// HACK: Cache this in a local var, such that the inner activity of AttackMoveActivity can access the trait easily after UnReserve
 				var aircraft = entry.Aircraft;

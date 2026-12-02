@@ -340,6 +340,7 @@ mind:
 	WithMindControllerPipsDecoration:
 		Position: BottomLeft
 		Margin: 4, 3
+		PipCount: 3
 		Palette: pips
 	RenderSprites:
 	RenderVoxels:

@@ -41,11 +41,17 @@ namespace OpenRA.Mods.RA2.Warheads
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
 			var firedBy = args.SourceActor;
-			if (firedBy == null || firedBy.Disposed || !firedBy.IsInWorld || target.Type != TargetType.Actor || target.Actor == null)
+			if (firedBy == null || firedBy.Disposed || !firedBy.IsInWorld)
 				return;
 
-			var victim = target.Actor;
-			if (victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
+			// LaserZap impacts with Target.FromPos(...) (Terrain); fall back to args.WeaponTarget to recover the targeted actor.
+			var victim = target.Type == TargetType.Actor
+				? target.Actor
+				: (args.WeaponTarget.Type == TargetType.Actor ? args.WeaponTarget.Actor : null);
+			if (victim == null || victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
+				return;
+
+			if (target.Type == TargetType.Terrain && (victim.CenterPosition - target.CenterPosition).HorizontalLengthSquared > 2048L * 2048L)
 				return;
 
 			var temporal = victim.TraitOrDefault<TemporalErasable>();

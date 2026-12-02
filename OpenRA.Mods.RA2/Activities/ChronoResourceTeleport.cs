@@ -50,11 +50,17 @@ namespace OpenRA.Mods.RA2.Activities
 				return true;
 
 			var image = info.Image ?? self.Info.Name;
+			var sequences = self.World.Map.Sequences;
+			var hasImage = Game.Renderer != null && sequences.HasImage(image);
 
 			var sourcepos = self.CenterPosition;
 
-			if (info.WarpInSequence != null)
-				self.World.AddFrameEndTask(w => w.Add(new SpriteEffect(sourcepos, w, image, info.WarpInSequence, info.Palette)));
+			if (hasImage && !string.IsNullOrEmpty(info.WarpInSequence) && sequences.HasSequence(image, info.WarpInSequence))
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(sourcepos, w, image, info.WarpInSequence, info.Palette));
+				});
 
 			if (info.WarpInSound != null)
 				Game.Sound.Play(SoundType.World, info.WarpInSound, self.CenterPosition);
@@ -64,8 +70,12 @@ namespace OpenRA.Mods.RA2.Activities
 
 			var destinationpos = self.CenterPosition;
 
-			if (info.WarpOutSequence != null)
-				self.World.AddFrameEndTask(w => w.Add(new SpriteEffect(destinationpos, w, image, info.WarpOutSequence, info.Palette)));
+			if (hasImage && !string.IsNullOrEmpty(info.WarpOutSequence) && sequences.HasSequence(image, info.WarpOutSequence))
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(destinationpos, w, image, info.WarpOutSequence, info.Palette));
+				});
 
 			if (info.WarpOutSound != null)
 				Game.Sound.Play(SoundType.World, info.WarpOutSound, self.CenterPosition);

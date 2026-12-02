@@ -138,7 +138,8 @@ namespace OpenRA.Mods.Cnc.Graphics
 				rSquared = Math.Max(rSquared, maxAbsX * maxAbsX + maxAbsY * maxAbsY + maxAbsZ * maxAbsZ);
 			}
 
-			var r = (int)Math.Sqrt(rSquared) + 1;
+			var radius = float.IsFinite(rSquared) && rSquared > 0f ? Math.Sqrt(rSquared) : 0d;
+			var r = (int)Math.Min(radius, int.MaxValue / 2 - 1) + 1;
 			AggregateBounds = Rectangle.FromLTRB(-r, -r, r, r);
 		}
 

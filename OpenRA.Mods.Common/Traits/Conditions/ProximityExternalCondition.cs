@@ -116,9 +116,15 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
+		bool IsWithinVerticalOffset(Actor a)
+		{
+			return Info.MaximumVerticalOffset.Length == 0
+				|| a.World.Map.DistanceAboveTerrain(a.CenterPosition).LengthSquared <= Info.MaximumVerticalOffset.LengthSquared;
+		}
+
 		void ActorEntered(Actor a)
 		{
-			if (a.Disposed || self.Disposed)
+			if (IsTraitDisabled || a.Disposed || self.Disposed)
 				return;
 
 			if (a == self && !Info.AffectsParent)
@@ -152,7 +158,9 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			// Work around for actors produced within the region not triggering until the second tick.
-			if (!tokens.ContainsKey(produced) && (produced.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared)
+			if (!tokens.ContainsKey(produced)
+				&& (produced.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared
+				&& IsWithinVerticalOffset(produced))
 			{
 				if (!Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(produced.Owner)))
 					return;
@@ -189,7 +197,8 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			// Work around for actors changing owner within the region.
-			if ((actor.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared)
+			if ((actor.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.Range.LengthSquared
+				&& IsWithinVerticalOffset(actor))
 			{
 				var hasRelationship = Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(actor.Owner));
 				var contains = tokens.TryGetValue(actor, out var token);

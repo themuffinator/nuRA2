@@ -67,7 +67,8 @@ namespace OpenRA.Mods.RA2.Traits
 			screenPos -= pipSize / 2;
 
 			var slaveCount = mindController.SlaveCount;
-			for (var i = 0; i < pipCount; i++)
+			var count = pipCount > 0 ? pipCount : slaveCount;
+			for (var i = 0; i < count; i++)
 			{
 				var sequence = i < slaveCount ? Info.FullSequence : Info.EmptySequence;
 				pips.PlayRepeating(sequence);

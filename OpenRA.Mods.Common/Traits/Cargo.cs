@@ -226,13 +226,13 @@ namespace OpenRA.Mods.Common.Traits
 			return new Order("Unload", self, queued);
 		}
 
-		bool IIssueDeployOrder.CanIssueDeployOrder(Actor self, bool queued) { return true; }
+		bool IIssueDeployOrder.CanIssueDeployOrder(Actor self, bool queued) { return !IsTraitDisabled; }
 
 		public void ResolveOrder(Actor self, Order order)
 		{
 			if (order.OrderString == "Unload")
 			{
-				if (!order.Queued && !CanUnload())
+				if (IsTraitDisabled || (!order.Queued && !CanUnload()))
 					return;
 
 				self.QueueActivity(order.Queued, new UnloadCargo(self, Info.LoadRange));
@@ -430,6 +430,9 @@ namespace OpenRA.Mods.Common.Traits
 					var passenger = Unload(self);
 					self.World.AddFrameEndTask(w =>
 					{
+						if (w.Disposing || passenger.IsDead || passenger.Disposed)
+							return;
+
 						var positionable = passenger.Trait<IPositionable>();
 						if (positionable.CanEnterCell(self.Location, self, BlockedByActor.All))
 						{
@@ -478,8 +481,11 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				w.Add(passenger);
+				if (w.Disposing || passenger.IsDead || passenger.Disposed)
+					return;
+
 				passenger.Trait<IPositionable>().SetPosition(passenger, self.Location);
+				w.Add(passenger);
 
 				// TODO: this won't work well for >1 actor as they should move towards the next enterable (sub) cell instead
 			});

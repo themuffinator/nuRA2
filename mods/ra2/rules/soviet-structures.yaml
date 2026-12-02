@@ -354,6 +354,8 @@ naweap:
 		Cost: 2000
 	Tooltip:
 		Name: actor-naweap.name
+	ProvidesPrerequisite@warfactory:
+		Prerequisite: warfactory
 	ProvidesPrerequisite@libya:
 		Prerequisite: vehicles.libya
 		Factions: libya

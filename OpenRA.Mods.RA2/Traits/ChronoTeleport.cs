@@ -149,17 +149,20 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!string.IsNullOrEmpty(Info.TeleportSound))
 				Game.Sound.Play(SoundType.World, Info.TeleportSound, destPos);
 
-			self.World.AddFrameEndTask(w =>
+			if (Game.Renderer != null && !string.IsNullOrEmpty(Info.EffectImage))
 			{
-				if (!string.IsNullOrEmpty(Info.EffectImage))
+				self.World.AddFrameEndTask(w =>
 				{
+					if (w.Disposing || !w.Map.Sequences.Images.Contains(Info.EffectImage))
+						return;
+
 					if (!string.IsNullOrEmpty(Info.WarpInSequence) && w.Map.Sequences.HasSequence(Info.EffectImage, Info.WarpInSequence))
 						w.Add(new SpriteEffect(originPos, w, Info.EffectImage, Info.WarpInSequence, Info.EffectPalette));
 
 					if (!string.IsNullOrEmpty(Info.WarpOutSequence) && w.Map.Sequences.HasSequence(Info.EffectImage, Info.WarpOutSequence))
 						w.Add(new SpriteEffect(destPos, w, Info.EffectImage, Info.WarpOutSequence, Info.EffectPalette));
-				}
-			});
+				});
+			}
 
 			StartPhaseFreeze(delay);
 			return true;
@@ -251,14 +254,16 @@ namespace OpenRA.Mods.RA2.Traits
 				self.QueueActivity(new ChronoTeleportActivity(this, cell));
 				self.ShowTargetLines();
 			}
-			else if (order.OrderString == "Move" && !order.Queued && CanTeleport)
+			else if (order.OrderString == "Move")
 			{
 				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
 					&& self.Owner.Shroud.IsExplored(cell)
 					&& self.Trait<IPositionable>().CanEnterCell(cell))
 				{
-					self.CancelActivity();
+					if (!order.Queued)
+						self.CancelActivity();
+
 					self.QueueActivity(new ChronoTeleportActivity(this, cell));
 					self.ShowTargetLines();
 				}

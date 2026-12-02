@@ -187,24 +187,29 @@ namespace OpenRA.Mods.Common.Traits
 				return null;
 			}
 
+			var map = world.Map;
+			var tl = checkPos.ToMPos(map);
 			var checkRadius = Math.Max(1, powerDecision.CoarseScanRadius);
 			var fineCheck = Math.Max(1, powerDecision.FineScanRadius);
 			for (var i = 0 - extendedRange; i <= checkRadius + extendedRange; i += fineCheck)
 			{
-				var x = checkPos.X + i;
+				var u = tl.U + i;
 
 				for (var j = 0 - extendedRange; j <= checkRadius + extendedRange; j += fineCheck)
 				{
-					var y = checkPos.Y + j;
-					var pos = world.Map.CenterOfCell(new CPos(x, y));
-					var consideredAttractiveness = 0;
-					consideredAttractiveness += powerDecision.GetAttractiveness(pos, player);
+					var v = tl.V + j;
+					var cell = new MPos(u, v).ToCPos(map);
+					if (!map.Contains(cell))
+						continue;
+
+					var pos = map.CenterOfCell(cell);
+					var consideredAttractiveness = powerDecision.GetAttractiveness(pos, player);
 
 					if (consideredAttractiveness <= bestAttractiveness || consideredAttractiveness < powerDecision.MinimumAttractiveness)
 						continue;
 
 					bestAttractiveness = consideredAttractiveness;
-					bestLocation = new CPos(x, y);
+					bestLocation = cell;
 				}
 			}
 

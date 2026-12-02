@@ -268,7 +268,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			var world = args.SourceActor.World;
 
-			if (world.SharedRandom.Next(100) <= info.LockOnProbability)
+			if (info.LockOnProbability > 0 && world.SharedRandom.Next(100) < info.LockOnProbability)
 				lockOn = true;
 
 			var inaccuracy = lockOn && info.LockOnInaccuracy.Length > -1 ? info.LockOnInaccuracy.Length : info.Inaccuracy.Length;

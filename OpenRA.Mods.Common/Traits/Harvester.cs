@@ -297,7 +297,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString == "Harvest" && mobile != null)
+			if (!IsTraitDisabled && order.OrderString == "Harvest" && mobile != null)
 			{
 				CPos loc;
 				if (order.Target.Type != TargetType.Invalid)
@@ -321,6 +321,12 @@ namespace OpenRA.Mods.Common.Traits
 		int ISpeedModifier.GetSpeedModifier()
 		{
 			return 100 - (100 - Info.FullyLoadedSpeed) * Fullness / 100;
+		}
+
+		protected override void TraitEnabled(Actor self)
+		{
+			base.TraitEnabled(self);
+			UpdateCondition(self);
 		}
 
 		protected override void TraitDisabled(Actor self)

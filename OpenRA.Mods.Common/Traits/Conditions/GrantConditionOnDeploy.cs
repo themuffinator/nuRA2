@@ -68,6 +68,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Undeploy before the actor is picked up by a Carryall?")]
 		public readonly bool UndeployOnPickup = false;
 
+		[Desc("If the actor is an Aircraft, land before deploying and take off after undeploying.")]
+		public readonly bool LandBeforeDeploy = false;
+
 		[VoiceReference]
 		public readonly string Voice = "Action";
 

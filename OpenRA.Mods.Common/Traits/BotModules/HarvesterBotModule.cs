@@ -184,9 +184,28 @@ namespace OpenRA.Mods.Common.Traits
 					var harvCountTooLow = harvsNum < Info.InitialHarvesters || harvsNum < AIUtils.CountActorByCommonName(refineries);
 					if (harvCountTooLow)
 					{
-						var harvesterType = Info.HarvesterTypes.Random(world.LocalRandom);
-						if (unitBuilder.RequestedProductionCount(bot, harvesterType) == 0)
-							unitBuilder.RequestUnitProduction(bot, harvesterType);
+						var anyRequested = false;
+						foreach (var ht in Info.HarvesterTypes)
+						{
+							if (unitBuilder.RequestedProductionCount(bot, ht) > 0)
+							{
+								anyRequested = true;
+								break;
+							}
+						}
+
+						if (!anyRequested)
+						{
+							var buildableHarvesters = AIUtils.FindQueuesByCategory(player)
+								.SelectMany(g => g)
+								.SelectMany(q => q.BuildableItems())
+								.Select(a => a.Name)
+								.Where(Info.HarvesterTypes.Contains)
+								.Distinct()
+								.ToArray();
+							if (buildableHarvesters.Length > 0)
+								unitBuilder.RequestUnitProduction(bot, buildableHarvesters.Random(world.LocalRandom));
+						}
 					}
 				}
 			}

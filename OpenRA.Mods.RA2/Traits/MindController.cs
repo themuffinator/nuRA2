@@ -165,6 +165,8 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		static readonly Damage ProbeDamage = new(1);
+
 		static bool IsTargetInvulnerableOrFrozen(Actor target, Actor attacker)
 		{
 			var temporal = target.TraitOrDefault<TemporalErasable>();
@@ -172,7 +174,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return true;
 
 			foreach (var mod in target.TraitsImplementing<IDamageModifier>())
-				if (mod.GetDamageModifier(attacker, null) <= 0)
+				if (mod.GetDamageModifier(attacker, ProbeDamage) <= 0)
 					return true;
 
 			return false;

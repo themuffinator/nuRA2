@@ -41,6 +41,8 @@ namespace OpenRA.Mods.RA2.Traits
 	public class Parasiteable : ConditionalTrait<ParasiteableInfo>,
 		ITick, ISync, ISpeedModifier, IRender, INotifyDamage, INotifyKilled, INotifyActorDisposing
 	{
+		static readonly Damage ProbeDamage = new(1);
+
 		readonly Actor self;
 		int damagePerTick;
 		int damageInterval;
@@ -57,6 +59,7 @@ namespace OpenRA.Mods.RA2.Traits
 		string overlayPalette;
 		Animation overlayAnim;
 		TemporalErasable temporal;
+		IPositionable parasitePositionable;
 
 		int parasitizedToken = Actor.InvalidConditionToken;
 
@@ -94,9 +97,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		bool IsInvulnerableTo(Actor attacker)
 		{
-			var probe = new Damage(1);
 			foreach (var mod in self.TraitsImplementing<IDamageModifier>())
-				if (mod.GetDamageModifier(attacker, probe) <= 0)
+				if (mod.GetDamageModifier(attacker, ProbeDamage) <= 0)
 					return true;
 
 			return false;
@@ -131,6 +133,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			Parasite = attacker;
+			parasitePositionable = attacker.TraitOrDefault<IPositionable>();
 			ParasiteType = type;
 			damagePerTick = Math.Max(1, damage);
 			damageInterval = Math.Max(1, interval);
@@ -147,7 +150,8 @@ namespace OpenRA.Mods.RA2.Traits
 			overlayPalette = attachOverlayPalette;
 			tickCountdown = 1;
 
-			if (Game.Renderer != null && !string.IsNullOrEmpty(overlayImage) && !string.IsNullOrEmpty(overlaySequence)
+			if (Game.Renderer != null && !string.IsNullOrEmpty(overlaySequence)
+				&& self.World.Map.Sequences.HasImage(overlayImage)
 				&& self.World.Map.Sequences.HasSequence(overlayImage, overlaySequence))
 			{
 				overlayAnim = new Animation(self.World, overlayImage);
@@ -163,7 +167,7 @@ namespace OpenRA.Mods.RA2.Traits
 			attacker.CancelActivity();
 			self.World.AddFrameEndTask(w =>
 			{
-				if (Parasite == attacker && !attacker.Disposed && !attacker.IsDead && attacker.IsInWorld)
+				if (!w.Disposing && Parasite == attacker && !attacker.Disposed && !attacker.IsDead && attacker.IsInWorld)
 					w.Remove(attacker);
 			});
 
@@ -185,7 +189,7 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				self.World.AddFrameEndTask(w =>
 				{
-					if (!p.Disposed && !p.IsDead)
+					if (!w.Disposing && !p.Disposed && !p.IsDead)
 						p.Kill(purgedBy ?? self);
 				});
 			}
@@ -207,7 +211,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (p.Disposed || p.IsDead)
+				if (w.Disposing || p.Disposed || p.IsDead)
 					return;
 
 				p.CancelActivity();
@@ -261,6 +265,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void ClearState()
 		{
 			Parasite = null;
+			parasitePositionable = null;
 			ParasiteType = null;
 			damagePerTick = 0;
 			damageInterval = 0;
@@ -286,8 +291,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			// Keep parasite coordinates synchronized with host
-			var pPos = Parasite.TraitOrDefault<IPositionable>();
-			pPos?.SetCenterPosition(Parasite, self.CenterPosition);
+			parasitePositionable?.SetCenterPosition(Parasite, self.CenterPosition);
 
 			// Temporal stasis pauses parasite damage
 			if (IsTraitDisabled || (temporal != null && temporal.IsFrozen))
@@ -306,14 +310,19 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!string.IsNullOrEmpty(tickSound))
 				Game.Sound.Play(SoundType.World, tickSound, self.CenterPosition);
 
-			if (!string.IsNullOrEmpty(tickEffectImage) && !string.IsNullOrEmpty(tickEffectSequence)
+			if (Game.Renderer != null && !string.IsNullOrEmpty(tickEffectSequence)
+				&& self.World.Map.Sequences.HasImage(tickEffectImage)
 				&& self.World.Map.Sequences.HasSequence(tickEffectImage, tickEffectSequence))
 			{
 				var pos = self.CenterPosition;
 				var img = tickEffectImage;
 				var seq = tickEffectSequence;
 				var pal = tickEffectPalette ?? "effect";
-				self.World.AddFrameEndTask(w => w.Add(new SpriteEffect(pos, w, img, seq, pal)));
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(pos, w, img, seq, pal));
+				});
 			}
 
 			self.InflictDamage(Parasite, new Damage(damagePerTick, damageTypes));

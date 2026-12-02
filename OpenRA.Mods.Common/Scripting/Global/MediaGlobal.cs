@@ -162,16 +162,28 @@ namespace OpenRA.Mods.Common.Scripting
 			if (onPlayComplete != null)
 			{
 				var f = (LuaFunction)onPlayComplete.CopyReference();
+				var invoked = false;
 				return () =>
 				{
+					if (invoked)
+						return;
+
+					invoked = true;
 					try
 					{
 						using (f)
-							f.Call().Dispose();
+						{
+							if (!world.Disposing && !Context.FatalErrorOccurred)
+								f.Call().Dispose();
+						}
 					}
 					catch (LuaException e)
 					{
 						Context.FatalError(e);
+					}
+					catch (ObjectDisposedException)
+					{
+						// ScriptContext was disposed while media/FMV playback was unwinding.
 					}
 				};
 			}

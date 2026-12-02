@@ -155,16 +155,16 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var statsDropDown = widget.Get<DropDownButtonWidget>("STATS_DROPDOWN");
 			StatsDropDownOption CreateStatsOption(string title, ObserverStatsPanel panel, ScrollItemWidget template, Action a)
 			{
-				title = FluentProvider.GetMessage(title);
+				var localizedTitle = FluentProvider.GetMessage(title);
 				return new StatsDropDownOption
 				{
-					Title = FluentProvider.GetMessage(title),
+					Title = localizedTitle,
 					IsSelected = () => activePanel == panel,
 					OnClick = () =>
 					{
 						ClearStats();
 						playerStatsPanel.Visible = true;
-						statsDropDown.GetText = () => title;
+						statsDropDown.GetText = () => localizedTitle;
 						activePanel = panel;
 						if (template != null)
 							AdjustStatisticsPanel(template);
@@ -237,7 +237,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void ClearStats()
 		{
-			playerStatsPanel.Children.Clear();
+			playerStatsPanel.RemoveChildren();
 			basicStatsHeaders.Visible = false;
 			economyStatsHeaders.Visible = false;
 			productionStatsHeaders.Visible = false;

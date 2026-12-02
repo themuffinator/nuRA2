@@ -93,5 +93,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			world.ActorAdded -= tabs.ActorChanged;
 			world.ActorRemoved -= tabs.ActorChanged;
 		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				UnregisterEvents();
+
+			base.Dispose(disposing);
+		}
 	}
 }

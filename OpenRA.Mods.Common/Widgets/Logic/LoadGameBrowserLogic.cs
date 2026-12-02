@@ -273,6 +273,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		void LoadGames(ScrollItemWidget gameTemplate, ScrollItemWidget dateHeaderTemplate)
 		{
 			gameList.RemoveChildren();
+			saves.Clear();
 
 			var savePaths = Directory.GetFiles(baseSavePath, "*.orasav")
 				.OrderByDescending(File.GetLastWriteTime)

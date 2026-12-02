@@ -118,7 +118,7 @@ namespace OpenRA.Mods.Common.Traits
 						{
 							// PERF: We tick only one type of valid queue at a time
 							// if AI gets enough cash, it can fill all of its queues with enough ticks
-							BuildRandomUnit(bot, queues);
+							BuildRandomUnit(bot, queues, queuesByCategory);
 							break;
 						}
 					}
@@ -148,7 +148,7 @@ namespace OpenRA.Mods.Common.Traits
 			return CountQueuedProduction(requestedActor);
 		}
 
-		void BuildRandomUnit(IBot bot, ProductionQueue[] queues)
+		void BuildRandomUnit(IBot bot, ProductionQueue[] queues, ILookup<string, ProductionQueue> queuesByCategory)
 		{
 			if (Info.UnitsToBuild == null || Info.UnitsToBuild.Count == 0)
 				return;
@@ -158,7 +158,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (queue == null)
 				return;
 
-			var unit = ChooseRandomUnitToBuild(queue);
+			var unit = ChooseRandomUnitToBuild(queue, queuesByCategory);
 
 			if (unit == null)
 				return;
@@ -208,13 +208,32 @@ namespace OpenRA.Mods.Common.Traits
 			return !hasMatchingQueue;
 		}
 
-		ActorInfo ChooseRandomUnitToBuild(ProductionQueue queue)
+		ActorInfo ChooseRandomUnitToBuild(ProductionQueue queue, ILookup<string, ProductionQueue> queuesByCategory)
 		{
 			var buildableThings = queue.BuildableItems().Shuffle(world.LocalRandom).ToArray();
 			if (buildableThings.Length == 0)
 				return null;
 
 			var allUnits = unitsToBuild.Actors.Where(a => !a.IsDead).ToArray();
+
+			// Pre-aggregate live + queued counts once instead of rescanning all queues per buildable unit.
+			var countsByName = new Dictionary<string, int>(allUnits.Length + queuedBuildRequests.Count);
+			for (var i = 0; i < allUnits.Length; i++)
+			{
+				var name = allUnits[i].Info.Name;
+				countsByName[name] = countsByName.GetValueOrDefault(name) + 1;
+			}
+
+			for (var i = 0; i < queuedBuildRequests.Count; i++)
+			{
+				var name = queuedBuildRequests[i];
+				countsByName[name] = countsByName.GetValueOrDefault(name) + 1;
+			}
+
+			foreach (var group in queuesByCategory)
+				foreach (var q in group)
+					foreach (var item in q.AllQueued())
+						countsByName[item.Item] = countsByName.GetValueOrDefault(item.Item) + 1;
 
 			ActorInfo desiredUnit = null;
 			var desiredError = int.MaxValue;
@@ -224,7 +243,7 @@ namespace OpenRA.Mods.Common.Traits
 					(Info.UnitDelays != null && Info.UnitDelays.TryGetValue(unit.Name, out var delay) && delay > world.WorldTick))
 					continue;
 
-				var unitCount = allUnits.Count(a => a.Info.Name == unit.Name) + CountQueuedProduction(unit.Name);
+				var unitCount = countsByName.GetValueOrDefault(unit.Name);
 				if (Info.UnitLimits != null && Info.UnitLimits.TryGetValue(unit.Name, out var count) && unitCount >= count)
 					continue;
 

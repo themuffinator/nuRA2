@@ -80,10 +80,14 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public void Activate(Actor self, Target target)
 		{
+			if (target.Type == TargetType.Invalid)
+				return;
+
+			var targetPos = target.CenterPosition;
 			self.World.AddFrameEndTask(w =>
 			{
 				PlayLaunchSounds();
-				Game.Sound.Play(SoundType.World, info.OnFireSound, target.CenterPosition);
+				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 				w.Add(new IonCannon(self.Owner, info.WeaponInfo, w, self.CenterPosition, target,
 					info.Effect, info.EffectSequence, info.EffectPalette, info.WeaponDelay));
 
@@ -92,7 +96,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 				var camera = w.CreateActor(info.CameraActor,
 				[
-					new LocationInit(self.World.Map.CellContaining(target.CenterPosition)),
+					new LocationInit(self.World.Map.CellContaining(targetPos)),
 					new OwnerInit(self.Owner),
 				]);
 

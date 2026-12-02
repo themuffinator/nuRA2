@@ -261,7 +261,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 				// HACK: This leaks the tooltip state through the fog
 				// This will cause issues for any downstream mods that use IProvideTooltipInfo on enemy actors
-				if (frozen.Actor != null)
+				if (frozen.Actor != null && !frozen.Actor.Disposed)
 					ActorTooltipExtra = frozen.Actor.TraitsImplementing<IProvideTooltipInfo>().ToArray();
 
 				TooltipType = WorldTooltipType.FrozenActor;
@@ -388,6 +388,8 @@ namespace OpenRA.Mods.Common.Widgets
 		public override bool YieldMouseFocus(MouseInput mi)
 		{
 			joystickScrollStart = joystickScrollEnd = null;
+			isStandardScrolling = false;
+			standardScrollStart = null;
 			return base.YieldMouseFocus(mi);
 		}
 
@@ -479,7 +481,7 @@ namespace OpenRA.Mods.Common.Widgets
 				}
 			}
 
-			return world.OrderGenerator.HandleKeyPress(e);
+			return world.OrderGenerator?.HandleKeyPress(e) ?? false;
 		}
 
 		static ScrollDirection CheckForDirections()

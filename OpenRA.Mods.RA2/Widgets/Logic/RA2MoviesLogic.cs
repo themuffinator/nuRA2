@@ -277,7 +277,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		readonly SpriteFont descFont;
 		readonly SpriteFont statusFont;
 		readonly List<MovieEntry> entries = [];
-		readonly Lock movieIoLock = new();
+		static readonly Lock MovieIoLock = new();
 
 		MovieEntry selectedMovie;
 		Widget fullscreenOverlay;
@@ -819,7 +819,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				try
 				{
 					// Serialize MIX FileStream access so rapid movie switching cannot concurrently seek the same archive stream.
-					lock (movieIoLock)
+					lock (MovieIoLock)
 					{
 						if (Volatile.Read(ref loadGeneration) != generation)
 							return;

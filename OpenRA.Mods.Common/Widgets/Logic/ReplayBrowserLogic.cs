@@ -161,6 +161,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			{
 				// Avoid using .ToDictionary to improve robustness against replays defining duplicate spawn assignments
 				var occupants = new Dictionary<int, SpawnOccupant>();
+				if (r == null)
+					return occupants;
+
 				foreach (var p in r.GameInfo.Players)
 					if (p.SpawnPoint != 0)
 						occupants[p.SpawnPoint] = new SpawnOccupant(p);
@@ -168,7 +171,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				return occupants;
 			});
 
-			var disabledSpawnPoints = new CachedTransform<ReplayMetadata, FrozenSet<int>>(r => r.GameInfo.DisabledSpawnPoints ?? []);
+			var disabledSpawnPoints = new CachedTransform<ReplayMetadata, FrozenSet<int>>(r => r?.GameInfo.DisabledSpawnPoints ?? []);
 
 			Ui.LoadWidget("MAP_PREVIEW", mapPreviewRoot, new WidgetArgs
 			{
@@ -183,7 +186,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			});
 
 			var replayDuration = new CachedTransform<ReplayMetadata, string>(r =>
-				FluentProvider.GetMessage(Duration, "time", WidgetUtils.FormatTimeSeconds((int)selectedReplay.GameInfo.Duration.TotalSeconds)));
+				r == null ? string.Empty : FluentProvider.GetMessage(Duration, "time", WidgetUtils.FormatTimeSeconds((int)r.GameInfo.Duration.TotalSeconds)));
 			panel.Get<LabelWidget>("DURATION").GetText = () => replayDuration.Update(selectedReplay);
 
 			SetupFilters();
@@ -194,8 +197,19 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		{
 			using (new Support.PerfTimer("Load replays"))
 			{
+				string[] replayFiles;
+				try
+				{
+					replayFiles = Directory.GetFiles(dir, "*.orarep", SearchOption.AllDirectories);
+				}
+				catch (Exception ex)
+				{
+					Log.Write("debug", $"Failed to enumerate replays in '{dir}': {ex}");
+					return;
+				}
+
 				var loadedReplays = new ConcurrentBag<ReplayMetadata>();
-				Parallel.ForEach(Directory.GetFiles(dir, "*.orarep", SearchOption.AllDirectories), (fileName, pls) =>
+				Parallel.ForEach(replayFiles, (fileName, pls) =>
 				{
 					if (cancelLoadingReplays)
 					{
@@ -214,6 +228,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				var sortedReplays = loadedReplays.OrderByDescending(replay => replay.GameInfo.StartTimeUtc).ToList();
 				Game.RunAfterTick(() =>
 				{
+					if (disposed || cancelLoadingReplays)
+						return;
+
 					replayList.RemoveChildren();
 					foreach (var replay in sortedReplays)
 						AddReplay(replay, template);
@@ -496,7 +513,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 						if (newName.IndexOfAny(invalidChars) >= 0)
 							return false;
 
-						if (File.Exists(Path.Combine(directoryName, newName)))
+						if (File.Exists(Path.Combine(directoryName, newName + ".orarep")))
 							return false;
 
 						return true;
@@ -823,6 +840,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (disposing && !disposed)
 			{
 				disposed = true;
+				cancelLoadingReplays = true;
 				Game.BeforeGameStart -= OnGameStart;
 			}
 

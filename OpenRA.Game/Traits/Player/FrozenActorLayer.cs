@@ -83,6 +83,12 @@ namespace OpenRA.Traits
 		TintModifiers flashModifiers;
 		Vector3 flashTint;
 		float? flashAlpha;
+		internal FrozenActorLayer Layer;
+		internal bool IsInNonVisibleList;
+		internal int NonVisibleListIndex = -1;
+		internal bool IsCountedVisible;
+
+		public bool IsFlashing => flashTicks > 0;
 
 		public FrozenActor(Actor actor, ICreatesFrozenActors frozenTrait, PPos[] footprint, Player viewer, bool startsRevealed)
 		{
@@ -203,6 +209,7 @@ namespace OpenRA.Traits
 			flashModifiers = TintModifiers.ReplaceColor;
 			flashTint = color.ToVector3();
 			flashAlpha = alpha;
+			Layer?.NotifyFlashing(this);
 		}
 
 		public void Flash(Vector3 tint)
@@ -211,6 +218,7 @@ namespace OpenRA.Traits
 			flashModifiers = TintModifiers.None;
 			flashTint = tint;
 			flashAlpha = null;
+			Layer?.NotifyFlashing(this);
 		}
 
 		public IEnumerable<IRenderable> Render()
@@ -256,6 +264,12 @@ namespace OpenRA.Traits
 		readonly Player owner;
 		readonly Dictionary<uint, FrozenActor> frozenActorsById;
 		readonly SpatiallyPartitioned<FrozenActor> partitionedFrozenActors;
+		readonly List<FrozenActor> nonVisibleActors = [];
+		readonly HashSet<FrozenActor> dirtyVisibilityActors = [];
+		readonly HashSet<FrozenActor> flashingActors = [];
+		readonly List<FrozenActor> tickScratch = [];
+		int trackedFrozenHash;
+		int trackedVisibilityHash;
 
 		public FrozenActorLayer(Actor self, FrozenActorLayerInfo info)
 		{
@@ -270,13 +284,64 @@ namespace OpenRA.Traits
 			self.Trait<Shroud>().OnShroudChanged += uv =>
 			{
 				foreach (var fa in partitionedFrozenActors.At(new int2(uv.U, uv.V)))
+				{
 					fa.UpdateVisibilityNextTick = true;
+					dirtyVisibilityActors.Add(fa);
+				}
 			};
+		}
+
+		internal void NotifyFlashing(FrozenActor fa)
+		{
+			flashingActors.Add(fa);
+		}
+
+		void AddToNonVisibleList(FrozenActor fa)
+		{
+			if (fa.IsInNonVisibleList)
+				return;
+
+			fa.IsInNonVisibleList = true;
+			fa.NonVisibleListIndex = nonVisibleActors.Count;
+			nonVisibleActors.Add(fa);
+		}
+
+		void RemoveFromNonVisibleList(FrozenActor fa)
+		{
+			if (!fa.IsInNonVisibleList)
+				return;
+
+			var idx = fa.NonVisibleListIndex;
+			var lastIdx = nonVisibleActors.Count - 1;
+			if (idx != lastIdx)
+			{
+				var moved = nonVisibleActors[lastIdx];
+				nonVisibleActors[idx] = moved;
+				moved.NonVisibleListIndex = idx;
+			}
+
+			nonVisibleActors.RemoveAt(lastIdx);
+			fa.IsInNonVisibleList = false;
+			fa.NonVisibleListIndex = -1;
 		}
 
 		public void Add(FrozenActor fa)
 		{
 			frozenActorsById.Add(fa.ID, fa);
+			fa.Layer = this;
+			trackedFrozenHash += (int)fa.ID;
+			fa.IsCountedVisible = fa.Visible;
+			if (fa.Visible)
+				trackedVisibilityHash += (int)fa.ID;
+			else
+				AddToNonVisibleList(fa);
+
+			if (fa.UpdateVisibilityNextTick)
+				dirtyVisibilityActors.Add(fa);
+
+			if (fa.IsFlashing)
+				flashingActors.Add(fa);
+
 			world.ScreenMap.AddOrUpdate(owner, fa);
 			partitionedFrozenActors.Add(fa, FootprintBounds(fa));
 		}
@@ -285,7 +350,20 @@ namespace OpenRA.Traits
 		{
 			partitionedFrozenActors.Remove(fa);
 			world.ScreenMap.Remove(owner, fa);
-			frozenActorsById.Remove(fa.ID);
+			if (frozenActorsById.Remove(fa.ID))
+			{
+				trackedFrozenHash -= (int)fa.ID;
+				if (fa.IsCountedVisible)
+				{
+					trackedVisibilityHash -= (int)fa.ID;
+					fa.IsCountedVisible = false;
+				}
+			}
+
+			RemoveFromNonVisibleList(fa);
+			dirtyVisibilityActors.Remove(fa);
+			flashingActors.Remove(fa);
+			fa.Layer = null;
 		}
 
 		static Rectangle FootprintBounds(FrozenActor fa)
@@ -313,31 +391,78 @@ namespace OpenRA.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			List<FrozenActor> frozenActorsToRemove = null;
-			VisibilityHash = 0;
-			FrozenHash = 0;
+			// Preserve exact FrozenHash semantics: actors removed at the end of this tick
+			// still contribute to FrozenHash on the tick they are removed.
+			FrozenHash = trackedFrozenHash;
 
-			foreach (var kvp in frozenActorsById)
+			if (flashingActors.Count > 0)
 			{
-				var id = kvp.Key;
-				var hash = (int)id;
-				FrozenHash += hash;
+				tickScratch.Clear();
+				tickScratch.AddRange(flashingActors);
 
-				var frozenActor = kvp.Value;
-				frozenActor.Tick();
-
-				if (frozenActor.Visible)
-					VisibilityHash += hash;
-				else if (frozenActor.Actor == null)
+				for (var i = 0; i < tickScratch.Count; i++)
 				{
-					frozenActorsToRemove ??= [];
-					frozenActorsToRemove.Add(frozenActor);
+					var fa = tickScratch[i];
+					var wasUpdateVis = fa.UpdateVisibilityNextTick;
+					fa.Tick();
+					if (wasUpdateVis)
+					{
+						dirtyVisibilityActors.Remove(fa);
+						SyncVisibilityTracking(fa);
+					}
+
+					if (!fa.IsFlashing)
+						flashingActors.Remove(fa);
 				}
+
+				tickScratch.Clear();
 			}
 
-			if (frozenActorsToRemove != null)
-				foreach (var fa in frozenActorsToRemove)
+			if (dirtyVisibilityActors.Count > 0)
+			{
+				tickScratch.Clear();
+				tickScratch.AddRange(dirtyVisibilityActors);
+
+				dirtyVisibilityActors.Clear();
+				for (var i = 0; i < tickScratch.Count; i++)
+				{
+					var fa = tickScratch[i];
+					if (fa.Layer != this)
+						continue;
+
+					fa.Tick();
+					SyncVisibilityTracking(fa);
+				}
+
+				tickScratch.Clear();
+			}
+
+			VisibilityHash = trackedVisibilityHash;
+
+			for (var i = nonVisibleActors.Count - 1; i >= 0; i--)
+			{
+				var fa = nonVisibleActors[i];
+				if (fa.Actor == null)
 					Remove(fa);
+			}
+		}
+
+		void SyncVisibilityTracking(FrozenActor fa)
+		{
+			if (fa.Visible == fa.IsCountedVisible)
+				return;
+
+			fa.IsCountedVisible = fa.Visible;
+			if (fa.Visible)
+			{
+				trackedVisibilityHash += (int)fa.ID;
+				RemoveFromNonVisibleList(fa);
+			}
+			else
+			{
+				trackedVisibilityHash -= (int)fa.ID;
+				AddToNonVisibleList(fa);
+			}
 		}
 
 		public virtual IEnumerable<IRenderable> Render(Actor self, WorldRenderer wr)

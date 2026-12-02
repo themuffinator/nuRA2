@@ -50,8 +50,8 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var inRange = self.World.FindActorsInCircle(self.CenterPosition, info.Range).Where(a =>
 			{
-				// Don't touch the same unit twice
-				if (a == collector)
+				// Don't touch the same unit twice, or dead/out-of-world units
+				if (a == collector || !a.IsInWorld || a.IsDead || a.Disposed)
 					return false;
 
 				// Only affect the collecting player's units
@@ -71,7 +71,7 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				recipient.World.AddFrameEndTask(w =>
 				{
-					if (!recipient.IsDead)
+					if (!recipient.IsDead && !recipient.Disposed)
 						recipient.TraitOrDefault<GainsExperience>()?.GiveLevels(info.Levels);
 				});
 			}

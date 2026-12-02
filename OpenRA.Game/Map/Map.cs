@@ -551,18 +551,18 @@ namespace OpenRA
 
 			AllEdgeCells = UpdateEdgeCells();
 
-			// Invalidate the entry for a cell if anything could cause the terrain index to change.
-			void InvalidateTerrainIndex(CPos c)
-			{
-				if (cachedTerrainIndexes != null)
-					cachedTerrainIndexes[c] = InvalidCachedTerrainIndex;
-			}
-
 			// Even though the cache is lazily initialized, we must attach these event handlers on init.
 			// This ensures our handler to invalidate the cache runs first,
 			// so other listeners to these same events will get correct data when calling GetTerrainIndex.
 			CustomTerrain.CellEntryChanged += InvalidateTerrainIndex;
 			Tiles.CellEntryChanged += InvalidateTerrainIndex;
+		}
+
+		// Invalidate the entry for a cell if anything could cause the terrain index to change.
+		void InvalidateTerrainIndex(CPos c)
+		{
+			if (cachedTerrainIndexes != null)
+				cachedTerrainIndexes[c] = InvalidCachedTerrainIndex;
 		}
 
 		void UpdateRamp(CPos cell)
@@ -1280,17 +1280,35 @@ namespace OpenRA
 			var oldMapResources = Resources;
 			var oldMapHeight = Height;
 			var oldMapRamp = Ramp;
+			var oldCustomTerrain = CustomTerrain;
 
 			MapSize = new Size(width, height);
 			Tiles = CellLayer.Resize(oldMapTiles, MapSize, oldMapTiles[MPos.Zero]);
 			Resources = CellLayer.Resize(oldMapResources, MapSize, oldMapResources[MPos.Zero]);
 			Height = CellLayer.Resize(oldMapHeight, MapSize, oldMapHeight[MPos.Zero]);
 			Ramp = CellLayer.Resize(oldMapRamp, MapSize, oldMapRamp[MPos.Zero]);
+			CustomTerrain = CellLayer.Resize(oldCustomTerrain, MapSize, byte.MaxValue);
+			cachedTerrainIndexes = null;
+
+			initializedCellProjection = false;
+			cellProjection = null;
+			inverseCellProjection = null;
+			projectedHeight = null;
 
 			var tl = new MPos(0, 0);
 			var br = new MPos(MapSize.Width - 1, MapSize.Height - 1);
 			AllCells = new CellRegion(Grid.Type, tl.ToCPos(this), br.ToCPos(this));
 			SetBounds(new PPos(tl.U + 1, tl.V + 1), new PPos(br.U - 1, br.V - 1));
+			AllEdgeCells = UpdateEdgeCells();
+
+			CustomTerrain.CellEntryChanged += InvalidateTerrainIndex;
+			Tiles.CellEntryChanged += InvalidateTerrainIndex;
+			if (Grid.MaximumTerrainHeight > 0)
+			{
+				Tiles.CellEntryChanged += UpdateRamp;
+				Tiles.CellEntryChanged += UpdateProjection;
+				Height.CellEntryChanged += UpdateProjection;
+			}
 		}
 
 		public void SetBounds(PPos tl, PPos br)

@@ -76,13 +76,16 @@ namespace OpenRA.Mods.Cnc.Traits
 			var spyResources = infiltrator.Owner.PlayerActor.Trait<PlayerResources>();
 			var spyValue = infiltrator.Info.TraitInfoOrDefault<ValuedInfo>();
 
-			var toTake = Math.Min(info.Maximum, (targetResources.Cash + targetResources.Resources) * info.Percentage / 100);
+			var victimTotal = (long)targetResources.Cash + targetResources.Resources;
+			var rawTake = Math.Clamp(victimTotal * info.Percentage / 100, 0L, Math.Min(victimTotal, info.Maximum));
+			var toTake = (int)rawTake;
 			var toGive = Math.Max(toTake, info.Minimum >= 0 ? info.Minimum : spyValue != null ? spyValue.Cost : 0);
 
 			targetResources.TakeCash(toTake);
 			spyResources.GiveCash(toGive);
 
-			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(info.PlayerExperience + toTake * info.PlayerExperiencePercentage / 100);
+			var xp = info.PlayerExperience + (int)((long)toTake * info.PlayerExperiencePercentage / 100);
+			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(xp);
 
 			if (info.InfiltratedNotification != null)
 				Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", info.InfiltratedNotification, self.Owner.Faction.InternalName);

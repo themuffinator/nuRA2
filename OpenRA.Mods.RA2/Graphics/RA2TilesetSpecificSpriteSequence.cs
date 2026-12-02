@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Immutable;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Graphics;
@@ -27,18 +28,23 @@ namespace OpenRA.Mods.RA2.Graphics
 	[Desc("Tileset-specific sprite sequence loader with fallback from Yuri's Revenge theaters (DESERT, LUNAR, URBANN) to compatible base RA2 theater sprites.")]
 	public sealed class RA2TilesetSpecificSpriteSequence : TilesetSpecificSpriteSequence
 	{
+		static readonly string[] UrbanNFallbacks = ["URBAN", "TEMPERATE"];
+		static readonly string[] DesertFallbacks = ["TEMPERATE", "URBAN"];
+		static readonly string[] LunarFallbacks = ["TEMPERATE", "SNOW"];
+
 		public RA2TilesetSpecificSpriteSequence(SpriteCache cache, ISpriteSequenceLoader loader, string image, string sequence, MiniYaml data, MiniYaml defaults)
 			: base(cache, loader, image, sequence, data, defaults) { }
 
 		static string[] GetFallbackTilesets(string tileset)
 		{
-			return tileset.ToUpperInvariant() switch
-			{
-				"URBANN" => ["URBAN", "TEMPERATE"],
-				"DESERT" => ["TEMPERATE", "URBAN"],
-				"LUNAR" => ["TEMPERATE", "SNOW"],
-				_ => []
-			};
+			if (tileset.Equals("URBANN", StringComparison.OrdinalIgnoreCase))
+				return UrbanNFallbacks;
+			if (tileset.Equals("DESERT", StringComparison.OrdinalIgnoreCase))
+				return DesertFallbacks;
+			if (tileset.Equals("LUNAR", StringComparison.OrdinalIgnoreCase))
+				return LunarFallbacks;
+
+			return [];
 		}
 
 		static string ResolveEffectiveTileset(string tileset, MiniYaml data, MiniYaml defaults)

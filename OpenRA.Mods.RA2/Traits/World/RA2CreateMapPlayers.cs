@@ -43,7 +43,7 @@ namespace OpenRA.Mods.RA2.Traits
 				if (client == null)
 					continue;
 
-				var clientFaction = factions.First(f => client.Faction == f.InternalName);
+				var clientFaction = factions.FirstOrDefault(f => client.Faction == f.InternalName) ?? factions.First();
 				var resolvedFaction = Player.ResolveFaction(client.Faction, factions, playerRandom, !kv.Value.LockFaction);
 				var resolvedSpawnPoint = assignSpawnLocations?.AssignSpawnPoint(spawnState, lobbyInfo, client, playerRandom) ?? 0;
 				var player = new GameInformation.Player

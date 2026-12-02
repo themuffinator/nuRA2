@@ -137,7 +137,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var beamDuration = Info.BeamDuration;
 			var beamWidth = Info.SupportBeamWidth;
-			var beams = new (WPos Start, WPos End, Color Color)[linksBuffer.Count];
+			var hasRenderer = Game.Renderer != null;
+			var beams = hasRenderer ? new (WPos Start, WPos End, Color Color)[linksBuffer.Count] : null;
 
 			for (var i = 0; i < linksBuffer.Count; i++)
 			{
@@ -145,10 +146,13 @@ namespace OpenRA.Mods.RA2.Traits
 				supporter.CancelActivity();
 				supporterTrait.StartSupportCooldown(supporterTrait.Info.SupportCooldown);
 
-				var start = supporter.CenterPosition + supporterTrait.Info.BeamOffset;
-				var end = recipient.CenterPosition + recipientTrait.Info.BeamOffset;
-				var color = supporter.OwnerColor();
-				beams[i] = (start, end, color);
+				if (hasRenderer)
+				{
+					var start = supporter.CenterPosition + supporterTrait.Info.BeamOffset;
+					var end = recipient.CenterPosition + recipientTrait.Info.BeamOffset;
+					var color = supporter.OwnerColor();
+					beams[i] = (start, end, color);
+				}
 
 				if (!string.IsNullOrEmpty(supporterTrait.Info.SupportSound))
 					Game.Sound.Play(SoundType.World, supporterTrait.Info.SupportSound, supporter.CenterPosition);
@@ -156,11 +160,17 @@ namespace OpenRA.Mods.RA2.Traits
 
 			linksBuffer.Clear();
 
-			self.World.AddFrameEndTask(w =>
+			if (hasRenderer)
 			{
-				for (var i = 0; i < beams.Length; i++)
-					w.Add(new PrismBeamEffect(beams[i].Start, beams[i].End, beams[i].Color, beamWidth, beamDuration));
-			});
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Disposing)
+						return;
+
+					for (var i = 0; i < beams.Length; i++)
+						w.Add(new PrismBeamEffect(beams[i].Start, beams[i].End, beams[i].Color, beamWidth, beamDuration));
+				});
+			}
 		}
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
@@ -168,7 +178,7 @@ namespace OpenRA.Mods.RA2.Traits
 			var count = activeSupportCount;
 			activeSupportCount = 0;
 
-			if (count > 0 && target.IsValidFor(self))
+			if (count > 0 && Game.Renderer != null && target.IsValidFor(self))
 			{
 				var start = self.CenterPosition + Info.BeamOffset;
 				var end = target.CenterPosition;
@@ -177,7 +187,10 @@ namespace OpenRA.Mods.RA2.Traits
 				var duration = Info.BeamDuration;
 
 				self.World.AddFrameEndTask(w =>
-					w.Add(new PrismBeamEffect(start, end, color, width, duration)));
+				{
+					if (!w.Disposing)
+						w.Add(new PrismBeamEffect(start, end, color, width, duration));
+				});
 			}
 		}
 

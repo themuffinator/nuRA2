@@ -219,15 +219,15 @@ namespace OpenRA.Mods.Common.Widgets
 				if (allTop.Count > 0)
 					top = Math.Min(top, allTop.MinBy(uv => uv.V).V);
 				else
-					top = map.Bounds.Top;
+					top = Math.Min(top, map.Bounds.Top);
 
 				if (allBottom.Count > 0)
 					bottom = Math.Max(bottom, allBottom.MaxBy(uv => uv.V).V);
 				else
-					bottom = map.Bounds.Bottom;
+					bottom = Math.Max(bottom, map.Bounds.Bottom);
 			}
 
-			var b = Rectangle.FromLTRB(left, top, right, bottom);
+			var b = Rectangle.FromLTRB(left, top, Math.Max(left + 1, right), Math.Max(top + 1, bottom));
 			var rb = RenderBounds;
 			previewScale = Math.Min(rb.Width * 1f / b.Width, rb.Height * 1f / b.Height);
 			previewOrigin = new int2((int)((rb.Width - previewScale * b.Width) / 2), (int)((rb.Height - previewScale * b.Height) / 2));
@@ -306,7 +306,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override string GetCursor(int2 pos)
 		{
-			if (world == null || !hasRadar)
+			if (world == null || !hasRadar || world.OrderGenerator == null)
 				return null;
 
 			var worldPos = MinimapPixelToWorldCoords(pos);
@@ -341,9 +341,10 @@ namespace OpenRA.Mods.Common.Widgets
 				return true;
 
 			var worldCoords = MinimapPixelToWorldCoords(mi.Location);
-			var isPanButton = world.OrderGenerator is PlaceBuildingOrderGenerator
+			var og = world.OrderGenerator;
+			var isPanButton = og == null || og is PlaceBuildingOrderGenerator
 				? mi.Button == MouseButton.Left
-				: mi.Button != world.OrderGenerator.ActionButton;
+				: mi.Button != og.ActionButton;
 			if ((mi.Event == MouseInputEvent.Down && isPanButton) ||
 				(mi.Event == MouseInputEvent.Move && isMinimapMoving && mi.Button == minimapMoveButton))
 			{
@@ -515,7 +516,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 			frame += enabled ? 1 : -1;
 
-			var animationProgress = (float)frame / AnimationLength;
+			var animationProgress = AnimationLength > 0 ? (float)frame / AnimationLength : 1f;
 			radarMinimapHeight = animationProgress;
 			Animating(animationProgress);
 
@@ -591,7 +592,8 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void Dispose()
 		{
-			radarSheet.Dispose();
+			radarSheet?.Dispose();
+			radarSheet = null;
 		}
 	}
 }

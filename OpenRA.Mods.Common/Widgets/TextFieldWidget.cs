@@ -52,6 +52,7 @@ namespace OpenRA.Mods.Common.Widgets
 				// Revalidate text
 				text = RemoveInvalidCharacters(text);
 				CursorPosition = CursorPosition.Clamp(0, text.Length);
+				ClearSelection();
 			}
 		}
 
@@ -96,6 +97,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool YieldKeyboardFocus()
 		{
+			mouseSelectionActive = false;
 			OnLoseFocus();
 			return base.YieldKeyboardFocus();
 		}
@@ -116,6 +118,7 @@ namespace OpenRA.Mods.Common.Widgets
 				if (mi.Event == MouseInputEvent.Up)
 				{
 					mouseSelectionActive = false;
+					YieldMouseFocus(mi);
 					return true;
 				}
 				else if (mi.Event != MouseInputEvent.Move)
@@ -125,10 +128,14 @@ namespace OpenRA.Mods.Common.Widgets
 				return false;
 
 			// Attempt to take keyboard focus
-			if (!RenderBounds.Contains(mi.Location) || !TakeKeyboardFocus())
+			if (!mouseSelectionActive && (!RenderBounds.Contains(mi.Location) || !TakeKeyboardFocus()))
 				return false;
 
-			mouseSelectionActive = true;
+			if (!mouseSelectionActive)
+			{
+				mouseSelectionActive = true;
+				TakeMouseFocus(mi);
+			}
 
 			ResetBlinkCycle();
 
@@ -322,6 +329,7 @@ namespace OpenRA.Mods.Common.Widgets
 						// Write directly to the Text backing field to avoid unnecessary validation
 						text = text.Remove(CursorPosition, 1);
 						CursorPosition = CursorPosition.Clamp(0, text.Length);
+						ClearSelection();
 
 						OnTextEdited();
 					}
@@ -336,6 +344,7 @@ namespace OpenRA.Mods.Common.Widgets
 						// Write directly to the Text backing field to avoid unnecessary validation
 						text = text[..CursorPosition];
 						CursorPosition = CursorPosition.Clamp(0, text.Length);
+						ClearSelection();
 
 						OnTextEdited();
 					}
@@ -435,21 +444,23 @@ namespace OpenRA.Mods.Common.Widgets
 				case Keycode.V:
 					ResetBlinkCycle();
 
-					if (selectionStartIndex != -1)
-						RemoveSelectedText();
-
 					if ((!isOSX && e.Modifiers.HasModifier(Modifiers.Ctrl)) || (isOSX && e.Modifiers.HasModifier(Modifiers.Meta)))
 					{
+						if (selectionStartIndex != -1)
+							RemoveSelectedText();
+
 						var clipboardText = Game.Renderer.GetClipboardText();
+						if (!string.IsNullOrEmpty(clipboardText))
+						{
+							// Take only the first line of the clipboard contents
+							var nl = clipboardText.IndexOf('\n');
+							if (nl >= 0)
+								clipboardText = clipboardText[..nl];
 
-						// Take only the first line of the clipboard contents
-						var nl = clipboardText.IndexOf('\n');
-						if (nl > 0)
-							clipboardText = clipboardText[..nl];
-
-						clipboardText = clipboardText.Trim();
-						if (clipboardText.Length > 0)
-							HandleTextInput(clipboardText);
+							clipboardText = clipboardText.Trim();
+							if (clipboardText.Length > 0)
+								HandleTextInput(clipboardText);
+						}
 					}
 
 					break;
@@ -564,7 +575,8 @@ namespace OpenRA.Mods.Common.Widgets
 			var pos = RenderOrigin;
 
 			var textSize = font.Measure(apparentText);
-			var cursorPosition = font.Measure(apparentText[..CursorPosition]);
+			var clampedCursor = CursorPosition.Clamp(0, apparentText.Length);
+			var cursorPosition = font.Measure(apparentText[..clampedCursor]);
 
 			var disabled = IsDisabled();
 			var hover = Ui.MouseOverWidget == this || Children.Any(c => c == Ui.MouseOverWidget);
@@ -585,14 +597,14 @@ namespace OpenRA.Mods.Common.Widgets
 					textPos += new int2(Bounds.Width - LeftMargin - RightMargin - textSize.X, 0);
 
 				Game.Renderer.EnableScissor(new Rectangle(pos.X + LeftMargin, pos.Y,
-					Bounds.Width - LeftMargin - RightMargin, Bounds.Bottom));
+					Bounds.Width - LeftMargin - RightMargin, Bounds.Height));
 			}
 
 			// Draw the highlight around the selected area
 			if (selectionStartIndex != -1)
 			{
-				var visualSelectionStartIndex = selectionStartIndex < selectionEndIndex ? selectionStartIndex : selectionEndIndex;
-				var visualSelectionEndIndex = selectionStartIndex < selectionEndIndex ? selectionEndIndex : selectionStartIndex;
+				var visualSelectionStartIndex = (selectionStartIndex < selectionEndIndex ? selectionStartIndex : selectionEndIndex).Clamp(0, apparentText.Length);
+				var visualSelectionEndIndex = (selectionStartIndex < selectionEndIndex ? selectionEndIndex : selectionStartIndex).Clamp(0, apparentText.Length);
 				var highlightStartX = font.Measure(apparentText[..visualSelectionStartIndex]).X;
 				var highlightEndX = font.Measure(apparentText[..visualSelectionEndIndex]).X;
 

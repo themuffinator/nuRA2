@@ -296,10 +296,16 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				checkBestResourceLocationTicks = Info.CheckBestResourceLocationInterval;
 
-				// Clear outdated refinery requests that add too many refinery to a map indice
-				if (ResourceMapModule != null)
+				// Clear outdated refinery requests or requests from dead/disposed MCVs
+				foreach (var mcv in RequestedRefineries.Keys.ToList())
 				{
-					foreach (var mcv in RequestedRefineries.Keys.ToList())
+					if (mcv == null || mcv.IsDead || mcv.Disposed)
+					{
+						RequestedRefineries.Remove(mcv);
+						continue;
+					}
+
+					if (ResourceMapModule != null)
 					{
 						var indice = ResourceMapModule.FindClosestIndiceFromCPos(RequestedRefineries[mcv].ResourceLoc);
 						if (indice != null && indice.PlayerRefineryCount >= Info.MaxRefineryPerIndice)

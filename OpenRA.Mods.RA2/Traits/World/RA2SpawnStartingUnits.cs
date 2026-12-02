@@ -182,6 +182,11 @@ namespace OpenRA.Mods.RA2.Traits
 				.FindTilesInAnnulus(p.HomeLocation, innerRadius, outerRadius)
 				.ToList();
 
+			// Cache immovable-only reachability per (Locomotor, Cell) across this player's support units.
+			// Mobile support units do not affect BlockedByActor.Immovable, so results are identical while avoiding O(Units * Cells) path checks.
+			var reachabilityCache = pathFinder != null ? new Dictionary<(Locomotor, CPos), bool>() : null;
+			var validCellsBuffer = new List<CPos>(supportSpawnCells.Count);
+
 			foreach (var s in supportActors)
 			{
 				var actorName = s.ToLowerInvariant();
@@ -189,19 +194,47 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				var ip = actorRules.TraitInfo<IPositionableInfo>();
-				var validCells = supportSpawnCells.Where(c => ip.CanEnterCell(w, null, c));
-
+				Locomotor locomotor = null;
 				if (pathFinder != null)
 				{
 					var locomotorName = actorRules.TraitInfoOrDefault<MobileInfo>()?.Locomotor;
-					var locomotor = locomotorName != null && locomotorsByName.TryGetValue(locomotorName, out var loc) ? loc : null;
-
-					if (locomotor != null)
-						validCells = validCells
-							.Where(c => homeLocations.Any(h => pathFinder.PathMightExistForLocomotorBlockedByImmovable(locomotor, c, h)));
+					if (locomotorName != null)
+						locomotorsByName.TryGetValue(locomotorName, out locomotor);
 				}
 
-				var validCell = validCells.RandomOrDefault(w.SharedRandom);
+				validCellsBuffer.Clear();
+				for (var i = 0; i < supportSpawnCells.Count; i++)
+				{
+					var c = supportSpawnCells[i];
+					if (!ip.CanEnterCell(w, null, c))
+						continue;
+
+					if (locomotor != null)
+					{
+						var cacheKey = (locomotor, c);
+						if (!reachabilityCache.TryGetValue(cacheKey, out var reachable))
+						{
+							reachable = false;
+							for (var h = 0; h < homeLocations.Length; h++)
+							{
+								if (pathFinder.PathMightExistForLocomotorBlockedByImmovable(locomotor, c, homeLocations[h]))
+								{
+									reachable = true;
+									break;
+								}
+							}
+
+							reachabilityCache[cacheKey] = reachable;
+						}
+
+						if (!reachable)
+							continue;
+					}
+
+					validCellsBuffer.Add(c);
+				}
+
+				var validCell = validCellsBuffer.RandomOrDefault(w.SharedRandom);
 				if (validCell == CPos.Zero)
 				{
 					Log.Write("debug", $"No cells available to spawn starting unit {actorName} for player {p}");

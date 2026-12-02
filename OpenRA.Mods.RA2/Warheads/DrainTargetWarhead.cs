@@ -38,17 +38,23 @@ namespace OpenRA.Mods.RA2.Warheads
 		[Desc("Target types identifying structures whose owner loses cash when drained.")]
 		public readonly BitSet<TargetableType> CashDrainTargetTypes = new("Refinery", "DrainCash");
 
-		[Desc("Target types identifying base defenses disabled when drained.")]
-		public readonly BitSet<TargetableType> DefenseTargetTypes = new("Defense");
+		[Desc("Target types identifying base defenses and support structures disabled when drained.")]
+		public readonly BitSet<TargetableType> DefenseTargetTypes = new("Defense", "DrainDisable");
 
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
 			var firedBy = args.SourceActor;
-			if (firedBy == null || firedBy.Disposed || target.Type != TargetType.Actor || target.Actor == null)
+			if (firedBy == null || firedBy.Disposed)
 				return;
 
-			var victim = target.Actor;
-			if (victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
+			// LaserZap impacts with Target.FromPos(...) (Terrain); fall back to args.WeaponTarget to recover the targeted structure.
+			var victim = target.Type == TargetType.Actor
+				? target.Actor
+				: (args.WeaponTarget.Type == TargetType.Actor ? args.WeaponTarget.Actor : null);
+			if (victim == null || victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
+				return;
+
+			if (target.Type == TargetType.Terrain && (victim.CenterPosition - target.CenterPosition).HorizontalLengthSquared > 4096L * 4096L)
 				return;
 
 			if (firedBy.Owner.RelationshipWith(victim.Owner) == PlayerRelationship.Ally)

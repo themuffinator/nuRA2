@@ -14,20 +14,20 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Expressions;
+using System.Reflection;
 
 namespace OpenRA.Primitives
 {
 	public class TypeDictionary : IEnumerable<object>
 	{
+		static readonly MethodInfo CreateContainerMethod = typeof(TypeDictionary)
+			.GetMethod(nameof(CreateContainerGeneric), BindingFlags.Static | BindingFlags.NonPublic);
 		static readonly ConcurrentDictionary<Type, Func<ITypeContainer>> ContainerFactories = new();
 		static readonly Func<Type, ITypeContainer> CreateTypeContainer = t =>
 			ContainerFactories.GetOrAdd(t, static type =>
-			{
-				var containerType = typeof(TypeContainer<>).MakeGenericType(type);
-				var ctor = containerType.GetConstructor(Type.EmptyTypes);
-				return Expression.Lambda<Func<ITypeContainer>>(Expression.New(ctor)).Compile();
-			})();
+				CreateContainerMethod.MakeGenericMethod(type).CreateDelegate<Func<ITypeContainer>>())();
+
+		static ITypeContainer CreateContainerGeneric<T>() => new TypeContainer<T>();
 
 		static readonly ConcurrentDictionary<Type, Type[]> HierarchyCache = new();
 

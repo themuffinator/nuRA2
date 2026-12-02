@@ -71,6 +71,8 @@ namespace OpenRA.Graphics
 
 		public IEnumerable<string> Images => images.Keys;
 
+		public bool HasImage(string image) => !string.IsNullOrEmpty(image) && images.ContainsKey(image);
+
 		public bool HasSequence(string image, string sequence)
 		{
 			if (!images.TryGetValue(image, out var sequences))

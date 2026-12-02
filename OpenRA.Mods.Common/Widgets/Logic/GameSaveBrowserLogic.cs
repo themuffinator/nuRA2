@@ -340,20 +340,25 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void Rename(string oldName, string newName)
 		{
-			var oldPath = Path.Combine(baseSavePath, oldName + ".orasav");
+			var oldPath = selectedPath != null && Path.GetFileNameWithoutExtension(selectedPath) == oldName
+				? selectedPath
+				: Path.Combine(baseSavePath, oldName + ".orasav");
+			var dir = Path.GetDirectoryName(oldPath) ?? baseSavePath;
 
 			var uniqueName = newName;
 			var attempt = 1;
-			while (File.Exists(Path.Combine(baseSavePath, uniqueName + ".orasav")))
+			while (File.Exists(Path.Combine(dir, uniqueName + ".orasav")))
 				uniqueName = newName + $" ({attempt++})";
 
-			var newPath = Path.Combine(baseSavePath, uniqueName + ".orasav");
+			var newPath = Path.Combine(dir, uniqueName + ".orasav");
 
 			try
 			{
 				File.Move(oldPath, newPath);
 
-				games[games.IndexOf(oldPath)] = newPath;
+				var oldIndex = games.IndexOf(oldPath);
+				if (oldIndex >= 0)
+					games[oldIndex] = newPath;
 				foreach (var c in gameList.Children)
 				{
 					if (c is not ScrollItemWidget item || item.ItemKey != oldPath)
@@ -390,10 +395,11 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				Select(null);
 
 			var item = gameList.Children
-				.Select(c => c as ScrollItemWidget)
+				.OfType<ScrollItemWidget>()
 				.FirstOrDefault(c => c.ItemKey == savePath);
 
-			gameList.RemoveChild(item);
+			if (item != null)
+				gameList.RemoveChild(item);
 			games.Remove(savePath);
 		}
 

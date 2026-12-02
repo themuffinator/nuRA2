@@ -205,6 +205,10 @@ namespace OpenRA.Mods.Common.Orders
 						return new UnitOrderResult(self, o.Order, o.Trait, cursor, target);
 				}
 
+				// If we already checked the terrain cell target, don't scan all orders a second time
+				if (target.Type == TargetType.Terrain)
+					break;
+
 				// No valid orders, so check for orders against the cell
 				target = Target.FromCell(self.World, xy);
 			}

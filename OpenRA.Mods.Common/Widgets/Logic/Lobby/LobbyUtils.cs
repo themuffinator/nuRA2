@@ -513,7 +513,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		{
 			var checkBox = parent.Get<CheckboxWidget>("TOGGLE_SPECTATORS");
 			checkBox.IsChecked = () => orderManager.LobbyInfo.GlobalSettings.AllowSpectators;
-			checkBox.IsVisible = () => orderManager.LocalClient.IsAdmin && !skirmishMode;
+			checkBox.IsVisible = () => (orderManager.LocalClient?.IsAdmin ?? false) && !skirmishMode;
 			checkBox.IsDisabled = () => false;
 
 			void OkPressed()
@@ -522,7 +522,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				orderManager.IssueOrders(
 					orderManager.LobbyInfo.Clients.Where(
 						c => c.IsObserver && !c.IsAdmin).Select(
-							client => Order.Command($"kick {client.Index} {client.Name}")).ToArray());
+							client => Order.Command($"kick {client.Index} false")).ToArray());
 
 				after();
 			}
@@ -531,7 +531,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			{
 				before();
 
-				var spectatorCount = orderManager.LobbyInfo.Clients.Count(c => c.IsObserver);
+				var spectatorCount = orderManager.LobbyInfo.Clients.Count(c => c.IsObserver && !c.IsAdmin);
 				if (spectatorCount > 0)
 				{
 					Game.LoadWidget(null, "KICK_SPECTATORS_DIALOG", lobby.Get("TOP_PANELS_ROOT"), new WidgetArgs
@@ -578,10 +578,11 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			Dictionary<string, LobbyFaction> factions)
 		{
 			var dropdown = parent.Get<DropDownButtonWidget>("FACTION");
-			dropdown.IsDisabled = () => s.LockFaction || orderManager.LocalClient.IsReady;
+			dropdown.IsDisabled = () => s.LockFaction || (orderManager.LocalClient?.IsReady ?? true);
 			dropdown.OnMouseDown = _ => ShowFactionDropDown(dropdown, c, orderManager, factions);
 
-			var description = factions[c.Faction].Description != null ? FluentProvider.GetMessage(factions[c.Faction].Description) : null;
+			var description = factions.TryGetValue(c.Faction, out var lobbyFaction) && lobbyFaction.Description != null
+				? FluentProvider.GetMessage(lobbyFaction.Description) : null;
 			var (text, desc) = SplitOnFirstToken(description);
 			dropdown.GetTooltipText = () => text;
 			dropdown.GetTooltipDesc = () => desc;
@@ -594,7 +595,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var factionName = parent.Get<LabelWidget>("FACTIONNAME");
 			var font = Game.Renderer.Fonts[factionName.Font];
 			var truncated = new CachedTransform<string, string>(clientFaction =>
-				WidgetUtils.TruncateText(FluentProvider.GetMessage(factions[clientFaction].Name), factionName.Bounds.Width, font));
+			{
+				var label = factions.TryGetValue(clientFaction, out var lf) ? FluentProvider.GetMessage(lf.Name) : clientFaction ?? string.Empty;
+				return WidgetUtils.TruncateText(label, factionName.Bounds.Width, font);
+			});
 			factionName.GetText = () => truncated.Update(c.Faction);
 
 			var factionFlag = parent.Get<ImageWidget>("FACTIONFLAG");

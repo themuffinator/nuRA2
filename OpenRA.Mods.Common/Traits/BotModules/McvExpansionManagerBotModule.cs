@@ -601,11 +601,22 @@ namespace OpenRA.Mods.Common.Traits
 			var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
 			if (unitBuilder == null)
 				return;
-			var mcvType = Info.McvTypes.Random(world.LocalRandom);
 
-			// Make sure we only request one MCV at a time.
-			if (unitBuilder.RequestedProductionCount(bot, mcvType) <= 0)
-				unitBuilder.RequestUnitProduction(bot, mcvType);
+			// Make sure we only request one MCV at a time across all faction MCV types.
+			foreach (var mt in Info.McvTypes)
+				if (unitBuilder.RequestedProductionCount(bot, mt) > 0)
+					return;
+
+			var buildableMcvTypes = AIUtils.FindQueuesByCategory(player)
+				.SelectMany(g => g)
+				.SelectMany(q => q.BuildableItems())
+				.Select(a => a.Name)
+				.Where(Info.McvTypes.Contains)
+				.Distinct()
+				.ToArray();
+
+			if (buildableMcvTypes.Length > 0)
+				unitBuilder.RequestUnitProduction(bot, buildableMcvTypes.Random(world.LocalRandom));
 		}
 
 		void DeployMcvs(IBot bot, bool chooseLocation)
@@ -645,8 +656,11 @@ namespace OpenRA.Mods.Common.Traits
 			if (conyardslist.Count > 1 || undeployEvenNoBase)
 			{
 				// We don't want to interrupt refinery production, otherwise it may cause a dead loop of deploy/undeploy.
-				var movableMCV = conyardslist.FirstOrDefault(a => !a.TraitsImplementing<ProductionQueue>()
-				.Any(t => t.Enabled && t.AllQueued().Any(q => resourceMapModule.Info.RefineryTypes.Contains(q.Item))));
+				var refineryTypes = resourceMapModule?.Info.RefineryTypes;
+				var movableMCV = refineryTypes != null
+					? conyardslist.FirstOrDefault(a => !a.TraitsImplementing<ProductionQueue>()
+						.Any(t => t.Enabled && t.AllQueued().Any(q => refineryTypes.Contains(q.Item))))
+					: conyardslist[0];
 
 				if (movableMCV != null)
 					bot.QueueOrder(new Order("DeployTransform", movableMCV, true));
@@ -772,7 +786,7 @@ namespace OpenRA.Mods.Common.Traits
 						if (world.CanPlaceBuilding(cell + offset, transformIntoInfo, transformIntoBuildingInfo, mcv))
 						{
 							if (mobile != null && !pathfinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, source, cell))
-								return null;
+								continue;
 
 							return (!bestcell.HasValue) || (cell - target).LengthSquared < (bestcell.Value - target).LengthSquared ? cell : bestcell;
 						}
@@ -825,6 +839,8 @@ namespace OpenRA.Mods.Common.Traits
 			moveConyardInterval = 20; // allow some order latency
 			allowfallback = fallback;
 			this.undeployEvenNoBase = undeployEvenNoBase;
+			if (mustUndeploy != null)
+				mustUndeployCoyard = mustUndeploy;
 		}
 	}
 }

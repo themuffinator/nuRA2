@@ -73,23 +73,16 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLErrorAlways();
 		}
 
-		readonly int[] cv = new int[4];
+		(int X, int Y, int Width, int Height) previousViewport;
 		public void Bind()
 		{
 			VerifyThreadAffinity();
 
-			// Cache viewport rect to restore when unbinding without allocating a new array each bind
-			unsafe
-			{
-				fixed (int* ptr = cv)
-					OpenGL.glGetIntegervPtr(OpenGL.GL_VIEWPORT, (IntPtr)ptr);
-			}
-
-			OpenGL.CheckGLError();
+			previousViewport = OpenGL.GetViewport();
 
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, framebuffer);
 			OpenGL.CheckGLError();
-			OpenGL.glViewport(0, 0, size.Width, size.Height);
+			OpenGL.SetViewport(0, 0, size.Width, size.Height);
 			OpenGL.CheckGLError();
 			OpenGL.glDepthMask(1);
 			OpenGL.CheckGLError();
@@ -107,7 +100,7 @@ namespace OpenRA.Platforms.Default
 			VerifyThreadAffinity();
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, 0);
 			OpenGL.CheckGLError();
-			OpenGL.glViewport(cv[0], cv[1], cv[2], cv[3]);
+			OpenGL.SetViewport(previousViewport.X, previousViewport.Y, previousViewport.Width, previousViewport.Height);
 			OpenGL.CheckGLError();
 		}
 

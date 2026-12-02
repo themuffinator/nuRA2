@@ -619,6 +619,146 @@ namespace OpenRA.Test
 			return sim.World.SyncHash();
 		}
 
+		[TestCase(TestName = "Round 4 YR parity & trait fixes: warfactory prereq, bsub/yayard/yarefn/schp/bpln, LaserZap warheads, Garrisonable, AttackGarrison")]
+		public void Round4YRRulesAndGameplayFixes()
+		{
+			// 1. gaweap & naweap provide warfactory prerequisite (fixes tnkd, ttnk, dtruck buildability).
+			foreach (var factory in new[] { "gaweap", "naweap", "yaweap" })
+			{
+				var prereqs = yrRules.Actors[factory].TraitInfos<ProvidesPrerequisiteInfo>()
+					.Select(p => p.Prerequisite)
+					.ToArray();
+				Assert.That(prereqs, Does.Contain("warfactory"), $"{factory} must provide the `warfactory` prerequisite.");
+			}
+
+			// 2. DrainDisable + disk-disabled on garobo/naindp, SpyInfiltrate on yarefn.
+			foreach (var drained in new[] { "garobo", "naindp" })
+			{
+				Assert.That(
+					yrRules.Actors[drained].TraitInfos<ExternalConditionInfo>().Any(e => e.Condition == "disk-disabled"),
+					Is.True,
+					$"{drained} must define ExternalCondition for `disk-disabled`.");
+				var targetTypes = yrRules.Actors[drained].TraitInfos<TargetableInfo>()
+					.SelectMany(t => t.TargetTypes)
+					.ToArray();
+				Assert.That(targetTypes, Does.Contain("DrainDisable"), $"{drained} must include DrainDisable target type.");
+			}
+
+			Assert.That(
+				yrRules.Actors["yarefn"].HasTraitInfo<InfiltrateForCashInfo>(),
+				Is.True,
+				"yarefn (Yuri Slave Miner refinery) must support Spy cash infiltration.");
+
+			// 3. yayard repairs ships & has WaterStructure; ^Ship includes yayard in RepairableNear.
+			Assert.That(yrRules.Actors["yayard"].HasTraitInfo<RepairsUnitsInfo>(), Is.True);
+			var yayardTargets = yrRules.Actors["yayard"].TraitInfos<TargetableInfo>()
+				.SelectMany(t => t.TargetTypes)
+				.ToArray();
+			Assert.That(yayardTargets, Does.Contain("WaterStructure"));
+			var bsubRepair = yrRules.Actors["bsub"].TraitInfoOrDefault<RepairableNearInfo>();
+			Assert.That(bsubRepair, Is.Not.Null);
+			Assert.That(bsubRepair.RepairActors, Does.Contain("yayard"));
+
+			// 4. Boomer sub has Cloak (underwater) + Targetable@underwater + DetectCloaked.
+			var bsubCloak = yrRules.Actors["bsub"].TraitInfoOrDefault<CloakInfo>();
+			Assert.That(bsubCloak, Is.Not.Null);
+			Assert.That(bsubCloak.CloakedCondition, Is.EqualTo("underwater"));
+			Assert.That(yrRules.Actors["bsub"].HasTraitInfo<DetectCloakedInfo>(), Is.True);
+			Assert.That(
+				yrRules.Actors["bsub"].TraitInfos<TargetableInfo>().Any(t => t.TargetTypes.Contains("Underwater")),
+				Is.True);
+
+			// 5. Boris MiG has 2-shot AmmoPool, Siege Chopper lands before deploy, Mastermind shows 3 MC pips.
+			var bplnAmmo = yrRules.Actors["bpln"].TraitInfoOrDefault<AmmoPoolInfo>();
+			Assert.That(bplnAmmo, Is.Not.Null);
+			Assert.That(bplnAmmo.Ammo, Is.EqualTo(2));
+
+			var schpDeploy = yrRules.Actors["schp"].TraitInfoOrDefault<GrantConditionOnDeployInfo>();
+			Assert.That(schpDeploy, Is.Not.Null);
+			Assert.That(schpDeploy.LandBeforeDeploy, Is.True);
+
+			var mindPips = yrRules.Actors["mind"].TraitInfoOrDefault<WithMindControllerPipsDecorationInfo>();
+			Assert.That(mindPips, Is.Not.Null);
+			Assert.That(mindPips.PipCount, Is.EqualTo(3));
+
+			// 6. Headless runtime checks for LaserZap warheads, MindControllable same-tick revoke, Garrisonable capture, AttackGarrison tick.
+			using var sim = new YRHeadlessSim(yrModData, yrMapTemplateDir);
+
+			// 6a. MagnetronPullWarhead & DrainTargetWarhead must work when invoked via LaserZap (Target.FromPos + WeaponTarget).
+			var mag = sim.Spawn("tele", sim.Yuri, sim.Cell(8, 8));
+			var victimTank = sim.Spawn("mtnk", sim.Allies, sim.Cell(11, 8));
+			var magWeapon = sim.World.Map.Rules.Weapons["magneticbeam"];
+			var initialTankPos = victimTank.CenterPosition;
+			magWeapon.Impact(Target.FromPos(victimTank.CenterPosition), new WarheadArgs
+			{
+				Weapon = magWeapon,
+				Source = mag.CenterPosition,
+				SourceActor = mag,
+				WeaponTarget = Target.FromActor(victimTank),
+				ImpactPosition = victimTank.CenterPosition,
+			});
+			sim.Tick(4);
+			Assert.That(victimTank.CenterPosition, Is.Not.EqualTo(initialTankPos),
+				"MagnetronPullWarhead must resolve Target.FromPos via args.WeaponTarget just like LaserZap emits.");
+
+			var disk = sim.Spawn("disk", sim.Yuri, sim.Cell(16, 16));
+			var refinery = sim.Spawn("garefn", sim.Allies, sim.Cell(18, 16));
+			var alliesCash = sim.Allies.PlayerActor.Trait<PlayerResources>();
+			var yuriCash = sim.Yuri.PlayerActor.Trait<PlayerResources>();
+			alliesCash.ChangeCash(1000);
+			var yuriCashBefore = yuriCash.Cash;
+			var drainWeapon = sim.World.Map.Rules.Weapons["diskdrain"];
+			drainWeapon.Impact(Target.FromPos(refinery.CenterPosition), new WarheadArgs
+			{
+				Weapon = drainWeapon,
+				Source = disk.CenterPosition,
+				SourceActor = disk,
+				WeaponTarget = Target.FromActor(refinery),
+				ImpactPosition = refinery.CenterPosition,
+			});
+			sim.Tick(2);
+			Assert.That(yuriCash.Cash, Is.GreaterThan(yuriCashBefore),
+				"DrainTargetWarhead must resolve Target.FromPos via args.WeaponTarget so Floating Disc LaserZap drains cash.");
+
+			// 6b. MindControllable same-tick capture + revoke must cleanly restore original owner.
+			var mcTarget = sim.Spawn("mtnk", sim.Allies, sim.Cell(4, 22));
+			var yuriCtrl = sim.Spawn("yuri", sim.Yuri, sim.Cell(24, 4));
+			var mc = mcTarget.Trait<MindControllable>();
+			mc.LinkMaster(mcTarget, yuriCtrl);
+			mc.RevokeMindControl(mcTarget);
+			sim.Tick(2);
+			Assert.That(mcTarget.Owner, Is.EqualTo(sim.Allies),
+				"Same-tick MindControllable capture + revoke must leave the actor owned by its original owner.");
+			Assert.That(mc.Master, Is.Null);
+
+			// 6c. Captured Soviet Battle Bunker must keep captor's ownership after occupants evacuate.
+			var bunker = sim.Spawn("nabnkr", sim.Soviets, sim.Cell(10, 18));
+			var garrison = bunker.Trait<Garrisonable>();
+			bunker.ChangeOwner(sim.Allies);
+			sim.Tick(1);
+			var gi = sim.Spawn("e1", sim.Allies, sim.Cell(12, 18));
+			Assert.That(garrison.Enter(gi), Is.True);
+			sim.Tick(1);
+			garrison.Evacuate();
+			sim.Tick(2);
+			Assert.That(bunker.Owner, Is.EqualTo(sim.Allies),
+				"Captured non-neutral Garrisonable bunker must retain captor ownership after evacuation.");
+
+			// 6d. AttackGarrison must not double-tick occupant armaments (FireDelay decrements by 1 per tick, not 2).
+			var giArm = gi.TraitsImplementing<Armament>().First(a => a.Info.Name == "garrison");
+			var fireDelayField = typeof(Armament).GetProperty("FireDelay", BindingFlags.Instance | BindingFlags.Public);
+			Assert.That(garrison.Enter(gi), Is.True);
+			sim.Tick(1);
+			var setFireDelay = fireDelayField.GetSetMethod(true);
+			if (setFireDelay != null)
+			{
+				setFireDelay.Invoke(giArm, [10]);
+				sim.Tick(1);
+				Assert.That((int)fireDelayField.GetValue(giArm), Is.EqualTo(9),
+					"Garrisoned occupant armament FireDelay must decrement once per tick (not double-ticked by AttackGarrison).");
+			}
+		}
+
 		sealed class YRHeadlessSim : IDisposable
 		{
 			const string HeadlessPlayersYaml = @"
@@ -718,7 +858,7 @@ PlayerReference@Multi2:
 					"world", "player", "mpspawn",
 					"amcv", "smcv", "gacnst", "nacnst", "yacnst",
 					"gapowr", "napowr", "yapowr", "garefn", "narefn", "yarefn",
-					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap",
+					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap", "nabnkr",
 					"gatech", "natech", "yatech", "yagrnd", "yagntc", "yappet",
 					"caslab", "camach", "capowr",
 					"e1", "e2", "init", "brute", "virus", "viruscloud", "yuri", "slav",

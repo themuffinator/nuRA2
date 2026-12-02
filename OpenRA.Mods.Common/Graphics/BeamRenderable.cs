@@ -43,6 +43,11 @@ namespace OpenRA.Mods.Common.Graphics
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr) { return this; }
 		public void Render(WorldRenderer wr)
 		{
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && color.A < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && color.A >= 253))
+				return;
+
 			var vecLength = length.Length;
 			if (vecLength == 0)
 				return;

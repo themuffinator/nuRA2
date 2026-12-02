@@ -12,6 +12,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using OpenRA.Mods.Common.MapGenerator;
+using OpenRA.Primitives;
 
 namespace OpenRA.Mods.Common.Terrain
 {
@@ -80,21 +81,60 @@ namespace OpenRA.Mods.Common.Terrain
 
 		protected virtual TerrainTileInfo LoadTileInfo(ITerrainInfo terrainInfo, MiniYaml my)
 		{
-			var tile = new TerrainTileInfo();
-			FieldLoader.Load(tile, my);
+			var terrainType = terrainInfo.GetTerrainIndex(my.Value);
+			var overrideColor = terrainInfo.TerrainTypes[terrainType].Color;
+			byte height = 0;
+			byte rampType = 0;
+			var minColor = overrideColor;
+			var maxColor = overrideColor;
+			var riser = TerrainTileInfo.DefaultRiser;
 
-			// Terrain type must be converted from a string to an index
-			tile.GetType().GetField(nameof(tile.TerrainType)).SetValue(tile, terrainInfo.GetTerrainIndex(my.Value));
+			foreach (var node in my.Nodes)
+			{
+				switch (node.Key)
+				{
+					case nameof(TerrainTileInfo.Height):
+						height = FieldLoader.GetValue<byte>(node.Key, node.Value.Value);
+						break;
+					case nameof(TerrainTileInfo.RampType):
+						rampType = FieldLoader.GetValue<byte>(node.Key, node.Value.Value);
+						break;
+					case nameof(TerrainTileInfo.MinColor):
+					{
+						var c = FieldLoader.GetValue<Color>(node.Key, node.Value.Value);
+						if (c != default)
+							minColor = c;
+						break;
+					}
 
-			// Fall back to the terrain-type color if necessary
-			var overrideColor = terrainInfo.TerrainTypes[tile.TerrainType].Color;
-			if (tile.MinColor == default)
-				tile.GetType().GetField(nameof(tile.MinColor)).SetValue(tile, overrideColor);
+					case nameof(TerrainTileInfo.MaxColor):
+					{
+						var c = FieldLoader.GetValue<Color>(node.Key, node.Value.Value);
+						if (c != default)
+							maxColor = c;
+						break;
+					}
 
-			if (tile.MaxColor == default)
-				tile.GetType().GetField(nameof(tile.MaxColor)).SetValue(tile, overrideColor);
+					case nameof(TerrainTileInfo.Riser):
+						riser = new Riser(node.Value);
+						break;
+					default:
+					{
+						// Fallback to FieldLoader for custom/unexpected fields so validation errors remain identical.
+						var fallback = new TerrainTileInfo();
+						FieldLoader.Load(fallback, my);
+						return new TerrainTileInfo(
+							terrainType,
+							fallback.Height,
+							fallback.RampType,
+							fallback.MinColor == default ? overrideColor : fallback.MinColor,
+							fallback.MaxColor == default ? overrideColor : fallback.MaxColor,
+							fallback.Riser);
+					}
+				}
+			}
 
-			return tile;
+			return new TerrainTileInfo(terrainType, height, rampType, minColor, maxColor, riser);
 		}
 
 		public TerrainTileInfo this[int index] => tileInfo[index];

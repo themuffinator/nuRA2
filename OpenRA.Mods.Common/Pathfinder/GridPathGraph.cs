@@ -21,21 +21,33 @@ namespace OpenRA.Mods.Common.Pathfinder
 	/// </summary>
 	sealed class GridPathGraph : DensePathGraph
 	{
-		readonly CellInfo[] infos;
+		readonly CellInfo[][] infosByLayer;
 		readonly Grid grid;
 
 		public GridPathGraph(Locomotor locomotor, Actor actor, World world, BlockedByActor check,
 			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias, bool inReverse, Grid grid)
 			: base(locomotor, actor, world, check, customCost, ignoreActor, laneBias, inReverse)
 		{
-			infos = new CellInfo[grid.Width * grid.Height];
 			this.grid = grid;
+			infosByLayer = new CellInfo[CustomMovementLayers.Length][];
+			var cellCount = grid.Width * grid.Height;
+			if (grid.SingleLayer)
+			{
+				if (grid.TopLeft.Layer < infosByLayer.Length)
+					infosByLayer[grid.TopLeft.Layer] = new CellInfo[cellCount];
+			}
+			else
+			{
+				infosByLayer[0] = new CellInfo[cellCount];
+				foreach (var cml in locomotor.EnabledCustomMovementLayers)
+					infosByLayer[cml.Index] = new CellInfo[cellCount];
+			}
 		}
 
 		protected override bool IsValidNeighbor(CPos neighbor)
 		{
-			// Enforce that we only search within the grid bounds.
-			return grid.Contains(neighbor);
+			// Enforce that we only search within the grid bounds and map bounds.
+			return grid.Contains(neighbor) && World.Map.Contains(neighbor);
 		}
 
 		int InfoIndex(CPos pos)
@@ -47,8 +59,17 @@ namespace OpenRA.Mods.Common.Pathfinder
 
 		public override CellInfo this[CPos pos]
 		{
-			get => infos[InfoIndex(pos)];
-			set => infos[InfoIndex(pos)] = value;
+			get
+			{
+				var layer = pos.Layer < infosByLayer.Length ? infosByLayer[pos.Layer] : null;
+				return layer != null ? layer[InfoIndex(pos)] : default;
+			}
+
+			set
+			{
+				var layer = infosByLayer[pos.Layer] ??= new CellInfo[grid.Width * grid.Height];
+				layer[InfoIndex(pos)] = value;
+			}
 		}
 	}
 }

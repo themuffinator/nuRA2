@@ -110,15 +110,17 @@ namespace OpenRA.Mods.Common.Traits
 						n.SegmentRemoved(parent, self);
 
 			if (info.SegmentsRequireNode && segments != null)
-				foreach (var s in segments)
-					s.Dispose();
+				foreach (var s in segments.ToArray())
+					if (!s.Disposed)
+						s.Dispose();
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
 			if (info.SegmentsRequireNode && segments != null)
-				foreach (var s in segments)
-					s.Kill(e.Attacker);
+				foreach (var s in segments.ToArray())
+					if (!s.IsDead && !s.Disposed)
+						s.Kill(e.Attacker);
 		}
 	}
 }

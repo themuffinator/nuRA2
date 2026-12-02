@@ -141,6 +141,9 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
+			if (firstSprite == null)
+				return;
+
 			var sheet = firstSprite.Sheet;
 			var blendMode = firstSprite.BlendMode;
 			var emptySprite = new Sprite(sheet, Rectangle.Empty, TextureChannel.Alpha);
@@ -152,19 +155,19 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var kv in Info.InitialSmudges)
 			{
 				var s = kv.Value;
-				if (!smudges.ContainsKey(s.Type))
+				if (!smudges.TryGetValue(s.Type, out var seq) || seq.Length == 0)
 					continue;
 
-				var seq = smudges[s.Type];
+				var depth = s.Depth.Clamp(0, seq.Length - 1);
 				var smudge = new Smudge
 				{
 					Type = s.Type,
-					Depth = s.Depth,
+					Depth = depth,
 					Sequence = seq
 				};
 
 				tiles.Add(kv.Key, smudge);
-				render.Update(kv.Key, seq, paletteReference, s.Depth);
+				render.Update(kv.Key, seq, paletteReference, depth);
 			}
 		}
 
@@ -173,7 +176,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (!world.Map.Contains(loc))
 				return;
 
-			if (hasSmoke && Game.CosmeticRandom.Next(0, 100) <= Info.SmokeChance)
+			if (hasSmoke && Info.SmokeChance > 0 && Game.CosmeticRandom.Next(0, 100) < Info.SmokeChance)
 			{
 				var position = world.Map.CenterOfCell(loc);
 				var maxOffsetDistance = Info.MaxSmokeOffsetDistance.Length;
@@ -187,18 +190,22 @@ namespace OpenRA.Mods.Common.Traits
 					position, w, Info.SmokeImage, Info.SmokeSequences.Random(Game.CosmeticRandom), Info.SmokePalette)));
 			}
 
+			if (smudgeTypes.Length == 0)
+				return;
+
 			// A null Sequence indicates a deleted smudge.
-			if ((!dirty.TryGetValue(loc, out var existingDirty) || existingDirty.Sequence == null) && !tiles.ContainsKey(loc))
+			var hasDirty = dirty.TryGetValue(loc, out var existingDirty);
+			var hasDeletedDirty = hasDirty && existingDirty.Sequence == null;
+			if (hasDeletedDirty || (!hasDirty && !tiles.ContainsKey(loc)))
 			{
-				// No smudge; create a new one
+				// No smudge (or previous smudge was deleted); create a new one
 				var st = smudgeTypes[Game.CosmeticRandom.Next(smudgeTypes.Length)];
 				dirty[loc] = new Smudge { Type = st, Depth = 0, Sequence = smudges[st] };
 			}
 			else
 			{
 				// Existing smudge; make it deeper
-				// A null Sequence indicates a deleted smudge.
-				var tile = existingDirty.Sequence != null ? existingDirty : tiles[loc];
+				var tile = hasDirty ? existingDirty : tiles[loc];
 				var maxDepth = smudges[tile.Type].Length;
 				if (tile.Depth < maxDepth - 1)
 					tile.Depth++;
@@ -248,13 +255,13 @@ namespace OpenRA.Mods.Common.Traits
 					if (kv.Value.Sequence == null)
 					{
 						tiles.Remove(kv.Key);
-						render.Clear(kv.Key);
+						render?.Clear(kv.Key);
 					}
 					else
 					{
 						var smudge = kv.Value;
 						tiles[kv.Key] = smudge;
-						render.Update(kv.Key, smudge.Sequence, paletteReference, smudge.Depth);
+						render?.Update(kv.Key, smudge.Sequence, paletteReference, smudge.Depth);
 					}
 
 					removeBuffer.Add(kv.Key);
@@ -267,7 +274,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IRenderOverlay.Render(WorldRenderer wr)
 		{
-			render.Draw(wr.Viewport);
+			render?.Draw(wr.Viewport);
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)

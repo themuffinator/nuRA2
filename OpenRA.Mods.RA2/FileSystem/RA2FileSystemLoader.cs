@@ -113,10 +113,10 @@ namespace OpenRA.Mods.RA2.FileSystem
 
 				foreach (var kv in ContentPackages)
 				{
+					var optional = kv.Key.StartsWith('~');
 					try
 					{
 						var mountName = kv.Key;
-						var optional = mountName.StartsWith('~');
 						var bareName = optional ? mountName[1..] : mountName;
 						if (!bareName.Contains('|') && !bareName.Contains('/') && !bareName.Contains('\\'))
 						{
@@ -130,7 +130,8 @@ namespace OpenRA.Mods.RA2.FileSystem
 					catch (Exception ex)
 					{
 						Log.Write("debug", $"nuRA2 failed to mount content package '{kv.Key}': {ex.Message}");
-						IsContentAvailable = false;
+						if (!optional)
+							IsContentAvailable = false;
 					}
 				}
 			}

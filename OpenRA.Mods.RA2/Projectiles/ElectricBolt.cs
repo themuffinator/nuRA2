@@ -105,8 +105,9 @@ namespace OpenRA.Mods.RA2.Projectiles
 			lastLaunchFacing = args.Facing;
 			random = args.SourceActor.World.LocalRandom;
 
-			hasLaunchEffect = !string.IsNullOrEmpty(info.LaunchEffectImage)
+			hasLaunchEffect = Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.LaunchEffectSequence)
+				&& args.SourceActor.World.Map.Sequences.HasImage(info.LaunchEffectImage)
 				&& args.SourceActor.World.Map.Sequences.HasSequence(info.LaunchEffectImage, info.LaunchEffectSequence);
 
 			var direction = args.PassiveTarget - args.Source;
@@ -161,7 +162,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 		void UpdateDistortion()
 		{
-			if (info.Distortion <= 0)
+			if (info.Distortion <= 0 || Game.Renderer == null)
 				return;
 
 			foreach (var (_, basePoints, renderPoints) in zaps)
@@ -201,8 +202,12 @@ namespace OpenRA.Mods.RA2.Projectiles
 					return lastLaunchFacing;
 				}
 
-				world.AddFrameEndTask(w => w.Add(new SpriteEffect(SafeSource, SafeFacing, w,
-					info.LaunchEffectImage, info.LaunchEffectSequence, info.LaunchEffectPalette)));
+				world.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(SafeSource, SafeFacing, w,
+							info.LaunchEffectImage, info.LaunchEffectSequence, info.LaunchEffectPalette));
+				});
 			}
 
 			if (ticks == 0)

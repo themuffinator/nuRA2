@@ -143,7 +143,6 @@ namespace OpenRA.Server
 
 		readonly int randomSeed;
 		readonly List<TcpListener> listeners = [];
-		readonly List<Connection> broadcastScratch = [];
 		readonly TypeDictionary serverTraits = [];
 		readonly PlayerDatabase playerDatabase;
 
@@ -341,14 +340,18 @@ namespace OpenRA.Server
 
 							if (hasPendingConnection)
 							{
+								Socket accepted = null;
 								try
 								{
-									events.Add(new ConnectionConnectEvent(listener.AcceptSocket()));
+									accepted = listener.AcceptSocket();
+									if (!TryEnqueueEvent(new ConnectionConnectEvent(accepted)))
+										accepted.Dispose();
 								}
 								catch (Exception)
 								{
 									// Ignore the exception that may be generated if the connection
 									// drops while we are trying to connect
+									accepted?.Dispose();
 								}
 							}
 						}
@@ -534,17 +537,19 @@ namespace OpenRA.Server
 			return nextPlayerIndex++;
 		}
 
-		void TryEnqueueEvent(IServerEvent e)
+		bool TryEnqueueEvent(IServerEvent e)
 		{
 			if (State == ServerState.ShuttingDown)
-				return;
+				return false;
 
 			try
 			{
 				events.Add(e);
+				return true;
 			}
 			catch (Exception ex) when (ex is ObjectDisposedException || ex is InvalidOperationException)
 			{
+				return false;
 			}
 		}
 
@@ -837,7 +842,7 @@ namespace OpenRA.Server
 							Log.Write("server", ex.ToString());
 						}
 
-						events.Add(new CallbackEvent(() =>
+						TryEnqueueEvent(new CallbackEvent(() =>
 						{
 							if (!Conns.Contains(newConn) || newConn.Validated)
 								return;
@@ -1049,16 +1054,27 @@ namespace OpenRA.Server
 		{
 			var from = conn.PlayerIndex;
 			var frameData = CreateFrame(from, frame, data);
-			broadcastScratch.Clear();
-			broadcastScratch.AddRange(Conns);
-			for (var i = 0; i < broadcastScratch.Count; i++)
+			var count = Conns.Count;
+			if (count > 0)
 			{
-				var c = broadcastScratch[i];
-				if (c != conn && c.Validated)
-					DispatchFrameToClient(c, from, frameData);
+				var snapshot = System.Buffers.ArrayPool<Connection>.Shared.Rent(count);
+				try
+				{
+					Conns.CopyTo(snapshot, 0);
+					for (var i = 0; i < count; i++)
+					{
+						var c = snapshot[i];
+						if (c != conn && c.Validated)
+							DispatchFrameToClient(c, from, frameData);
+					}
+				}
+				finally
+				{
+					Array.Clear(snapshot, 0, count);
+					System.Buffers.ArrayPool<Connection>.Shared.Return(snapshot);
+				}
 			}
 
-			broadcastScratch.Clear();
 			RecordOrder(frame, data, from);
 		}
 
@@ -1084,16 +1100,27 @@ namespace OpenRA.Server
 		{
 			const int From = 0;
 			var frameData = CreateFrame(From, frame, data);
-			broadcastScratch.Clear();
-			broadcastScratch.AddRange(Conns);
-			for (var i = 0; i < broadcastScratch.Count; i++)
+			var count = Conns.Count;
+			if (count > 0)
 			{
-				var c = broadcastScratch[i];
-				if (c.Validated)
-					DispatchFrameToClient(c, From, frameData);
+				var snapshot = System.Buffers.ArrayPool<Connection>.Shared.Rent(count);
+				try
+				{
+					Conns.CopyTo(snapshot, 0);
+					for (var i = 0; i < count; i++)
+					{
+						var c = snapshot[i];
+						if (c.Validated)
+							DispatchFrameToClient(c, From, frameData);
+					}
+				}
+				finally
+				{
+					Array.Clear(snapshot, 0, count);
+					System.Buffers.ArrayPool<Connection>.Shared.Return(snapshot);
+				}
 			}
 
-			broadcastScratch.Clear();
 			RecordOrder(frame, data, From);
 		}
 

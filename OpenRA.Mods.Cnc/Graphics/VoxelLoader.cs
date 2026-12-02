@@ -330,7 +330,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			{
 				// Sheet overflow - allocate a new sheet and try once more
 				Log.Write("debug", "Voxel sheet overflow! Generating new sheet");
-				sheetBuilder.Current.ReleaseBuffer();
+				sheetBuilder.Current?.ReleaseBuffer();
 				sheetBuilder = CreateSheetBuilder();
 				v = GenerateSlicePlanes(l);
 			}

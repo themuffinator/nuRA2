@@ -47,7 +47,7 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var mobile = self.TraitOrDefault<Mobile>();
-			if (mobile != null && self.World.SharedRandom.Next(100) <= Info.WarnProbability)
+			if (mobile != null && Info.WarnProbability > 0 && self.World.SharedRandom.Next(100) < Info.WarnProbability)
 			{
 				if (self.CurrentActivity != null && self.CurrentActivity.ActivitiesImplementing<Nudge>(false).Any())
 					return;
@@ -102,12 +102,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void TraitEnabled(Actor self)
 		{
-			self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
+			if (self.IsInWorld && self.OccupiesSpace != null)
+				self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
 		}
 
 		protected override void TraitDisabled(Actor self)
 		{
-			self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
+			if (self.IsInWorld && self.OccupiesSpace != null)
+				self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
 		}
 	}
 }

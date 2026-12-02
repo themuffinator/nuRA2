@@ -607,6 +607,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				Game.LobbyInfoChanged -= UpdatePlayerList;
 				Game.LobbyInfoChanged -= UpdateDiscordStatus;
 				Game.LobbyInfoChanged -= UpdateSpawnOccupants;
+				Game.LobbyInfoChanged -= UpdateOptions;
 				Game.BeforeGameStart -= OnGameStart;
 				Game.ConnectionStateChanged -= ConnectionStateChanged;
 			}
@@ -655,7 +656,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void INotificationHandler<TextNotification>.Handle(TextNotification notification)
 		{
-			var chatLine = chatTemplates[notification.Pool].Clone();
+			if (!chatTemplates.TryGetValue(notification.Pool, out var template))
+				return;
+
+			var chatLine = template.Clone();
 			WidgetUtils.SetupTextNotification(chatLine, notification, lobbyChatPanel.Bounds.Width - lobbyChatPanel.ScrollbarWidth, true);
 
 			var scrolledToBottom = lobbyChatPanel.ScrolledToBottom;
@@ -992,9 +996,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void UpdateSpawnOccupants()
 		{
-			spawnOccupants = orderManager.LobbyInfo.Clients
-				.Where(c => c.SpawnPoint != 0)
-				.ToDictionary(c => c.SpawnPoint, c => new SpawnOccupant(c));
+			var occupants = new Dictionary<int, SpawnOccupant>();
+			foreach (var c in orderManager.LobbyInfo.Clients)
+				if (c.SpawnPoint != 0)
+					occupants[c.SpawnPoint] = new SpawnOccupant(c);
+
+			spawnOccupants = occupants;
 		}
 
 		void UpdateOptions()
@@ -1027,7 +1034,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			}
 
 			lobbyOptions = updated;
-			resetOptionsButtonEnabled = mapOptions.Any(o => o.DefaultValue != serverOptions[o.Id].Value);
+			resetOptionsButtonEnabled = mapOptions.Any(o => serverOptions.TryGetValue(o.Id, out var so) && o.DefaultValue != so.Value);
 		}
 
 		void OnGameStart()

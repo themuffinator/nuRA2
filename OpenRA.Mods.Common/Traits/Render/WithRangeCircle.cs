@@ -97,15 +97,22 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		public IEnumerable<IRenderable> RenderRangeCircle(Actor self, RangeCircleVisibility visibility)
 		{
-			if (Info.Visible == visibility && Visible)
-				yield return new RangeCircleAnnotationRenderable(
-					self.CenterPosition,
-					Info.Range,
-					0,
-					Info.UsePlayerColor ? self.OwnerColor() : Info.Color,
-					Info.Width,
-					Info.BorderColor,
-					Info.BorderWidth);
+			if (Info.Visible != visibility || !Visible)
+				return SpriteRenderable.None;
+
+			return RenderRangeCircleInner(self);
+		}
+
+		IEnumerable<IRenderable> RenderRangeCircleInner(Actor self)
+		{
+			yield return new RangeCircleAnnotationRenderable(
+				self.CenterPosition,
+				Info.Range,
+				0,
+				Info.UsePlayerColor ? self.OwnerColor() : Info.Color,
+				Info.Width,
+				Info.BorderColor,
+				Info.BorderWidth);
 		}
 
 		IEnumerable<IRenderable> IRenderAnnotationsWhenSelected.RenderAnnotations(Actor self, WorldRenderer wr)

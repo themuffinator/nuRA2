@@ -170,11 +170,10 @@ void main()
 			vec2 textureSize = Size(vChannelSampler);
 			vec2 vUv = coords.st * textureSize;
 			vec2 offset = fract(vUv);
-			vec2 deriv = vec2(dFdx(vUv.x), dFdy(vUv.y));
-			vec2 safeDeriv = vec2(
-				abs(deriv.x) > 1e-6 ? deriv.x : (deriv.x < 0.0 ? -1e-6 : 1e-6),
-				abs(deriv.y) > 1e-6 ? deriv.y : (deriv.y < 0.0 ? -1e-6 : 1e-6));
-			vec2 pixelsPerTexel = 1.0 / safeDeriv;
+			vec2 texelsPerPixel = max(vec2(
+				length(vec2(dFdx(vUv.x), dFdy(vUv.x))),
+				length(vec2(dFdx(vUv.y), dFdy(vUv.y)))), vec2(1e-6));
+			vec2 pixelsPerTexel = 1.0 / texelsPerPixel;
 
 			// Offset the sampling point to simulate bilinear interpolation in window coordinates instead of texture coordinates
 			// https://csantosbh.wordpress.com/2014/01/25/manual-texture-filtering-for-pixelated-games-in-webgl/

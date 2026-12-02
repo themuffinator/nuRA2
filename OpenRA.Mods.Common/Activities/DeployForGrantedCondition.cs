@@ -21,6 +21,8 @@ namespace OpenRA.Mods.Common.Activities
 		readonly GrantConditionOnDeploy deploy;
 		readonly bool canTurn;
 		readonly bool moving;
+		bool deployQueued;
+		bool takeOffAfterUndeploy;
 
 		public DeployForGrantedCondition(Actor self, GrantConditionOnDeploy deploy, bool moving = false)
 		{
@@ -31,19 +33,55 @@ namespace OpenRA.Mods.Common.Activities
 
 		protected override void OnFirstRun(Actor self)
 		{
+			if (deploy.IsTraitDisabled || deploy.IsTraitPaused || deploy.DeployState != DeployState.Undeployed || moving)
+				return;
+
+			if (deploy.Info.LandBeforeDeploy)
+			{
+				var aircraft = self.TraitOrDefault<Aircraft>();
+				if (aircraft != null && self.World.Map.DistanceAboveTerrain(self.CenterPosition) > aircraft.LandAltitude)
+				{
+					if (deploy.IsValidTerrain(self.Location))
+						QueueChild(new Land(self, Target.FromCell(self.World, self.Location), aircraft.Info.LandRange, deploy.Info.Facing));
+
+					return;
+				}
+			}
+
 			// Turn to the required facing.
-			if (!deploy.IsTraitDisabled && !deploy.IsTraitPaused && deploy.DeployState == DeployState.Undeployed
-				&& deploy.Info.Facing.HasValue && canTurn && !moving && deploy.IsValidTerrain(self.Location))
+			if (deploy.Info.Facing.HasValue && canTurn && deploy.IsValidTerrain(self.Location))
 				QueueChild(new Turn(self, deploy.Info.Facing.Value));
 		}
 
 		public override bool Tick(Actor self)
 		{
+			if (deployQueued)
+			{
+				if (takeOffAfterUndeploy && !IsCanceling && deploy.DeployState == DeployState.Undeployed)
+				{
+					var aircraft = self.TraitOrDefault<Aircraft>();
+					if (aircraft != null && self.World.Map.DistanceAboveTerrain(self.CenterPosition) < aircraft.Info.CruiseAltitude)
+						QueueChild(new TakeOff(self));
+				}
+
+				return true;
+			}
+
 			if (IsCanceling || deploy.IsTraitDisabled || deploy.IsTraitPaused || (deploy.DeployState != DeployState.Deployed && moving))
 				return true;
 
+			if (deploy.Info.LandBeforeDeploy && deploy.DeployState == DeployState.Undeployed)
+			{
+				var aircraft = self.TraitOrDefault<Aircraft>();
+				if (aircraft != null && self.World.Map.DistanceAboveTerrain(self.CenterPosition) > aircraft.LandAltitude)
+					return true;
+			}
+
+			takeOffAfterUndeploy = deploy.Info.LandBeforeDeploy && deploy.DeployState == DeployState.Deployed
+				&& self.TraitOrDefault<Aircraft>() != null;
+			deployQueued = true;
 			QueueChild(new DeployInner(deploy));
-			return true;
+			return !takeOffAfterUndeploy;
 		}
 
 		public override IEnumerable<TargetLineNode> TargetLineNodes(Actor self)

@@ -121,6 +121,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly Actor sourceActor;
 			readonly Player owner;
 			readonly WeatherControlSupportPowerInfo info;
+			readonly WeatherPaletteEffect[] paletteEffects;
 
 			[VerifySync]
 			readonly WPos targetPos;
@@ -147,6 +148,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				this.targetPos = targetPos;
 				deferment = info.Deferment;
 				duration = info.Duration;
+				paletteEffects = !string.IsNullOrEmpty(info.PaletteEffectType)
+					? sourceActor.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>()
+						.Where(p => p.Info.Type == info.PaletteEffectType).ToArray()
+					: [];
 			}
 
 			WVec RandomOffset(World world)
@@ -204,14 +209,20 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					struck = true;
 
 					for (var i = 0; i < info.ScatterCount; i++)
-						Strike(targetPos + RandomOffset(world));
+					{
+						var strikePos = targetPos + RandomOffset(world);
+						var strikeCell = world.Map.CellContaining(strikePos);
+						if (!world.Map.Contains(strikeCell))
+							strikePos = world.Map.CenterOfCell(world.Map.Clamp(strikeCell));
+
+						Strike(strikePos);
+					}
 				}
 
-				if (struck && !string.IsNullOrEmpty(info.PaletteEffectType))
+				if (struck && paletteEffects.Length > 0)
 				{
-					foreach (var paletteEffect in world.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
-						if (paletteEffect.Info.Type == info.PaletteEffectType)
-							paletteEffect.Flash(3);
+					for (var i = 0; i < paletteEffects.Length; i++)
+						paletteEffects[i].Flash(3);
 				}
 			}
 

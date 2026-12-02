@@ -178,12 +178,12 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			if (info.LaunchAngle.Length > 1)
 				angle = new WAngle(world.SharedRandom.Next(info.LaunchAngle[0].Angle, info.LaunchAngle[1].Angle));
-			else
+			else if (info.LaunchAngle.Length == 1)
 				angle = info.LaunchAngle[0];
 
 			if (info.Speed.Length > 1)
 				speed = new WDist(world.SharedRandom.Next(info.Speed[0].Length, info.Speed[1].Length));
-			else
+			else if (info.Speed.Length == 1)
 				speed = info.Speed[0];
 
 			target = args.PassiveTarget;
@@ -197,7 +197,7 @@ namespace OpenRA.Mods.Common.Projectiles
 				target += new WVec(WDist.Zero, WDist.Zero, info.AirburstAltitude);
 
 			facing = (target - pos).Yaw;
-			length = Math.Max((target - pos).Length / speed.Length, 1);
+			length = speed.Length > 0 ? Math.Max((target - pos).Length / speed.Length, 1) : 1;
 
 			if (!string.IsNullOrEmpty(info.Image))
 			{
@@ -272,8 +272,10 @@ namespace OpenRA.Mods.Common.Projectiles
 			if (!string.IsNullOrEmpty(info.TrailImage) && --smokeTicks < 0)
 			{
 				var delayedPos = WPos.LerpQuadratic(source, target, angle, ticks - info.TrailDelay, length);
-				world.AddFrameEndTask(w => w.Add(new SpriteEffect(delayedPos, GetEffectiveFacing(), w,
-					info.TrailImage, info.TrailSequences.Random(world.SharedRandom), trailPalette)));
+				var trailFacing = GetEffectiveFacing();
+				var trailSequence = info.TrailSequences.Random(Game.CosmeticRandom);
+				world.AddFrameEndTask(w => w.Add(new SpriteEffect(delayedPos, trailFacing, w,
+					info.TrailImage, trailSequence, trailPalette)));
 
 				smokeTicks = info.TrailInterval;
 			}
@@ -299,7 +301,7 @@ namespace OpenRA.Mods.Common.Projectiles
 				target += (pos - source) * info.BounceRangeModifier / 100;
 				var dat = world.Map.DistanceAboveTerrain(target);
 				target += new WVec(0, 0, -dat.Length);
-				length = Math.Max((target - pos).Length / speed.Length, 1);
+				length = speed.Length > 0 ? Math.Max((target - pos).Length / speed.Length, 1) : 1;
 
 				ticks = 0;
 				source = pos;

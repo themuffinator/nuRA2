@@ -187,6 +187,9 @@ namespace OpenRA.Mods.Common.Traits
 					return PathGraph.MovementCostForUnreachableCell;
 			}
 
+			if (cell.Layer >= cellsCost.Length)
+				return PathGraph.MovementCostForUnreachableCell;
+
 			var layer = cellsCost[cell.Layer];
 			if (layer == null)
 				return PathGraph.MovementCostForUnreachableCell;
@@ -196,10 +199,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		public int MovementSpeedForCell(CPos cell)
 		{
-			var index = cell.Layer == 0 ? world.Map.GetTerrainIndex(cell) :
-				world.GetCustomMovementLayers()[cell.Layer].GetTerrainIndex(cell);
+			byte index;
+			if (cell.Layer == 0)
+				index = world.Map.GetTerrainIndex(cell);
+			else
+			{
+				var customLayers = world.GetCustomMovementLayers();
+				var customLayer = cell.Layer < customLayers.Length ? customLayers[cell.Layer] : null;
+				index = customLayer != null ? customLayer.GetTerrainIndex(cell) : byte.MaxValue;
+			}
 
-			return terrainInfos[index].Speed;
+			return index != byte.MaxValue ? terrainInfos[index].Speed : 0;
 		}
 
 		public short MovementCostToEnterCell(
@@ -322,7 +332,8 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (check > BlockedByActor.None)
 			{
-				bool CheckTransient(Actor otherActor) => IsBlockedBy(self, otherActor, ignoreActor, cell, check, GetCache(cell).CellFlag);
+				var cellFlag = GetCache(cell).CellFlag;
+				bool CheckTransient(Actor otherActor) => IsBlockedBy(self, otherActor, ignoreActor, cell, check, cellFlag);
 
 				if (!sharesCell)
 					return world.ActorMap.AnyActorsAt(cell, SubCell.FullCell, CheckTransient) ? SubCell.Invalid : SubCell.FullCell;
@@ -441,7 +452,7 @@ namespace OpenRA.Mods.Common.Traits
 				foreach (var kv in actor.OccupiesSpace.OccupiedCells())
 				{
 					var cell = kv.Cell;
-					if (cell.Layer < blockingCache.Length && blockingCache[cell.Layer] != null && occupiedCells.Add(cell))
+					if (cell.Layer < blockingCache.Length && blockingCache[cell.Layer] != null && blockingCache[cell.Layer].Contains(cell) && occupiedCells.Add(cell))
 						UpdateCellBlocking(cell);
 				}
 			}
@@ -449,6 +460,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		CellCache GetCache(CPos cell)
 		{
+			if (cell.Layer >= blockingCache.Length)
+				return default;
+
 			var cache = blockingCache[cell.Layer];
 			if (cache == null)
 				return default;
@@ -475,13 +489,22 @@ namespace OpenRA.Mods.Common.Traits
 
 		void UpdateCellCost(CPos cell)
 		{
+			if (cell.Layer >= cellsCost.Length)
+				return;
+
 			var cache = cellsCost[cell.Layer];
 			if (cache == null)
 				return;
 
-			var index = cell.Layer == 0
-				? world.Map.GetTerrainIndex(cell)
-				: world.GetCustomMovementLayers()[cell.Layer].GetTerrainIndex(cell);
+			byte index;
+			if (cell.Layer == 0)
+				index = world.Map.GetTerrainIndex(cell);
+			else
+			{
+				var customLayers = world.GetCustomMovementLayers();
+				var customLayer = cell.Layer < customLayers.Length ? customLayers[cell.Layer] : null;
+				index = customLayer != null ? customLayer.GetTerrainIndex(cell) : byte.MaxValue;
+			}
 
 			var cost = PathGraph.MovementCostForUnreachableCell;
 

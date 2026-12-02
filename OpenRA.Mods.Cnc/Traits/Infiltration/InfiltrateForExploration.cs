@@ -77,7 +77,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			infiltrator.Owner.Shroud.Explore(self.Owner.Shroud);
 			var preventReset = self.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
-				.Any(p => p.PreventShroudReset(self));
+				.Any(p => p.PreventShroudReset(self.Owner.PlayerActor));
 			if (!preventReset)
 			{
 				if (!string.IsNullOrEmpty(info.SabotageCondition) && info.SabotageDuration > 0)

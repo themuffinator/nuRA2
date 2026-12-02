@@ -71,8 +71,16 @@ namespace OpenRA.FileSystem
 
 			// Try and open it normally
 			var stream = Open(filename);
-			if (TryParsePackage(stream, filename, out var package))
-				return package;
+			try
+			{
+				if (TryParsePackage(stream, filename, out var package))
+					return package;
+			}
+			catch
+			{
+				stream.Dispose();
+				throw;
+			}
 
 			// No package loaders took ownership of the stream, so clean it up
 			stream.Dispose();

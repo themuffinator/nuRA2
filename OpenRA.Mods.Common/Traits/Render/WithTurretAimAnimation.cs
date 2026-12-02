@@ -51,10 +51,10 @@ namespace OpenRA.Mods.Common.Traits.Render
 			wst = init.Self.TraitsImplementing<WithSpriteTurret>().Single(st => st.Info.Turret == info.Turret);
 		}
 
-		void UpdateSequence(bool isAiming)
+		void UpdateSequence(Actor self, bool isAiming)
 		{
 			var seq = !IsTraitDisabled && isAiming ? Info.Sequence : wst.Info.Sequence;
-			wst.DefaultAnimation.ReplaceAnim(seq);
+			wst.DefaultAnimation.ReplaceAnim(wst.NormalizeSequence(self, seq));
 		}
 
 		void INotifyAiming.StartedAiming(Actor self, AttackBase ab)
@@ -65,7 +65,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 				return;
 
 			// We know that at least one AttackBase is aiming
-			UpdateSequence(true);
+			UpdateSequence(self, true);
 		}
 
 		void INotifyAiming.StoppedAiming(Actor self, AttackBase ab)
@@ -75,15 +75,15 @@ namespace OpenRA.Mods.Common.Traits.Render
 			if (IsTraitDisabled)
 				return;
 
-			UpdateSequence(attackBases.Any(a => a.IsAiming));
+			UpdateSequence(self, attackBases.Any(a => a.IsAiming));
 		}
 
-		protected override void TraitEnabled(Actor self) { UpdateSequence(attackBases.Any(a => a.IsAiming)); }
+		protected override void TraitEnabled(Actor self) { UpdateSequence(self, attackBases.Any(a => a.IsAiming)); }
 
 		protected override void TraitDisabled(Actor self)
 		{
 			// Stop regardless of any aiming AttackBases
-			UpdateSequence(false);
+			UpdateSequence(self, false);
 		}
 	}
 }

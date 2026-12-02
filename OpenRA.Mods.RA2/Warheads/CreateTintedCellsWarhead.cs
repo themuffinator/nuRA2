@@ -82,12 +82,20 @@ namespace OpenRA.Mods.RA2.Warheads
 				if (devMode != null && devMode.CombatGeometry)
 				{
 					var range = Range.ToImmutableArray();
-					world.WorldActor.Trait<WarheadDebugOverlay>().AddImpact(pos, range, DebugOverlayColor);
+					world.WorldActor.TraitOrDefault<WarheadDebugOverlay>()?.AddImpact(pos, range, DebugOverlayColor);
 				}
 			}
 
-			var raLayer = world.WorldActor.TraitsImplementing<TintedCellsLayer>()
-				.FirstOrDefault(l => l.Info.Name == LayerName);
+			TintedCellsLayer raLayer = null;
+			foreach (var layer in world.WorldActor.TraitsImplementing<TintedCellsLayer>())
+			{
+				if (layer.Info.Name == LayerName)
+				{
+					raLayer = layer;
+					break;
+				}
+			}
+
 			if (raLayer == null)
 				return;
 

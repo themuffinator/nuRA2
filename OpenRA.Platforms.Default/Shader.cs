@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using System.Text;
 using OpenRA.Graphics;
 
@@ -240,6 +241,19 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLError();
 		}
 
+		public void SetVec(string name, float x, float y, float z, float w)
+		{
+			VerifyThreadAffinity();
+			OpenGL.BindProgram(program);
+			var vec = new Vector4(x, y, z, w);
+			unsafe
+			{
+				OpenGL.glUniform4fv(uniformCache[name], 1, new IntPtr(&vec));
+			}
+
+			OpenGL.CheckGLError();
+		}
+
 		public void SetVec(string name, ReadOnlyMemory<float> vec, int length)
 		{
 			VerifyThreadAffinity();
@@ -276,6 +290,19 @@ namespace OpenRA.Platforms.Default
 			{
 				fixed (float* pMtx = mtx)
 					OpenGL.glUniformMatrix4fv(uniformCache[name], 1, false, new IntPtr(pMtx));
+			}
+
+			OpenGL.CheckGLError();
+		}
+
+		public void SetMatrix(string name, in Matrix4x4 mtx)
+		{
+			VerifyThreadAffinity();
+			OpenGL.BindProgram(program);
+			var m = mtx;
+			unsafe
+			{
+				OpenGL.glUniformMatrix4fv(uniformCache[name], 1, false, new IntPtr(&m));
 			}
 
 			OpenGL.CheckGLError();

@@ -55,7 +55,7 @@ namespace OpenRA.Network
 						break;
 
 					var packetLen = rs.ReadInt32();
-					if (packetLen < 4 || packetLen > rs.Length - rs.Position)
+					if (packetLen < 4 || packetLen > Server.Connection.MaxOrderLength || packetLen > rs.Length - rs.Position)
 						throw new InvalidDataException($"Invalid replay packet length {packetLen}.");
 
 					var packet = rs.ReadBytes(packetLen);
@@ -90,6 +90,13 @@ namespace OpenRA.Network
 
 						TickCount = Math.Max(TickCount, frame);
 					}
+				}
+
+				if (packets.Count > 0)
+				{
+					chunk.Frame = TickCount;
+					chunk.Packets = packets.ToArray();
+					chunks.Enqueue(chunk);
 				}
 			}
 
