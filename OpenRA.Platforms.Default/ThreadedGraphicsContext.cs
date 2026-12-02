@@ -576,6 +576,14 @@ namespace OpenRA.Platforms.Default
 		{
 			Post(doSetVSync, enabled);
 		}
+
+		internal void Sync()
+		{
+			if (disposed || renderThread == Thread.CurrentThread)
+				return;
+
+			Send<object>(static () => null);
+		}
 	}
 
 	sealed class ThreadedFrameBuffer : IFrameBuffer

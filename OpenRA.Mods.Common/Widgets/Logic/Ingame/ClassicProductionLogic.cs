@@ -20,6 +20,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 	{
 		readonly ProductionPaletteWidget palette;
 		readonly World world;
+		readonly Widget sidebarContainer;
+		readonly Action onLayoutRecalculated;
 
 		void SetupProductionGroupButton(ProductionTypeButtonWidget button)
 		{
@@ -165,15 +167,30 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				scrollUp.IsDisabled = () => !palette.CanScrollUp;
 			}
 
-			SetMaximumVisibleRows(palette);
+			sidebarContainer = widget.Id == "SIDEBAR_PRODUCTION"
+				? widget
+				: Ui.Root.GetOrNull<ContainerWidget>("SIDEBAR_PRODUCTION");
+			SetMaximumVisibleRows(palette, sidebarContainer);
+
+			onLayoutRecalculated = () => SetMaximumVisibleRows(palette, sidebarContainer);
+			Ui.OnLayoutRecalculated += onLayoutRecalculated;
 		}
 
-		static void SetMaximumVisibleRows(ProductionPaletteWidget productionPalette)
+		protected override void Dispose(bool disposing)
 		{
-			var screenHeight = Game.Renderer.Resolution.Height;
+			if (disposing)
+				Ui.OnLayoutRecalculated -= onLayoutRecalculated;
 
-			// Get height of currently displayed icons
-			var containerWidget = Ui.Root.GetOrNull<ContainerWidget>("SIDEBAR_PRODUCTION");
+			base.Dispose(disposing);
+		}
+
+		static void SetMaximumVisibleRows(ProductionPaletteWidget productionPalette, Widget containerWidget)
+		{
+			if (Game.Renderer == null)
+				return;
+
+			var screenHeight = Game.Renderer.Resolution.Height;
+			containerWidget ??= Ui.Root.GetOrNull<ContainerWidget>("SIDEBAR_PRODUCTION");
 
 			if (containerWidget == null)
 				return;

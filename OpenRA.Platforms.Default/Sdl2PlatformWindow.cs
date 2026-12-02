@@ -37,6 +37,7 @@ namespace OpenRA.Platforms.Default
 		int2? lockedMousePosition;
 		bool relativeMouseModeActive;
 		float scaleModifier;
+		WindowMode currentWindowMode;
 		readonly GLProfile profile;
 		readonly GLProfile[] supportedProfiles;
 		readonly DisplayController[] availableDisplayControllers;
@@ -136,6 +137,7 @@ namespace OpenRA.Platforms.Default
 		public string ActiveDisplayController => SelectedDisplayController?.Descriptor.Id;
 
 		public event Action<float, float, float, float> OnWindowScaleChanged = (oldNative, oldEffective, newNative, newEffective) => { };
+		public event Action<Size, Size> OnWindowSizeChanged = (oldEffective, newEffective) => { };
 
 		[DllImport("user32.dll")]
 		static extern bool SetProcessDPIAware();
@@ -156,7 +158,8 @@ namespace OpenRA.Platforms.Default
 			// Lock the Window/Surface properties until initialization is complete
 			lock (syncObject)
 			{
-				this.scaleModifier = scaleModifier;
+				this.scaleModifier = float.IsFinite(scaleModifier) && scaleModifier > 0f ? scaleModifier : 1f;
+				currentWindowMode = windowMode;
 
 				// Disable legacy scaling on Windows
 				if (Platform.CurrentPlatform == PlatformType.Windows)
@@ -528,49 +531,52 @@ namespace OpenRA.Platforms.Default
 				if (width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height))
 				{
 					float oldScale;
+					Size oldEffective;
+					Size newEffective;
 					lock (syncObject)
 					{
 						oldScale = windowScale;
+						oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 						surfaceSize = new Size(width, height);
 						if (windowSize.Width > 0)
 							windowScale = width * 1f / windowSize.Width;
+						newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 					}
 
 					OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+					if (oldEffective != newEffective)
+						OnWindowSizeChanged(oldEffective, newEffective);
 				}
 			}
 			else if (Platform.CurrentPlatform == PlatformType.Windows)
 			{
-				int width;
-				int height;
-				if (UseAngleEgl)
-					SDL.SDL_GetWindowSize(Window, out width, out height);
-				else
-					SDL.SDL_GL_GetDrawableSize(Window, out width, out height);
-				var newScale = windowScale;
-				if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE")))
-				{
-					var displayIndex = SDL.SDL_GetWindowDisplayIndex(Window);
-					if (displayIndex >= 0 && SDL.SDL_GetDisplayDPI(displayIndex, out var ddpi, out _, out _) == 0 && ddpi > 0)
-						newScale = ddpi / 96f;
-				}
+				GetDrawableSize(out var width, out var height);
+				var displayIndex = SDL.SDL_GetWindowDisplayIndex(Window);
+				var newScale = QueryWindowsDisplayScale(displayIndex, windowScale);
 
 				var scaleChanged = Math.Abs(newScale - windowScale) > 0.01f;
 				var sizeChanged = width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height);
 				if (scaleChanged || sizeChanged)
 				{
 					float oldScale;
+					Size oldEffective;
+					Size newEffective;
 					lock (syncObject)
 					{
 						oldScale = windowScale;
+						oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 						if (width > 0 && height > 0)
 							surfaceSize = new Size(width, height);
 						windowScale = newScale;
-						windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
+						windowSize = new Size(Math.Max(1, (int)(surfaceSize.Width / windowScale)), Math.Max(1, (int)(surfaceSize.Height / windowScale)));
+						newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 					}
 
 					if (scaleChanged)
 						OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+
+					if (oldEffective != newEffective || sizeChanged)
+						OnWindowSizeChanged(oldEffective, newEffective);
 				}
 			}
 			else
@@ -578,13 +584,237 @@ namespace OpenRA.Platforms.Default
 				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
 				if (width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height))
 				{
+					Size oldEffective;
+					Size newEffective;
 					lock (syncObject)
 					{
+						oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 						surfaceSize = new Size(width, height);
-						windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
+						windowSize = new Size(Math.Max(1, (int)(surfaceSize.Width / windowScale)), Math.Max(1, (int)(surfaceSize.Height / windowScale)));
+						newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 					}
+
+					OnWindowSizeChanged(oldEffective, newEffective);
 				}
 			}
+		}
+
+		void GetDrawableSize(out int width, out int height)
+		{
+			if (UseAngleEgl)
+				SDL.SDL_GetWindowSize(Window, out width, out height);
+			else
+				SDL.SDL_GL_GetDrawableSize(Window, out width, out height);
+		}
+
+		static float QueryWindowsDisplayScale(int displayIndex, float fallbackScale)
+		{
+			var scaleVariable = Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE");
+			if (!string.IsNullOrEmpty(scaleVariable) &&
+				float.TryParse(scaleVariable, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out var forcedScale) &&
+				forcedScale > 0)
+				return forcedScale;
+
+			if (displayIndex >= 0 && SDL.SDL_GetDisplayDPI(displayIndex, out var ddpi, out _, out _) == 0 && ddpi > 0)
+				return ddpi / 96f;
+
+			return fallbackScale > 0f ? fallbackScale : 1f;
+		}
+
+		public bool SetDisplayMode(WindowMode windowMode, Size requestEffectiveWindowSize, int videoDisplay)
+		{
+			VerifyThreadAffinity();
+
+			if (disposed || window == IntPtr.Zero)
+				return false;
+
+			// Ensure any queued render commands finish before mutating the SDL window geometry or mode.
+			if (Context is ThreadedGraphicsContext threadedContext)
+				threadedContext.Sync();
+
+			var displayCount = DisplayCount;
+			if (displayCount > 0)
+				videoDisplay = Math.Clamp(videoDisplay, 0, displayCount - 1);
+			else
+				videoDisplay = 0;
+
+			if (SDL.SDL_GetCurrentDisplayMode(videoDisplay, out var display) != 0 || display.w <= 0 || display.h <= 0)
+			{
+				display.w = Math.Max(requestEffectiveWindowSize.Width, 1024);
+				display.h = Math.Max(requestEffectiveWindowSize.Height, 768);
+			}
+
+			var targetScale = Platform.CurrentPlatform == PlatformType.Windows
+				? QueryWindowsDisplayScale(videoDisplay, windowScale)
+				: windowScale;
+			if (targetScale <= 0f)
+				targetScale = 1f;
+
+			var currentFlags = (SDL.SDL_WindowFlags)SDL.SDL_GetWindowFlags(window);
+			var isCurrentlyFullscreen = (currentFlags & SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+			var currentDisplay = SDL.SDL_GetWindowDisplayIndex(window);
+			var displayChanged = currentDisplay >= 0 && currentDisplay != videoDisplay;
+
+			// Leave fullscreen first when transitioning to Windowed, changing fullscreen kind, or moving monitors.
+			if (isCurrentlyFullscreen && (windowMode == WindowMode.Windowed || windowMode != currentWindowMode || displayChanged))
+			{
+				if (SDL.SDL_SetWindowFullscreen(window, 0) != 0)
+				{
+					Log.Write("graphics", $"Failed to exit fullscreen before display mode change: {SDL.SDL_GetError()}");
+					return false;
+				}
+
+				SDL.SDL_SetWindowBordered(window, SDL.SDL_bool.SDL_TRUE);
+			}
+
+			if (windowMode == WindowMode.Windowed)
+			{
+				SDL.SDL_SetWindowBordered(window, SDL.SDL_bool.SDL_TRUE);
+
+				var reqW = requestEffectiveWindowSize.Width > 0 ? requestEffectiveWindowSize.Width : 1024;
+				var reqH = requestEffectiveWindowSize.Height > 0 ? requestEffectiveWindowSize.Height : 768;
+
+				// On macOS, SDL_SetWindowSize takes points; on Windows/Linux it takes native pixels.
+				var sdlWidth = Platform.CurrentPlatform == PlatformType.OSX
+					? Math.Max(1, reqW)
+					: Math.Max(1, (int)(reqW * targetScale));
+				var sdlHeight = Platform.CurrentPlatform == PlatformType.OSX
+					? Math.Max(1, reqH)
+					: Math.Max(1, (int)(reqH * targetScale));
+
+				SDL.SDL_SetWindowSize(window, sdlWidth, sdlHeight);
+
+				if (isCurrentlyFullscreen || displayChanged)
+				{
+					SDL.SDL_SetWindowPosition(
+						window,
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay),
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay));
+				}
+			}
+			else if (windowMode == WindowMode.PseudoFullscreen)
+			{
+				if (!isCurrentlyFullscreen || displayChanged)
+				{
+					SDL.SDL_SetWindowPosition(
+						window,
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay),
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay));
+				}
+
+				if (Platform.CurrentPlatform == PlatformType.Linux)
+					SDL.SDL_SetWindowBordered(window, SDL.SDL_bool.SDL_FALSE);
+
+				SDL.SDL_SetHint(SDL.SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+				if (SDL.SDL_SetWindowFullscreen(window, (uint)SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+				{
+					Log.Write("graphics", $"Failed to enter pseudo-fullscreen: {SDL.SDL_GetError()}");
+					return false;
+				}
+			}
+			else if (windowMode == WindowMode.Fullscreen)
+			{
+				if (!isCurrentlyFullscreen || displayChanged)
+				{
+					SDL.SDL_SetWindowPosition(
+						window,
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay),
+						SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay));
+				}
+
+				var targetDisplayMode = display;
+				if (requestEffectiveWindowSize.Width > 0 && requestEffectiveWindowSize.Height > 0)
+				{
+					var desired = display;
+					desired.w = Platform.CurrentPlatform == PlatformType.OSX
+						? requestEffectiveWindowSize.Width
+						: Math.Max(1, (int)(requestEffectiveWindowSize.Width * targetScale));
+					desired.h = Platform.CurrentPlatform == PlatformType.OSX
+						? requestEffectiveWindowSize.Height
+						: Math.Max(1, (int)(requestEffectiveWindowSize.Height * targetScale));
+					if (SDL.SDL_GetClosestDisplayMode(videoDisplay, ref desired, out var closest) != IntPtr.Zero)
+						targetDisplayMode = closest;
+				}
+
+				SDL.SDL_SetWindowDisplayMode(window, ref targetDisplayMode);
+
+				if (Platform.CurrentPlatform == PlatformType.Linux)
+					SDL.SDL_SetWindowBordered(window, SDL.SDL_bool.SDL_FALSE);
+
+				if (SDL.SDL_SetWindowFullscreen(window, (uint)SDL.SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
+				{
+					Log.Write("graphics", $"Failed to enter fullscreen: {SDL.SDL_GetError()}");
+					return false;
+				}
+			}
+
+			// Re-query the actual resulting surface/window geometry and DPI scale.
+			GetDrawableSize(out var actualSurfaceW, out var actualSurfaceH);
+			SDL.SDL_GetWindowSize(window, out var actualWinW, out var actualWinH);
+
+			if (actualSurfaceW <= 0 || actualSurfaceH <= 0)
+			{
+				actualSurfaceW = Math.Max(1, actualWinW);
+				actualSurfaceH = Math.Max(1, actualWinH);
+			}
+
+			float newScale;
+			Size newSurfaceSize;
+			Size newWindowSize;
+			if (Platform.CurrentPlatform == PlatformType.OSX)
+			{
+				newSurfaceSize = new Size(actualSurfaceW, actualSurfaceH);
+				newWindowSize = new Size(Math.Max(1, actualWinW), Math.Max(1, actualWinH));
+				newScale = actualWinW > 0 ? actualSurfaceW * 1f / actualWinW : 1f;
+			}
+			else
+			{
+				var actualDisplay = SDL.SDL_GetWindowDisplayIndex(window);
+				newScale = Platform.CurrentPlatform == PlatformType.Windows
+					? QueryWindowsDisplayScale(actualDisplay >= 0 ? actualDisplay : videoDisplay, targetScale)
+					: targetScale;
+				if (newScale <= 0f)
+					newScale = 1f;
+
+				newSurfaceSize = new Size(actualSurfaceW, actualSurfaceH);
+				newWindowSize = new Size(
+					Math.Max(1, (int)(newSurfaceSize.Width / newScale)),
+					Math.Max(1, (int)(newSurfaceSize.Height / newScale)));
+			}
+
+			float oldScale;
+			Size oldEffective;
+			Size newEffective;
+			bool scaleChanged;
+			bool sizeChanged;
+
+			lock (syncObject)
+			{
+				oldScale = windowScale;
+				oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
+				sizeChanged = surfaceSize != newSurfaceSize || windowSize != newWindowSize;
+				scaleChanged = Math.Abs(newScale - windowScale) > 0.01f;
+
+				surfaceSize = newSurfaceSize;
+				windowSize = newWindowSize;
+				windowScale = newScale;
+				currentWindowMode = windowMode;
+				newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
+			}
+
+			// Re-apply mouse grab state, as SDL fullscreen transitions can release it.
+			if (Game.Settings.Game.LockMouseWindow)
+				GrabWindowMouseFocus();
+			else
+				ReleaseWindowMouseFocus();
+
+			if (scaleChanged)
+				OnWindowScaleChanged(oldScale, oldScale * scaleModifier, newScale, newScale * scaleModifier);
+
+			if (sizeChanged || oldEffective != newEffective)
+				OnWindowSizeChanged(oldEffective, newEffective);
+
+			return true;
 		}
 
 		public void Dispose()
@@ -742,14 +972,20 @@ namespace OpenRA.Platforms.Default
 
 			float oldScaleModifier;
 			float currentWindowScale;
+			Size oldEffective;
+			Size newEffective;
 			lock (syncObject)
 			{
 				oldScaleModifier = scaleModifier;
+				oldEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 				scaleModifier = scale;
 				currentWindowScale = windowScale;
+				newEffective = new Size((int)(windowSize.Width / scaleModifier), (int)(windowSize.Height / scaleModifier));
 			}
 
 			OnWindowScaleChanged(currentWindowScale, currentWindowScale * oldScaleModifier, currentWindowScale, currentWindowScale * scale);
+			if (oldEffective != newEffective)
+				OnWindowSizeChanged(oldEffective, newEffective);
 		}
 	}
 }

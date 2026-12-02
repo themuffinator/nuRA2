@@ -21,6 +21,7 @@ namespace OpenRA.Platforms.Default
 		AngleEglContext angleContext;
 		IntPtr context;
 		BlendMode? currentBlendMode;
+		Size lastViewportSize;
 
 		public string GLVersion => OpenGL.Version;
 
@@ -194,6 +195,15 @@ namespace OpenRA.Platforms.Default
 		public void Clear()
 		{
 			VerifyThreadAffinity();
+
+			var surfaceSize = window.SurfaceSize;
+			if (surfaceSize.Width > 0 && surfaceSize.Height > 0 && surfaceSize != lastViewportSize)
+			{
+				OpenGL.glViewport(0, 0, surfaceSize.Width, surfaceSize.Height);
+				OpenGL.CheckGLError();
+				lastViewportSize = surfaceSize;
+			}
+
 			OpenGL.glClearColor(0, 0, 0, 1);
 			OpenGL.CheckGLError();
 			OpenGL.glClear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);

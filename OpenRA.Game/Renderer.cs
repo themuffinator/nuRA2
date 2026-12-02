@@ -74,7 +74,10 @@ namespace OpenRA
 		SheetBuilder fontSheetBuilder;
 		int fontSheetSize;
 		Action<float, float, float, float> windowScaleChangedHandler;
+		Action<Size, Size> windowSizeChangedHandler;
 		readonly IPlatform platform;
+
+		public event Action<Size, Size> OnWindowSizeChanged = (oldEffective, newEffective) => { };
 
 		float depthMargin;
 
@@ -113,6 +116,23 @@ namespace OpenRA
 			RgbaColorRenderer = new RgbaColorRenderer(SpriteRenderer);
 
 			bufferSnapshot = Context.CreateTexture();
+
+			windowSizeChangedHandler = (oldEffective, newEffective) =>
+			{
+				lastBufferSize = new(-1, -1);
+				Game.RunAfterTick(() =>
+				{
+					if (disposed)
+						return;
+
+					if (lastMaximumViewportSize.Width > 0 && lastMaximumViewportSize.Height > 0)
+						SetMaximumViewportSize(lastMaximumViewportSize);
+
+					Widgets.Ui.RecalculateLayout();
+					OnWindowSizeChanged(oldEffective, newEffective);
+				});
+			};
+			Window.OnWindowSizeChanged += windowSizeChangedHandler;
 		}
 
 		static Size GetResolution(GraphicSettings graphicsSettings)
@@ -126,6 +146,18 @@ namespace OpenRA
 		public void SetUIScale(float scale)
 		{
 			Window.SetScaleModifier(scale);
+		}
+
+		public bool SetDisplayMode(WindowMode windowMode, int2 windowedSize, int2 fullscreenSize, int videoDisplay)
+		{
+			var size = windowMode == WindowMode.Windowed
+				? new Size(windowedSize.X, windowedSize.Y)
+				: new Size(fullscreenSize.X, fullscreenSize.Y);
+			if (!Window.SetDisplayMode(windowMode, size, videoDisplay))
+				return false;
+
+			lastBufferSize = new(-1, -1);
+			return true;
 		}
 
 		public void InitializeFonts(ModData modData)
@@ -610,6 +642,12 @@ namespace OpenRA
 			{
 				Window.OnWindowScaleChanged -= windowScaleChangedHandler;
 				windowScaleChangedHandler = null;
+			}
+
+			if (windowSizeChangedHandler != null)
+			{
+				Window.OnWindowSizeChanged -= windowSizeChangedHandler;
+				windowSizeChangedHandler = null;
 			}
 
 			worldBuffer?.Dispose();

@@ -64,12 +64,16 @@ namespace OpenRA.Graphics
 		bool allCellsDirty = true;
 
 		WorldViewport lastViewportDistance;
+		Size lastNativeResolution;
+		Size lastSurfaceSize;
+		float lastNativeWindowScale;
 
 		float zoom = 1f;
 		bool unlockMinZoom;
 		float unlockedMinZoomScale;
 		float unlockedMinZoom = 1f;
 		float defaultScale;
+		float overrideDefaultHeight;
 		bool overrideUserScale;
 
 		public Func<Vector2> ViewportCenterProvider;
@@ -93,6 +97,10 @@ namespace OpenRA.Graphics
 
 		public void OverrideDefaultHeight(float height)
 		{
+			if (height <= 0f || !float.IsFinite(height))
+				return;
+
+			overrideDefaultHeight = height;
 			defaultScale = viewportSizes.DefaultScale * Game.Renderer.NativeResolution.Height / height;
 			overrideUserScale = true;
 			UpdateViewportZooms(false);
@@ -183,6 +191,11 @@ namespace OpenRA.Graphics
 		{
 			if (lastViewportDistance != graphicSettings.ViewportDistance)
 				UpdateViewportZooms();
+			else if (Game.Renderer != null &&
+				(lastNativeResolution != Game.Renderer.NativeResolution ||
+				 lastSurfaceSize != Game.Renderer.SurfaceSize ||
+				 Math.Abs(lastNativeWindowScale - Game.Renderer.NativeWindowScale) > 0.01f))
+				UpdateViewportZooms(false);
 
 			if (ViewportCenterProvider != null)
 				Center(ViewportCenterProvider());
@@ -225,9 +238,15 @@ namespace OpenRA.Graphics
 		void UpdateViewportZooms(bool resetCurrentZoom = true)
 		{
 			lastViewportDistance = graphicSettings.ViewportDistance;
+			lastNativeResolution = Game.Renderer.NativeResolution;
+			lastSurfaceSize = Game.Renderer.SurfaceSize;
+			lastNativeWindowScale = Game.Renderer.NativeWindowScale;
+
+			if (overrideUserScale && overrideDefaultHeight > 0f)
+				defaultScale = viewportSizes.DefaultScale * lastNativeResolution.Height / overrideDefaultHeight;
 
 			var vd = graphicSettings.ViewportDistance;
-			var nativeScale = Game.Renderer.NativeWindowScale;
+			var nativeScale = lastNativeWindowScale;
 			if (overrideUserScale)
 				MinZoom = defaultScale;
 			else if (viewportSizes.AllowNativeZoom && vd == WorldViewport.Native)
@@ -251,12 +270,12 @@ namespace OpenRA.Graphics
 				unlockedMinZoom = MinZoom * unlockedMinZoomScale;
 			}
 
+			var minZoom = unlockMinZoom ? unlockedMinZoom : MinZoom;
 			if (resetCurrentZoom)
 				Zoom = MinZoom;
 			else
-				Zoom = Zoom.Clamp(MinZoom, MaxZoom);
+				Zoom = Zoom.Clamp(minZoom, MaxZoom);
 
-			var minZoom = unlockMinZoom ? unlockedMinZoom : MinZoom;
 			var maxSize = Size.FromVector(1f / minZoom * Game.Renderer.NativeResolution.ToVector2());
 			Game.Renderer.SetMaximumViewportSize(maxSize);
 

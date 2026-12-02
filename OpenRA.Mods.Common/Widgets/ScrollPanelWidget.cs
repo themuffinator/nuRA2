@@ -118,6 +118,13 @@ namespace OpenRA.Mods.Common.Widgets
 			getDownArrowImage = WidgetUtils.GetCachedStatefulImage(Decorations, DecorationScrollDown);
 		}
 
+		public override bool ManagesChildLayout => true;
+
+		public override void OnLayoutRecalculated()
+		{
+			Layout?.AdjustChildren();
+		}
+
 		public override void RemoveChildren()
 		{
 			ContentHeight = 0;

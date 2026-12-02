@@ -12,7 +12,6 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using OpenRA.Graphics;
@@ -87,12 +86,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			new(3840, 2160),  // 4K UHD
 		}.ToFrozenSet();
 
+		static readonly float[] UIScalePresets = [1f, 1.25f, 1.5f, 1.75f, 2f];
+
 		readonly ModData modData;
 		readonly WorldRenderer worldRenderer;
 		readonly WorldViewportSizes viewportSizes;
 		readonly GameSettings gameSettings;
 		readonly GraphicSettings graphicSettings;
-		static GraphicSettings originalGraphicSettings;
 
 		readonly string showOnDamage;
 		readonly string alwaysShow;
@@ -113,7 +113,6 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			viewportSizes = modData.GetOrCreate<WorldViewportSizes>();
 			gameSettings = modData.GetSettings<GameSettings>();
 			graphicSettings = modData.GetSettings<GraphicSettings>();
-			originalGraphicSettings ??= graphicSettings.Clone();
 
 			legacyFullscreen = FluentProvider.GetMessage(LegacyFullscreen);
 			fullscreen = FluentProvider.GetMessage(Fullscreen);
@@ -170,13 +169,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				SettingsUtils.BindCheckboxPref(panel, "PAUSE_SHELLMAP_CHECKBOX", gameSettings, "PauseShellmap");
 
 			var windowModeDropdown = panel.Get<DropDownButtonWidget>("MODE_DROPDOWN");
-			windowModeDropdown.OnMouseDown = _ => ShowWindowModeDropdown(windowModeDropdown, graphicSettings, scrollPanel);
+			windowModeDropdown.OnMouseDown = _ => ShowWindowModeDropdown(windowModeDropdown, graphicSettings, viewportSizes, scrollPanel);
 			windowModeDropdown.GetText = () => graphicSettings.Mode == WindowMode.Windowed
 				? FluentProvider.GetMessage(Windowed)
 				: graphicSettings.Mode == WindowMode.Fullscreen ? legacyFullscreen : fullscreen;
 
 			var displaySelectionDropDown = panel.Get<DropDownButtonWidget>("DISPLAY_SELECTION_DROPDOWN");
-			displaySelectionDropDown.OnMouseDown = _ => ShowDisplaySelectionDropdown(displaySelectionDropDown, graphicSettings);
+			displaySelectionDropDown.OnMouseDown = _ => ShowDisplaySelectionDropdown(displaySelectionDropDown, graphicSettings, viewportSizes, scrollPanel);
 			var displaySelectionLabel = new CachedTransform<int, string>(i => FluentProvider.GetMessage(Display, "number", i + 1));
 			displaySelectionDropDown.GetText = () => displaySelectionLabel.Update(graphicSettings.VideoDisplay);
 			displaySelectionDropDown.IsDisabled = () => Game.Renderer.DisplayCount < 2;
@@ -243,22 +242,47 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			uiScaleDropdown.OnMouseDown = _ => ShowUIScaleDropdown(uiScaleDropdown, graphicSettings);
 			uiScaleDropdown.GetText = () => uiScaleLabel.Update(graphicSettings.UIScale);
 
-			var minResolution = viewportSizes.MinEffectiveResolution;
-			var resolution = Game.Renderer.Resolution;
-			var disableUIScale = world.Type != WorldType.Shellmap ||
-				resolution.Width * graphicSettings.UIScale < 1.25f * minResolution.Width ||
-				resolution.Height * graphicSettings.UIScale < 1.25f * minResolution.Height;
-
-			uiScaleDropdown.IsDisabled = () => disableUIScale;
+			uiScaleDropdown.IsDisabled = () =>
+			{
+				var minRes = viewportSizes.MinEffectiveResolution;
+				var nativeRes = Game.Renderer.NativeResolution;
+				return nativeRes.Width < 1.25f * minRes.Width || nativeRes.Height < 1.25f * minRes.Height;
+			};
 
 			panel.Get("DISPLAY_SELECTION_CONTAINER").IsVisible = () => graphicSettings.Mode != WindowMode.Windowed;
 			panel.Get("WINDOW_RESOLUTION_CONTAINER").IsVisible = () => graphicSettings.Mode == WindowMode.Windowed;
 			var windowWidth = panel.Get<TextFieldWidget>("WINDOW_WIDTH");
-			var origWidthText = windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
+			windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
 
 			var windowHeight = panel.Get<TextFieldWidget>("WINDOW_HEIGHT");
-			var origHeightText = windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);
 			windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);
+
+			void CommitWindowedSize(bool applyLive)
+			{
+				if (!int.TryParse(windowWidth.Text, NumberStyles.Integer, NumberFormatInfo.CurrentInfo, out var x) ||
+					!int.TryParse(windowHeight.Text, NumberStyles.Integer, NumberFormatInfo.CurrentInfo, out var y))
+				{
+					windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
+					windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);
+					return;
+				}
+
+				var clamped = ClampWindowedSize(new int2(x, y), viewportSizes.MinEffectiveResolution);
+				windowWidth.Text = clamped.X.ToString(NumberFormatInfo.CurrentInfo);
+				windowHeight.Text = clamped.Y.ToString(NumberFormatInfo.CurrentInfo);
+
+				if (graphicSettings.WindowedSize != clamped)
+				{
+					graphicSettings.WindowedSize = clamped;
+					if (applyLive && graphicSettings.Mode == WindowMode.Windowed)
+						ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
+				}
+			}
+
+			windowWidth.OnEnterKey = _ => { CommitWindowedSize(true); return true; };
+			windowWidth.OnLoseFocus = () => CommitWindowedSize(true);
+			windowHeight.OnEnterKey = _ => { CommitWindowedSize(true); return true; };
+			windowHeight.OnLoseFocus = () => CommitWindowedSize(true);
 
 			var resolutionPresetDropdown = panel.GetOrNull<DropDownButtonWidget>("RESOLUTION_PRESET_DROPDOWN");
 			if (resolutionPresetDropdown != null)
@@ -273,15 +297,19 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					return selectPreset;
 				};
 
-				resolutionPresetDropdown.OnMouseDown = _ => ShowResolutionPresetDropdown(resolutionPresetDropdown, windowWidth, windowHeight);
+				resolutionPresetDropdown.OnMouseDown = _ => ShowResolutionPresetDropdown(
+					resolutionPresetDropdown, windowWidth, windowHeight, graphicSettings, viewportSizes, scrollPanel);
 			}
 
+			bool NeedsRestart() => RequiresRestart(
+				graphicSettings,
+				Game.Renderer.GLProfile,
+				Game.Renderer.SupportedGLProfiles,
+				Game.Renderer.ActiveDisplayController,
+				Game.Renderer.AvailableDisplayControllers);
+
 			var restartDesc = panel.Get("VIDEO_RESTART_REQUIRED_DESC");
-			restartDesc.IsVisible = () => graphicSettings.Mode != originalGraphicSettings.Mode ||
-				graphicSettings.VideoDisplay != originalGraphicSettings.VideoDisplay ||
-				graphicSettings.GLProfile != originalGraphicSettings.GLProfile ||
-				!string.Equals(graphicSettings.DisplayController, originalGraphicSettings.DisplayController, StringComparison.OrdinalIgnoreCase) ||
-				(graphicSettings.Mode == WindowMode.Windowed && (origWidthText != windowWidth.Text || origHeightText != windowHeight.Text));
+			restartDesc.IsVisible = NeedsRestart;
 
 			var frameLimitGamespeedCheckbox = panel.Get<CheckboxWidget>("FRAME_LIMIT_GAMESPEED_CHECKBOX");
 			var frameLimitCheckbox = panel.Get<CheckboxWidget>("FRAME_LIMIT_CHECKBOX");
@@ -295,16 +323,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			return () =>
 			{
-				int.TryParse(windowWidth.Text, NumberStyles.Integer, NumberFormatInfo.CurrentInfo, out var x);
-				int.TryParse(windowHeight.Text, NumberStyles.Integer, NumberFormatInfo.CurrentInfo, out var y);
-				graphicSettings.WindowedSize = new int2(x, y);
-
-				return graphicSettings.Mode != originalGraphicSettings.Mode ||
-					graphicSettings.VideoDisplay != originalGraphicSettings.VideoDisplay ||
-					graphicSettings.WindowedSize != originalGraphicSettings.WindowedSize ||
-					graphicSettings.FullscreenSize != originalGraphicSettings.FullscreenSize ||
-					graphicSettings.GLProfile != originalGraphicSettings.GLProfile ||
-					!string.Equals(graphicSettings.DisplayController, originalGraphicSettings.DisplayController, StringComparison.OrdinalIgnoreCase);
+				CommitWindowedSize(true);
+				return NeedsRestart();
 			};
 		}
 
@@ -312,8 +332,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		{
 			var defaultGameSettings = new GameSettings();
 			var defaultGraphicSettings = new GraphicSettings();
+			var scrollPanel = panel.Get<ScrollPanelWidget>("SETTINGS_SCROLLPANEL");
+			var windowWidth = panel.Get<TextFieldWidget>("WINDOW_WIDTH");
+			var windowHeight = panel.Get<TextFieldWidget>("WINDOW_HEIGHT");
 			return () =>
 			{
+				graphicSettings.VSync = defaultGraphicSettings.VSync;
 				graphicSettings.CapFramerate = defaultGraphicSettings.CapFramerate;
 				graphicSettings.MaxFramerate = defaultGraphicSettings.MaxFramerate;
 				graphicSettings.CapFramerateToGameFps = defaultGraphicSettings.CapFramerateToGameFps;
@@ -322,23 +346,122 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				graphicSettings.Mode = defaultGraphicSettings.Mode;
 				graphicSettings.VideoDisplay = defaultGraphicSettings.VideoDisplay;
 				graphicSettings.WindowedSize = defaultGraphicSettings.WindowedSize;
+				graphicSettings.FullscreenSize = defaultGraphicSettings.FullscreenSize;
 				graphicSettings.CursorDouble = defaultGraphicSettings.CursorDouble;
 				graphicSettings.ViewportDistance = defaultGraphicSettings.ViewportDistance;
+
+				windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
+				windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);
+
+				Game.Renderer.SetVSyncEnabled(graphicSettings.VSync);
 
 				if (graphicSettings.UIScale != defaultGraphicSettings.UIScale)
 				{
 					var oldScale = graphicSettings.UIScale;
 					graphicSettings.UIScale = defaultGraphicSettings.UIScale;
 					Game.Renderer.SetUIScale(defaultGraphicSettings.UIScale);
-					RecalculateWidgetLayout(Ui.Root);
 					Viewport.LastMousePos = int2.FromVector(Viewport.LastMousePos.ToVector2() * oldScale / graphicSettings.UIScale);
 				}
+
+				ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
 
 				gameSettings.TextNotificationPoolFilters = defaultGameSettings.TextNotificationPoolFilters;
 			};
 		}
 
-		static void ShowWindowModeDropdown(DropDownButtonWidget dropdown, GraphicSettings graphicSettings, ScrollPanelWidget scrollPanel)
+		public static float ClampUIScale(float requestedScale, Size nativeResolution, Size minEffectiveResolution)
+		{
+			if (!float.IsFinite(requestedScale) || requestedScale <= 0f)
+				requestedScale = 1f;
+
+			var minW = Math.Max(1, minEffectiveResolution.Width);
+			var minH = Math.Max(1, minEffectiveResolution.Height);
+			var maxScale = Math.Min(nativeResolution.Width / (float)minW, nativeResolution.Height / (float)minH);
+			if (requestedScale <= maxScale)
+				return requestedScale;
+
+			var best = 1f;
+			foreach (var preset in UIScalePresets)
+				if (preset <= maxScale)
+					best = preset;
+
+			return best;
+		}
+
+		public static int2 ClampWindowedSize(int2 requestedSize, Size minEffectiveResolution)
+		{
+			var minWidth = Math.Max(640, minEffectiveResolution.Width);
+			var minHeight = Math.Max(480, minEffectiveResolution.Height);
+			return new int2(
+				Math.Clamp(requestedSize.X, minWidth, 16384),
+				Math.Clamp(requestedSize.Y, minHeight, 16384));
+		}
+
+		public static bool RequiresRestart(
+			GraphicSettings graphicSettings,
+			GLProfile activeProfile,
+			GLProfile[] supportedProfiles,
+			string activeDisplayController,
+			DisplayController[] availableControllers)
+		{
+			var effectiveRequestedProfile = graphicSettings.GLProfile == GLProfile.Automatic
+				? (supportedProfiles != null && supportedProfiles.Length > 0 ? supportedProfiles[0] : activeProfile)
+				: graphicSettings.GLProfile;
+			if (effectiveRequestedProfile != activeProfile)
+				return true;
+
+			var defaultControllerId = availableControllers != null && availableControllers.Length > 0
+				? availableControllers[0].Id
+				: activeDisplayController;
+			var effectiveRequestedController = string.IsNullOrEmpty(graphicSettings.DisplayController)
+				? defaultControllerId
+				: graphicSettings.DisplayController;
+			if (!string.IsNullOrEmpty(effectiveRequestedController) &&
+				!string.Equals(effectiveRequestedController, activeDisplayController, StringComparison.OrdinalIgnoreCase))
+				return true;
+
+			return false;
+		}
+
+		static void ApplyDisplayModeLive(GraphicSettings graphicSettings, WorldViewportSizes viewportSizes, ScrollPanelWidget scrollPanel)
+		{
+			Game.RunAfterTick(() =>
+			{
+				if (Game.Renderer == null)
+					return;
+
+				Game.Renderer.SetDisplayMode(
+					graphicSettings.Mode,
+					graphicSettings.WindowedSize,
+					graphicSettings.FullscreenSize,
+					graphicSettings.VideoDisplay);
+
+				var clampedScale = ClampUIScale(
+					graphicSettings.UIScale,
+					Game.Renderer.NativeResolution,
+					viewportSizes.MinEffectiveResolution);
+				if (Math.Abs(clampedScale - graphicSettings.UIScale) > 0.001f)
+				{
+					var oldScale = graphicSettings.UIScale;
+					graphicSettings.UIScale = clampedScale;
+					Game.Renderer.SetUIScale(clampedScale);
+					Viewport.LastMousePos = int2.FromVector(Viewport.LastMousePos.ToVector2() * oldScale / clampedScale);
+				}
+
+				Ui.RecalculateLayout();
+
+				if (scrollPanel != null)
+					SettingsUtils.AdjustSettingsScrollPanelLayout(scrollPanel);
+
+				Game.Settings.Save();
+			});
+		}
+
+		static void ShowWindowModeDropdown(
+			DropDownButtonWidget dropdown,
+			GraphicSettings graphicSettings,
+			WorldViewportSizes viewportSizes,
+			ScrollPanelWidget scrollPanel)
 		{
 			var options = new Dictionary<string, WindowMode>()
 			{
@@ -353,8 +476,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					() => graphicSettings.Mode == options[o],
 					() =>
 					{
-						graphicSettings.Mode = options[o];
+						var selectedMode = options[o];
+						if (graphicSettings.Mode == selectedMode)
+							return;
+
+						graphicSettings.Mode = selectedMode;
 						SettingsUtils.AdjustSettingsScrollPanelLayout(scrollPanel);
+						ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
 					});
 
 				item.Get<LabelWidget>("LABEL").GetText = () => o;
@@ -409,13 +537,24 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, options.Keys, SetupItem);
 		}
 
-		static void ShowDisplaySelectionDropdown(DropDownButtonWidget dropdown, GraphicSettings graphicSettings)
+		static void ShowDisplaySelectionDropdown(
+			DropDownButtonWidget dropdown,
+			GraphicSettings graphicSettings,
+			WorldViewportSizes viewportSizes,
+			ScrollPanelWidget scrollPanel)
 		{
 			ScrollItemWidget SetupItem(int o, ScrollItemWidget itemTemplate)
 			{
 				var item = ScrollItemWidget.Setup(itemTemplate,
 					() => graphicSettings.VideoDisplay == o,
-					() => graphicSettings.VideoDisplay = o);
+					() =>
+					{
+						if (graphicSettings.VideoDisplay == o)
+							return;
+
+						graphicSettings.VideoDisplay = o;
+						ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
+					});
 
 				var label = $"Display {o + 1}";
 				item.Get<LabelWidget>("LABEL").GetText = () => label;
@@ -425,7 +564,13 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, Enumerable.Range(0, Game.Renderer.DisplayCount), SetupItem);
 		}
 
-		static void ShowResolutionPresetDropdown(DropDownButtonWidget dropdown, TextFieldWidget windowWidth, TextFieldWidget windowHeight)
+		static void ShowResolutionPresetDropdown(
+			DropDownButtonWidget dropdown,
+			TextFieldWidget windowWidth,
+			TextFieldWidget windowHeight,
+			GraphicSettings graphicSettings,
+			WorldViewportSizes viewportSizes,
+			ScrollPanelWidget scrollPanel)
 		{
 			var sortedModes = CommonResolutions
 				.OrderBy(res => res.Width)
@@ -443,6 +588,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					{
 						windowWidth.Text = resolution.Width.ToString(NumberFormatInfo.CurrentInfo);
 						windowHeight.Text = resolution.Height.ToString(NumberFormatInfo.CurrentInfo);
+						graphicSettings.WindowedSize = new int2(resolution.Width, resolution.Height);
+						if (graphicSettings.Mode == WindowMode.Windowed)
+							ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
 					});
 
 				var label = $"{resolution.Width}x{resolution.Height}";
@@ -550,48 +698,6 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, validSizes, SetupItem);
 		}
 
-		static void RecalculateWidgetLayout(Widget w, bool insideScrollPanel = false)
-		{
-			// HACK: Recalculate the widget bounds to fit within the new effective window bounds
-			// This is fragile, and only works when called when Settings is opened via the main menu.
-
-			// HACK: Skip children badges container on the main menu and settings tab container
-			// These have a fixed size, with calculated size and children positions that break if we adjust them here
-			if (w.Id == "BADGES_CONTAINER" || w.Id == "SETTINGS_TAB_CONTAINER")
-				return;
-
-			var parentBounds = w.Parent == null
-				? new WidgetBounds(0, 0, Game.Renderer.Resolution.Width, Game.Renderer.Resolution.Height)
-				: w.Parent.Bounds;
-
-			var substitutions = new Dictionary<string, int>
-			{
-				{ "WINDOW_WIDTH", Game.Renderer.Resolution.Width },
-				{ "WINDOW_HEIGHT", Game.Renderer.Resolution.Height },
-				{ "PARENT_WIDTH", parentBounds.Width },
-				{ "PARENT_HEIGHT", parentBounds.Height }
-			};
-
-			var readOnlySubstitutions = new ReadOnlyDictionary<string, int>(substitutions);
-			var width = w.Width?.Evaluate(readOnlySubstitutions) ?? 0;
-			var height = w.Height?.Evaluate(readOnlySubstitutions) ?? 0;
-
-			substitutions.Add("WIDTH", width);
-			substitutions.Add("HEIGHT", height);
-
-			if (insideScrollPanel)
-				w.Bounds = new WidgetBounds(w.Bounds.X, w.Bounds.Y, width, w.Bounds.Height);
-			else
-				w.Bounds = new WidgetBounds(
-					w.X?.Evaluate(readOnlySubstitutions) ?? 0,
-					w.Y?.Evaluate(readOnlySubstitutions) ?? 0,
-					width,
-					height);
-
-			foreach (var c in w.Children)
-				RecalculateWidgetLayout(c, insideScrollPanel || w is ScrollPanelWidget);
-		}
-
 		public static void ShowUIScaleDropdown(DropDownButtonWidget dropdown, GraphicSettings graphicSettings)
 		{
 			ScrollItemWidget SetupItem(float o, ScrollItemWidget itemTemplate)
@@ -606,8 +712,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 							graphicSettings.UIScale = o;
 
 							Game.Renderer.SetUIScale(o);
-							RecalculateWidgetLayout(Ui.Root);
+							Ui.RecalculateLayout();
 							Viewport.LastMousePos = int2.FromVector(Viewport.LastMousePos.ToVector2() * oldScale / graphicSettings.UIScale);
+							Game.Settings.Save();
 						});
 					});
 
@@ -620,7 +727,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var maxScales = Game.Renderer.NativeResolution.ToVector2() / viewportSizes.MinEffectiveResolution.ToVector2();
 			var maxScale = Math.Min(maxScales.X, maxScales.Y);
 
-			var validScales = new[] { 1f, 1.25f, 1.5f, 1.75f, 2f }.Where(x => x <= maxScale);
+			var validScales = UIScalePresets.Where(x => x <= maxScale);
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, validScales, SetupItem);
 		}
 	}

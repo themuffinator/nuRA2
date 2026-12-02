@@ -180,6 +180,85 @@ namespace OpenRA.Widgets
 				Viewport.LastMousePos, int2.Zero, Modifiers.None, 0));
 		}
 
+		public static event Action OnLayoutRecalculated = () => { };
+
+		public static void RecalculateLayout()
+		{
+			if (Game.Renderer == null)
+				return;
+
+			RecalculateLayout(Game.Renderer.Resolution);
+		}
+
+		public static void RecalculateLayout(Size resolution)
+		{
+			var clampedWidth = Math.Max(1, resolution.Width);
+			var clampedHeight = Math.Max(1, resolution.Height);
+			var windowBounds = new WidgetBounds(0, 0, clampedWidth, clampedHeight);
+			var visited = new HashSet<Widget>();
+
+			Root.Bounds = windowBounds;
+			visited.Add(Root);
+
+			foreach (var child in Root.Children)
+				RecalculateWidgetLayout(child, windowBounds, false, visited);
+
+			// Also recalculate hidden windows stacked beneath the active modal (e.g. main menu or in-game HUD behind Settings)
+			// so returning from Settings immediately renders with the updated layout.
+			foreach (var stackedWindow in WindowList)
+				RecalculateWidgetLayout(stackedWindow, windowBounds, false, visited);
+
+			Viewport.LastMousePos = new int2(
+				Math.Clamp(Viewport.LastMousePos.X, 0, clampedWidth - 1),
+				Math.Clamp(Viewport.LastMousePos.Y, 0, clampedHeight - 1));
+
+			OnLayoutRecalculated();
+
+			if (Game.Renderer != null)
+				ResetTooltips();
+		}
+
+		static void RecalculateWidgetLayout(Widget w, WidgetBounds windowBounds, bool insideManagedLayout, HashSet<Widget> visited)
+		{
+			if (w == null || !visited.Add(w))
+				return;
+
+			// Skip containers whose children have programmatically managed positions and sizes.
+			if (w.Id == "BADGES_CONTAINER" || w.Id == "SETTINGS_TAB_CONTAINER")
+				return;
+
+			var parentBounds = w.Parent == null || w.Parent == Root ? windowBounds : w.Parent.Bounds;
+			var substitutions = new Dictionary<string, int>
+			{
+				{ "WINDOW_WIDTH", windowBounds.Width },
+				{ "WINDOW_HEIGHT", windowBounds.Height },
+				{ "PARENT_WIDTH", parentBounds.Width },
+				{ "PARENT_HEIGHT", parentBounds.Height }
+			};
+
+			var readOnlySubstitutions = new ReadOnlyDictionary<string, int>(substitutions);
+			var width = w.Width != null ? w.Width.Evaluate(readOnlySubstitutions) : w.Bounds.Width;
+			var height = w.Height != null ? w.Height.Evaluate(readOnlySubstitutions) : w.Bounds.Height;
+
+			substitutions.Add("WIDTH", width);
+			substitutions.Add("HEIGHT", height);
+
+			if (insideManagedLayout)
+				w.Bounds = new WidgetBounds(w.Bounds.X, w.Bounds.Y, width, w.Bounds.Height);
+			else
+			{
+				var x = w.X != null ? w.X.Evaluate(readOnlySubstitutions) : w.Bounds.X;
+				var y = w.Y != null ? w.Y.Evaluate(readOnlySubstitutions) : w.Bounds.Y;
+				w.Bounds = new WidgetBounds(x, y, width, height);
+			}
+
+			var childManagedLayout = insideManagedLayout || w.ManagesChildLayout;
+			foreach (var c in w.Children)
+				RecalculateWidgetLayout(c, windowBounds, childManagedLayout, visited);
+
+			w.OnLayoutRecalculated();
+		}
+
 		public static void Subscribe<T>(T instance)
 		{
 			Mediator.Subscribe(instance);
@@ -288,6 +367,9 @@ namespace OpenRA.Widgets
 				return new Rectangle(ro.X, ro.Y, Bounds.Width, Bounds.Height);
 			}
 		}
+
+		public virtual bool ManagesChildLayout => false;
+		public virtual void OnLayoutRecalculated() { }
 
 		public virtual void Initialize(WidgetArgs args)
 		{

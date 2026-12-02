@@ -77,6 +77,7 @@ namespace OpenRA
 		bool IsSuspended { get; }
 
 		event Action<float, float, float, float> OnWindowScaleChanged;
+		event Action<Size, Size> OnWindowSizeChanged;
 
 		void PumpInput(IInputHandler inputHandler);
 		string GetClipboardText();
@@ -91,6 +92,7 @@ namespace OpenRA
 		void SetWindowTitle(string title);
 		void SetRelativeMouseMode(bool mode);
 		void SetScaleModifier(float scale);
+		bool SetDisplayMode(WindowMode windowMode, Size requestEffectiveWindowSize, int videoDisplay);
 
 		GLProfile GLProfile { get; }
 
