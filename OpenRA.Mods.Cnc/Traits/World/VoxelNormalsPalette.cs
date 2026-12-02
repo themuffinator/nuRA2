@@ -46,7 +46,8 @@ namespace OpenRA.Mods.Cnc.Traits
 			// Map normals into color range
 			// Introduces a maximum error of ~0.5%
 			var data = new uint[Palette.Size];
-			for (var i = 0; i < n.Length / 3; i++)
+			var count = n.Length / 3;
+			for (var i = 0; i < count; i++)
 			{
 				data[i] = 0xFF000000;
 				for (var j = 0; j < 3; j++)
@@ -55,6 +56,11 @@ namespace OpenRA.Mods.Cnc.Traits
 					data[i] |= (uint)((byte)(t * 0xFF + 0.5) << (8 * channel[j]));
 				}
 			}
+
+			// Fill unused/out-of-range normal indices (e.g., RA2 indices 244..255) with a valid straight-up unit normal (0, 0, 1)
+			const uint FallbackUpNormal = 0xFF8080FF;
+			for (var i = count; i < Palette.Size; i++)
+				data[i] = FallbackUpNormal;
 
 			wr.AddPalette(info.Name, new ImmutablePalette(data));
 		}

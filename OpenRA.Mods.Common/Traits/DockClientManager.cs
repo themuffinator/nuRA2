@@ -401,11 +401,12 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		public static TraitPair<IDockHost>? ClosestDock(this IEnumerable<TraitPair<IDockHost>> docks, Actor clientActor, DockClientManager client)
 		{
+			var dockList = docks as ICollection<TraitPair<IDockHost>> ?? docks.ToList();
 			var mobile = clientActor.TraitOrDefault<Mobile>();
 			if (mobile != null)
 			{
 				// Overlapping hosts can become hidden.
-				var lookup = docks
+				var lookup = dockList
 					.AggregateBy(dock => clientActor.World.Map.CellContaining(dock.Trait.DockPosition), default(TraitPair<IDockHost>), (_, dock) => dock)
 					.ToDictionary();
 
@@ -429,7 +430,7 @@ namespace OpenRA.Mods.Common.Traits
 					return null;
 			}
 
-			return docks
+			return dockList
 				.OrderBy(dock =>
 					(clientActor.Location - clientActor.World.Map.CellContaining(dock.Trait.DockPosition)).LengthSquared +
 					dock.Trait.ReservationCount * client.OccupancyCostModifier)

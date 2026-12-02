@@ -155,7 +155,7 @@ namespace OpenRA.Mods.Common.Widgets
 			var dy = (int)(previewScale * (projectedV - preview.Bounds.Top));
 
 			// Odd rows are shifted right by 1px
-			if ((projectedV & 1) == 1)
+			if ((point.V & 1) == 1)
 				dx++;
 
 			return new int2(mapRect.X + dx, mapRect.Y + dy);

@@ -26,7 +26,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		{
 			var name = s.ReadASCII(16);
 			var pos = name.IndexOf('\0');
-			if (pos != 0)
+			if (pos >= 0)
 				name = name[..pos];
 
 			Filename = $"{name}.wav";

@@ -117,6 +117,8 @@ namespace OpenRA.Mods.Common.Traits
 				var yielding = reservations.FirstOrDefault(r => r.Aircraft.MayYieldReservation);
 				if (yielding != null)
 					UnReserve(self, yielding);
+				else
+					return null;
 			}
 
 			var exit = existing?.Exit ?? PickAvailableExit(self, forActor);

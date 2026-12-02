@@ -384,7 +384,7 @@ namespace OpenRA.Platforms.Default
 				StopAllSounds();
 
 			if (sourcePool.Count > 0)
-				AL10.alDeleteSources(PoolSize, sourcePool.Keys.ToArray());
+				AL10.alDeleteSources(sourcePool.Count, sourcePool.Keys.ToArray());
 
 			sourcePool.Clear();
 

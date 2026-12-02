@@ -86,7 +86,7 @@ namespace OpenRA.Network
 		// Loaded from file and updated during gameplay
 		public int LastOrdersFrame { get; private set; }
 		public int LastSyncFrame { get; private set; }
-		byte[] lastSyncPacket = [];
+		byte[] lastSyncPacket = new byte[Order.SyncHashOrderLength];
 
 		// Loaded from file or set on game start
 		public Session.Global GlobalSettings { get; private set; }
@@ -232,6 +232,9 @@ namespace OpenRA.Network
 				// because even if the bot choice is wrong, the bot-to-client remapping in ParseOrders
 				// will give the right client as there is only one human client to choose from!
 				// TODO: This will need to be fixed properly before implementing multiplayer saves
+				if (firstBotSlotIndex < 0)
+					return;
+
 				clientSlot = firstBotSlotIndex;
 			}
 
@@ -259,9 +262,15 @@ namespace OpenRA.Network
 				var slot = ordersStream.ReadInt32();
 				var data = ordersStream.ReadBytes(dataLength);
 
+				if (slot < 0 || slot >= clientsBySlotIndex.Length)
+					continue;
+
 				// Remap bot orders to their controller client
 				var clientIndex = clientsBySlotIndex[slot];
 				var client = lobbyInfo.ClientWithIndex(clientIndex);
+				if (client == null)
+					continue;
+
 				if (client.Bot != null)
 					clientIndex = client.BotControllerClientIndex;
 

@@ -220,6 +220,8 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, ReadOnlyMemory<float> vec, int length)
 		{
 			VerifyThreadAffinity();
+			OpenGL.glUseProgram(program);
+			OpenGL.CheckGLError();
 			var param = uniformCache[name];
 			unsafe
 			{

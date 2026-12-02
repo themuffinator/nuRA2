@@ -35,7 +35,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				Name = filename;
 				this.s = s;
 
-				index = entries.ToDictionaryWithConflictLog(x => x.Filename, $"{filename} (bag format)", null, x => $"(offs={x.Offset}, len={x.Length})");
+				var dict = entries.ToDictionaryWithConflictLog(x => x.Filename, $"{filename} (bag format)", null, x => $"(offs={x.Offset}, len={x.Length})");
+				index = new Dictionary<string, IdxEntry>(dict, StringComparer.OrdinalIgnoreCase);
 			}
 
 			public Stream GetStream(string filename)
@@ -49,9 +50,21 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				if ((entry.Flags & 8) > 0)
 				{
 					// IMA ADPCM
+					var headerSize = (uint)(channels * 4);
 					var chunkSize = entry.ChunkSize > entry.Length ? entry.Length : entry.ChunkSize;
-					var samplesPerChunk = (ushort)(2 * (entry.ChunkSize / channels - 4) + 1);
-					var bytesPerSec = (uint)Math.Floor((double)(2 * entry.ChunkSize) / samplesPerChunk * ((double)entry.SampleRate / 2));
+					if (chunkSize < headerSize)
+						return null;
+
+					var samplesPerChunk = (ushort)(2 * (chunkSize / channels - 4) + 1);
+					var bytesPerSec = samplesPerChunk > 0
+						? (uint)Math.Floor((double)(2 * chunkSize) / samplesPerChunk * ((double)entry.SampleRate / 2))
+						: 0u;
+
+					var fullBlocks = entry.Length / chunkSize;
+					var remainder = entry.Length % chunkSize;
+					var totalSamples = fullBlocks * samplesPerChunk;
+					if (remainder >= headerSize)
+						totalSamples += 2 * (remainder / channels - 4) + 1;
 
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("RIFF"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(entry.Length + 52)));
@@ -68,7 +81,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(samplesPerChunk));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fact"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(4u));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(4 * entry.Length)));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)totalSamples));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
 				}
@@ -92,6 +105,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
 				}
+				else
+					return null;
 
 				waveHeaderMemoryStream.Seek(0, SeekOrigin.Begin);
 
@@ -128,6 +143,19 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			// A bag file is always accompanied with an .idx counterpart
 			// For example: audio.bag requires the audio.idx file
 			var indexFilename = Path.ChangeExtension(filename, ".idx");
+			if (!context.Exists(indexFilename))
+			{
+				var upperIdx = Path.ChangeExtension(filename, ".IDX");
+				if (context.Exists(upperIdx))
+					indexFilename = upperIdx;
+				else
+				{
+					var lowerIdx = Path.ChangeExtension(filename.ToLowerInvariant(), ".idx");
+					if (context.Exists(lowerIdx))
+						indexFilename = lowerIdx;
+				}
+			}
+
 			List<IdxEntry> entries = null;
 
 			try

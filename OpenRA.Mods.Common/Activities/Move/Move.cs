@@ -131,11 +131,25 @@ namespace OpenRA.Mods.Common.Activities
 				destination = mobile.CanEnterCell(movableDestination, check: BlockedByActor.Immovable) ? movableDestination : null;
 			}
 
-			// Prefer BlockedByActor.Stationary when BlockedByActor.All produces a large choke-point detour around moving units.
+			// Prefer BlockedByActor.Stationary when BlockedByActor.All fails or produces a large choke-point detour around moving units.
 			var (allAtDest, allPath) = EvalPath(BlockedByActor.All);
 			if (allAtDest)
 			{
 				alreadyAtDestination = true;
+				path = allPath;
+				return;
+			}
+
+			var checkDetour = allPath.Count == 0 || !destination.HasValue;
+			if (!checkDetour)
+			{
+				var delta = destination.Value - self.Location;
+				var chebyshev = Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y));
+				checkDetour = allPath.Count > chebyshev + 6;
+			}
+
+			if (!checkDetour)
+			{
 				path = allPath;
 				return;
 			}

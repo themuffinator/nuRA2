@@ -164,7 +164,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			if (info.TrackTarget && args.GuidedTarget.IsValidFor(args.SourceActor))
 			{
 				var candidate = args.Weapon.TargetActorCenter ? args.GuidedTarget.CenterPosition : args.GuidedTarget.Positions.ClosestToIgnoringPath(source);
-				if (info.RangeLimit == WDist.Zero || (candidate - source).Length <= info.RangeLimit.Length)
+				if (info.RangeLimit == WDist.Zero || (candidate - source).HorizontalLength <= info.RangeLimit.Length)
 					target = candidate;
 			}
 

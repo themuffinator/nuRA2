@@ -8,6 +8,7 @@
 	TerrainGeometryOverlay:
 	TerrainRenderer:
 	VoxelCache:
+		SheetSize: 4096
 	ModelRenderer:
 	ResourceRenderer:
 		ResourceTypes:

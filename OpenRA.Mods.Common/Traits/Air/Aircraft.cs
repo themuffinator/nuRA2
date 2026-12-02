@@ -562,7 +562,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (reservable != null)
 			{
 				reservation = reservable.Reserve(target, self, this);
-				ReservedActor = target;
+				ReservedActor = reservation != null ? target : null;
 			}
 		}
 

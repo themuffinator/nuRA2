@@ -46,6 +46,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 		public void Render(WorldRenderer wr)
 		{
+			if (Game.Renderer.WorldSpriteRenderer.CurrentDepthPass == SpriteRenderer.DepthPass.Opaque)
+				return;
+
 			renderer.DrawVortex(wr.Screen3DPxPosition(Pos), frame);
 		}
 

@@ -32,6 +32,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 		int totalVertexCount;
 		int cachedVertexCount;
 
+		readonly List<SheetBuilder> sheetBuilders = [];
 		SheetBuilder sheetBuilder;
 
 		SheetBuilder CreateSheetBuilder()
@@ -45,7 +46,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 				return SheetBuilder.AllocateSheet(SheetType.Indexed, sheetSize);
 			}
 
-			return new SheetBuilder(SheetType.Indexed, Allocate);
+			var builder = new SheetBuilder(SheetType.Indexed, Allocate);
+			sheetBuilders.Add(builder);
+			return builder;
 		}
 
 		public VoxelLoader(IReadOnlyFileSystem fileSystem, int sheetSize)
@@ -86,6 +89,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			// s and t are guaranteed to use the same sheet because
 			// of the custom voxel sheet allocation implementation
 			s.Sheet.CommitBufferedData(s.Bounds);
+			t.Sheet.CommitBufferedData(t.Bounds);
 
 			var channelP = ChannelSelect[(int)s.Channel];
 			var channelC = ChannelSelect[(int)t.Channel];
@@ -237,7 +241,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 		public void Dispose()
 		{
 			vertexBuffer?.Dispose();
-			sheetBuilder.Dispose();
+			foreach (var builder in sheetBuilders)
+				builder.Dispose();
+			sheetBuilders.Clear();
 		}
 	}
 }

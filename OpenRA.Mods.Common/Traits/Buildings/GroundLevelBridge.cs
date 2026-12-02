@@ -136,6 +136,7 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var cell in cells)
 				destinationBuffer.Add((cell, color));
 		}
+
 		bool IBridgeSegment.Valid => self.IsInWorld;
 		ImmutableArray<CVec> IBridgeSegment.NeighbourOffsets => Info.NeighbourOffsets;
 		CPos IBridgeSegment.Location => self.Location;

@@ -66,7 +66,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			Dictionary<string, PackageEntry> ParseIndex(Dictionary<uint, PackageEntry> entries, string[] globalFilenames)
 			{
-				var allPossibleFilenames = new HashSet<string>(globalFilenames);
+				var allPossibleFilenames = new HashSet<string>(globalFilenames, StringComparer.OrdinalIgnoreCase);
 
 				// Try and find a local mix database
 				var dbNameClassic = PackageEntry.HashFilename("local mix database.dat", PackageHashType.Classic);
@@ -167,8 +167,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				if (count < 0)
 					throw new ArgumentOutOfRangeException(nameof(count), "Non-negative number required.");
 
-				if (offset + count * 2 > s.Length)
-					throw new ArgumentException($"Bytes to read {count * 2} and offset {offset} greater than stream length {s.Length}.");
+				if (offset + count * 8L > s.Length)
+					throw new ArgumentException($"Bytes to read {count * 8L} and offset {offset} greater than stream length {s.Length}.");
 
 				s.Seek(offset, SeekOrigin.Begin);
 

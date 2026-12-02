@@ -56,7 +56,8 @@ namespace OpenRA.Graphics
 		readonly List<BlendSpan> blendSpans = [];
 		int vertexCount = 0;
 		int sheetCount = 0;
-		DepthPass depthPass = DepthPass.All;
+
+		public DepthPass CurrentDepthPass { get; private set; } = DepthPass.All;
 
 		public SpriteRenderer(Renderer renderer, IVertexBuffer<Vertex> tempVertexBuffer, IIndexBuffer tempIndexBuffer, IShader shader)
 		{
@@ -69,11 +70,11 @@ namespace OpenRA.Graphics
 
 		public void SetDepthPass(DepthPass pass)
 		{
-			if (depthPass == pass)
+			if (CurrentDepthPass == pass)
 				return;
 
 			Flush();
-			depthPass = pass;
+			CurrentDepthPass = pass;
 			shader.SetVec("AlphaPass", (float)pass);
 		}
 
@@ -85,7 +86,7 @@ namespace OpenRA.Graphics
 			for (var i = 0; i < sheetCount; i++)
 				shader.SetTexture(SheetIndexToTextureName[i], sheets[i].GetTexture());
 
-			var activeAlphaPass = (float)depthPass;
+			var activeAlphaPass = (float)CurrentDepthPass;
 			shader.SetVec("AlphaPass", activeAlphaPass);
 			shader.PrepareRender();
 			vertexBuffer.SetData(ref vertices, vertexCount);
@@ -102,10 +103,10 @@ namespace OpenRA.Graphics
 					continue;
 
 				var isBlendedEffect = span.Mode != BlendMode.None && span.Mode != BlendMode.Alpha;
-				if (depthPass == DepthPass.Opaque && isBlendedEffect)
+				if (CurrentDepthPass == DepthPass.Opaque && isBlendedEffect)
 					continue;
 
-				if (depthPass == DepthPass.Translucent)
+				if (CurrentDepthPass == DepthPass.Translucent)
 				{
 					var desiredAlphaPass = isBlendedEffect ? 0f : 2f;
 					if (desiredAlphaPass != activeAlphaPass)

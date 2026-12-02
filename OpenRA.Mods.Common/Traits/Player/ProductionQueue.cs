@@ -451,7 +451,7 @@ namespace OpenRA.Mods.Common.Traits
 			return true;
 		}
 
-		int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
+		static int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
 		{
 			var rearmable = actor.TraitInfoOrDefault<RearmableInfo>();
 			if (rearmable == null || rearmable.RearmActors.Count == 0)
@@ -465,12 +465,15 @@ namespace OpenRA.Mods.Common.Traits
 				.Count(a => a.Owner == owner && !a.IsDead && a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
 					&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true);
 
-			var inQueue = Queue.Count(pi =>
-			{
-				var info = owner.World.Map.Rules.Actors[pi.Item];
-				return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
-					&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true;
-			});
+			var inQueue = owner.World.ActorsWithTrait<ProductionQueue>()
+				.Where(q => q.Actor.Owner == owner && q.Trait.Enabled)
+				.SelectMany(q => q.Trait.AllQueued())
+				.Count(pi =>
+				{
+					var info = owner.World.Map.Rules.Actors[pi.Item];
+					return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+						&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true;
+				});
 
 			return Math.Max(0, totalPads - (owned + inQueue));
 		}

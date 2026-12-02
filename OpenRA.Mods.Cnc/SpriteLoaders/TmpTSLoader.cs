@@ -129,16 +129,27 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 		static bool IsTmpTS(Stream s)
 		{
 			var start = s.Position;
-			s.Position += 8;
+			if (s.Length - start < 20)
+				return false;
+
+			var templateWidth = s.ReadUInt32();
+			var templateHeight = s.ReadUInt32();
 			var sx = s.ReadUInt32();
 			var sy = s.ReadUInt32();
 
+			var tileCount = (long)templateWidth * templateHeight;
+			if (tileCount <= 0 || tileCount > 1024 || start + 16 + tileCount * 4 > s.Length)
+			{
+				s.Position = start;
+				return false;
+			}
+
 			// Find the first non-empty frame
-			var offset = s.ReadUInt32();
-			while (offset == 0)
+			uint offset = 0;
+			for (var i = 0; i < tileCount && offset == 0; i++)
 				offset = s.ReadUInt32();
 
-			if (offset > s.Length - 52)
+			if (offset == 0 || offset > s.Length - 52)
 			{
 				s.Position = start;
 				return false;

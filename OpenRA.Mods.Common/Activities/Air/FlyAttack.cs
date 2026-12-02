@@ -203,11 +203,16 @@ namespace OpenRA.Mods.Common.Activities
 		{
 			if (targetLineColor != null)
 			{
-				if (returnToBase)
+				if (returnToBase && ChildActivity != null)
 					foreach (var n in ChildActivity.TargetLineNodes(self))
 						yield return n;
 				if (!returnToBase || !attackAircraft.Info.AbortOnResupply)
-					yield return new TargetLineNode(useLastVisibleTarget ? lastVisibleTarget : target, targetLineColor.Value);
+				{
+					var displayTarget = useLastVisibleTarget || (target.Type == TargetType.Actor && !target.Actor.CanBeViewedByPlayer(self.Owner))
+						? lastVisibleTarget
+						: target;
+					yield return new TargetLineNode(displayTarget, targetLineColor.Value);
+				}
 			}
 		}
 

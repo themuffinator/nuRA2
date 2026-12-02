@@ -83,7 +83,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 			public FinalizedUIModelRenderable(WorldRenderer wr, UIModelRenderable model)
 			{
 				this.model = model;
-				var draw = model.models.Where(v => v.IsVisible);
+				var draw = model.models.Where(v => v.IsVisible).ToArray();
+				if (draw.Length == 0)
+					return;
 
 				renderProxy = model.renderer.RenderAsync(
 					wr, draw, model.camera, model.scale, WRot.None, model.lightSource,
@@ -93,13 +95,20 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 			public void Render(WorldRenderer wr)
 			{
+				if (renderProxy == null)
+					return;
+
 				var pxOrigin = model.screenPos.ToVector3();
-				var psb = renderProxy.ProjectedShadowBounds;
-				var sa = pxOrigin + psb[0];
-				var sb = pxOrigin + psb[2];
-				var sc = pxOrigin + psb[1];
-				var sd = pxOrigin + psb[3];
-				Game.Renderer.RgbaSpriteRenderer.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, Vector3.One, 1f);
+				if (renderProxy.ShadowSprite != null)
+				{
+					var psb = renderProxy.ProjectedShadowBounds;
+					var sa = pxOrigin + psb[0];
+					var sb = pxOrigin + psb[2];
+					var sc = pxOrigin + psb[1];
+					var sd = pxOrigin + psb[3];
+					Game.Renderer.RgbaSpriteRenderer.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, Vector3.One, 1f);
+				}
+
 				Game.Renderer.RgbaSpriteRenderer.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size);
 			}
 
@@ -145,7 +154,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 						minZ = Math.Min(minZ, pxPos.Z + screen[2]);
 						maxX = Math.Max(maxX, pxPos.X + screen[0]);
 						maxY = Math.Max(maxY, pxPos.Y + screen[1]);
-						maxZ = Math.Max(minZ, pxPos.Z + screen[2]);
+						maxZ = Math.Max(maxZ, pxPos.Z + screen[2]);
 					}
 				}
 

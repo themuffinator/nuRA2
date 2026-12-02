@@ -116,6 +116,8 @@ namespace OpenRA.Mods.Common.FileFormats
 		sealed class WavStreamImaAdpcm : ReadOnlyAdapterStream
 		{
 			readonly short channels;
+			readonly int dataSize;
+			readonly short blockAlign;
 			readonly int numBlocks;
 			readonly int blockDataSize;
 			readonly int outputSize;
@@ -128,27 +130,37 @@ namespace OpenRA.Mods.Common.FileFormats
 				: base(stream)
 			{
 				this.channels = channels;
-				numBlocks = dataSize / blockAlign;
-				blockDataSize = blockAlign - channels * 4;
-				outputSize = uncompressedSize * channels * 2;
+				this.dataSize = dataSize;
+				this.blockAlign = blockAlign;
+				numBlocks = blockAlign > 0 ? (dataSize + blockAlign - 1) / blockAlign : 0;
+				blockDataSize = Math.Max(0, blockAlign - channels * 4);
+				outputSize = uncompressedSize > 0 ? uncompressedSize * channels * 2 : int.MaxValue;
 
 				blockData = new byte[blockDataSize];
 			}
 
 			protected override bool BufferData(Stream baseStream, Queue<byte> data)
 			{
+				if (currentBlock >= numBlocks)
+					return true;
+
+				var headerSize = channels * 4;
+				var remaining = dataSize - currentBlock * blockAlign;
+				if (remaining < headerSize)
+					return true;
+
 				// Decode each block of IMA ADPCM data
-				// Each block starts with a initial state per-channel
+				// Each block starts with an initial state per-channel
 				Span<int> predictor = stackalloc int[channels];
 				Span<int> index = stackalloc int[channels];
 
-				Span<byte> channelData = stackalloc byte[channels * 4];
+				Span<byte> channelData = stackalloc byte[headerSize];
 				baseStream.ReadBytes(channelData);
 				var cd = 0;
 				for (var c = 0; c < channels; c++)
 				{
 					predictor[c] = (short)(channelData[cd++] | channelData[cd++] << 8);
-					index[c] = channelData[cd++];
+					index[c] = ((int)channelData[cd++]).Clamp(0, 88);
 					cd++; // Unknown/Reserved
 
 					// Output first sample from input
@@ -160,41 +172,64 @@ namespace OpenRA.Mods.Common.FileFormats
 						return true;
 				}
 
-				// Decode and output remaining data in this block
-				Span<byte> decoded = stackalloc byte[16];
-				Span<byte> interleaveBuffer = stackalloc byte[channels * 16];
-				var blockDataSpan = blockData.AsSpan();
-				baseStream.ReadBytes(blockDataSpan);
-				var blockOffset = 0;
-				while (blockOffset < blockDataSize)
+				// Decode and output remaining data in this block (supporting partial trailing blocks)
+				var payloadSize = Math.Min(blockDataSize, remaining - headerSize);
+				if (payloadSize > 0)
 				{
-					for (var c = 0; c < channels; c++)
+					Span<byte> decoded = stackalloc byte[16];
+					Span<byte> interleaveBuffer = stackalloc byte[channels * 16];
+					var blockDataSpan = blockData.AsSpan(0, payloadSize);
+					baseStream.ReadBytes(blockDataSpan);
+					var blockOffset = 0;
+					var stepBytes = channels * 4;
+					while (blockOffset + stepBytes <= payloadSize)
 					{
-						// Decode 4 bytes (to 16 bytes of output) per channel
-						ImaAdpcmReader.LoadImaAdpcmSound(blockDataSpan.Slice(blockOffset, 4), ref index[c], ref predictor[c], decoded);
-
-						// Interleave output, one sample per channel
-						var interleaveChannelOffset = 2 * c;
-						for (var i = 0; i < decoded.Length; i += 2)
+						for (var c = 0; c < channels; c++)
 						{
-							var interleaveSampleOffset = interleaveChannelOffset + i;
-							interleaveBuffer[interleaveSampleOffset] = decoded[i];
-							interleaveBuffer[interleaveSampleOffset + 1] = decoded[i + 1];
-							interleaveChannelOffset += 2 * (channels - 1);
+							// Decode 4 bytes (to 16 bytes of output) per channel
+							ImaAdpcmReader.LoadImaAdpcmSound(blockDataSpan.Slice(blockOffset, 4), ref index[c], ref predictor[c], decoded);
+
+							// Interleave output, one sample per channel
+							var interleaveChannelOffset = 2 * c;
+							for (var i = 0; i < decoded.Length; i += 2)
+							{
+								var interleaveSampleOffset = interleaveChannelOffset + i;
+								interleaveBuffer[interleaveSampleOffset] = decoded[i];
+								interleaveBuffer[interleaveSampleOffset + 1] = decoded[i + 1];
+								interleaveChannelOffset += 2 * (channels - 1);
+							}
+
+							blockOffset += 4;
 						}
 
-						blockOffset += 4;
+						var outputRemaining = outputSize - outOffset;
+						var toCopy = Math.Min(outputRemaining, interleaveBuffer.Length);
+						for (var i = 0; i < toCopy; i++)
+							data.Enqueue(interleaveBuffer[i]);
+
+						outOffset += 16 * channels;
+
+						if (outOffset >= outputSize)
+							return true;
 					}
 
-					var outputRemaining = outputSize - outOffset;
-					var toCopy = Math.Min(outputRemaining, interleaveBuffer.Length);
-					for (var i = 0; i < toCopy; i++)
-						data.Enqueue(interleaveBuffer[i]);
+					// Handle 1..3 leftover mono payload bytes in a partial trailing block
+					if (channels == 1 && blockOffset < payloadSize && outOffset < outputSize)
+					{
+						var tailBytes = payloadSize - blockOffset;
+						var tailDecoded = decoded[..(tailBytes * 4)];
+						ImaAdpcmReader.LoadImaAdpcmSound(blockDataSpan.Slice(blockOffset, tailBytes), ref index[0], ref predictor[0], tailDecoded);
 
-					outOffset += 16 * channels;
+						var outputRemaining = outputSize - outOffset;
+						var toCopy = Math.Min(outputRemaining, tailDecoded.Length);
+						for (var i = 0; i < toCopy; i++)
+							data.Enqueue(tailDecoded[i]);
 
-					if (outOffset >= outputSize)
-						return true;
+						outOffset += tailDecoded.Length;
+
+						if (outOffset >= outputSize)
+							return true;
+					}
 				}
 
 				return ++currentBlock >= numBlocks;

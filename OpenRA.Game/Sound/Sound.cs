@@ -52,6 +52,7 @@ namespace OpenRA
 		{
 			soundEngine = platform.CreateSound(soundSettings.Device);
 			DummyEngine = soundEngine.Dummy;
+			soundEngine.SetSoundVolume(soundSettings.SoundVolume, null, null);
 
 			if (soundSettings.Mute)
 				MuteAudio();
@@ -188,7 +189,7 @@ namespace OpenRA
 		{
 			StopVideo();
 			videoSource = soundEngine.AddSoundSourceFromMemory(raw, channels, sampleBits, sampleRate);
-			video = soundEngine.Play2D(videoSource, false, true, WPos.Zero, InternalSoundVolume, false);
+			video = soundEngine.Play2D(videoSource, false, true, WPos.Zero, VideoVolume, false);
 		}
 
 		public void PlayVideo()
@@ -342,7 +343,7 @@ namespace OpenRA
 			{
 				Game.Settings.Sound.MusicVolume = value;
 				if (music != null)
-					music.Volume = value;
+					music.Volume = value * (CurrentMusic?.VolumeModifier ?? 1f);
 			}
 		}
 

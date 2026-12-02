@@ -22,6 +22,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 		public float Scale;
 		public float[] Bounds;
 		public byte[] Size;
+		public NormalType NormalType;
 		public ModelRenderData RenderData;
 	}
 
@@ -52,6 +53,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 				l.Scale = vl.Scale;
 				l.Bounds = (float[])vl.Bounds.Clone();
 				l.Size = (byte[])vl.Size.Clone();
+				l.NormalType = vl.Type;
 				l.RenderData = loader.GenerateRenderData(vxl.Limbs[i]);
 				limbData[i] = l;
 			}
@@ -83,6 +85,11 @@ namespace OpenRA.Mods.Cnc.Graphics
 		public ModelRenderData RenderData(uint limb)
 		{
 			return limbData[limb].RenderData;
+		}
+
+		public NormalType LimbNormalType(uint limb)
+		{
+			return limbData[limb].NormalType;
 		}
 
 		public float[] Size

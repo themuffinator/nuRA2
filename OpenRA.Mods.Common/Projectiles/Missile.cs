@@ -655,7 +655,7 @@ namespace OpenRA.Mods.Common.Projectiles
 						var tarHgt = (loopRadius * WAngle.FromFacing(vFacing).Cos() / 1024 - System.Math.Abs(relTarHgt)).Clamp(0, loopRadius);
 
 						// Target's horizontal distance from loop's center
-						var tarDist = Exts.ISqrt(loopRadius * loopRadius - tarHgt * tarHgt);
+						var tarDist = (int)Exts.ISqrt(System.Math.Max(0L, (long)loopRadius * loopRadius - (long)tarHgt * tarHgt));
 
 						// Missile's horizontal distance from loop's center
 						var missDist = loopRadius * WAngle.FromFacing(vFacing).Sin() / 1024;

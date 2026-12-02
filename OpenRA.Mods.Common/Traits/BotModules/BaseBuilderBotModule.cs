@@ -460,7 +460,7 @@ namespace OpenRA.Mods.Common.Traits
 							.Where(l => repairLocomotors.Contains(l.Info.Name))
 							.ToArray();
 
-					return Array.Empty<Locomotor>();
+					return [];
 				}
 
 				productions = producer.World.ActorsWithTrait<Production>().Where(x => x.Actor.Owner == producer.Owner).Select(x => x.Trait);

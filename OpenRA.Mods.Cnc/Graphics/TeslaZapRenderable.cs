@@ -38,9 +38,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 		readonly string brightSequence;
 		readonly int brightZaps, dimZaps;
 
-		readonly WPos cachedPos;
-		readonly WVec cachedLength;
-		IEnumerable<IFinalizedRenderable> cache;
+		WPos cachedPos;
+		WVec cachedLength;
+		List<IFinalizedRenderable> cache;
 
 		public TeslaZapRenderable(
 			WPos pos, int zOffset, in WVec length, string image,
@@ -74,7 +74,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 		}
 
 		public IRenderable WithZOffset(int newOffset) =>
-			new TeslaZapRenderable(Pos, ZOffset, length, image, brightSequence, brightZaps, dimSequence, dimZaps, palette);
+			new TeslaZapRenderable(Pos, newOffset, length, image, brightSequence, brightZaps, dimSequence, dimZaps, palette);
 		public IRenderable OffsetBy(in WVec vec) =>
 			new TeslaZapRenderable(Pos + vec, ZOffset, length, image, brightSequence, brightZaps, dimSequence, dimZaps, palette);
 		public IRenderable AsDecoration() { return this; }
@@ -86,8 +86,12 @@ namespace OpenRA.Mods.Cnc.Graphics
 			if (wr.World.FogObscures(Pos) && wr.World.FogObscures(Pos + length))
 				return;
 
-			if (!cache.Any() || length != cachedLength || Pos != cachedPos)
-				cache = GenerateRenderables(wr);
+			if (cache.Count == 0 || length != cachedLength || Pos != cachedPos)
+			{
+				cachedPos = Pos;
+				cachedLength = length;
+				cache = GenerateRenderables(wr).ToList();
+			}
 
 			foreach (var renderable in cache)
 				renderable.Render(wr);

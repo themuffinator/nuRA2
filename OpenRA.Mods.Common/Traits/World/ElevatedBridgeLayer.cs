@@ -38,9 +38,8 @@ namespace OpenRA.Mods.Common.Traits
 		readonly HashSet<CPos> ends = [];
 		readonly HashSet<MPos> destroyedCells = [];
 		Locomotor[] locomotors;
-		bool enabled;
 
-		public bool IsEnabled => enabled;
+		public bool IsEnabled { get; private set; }
 
 		public ElevatedBridgeLayer(Actor self, ElevatedBridgeLayerInfo info)
 		{
@@ -61,7 +60,7 @@ namespace OpenRA.Mods.Common.Traits
 			var cellHeight = world.Map.CellHeightStep.Length;
 			foreach (var tti in world.WorldActor.Info.TraitInfos<ElevatedBridgePlaceholderInfo>())
 			{
-				enabled = true;
+				IsEnabled = true;
 
 				var terrain = map.Rules.TerrainInfo.GetTerrainIndex(tti.TerrainType);
 				foreach (var c in tti.BridgeCells())
@@ -120,7 +119,7 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		bool ICustomMovementLayer.EnabledForLocomotor(LocomotorInfo li) { return enabled; }
+		bool ICustomMovementLayer.EnabledForLocomotor(LocomotorInfo li) { return IsEnabled; }
 		byte ICustomMovementLayer.Index => CustomMovementLayerType.ElevatedBridge;
 		bool ICustomMovementLayer.InteractsWithDefaultLayer => true;
 		bool ICustomMovementLayer.ReturnToGroundLayerOnIdle => false;

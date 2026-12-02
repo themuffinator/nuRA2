@@ -49,7 +49,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			var map = self.World.Map;
 			var puv = map.ProjectedCellCovering(pos);
-			if (!map.Contains(puv) && self.CenterPosition.Z > 0)
+			if (!map.Contains(puv) && self.CenterPosition.Z > 0 && map.Contains(self.Location))
 				puv = new PPos(puv.U.Clamp(map.Bounds.Left, map.Bounds.Right - 1), puv.V.Clamp(map.Bounds.Top, map.Bounds.Bottom - 1));
 
 			return byPlayer.Shroud.IsExplored(puv);

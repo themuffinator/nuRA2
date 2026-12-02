@@ -475,7 +475,7 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				if (targetLineColor != null)
 				{
-					if (returnToBase)
+					if (returnToBase && ChildActivity != null)
 						foreach (var n in ChildActivity.TargetLineNodes(self))
 							yield return n;
 					if (!returnToBase || !attack.Info.AbortOnResupply)

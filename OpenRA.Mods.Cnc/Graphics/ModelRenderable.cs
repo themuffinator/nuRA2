@@ -141,11 +141,14 @@ namespace OpenRA.Mods.Cnc.Graphics
 		{
 			readonly ModelRenderable model;
 			readonly ModelRenderProxy renderProxy;
+			(Rectangle Bounds, Vector2 Z)? cachedScreen3DBounds;
 
 			public FinalizedModelRenderable(WorldRenderer wr, ModelRenderable model)
 			{
 				this.model = model;
-				var draw = model.models.Where(v => v.IsVisible);
+				var draw = model.models.Where(v => v.IsVisible).ToArray();
+				if (draw.Length == 0)
+					return;
 
 				var map = wr.World.Map;
 				var groundOrientation = map.TerrainOrientation(map.CellContaining(model.Pos));
@@ -157,6 +160,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 			public void Render(WorldRenderer wr)
 			{
+				if (renderProxy == null)
+					return;
+
 				var map = wr.World.Map;
 				var groundPos = model.Pos - new WVec(0, 0, map.DistanceAboveTerrain(model.Pos).Length);
 				var groundZ = (float)map.Rules.TerrainInfo.TileSize.Height * (groundPos.Z - model.Pos.Z) / map.Grid.TileScale;
@@ -172,14 +178,6 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (map.Ramp.Contains(cell) && map.Ramp[cell] == 7)
 					pxOrigin += new Vector3(0, 0, 0.5f * map.Rules.TerrainInfo.TileSize.Height);
 
-				var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0);
-
-				var psb = renderProxy.ProjectedShadowBounds;
-				var sa = shadowOrigin + psb[0];
-				var sb = shadowOrigin + psb[2];
-				var sc = shadowOrigin + psb[1];
-				var sd = shadowOrigin + psb[3];
-
 				var wrsr = Game.Renderer.WorldRgbaSpriteRenderer;
 				var t = model.Tint;
 				if (wr.TerrainLighting != null && (model.TintModifiers & TintModifiers.IgnoreWorldTint) == 0)
@@ -191,18 +189,28 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (replaceColor)
 					a *= -1;
 
-				if (!replaceColor)
+				if (!replaceColor && renderProxy.ShadowSprite != null)
+				{
+					var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0);
+					var psb = renderProxy.ProjectedShadowBounds;
+					var sa = shadowOrigin + psb[0];
+					var sb = shadowOrigin + psb[2];
+					var sc = shadowOrigin + psb[1];
+					var sd = shadowOrigin + psb[3];
 					wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, t, a);
+				}
 
 				wrsr.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size, 1f, t, a);
 			}
 
 			public void RenderDebugGeometry(WorldRenderer wr)
 			{
+				if (renderProxy == null)
+					return;
+
 				var groundPos = model.Pos - new WVec(0, 0, wr.World.Map.DistanceAboveTerrain(model.Pos).Length);
 				var groundZ = wr.World.Map.Rules.TerrainInfo.TileSize.Height * (groundPos.Z - model.Pos.Z) / 1024f;
 				var pxOrigin = wr.Screen3DPosition(model.Pos);
-				var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0);
 
 				// Draw sprite rect
 				var offset = pxOrigin + renderProxy.Sprite.Offset - 0.5f * renderProxy.Sprite.Size;
@@ -211,16 +219,20 @@ namespace OpenRA.Mods.Cnc.Graphics
 				Game.Renderer.RgbaColorRenderer.DrawRect(tl.ToVector3(), br.ToVector3(), 1, Color.Red);
 
 				// Draw transformed shadow sprite rect
-				var c = Color.Purple;
-				var psb = renderProxy.ProjectedShadowBounds;
+				if (renderProxy.ShadowSprite != null)
+				{
+					var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0);
+					var c = Color.Purple;
+					var psb = renderProxy.ProjectedShadowBounds;
 
-				Game.Renderer.RgbaColorRenderer.DrawPolygon(
-				[
-					wr.Viewport.WorldToViewPx(shadowOrigin + psb[1]).ToVector3(),
-					wr.Viewport.WorldToViewPx(shadowOrigin + psb[3]).ToVector3(),
-					wr.Viewport.WorldToViewPx(shadowOrigin + psb[0]).ToVector3(),
-					wr.Viewport.WorldToViewPx(shadowOrigin + psb[2]).ToVector3()
-				], 1, c);
+					Game.Renderer.RgbaColorRenderer.DrawPolygon(
+					[
+						wr.Viewport.WorldToViewPx(shadowOrigin + psb[1]).ToVector3(),
+						wr.Viewport.WorldToViewPx(shadowOrigin + psb[3]).ToVector3(),
+						wr.Viewport.WorldToViewPx(shadowOrigin + psb[0]).ToVector3(),
+						wr.Viewport.WorldToViewPx(shadowOrigin + psb[2]).ToVector3()
+					], 1, c);
+				}
 
 				// Draw bounding box
 				var draw = model.models.Where(v => v.IsVisible);
@@ -273,6 +285,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 			(Rectangle Bounds, Vector2 Z) Screen3DBounds(WorldRenderer wr)
 			{
+				if (cachedScreen3DBounds.HasValue)
+					return cachedScreen3DBounds.Value;
+
 				var pxOrigin = wr.ScreenPosition(model.Pos).AsVector3();
 				var draw = model.models.Where(v => v.IsVisible);
 				var scaleTransform = Util.ScaleMatrix(model.scale, model.scale, model.scale);
@@ -284,9 +299,11 @@ namespace OpenRA.Mods.Cnc.Graphics
 				var maxX = float.MinValue;
 				var maxY = float.MinValue;
 				var maxZ = float.MinValue;
+				var hasBounds = false;
 
 				foreach (var v in draw)
 				{
+					hasBounds = true;
 					var bounds = v.Model.Bounds(v.FrameFunc());
 					var rotation = Util.MakeFloatMatrix(v.RotationFunc().AsMatrix());
 					var worldTransform = Util.MatrixMultiply(scaleTransform, rotation);
@@ -303,11 +320,14 @@ namespace OpenRA.Mods.Cnc.Graphics
 						minZ = Math.Min(minZ, pxPos.Z + screen[2]);
 						maxX = Math.Max(maxX, pxPos.X + screen[0]);
 						maxY = Math.Max(maxY, pxPos.Y + screen[1]);
-						maxZ = Math.Max(minZ, pxPos.Z + screen[2]);
+						maxZ = Math.Max(maxZ, pxPos.Z + screen[2]);
 					}
 				}
 
-				return (Rectangle.FromLTRB((int)minX, (int)minY, (int)maxX, (int)maxY), new Vector2(minZ, maxZ));
+				cachedScreen3DBounds = hasBounds
+					? (Rectangle.FromLTRB((int)minX, (int)minY, (int)maxX, (int)maxY), new Vector2(minZ, maxZ))
+					: (Rectangle.Empty, Vector2.Zero);
+				return cachedScreen3DBounds.Value;
 			}
 		}
 	}

@@ -45,7 +45,7 @@ namespace OpenRA.Mods.Common.Installer
 
 		public Availability GetAvailability()
 		{
-			return Platform.CurrentPlatform != PlatformType.Windows ? Availability.DigitalInstall : Availability.Unavailable;
+			return Platform.CurrentPlatform == PlatformType.Windows ? Availability.DigitalInstall : Availability.Unavailable;
 		}
 	}
 }

@@ -251,7 +251,17 @@ namespace OpenRA.Mods.Common.Traits
 						&& a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
 						&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true);
 
-				return countPadAircraft < totalPads;
+				var queuedPadAircraft = world.ActorsWithTrait<ProductionQueue>()
+					.Where(q => q.Actor.Owner == player && q.Trait.Enabled)
+					.SelectMany(q => q.Trait.AllQueued())
+					.Count(pi =>
+					{
+						var info = world.Map.Rules.Actors[pi.Item];
+						return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+							&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true;
+					});
+
+				return countPadAircraft + queuedPadAircraft < totalPads;
 			}
 
 			var countOwnAir = AIUtils.CountActorsWithNameAndTrait<IPositionable>(actorInfo.Name, player);

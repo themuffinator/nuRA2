@@ -77,9 +77,11 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 				{
 					// Format 2 provides uncompressed length-prefixed scanlines
 					// Formats 1 and 0 provide an uncompressed full-width row
-					var length = Format == 2 ? s.ReadUInt16() - 2 : width;
 					for (var j = 0; j < height; j++)
+					{
+						var length = Format == 2 ? s.ReadUInt16() - 2 : width;
 						s.ReadBytes(Data, dataWidth * j, length);
+					}
 				}
 
 				s.Position = start;
@@ -119,7 +121,10 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 
 				// Zero sized frames always define a non-zero type
 				if ((w == 0 || h == 0) && type == 0)
+				{
+					s.Position = start;
 					return false;
+				}
 
 				s.Position += 19;
 			}

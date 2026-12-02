@@ -53,6 +53,7 @@ namespace OpenRA.Mods.Common.Activities
 		public Land(Actor self, in Target target, WDist landRange, in WVec offset, WAngle? facing = null, CPos[] clearCells = null, Color? targetLineColor = null)
 		{
 			aircraft = self.Trait<Aircraft>();
+			ChildHasPriority = false;
 			this.target = target;
 			this.offset = offset;
 			this.clearCells = clearCells ?? [];
@@ -77,6 +78,16 @@ namespace OpenRA.Mods.Common.Activities
 
 		public override bool Tick(Actor self)
 		{
+			if (aircraft.Info.VTOL && ChildActivity != null)
+			{
+				var approachPos = target.Type != TargetType.Invalid ? target.CenterPosition + offset : targetPosition;
+				aircraft.SuppressRepulsion = !IsCanceling
+					&& (self.CenterPosition - approachPos).HorizontalLengthSquared <= aircraft.Info.IdealSeparation.LengthSquared;
+			}
+
+			if (!TickChild(self))
+				return false;
+
 			if (IsCanceling || target.Type == TargetType.Invalid)
 			{
 				if (landingInitiated)

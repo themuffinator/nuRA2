@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Linq;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -48,10 +49,10 @@ namespace OpenRA.Mods.Common.Traits
 			var mobile = self.TraitOrDefault<Mobile>();
 			if (mobile != null && self.World.SharedRandom.Next(100) <= Info.WarnProbability)
 			{
-				if (self.CurrentActivity is Nudge)
+				if (self.CurrentActivity != null && self.CurrentActivity.ActivitiesImplementing<Nudge>(false).Any())
 					return;
 
-				var activeMoveDest = self.CurrentActivity is Move activeMove ? activeMove.GetDestination() : null;
+				var activeMoveDest = self.CurrentActivity is Move activeMove && !activeMove.IsCanceling ? activeMove.GetDestination() : null;
 				var queuedActivities = self.CurrentActivity?.NextActivity;
 				var nudge = new Nudge(crusher);
 				self.QueueActivity(false, nudge);

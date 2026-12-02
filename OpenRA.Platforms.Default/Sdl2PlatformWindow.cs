@@ -482,24 +482,44 @@ namespace OpenRA.Platforms.Default
 					OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
 				}
 			}
-			else if (Platform.CurrentPlatform == PlatformType.Windows &&
-				string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE")))
+			else if (Platform.CurrentPlatform == PlatformType.Windows)
 			{
-				var displayIndex = SDL.SDL_GetWindowDisplayIndex(Window);
-				if (displayIndex >= 0 && SDL.SDL_GetDisplayDPI(displayIndex, out var ddpi, out _, out _) == 0)
+				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
+				var newScale = windowScale;
+				if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE")))
 				{
-					var newScale = ddpi / 96f;
-					if (newScale > 0 && Math.Abs(newScale - windowScale) > 0.01f)
-					{
-						float oldScale;
-						lock (syncObject)
-						{
-							oldScale = windowScale;
-							windowScale = newScale;
-							windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
-						}
+					var displayIndex = SDL.SDL_GetWindowDisplayIndex(Window);
+					if (displayIndex >= 0 && SDL.SDL_GetDisplayDPI(displayIndex, out var ddpi, out _, out _) == 0 && ddpi > 0)
+						newScale = ddpi / 96f;
+				}
 
+				var scaleChanged = Math.Abs(newScale - windowScale) > 0.01f;
+				var sizeChanged = width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height);
+				if (scaleChanged || sizeChanged)
+				{
+					float oldScale;
+					lock (syncObject)
+					{
+						oldScale = windowScale;
+						if (width > 0 && height > 0)
+							surfaceSize = new Size(width, height);
+						windowScale = newScale;
+						windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
+					}
+
+					if (scaleChanged)
 						OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
+				}
+			}
+			else
+			{
+				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
+				if (width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height))
+				{
+					lock (syncObject)
+					{
+						surfaceSize = new Size(width, height);
+						windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
 					}
 				}
 			}

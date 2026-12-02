@@ -173,7 +173,7 @@ namespace OpenRA.Traits
 			foreach (var puv in Footprint)
 			{
 				var cv = shroud.GetVisibility(puv);
-				if (cv.HasFlag(Shroud.CellVisibility.Visible))
+				if (cv.HasFlag(Shroud.CellVisibility.Visible) && (shroud.FogEnabled || cv.HasFlag(Shroud.CellVisibility.Explored)))
 				{
 					Visible = false;
 					Shrouded = false;
