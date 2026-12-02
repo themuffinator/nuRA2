@@ -54,6 +54,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Color to use for the target line of docking orders.")]
 		public readonly Color DockLineColor = Color.Green;
 
+		[Desc("Allow choosing a dock by direct distance when no ground path exists (e.g. teleporting harvesters).")]
+		public readonly bool AllowUnreachableDocks = false;
+
 		public override object Create(ActorInitializer init) { return new DockClientManager(init.Self, this); }
 	}
 
@@ -421,18 +424,17 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (path.Count > 0)
 					return lookup[path[0]];
-			}
-			else
-			{
-				return docks
-					.OrderBy(dock =>
-						(clientActor.Location - clientActor.World.Map.CellContaining(dock.Trait.DockPosition)).LengthSquared +
-						dock.Trait.ReservationCount * client.OccupancyCostModifier)
-					.Cast<TraitPair<IDockHost>?>()
-					.FirstOrDefault();
+
+				if (!client.Info.AllowUnreachableDocks)
+					return null;
 			}
 
-			return null;
+			return docks
+				.OrderBy(dock =>
+					(clientActor.Location - clientActor.World.Map.CellContaining(dock.Trait.DockPosition)).LengthSquared +
+					dock.Trait.ReservationCount * client.OccupancyCostModifier)
+				.Cast<TraitPair<IDockHost>?>()
+				.FirstOrDefault();
 		}
 	}
 }

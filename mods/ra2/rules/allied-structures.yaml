@@ -54,12 +54,8 @@ gacnst:
 		ProductionType: Building
 	ProductionBar@Support:
 		ProductionType: Support
-	GrantConditionOnPowerState@LOWPOWER:
-		Condition: lowpower
-		ValidPowerStates: Low, Critical
 	WithIdleOverlay@fans:
 		Sequence: idle-fans
-		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	WithBuildingPlacedOverlay:
 	ProvidesPrerequisite:
@@ -312,21 +308,19 @@ gaairc:
 		RequiresCondition: !build-incomplete
 	WithIdleOverlay@bottom:
 		Sequence: idle-bottom
-		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	WithIdleOverlay@mid:
 		Sequence: idle-mid
-		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	WithIdleOverlay@lights:
 		Sequence: idle-lights
-		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	Power:
 		Amount: -50
 	Reservable:
+		MaxReservations: 4
 	Exit@1:
 		SpawnOffset: -370,370,0
 		Facing: 896
@@ -744,6 +738,8 @@ gapill:
 		Range: 7c0
 	IsometricSelectable:
 		Height: 15
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Armament:
 		Weapon: vulcan2
 		LocalOffset: 416,0,416
@@ -786,6 +782,8 @@ nasam:
 		Range: 10c0
 	IsometricSelectable:
 		Height: 45
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Turreted:
 		TurnSpeed: 40
 		InitialFacing: 896
@@ -802,6 +800,7 @@ nasam:
 	RenderVoxels:
 		NormalsPalette: ts-normals
 	WithVoxelTurret:
+		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	WithRangeCircle:
 		Range: 12c0
@@ -839,6 +838,8 @@ gtgcan:
 		Range: 10c0
 	IsometricSelectable:
 		Height: 45
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Turreted:
 		TurnSpeed: 12
 		InitialFacing: 896
@@ -858,8 +859,10 @@ gtgcan:
 	RenderVoxels:
 		NormalsPalette: ts-normals
 	WithVoxelTurret:
+		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	WithVoxelBarrel:
+		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	AutoTarget:
 	WithMuzzleOverlay:
@@ -898,11 +901,16 @@ gaorep:
 		Range: 5c0
 	WithIdleOverlay@glow:
 		Sequence: idle-glow
+		PauseOnCondition: lowpower
 		RequiresCondition: !build-incomplete
 	ResourcePurifier:
 		Modifier: 25
+		RequiresCondition: !lowpower
 	Power:
 		Amount: -200
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e1, e1, e1
@@ -1114,6 +1122,8 @@ atesla:
 		Dimensions: 1, 1
 	IsometricSelectable:
 		Height: 90
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Health:
 		HP: 600
 	Armor:

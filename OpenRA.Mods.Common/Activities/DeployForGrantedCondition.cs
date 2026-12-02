@@ -32,13 +32,14 @@ namespace OpenRA.Mods.Common.Activities
 		protected override void OnFirstRun(Actor self)
 		{
 			// Turn to the required facing.
-			if (deploy.DeployState == DeployState.Undeployed && deploy.Info.Facing.HasValue && canTurn && !moving)
+			if (!deploy.IsTraitDisabled && !deploy.IsTraitPaused && deploy.DeployState == DeployState.Undeployed
+				&& deploy.Info.Facing.HasValue && canTurn && !moving && deploy.IsValidTerrain(self.Location))
 				QueueChild(new Turn(self, deploy.Info.Facing.Value));
 		}
 
 		public override bool Tick(Actor self)
 		{
-			if (IsCanceling || (deploy.DeployState != DeployState.Deployed && moving))
+			if (IsCanceling || deploy.IsTraitDisabled || deploy.IsTraitPaused || (deploy.DeployState != DeployState.Deployed && moving))
 				return true;
 
 			QueueChild(new DeployInner(deploy));
@@ -72,7 +73,7 @@ namespace OpenRA.Mods.Common.Activities
 			if (deployment.DeployState == DeployState.Deploying || deployment.DeployState == DeployState.Undeploying)
 				return false;
 
-			if (initiated)
+			if (initiated || deployment.IsTraitDisabled || deployment.IsTraitPaused)
 				return true;
 
 			if (deployment.DeployState == DeployState.Undeployed)

@@ -716,6 +716,9 @@
 	DeathSounds@radiation:
 		Voice: Melted
 		DeathTypes: RadiationDeath
+	DeathSounds@psychic:
+		Voice: PsyCrush
+		DeathTypes: PsychicDeath
 	MustBeDestroyed:
 	Cloneable:
 		Types: infantry
@@ -890,6 +893,8 @@
 	DeathSounds@zapped:
 		Voice: Die
 	DeathSounds@radiation:
+		Voice: Die
+	DeathSounds@psychic:
 		Voice: Die
 	-TakeCover:
 	WithDeathAnimation@effect:
@@ -1174,8 +1179,9 @@
 	GrantConditionOnDamageState@DAMAGED:
 		Condition: damaged
 		ValidDamageStates: Light, Medium, Heavy, Critical
-	Repairable:
+	RepairableNear:
 		Voice: Move
+		CloseEnough: 3c512
 		RepairActors: gayard, nayard
 	HiddenUnderFog:
 	ActorLostNotification:

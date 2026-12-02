@@ -1,5 +1,6 @@
 Speech:
 	DefaultVariant: .wav
+	DefaultPrefix: ceva
 	Prefixes:
 		america: ceva
 		korea: ceva
@@ -78,7 +79,7 @@ Speech:
 		NewRallyPointEstablished: 100
 		NoBuild: 047
 		NuclearMissileLaunched: 002
-		NuclearMissileReady: 002
+		NuclearMissileReady: 003
 		NuclearSiloDetected: 001
 		OneMinuteRemaining: 033
 		OnHold: 056
@@ -135,7 +136,9 @@ Sounds:
 		RadarUp: uradaron
 		RadarDown: uradarof
 		CashTickUp: ucredup
+			VolumeModifier: 0.35
 		CashTickDown: ucreddn
+			VolumeModifier: 0.35
 		LevelUp: gupgrad1
 		DisablePower: gpowof
 		EnablePower: gpowon

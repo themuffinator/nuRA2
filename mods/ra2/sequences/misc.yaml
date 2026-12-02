@@ -320,6 +320,7 @@ explosion:
 		Filename: chronosk.shp
 	psi_wave:
 		Filename: ring1.shp
+		ZRamp: 1
 	weathercloud1:
 		Filename: wccloud1.shp
 		Offset: 0, -175

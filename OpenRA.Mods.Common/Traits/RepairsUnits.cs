@@ -46,6 +46,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Experience gained by the player owning this actor for repairing an allied unit.")]
 		public readonly int PlayerExperience = 0;
 
+		[Desc("Offset from the actor's CenterPosition where units move to be repaired.")]
+		public readonly WVec RepairOffset = WVec.Zero;
+
 		public override object Create(ActorInitializer init) { return new RepairsUnits(this); }
 	}
 

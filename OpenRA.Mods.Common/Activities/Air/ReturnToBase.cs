@@ -110,7 +110,9 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (ShouldLandAtBuilding(self, dest))
 			{
-				var exit = dest.NearestExitOrDefault(self.CenterPosition);
+				aircraft.MakeReservation(dest);
+				var exit = dest.TraitOrDefault<Reservable>()?.GetReservedExit(self)
+					?? dest.NearestExitOrDefault(self.CenterPosition);
 				var offset = WVec.Zero;
 				if (exit != null)
 				{
@@ -118,7 +120,6 @@ namespace OpenRA.Mods.Common.Activities
 					facing = exit.Info.Facing;
 				}
 
-				aircraft.MakeReservation(dest);
 				QueueChild(aircraft.MoveOntoTarget(self, Target.FromActor(dest), offset, facing, Color.Green));
 				QueueChild(new Resupply(self, dest, WDist.Zero, alwaysLand));
 				return true;

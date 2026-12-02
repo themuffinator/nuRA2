@@ -102,6 +102,7 @@ cmin:
 		Resources: Ore, Gems
 	DockClientManager:
 		Voice: Move
+		AllowUnreachableDocks: true
 
 mtnk:
 	Inherits: ^Vehicle

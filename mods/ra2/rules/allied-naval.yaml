@@ -112,7 +112,7 @@ dest:
 		Position: BottomLeft
 		Palette: pips
 	Exit:
-		SpawnOffset: 768,0,0
+		SpawnOffset: -512,0,384
 	AttackFrontal:
 		Voice: Attack
 		Armaments: primary
@@ -274,8 +274,9 @@ dlph:
 		DefaultAttackSequence: shoot
 	WithDeathAnimation:
 		UseDeathTypeSuffix: false
-	Repairable:
+	RepairableNear:
 		Voice: Attack
+		CloseEnough: 3c512
 		RepairActors: gayard, nayard
 	HitShape:
 	OwnerLostAction:
@@ -327,7 +328,13 @@ carrier:
 		Position: BottomLeft
 		Palette: pips
 	Exit@0:
-		SpawnOffset: 0,0,0
+		SpawnOffset: 512,0,512
+		Facing: 0
+	Exit@1:
+		SpawnOffset: 0,0,512
+		Facing: 0
+	Exit@2:
+		SpawnOffset: -512,0,512
 		Facing: 0
 	Armament:
 		Weapon: HornetLauncher

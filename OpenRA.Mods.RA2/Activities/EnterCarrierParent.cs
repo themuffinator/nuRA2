@@ -10,6 +10,7 @@
 #endregion
 
 using System.Linq;
+using OpenRA.Activities;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Traits;
@@ -17,23 +18,55 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Activities
 {
-	sealed class EnterCarrierParent : Enter
+	sealed class EnterCarrierParent : Activity
 	{
+		static readonly WDist DescentStartRange = new(2048);
+		static readonly WDist PickupHorizontalRange = new(512);
+		static readonly WDist PickupAltitudeRange = new(256);
+
 		readonly Actor parent;
 		readonly CarrierParent spawnerParent;
+		readonly Aircraft aircraft;
 
 		public EnterCarrierParent(Actor self, Actor parent, CarrierParent spawnerParent)
-			: base(self, Target.FromActor(parent))
 		{
 			this.parent = parent;
 			this.spawnerParent = spawnerParent;
+			aircraft = self.Trait<Aircraft>();
 		}
 
-		protected override void OnEnterComplete(Actor self, Actor targetActor)
+		public override bool Tick(Actor self)
 		{
-			if (parent.IsDead)
-				return;
+			if (IsCanceling || self.IsDead || parent.IsDead || !parent.IsInWorld)
+				return true;
 
+			var targetPos = parent.CenterPosition;
+			var delta = targetPos - self.CenterPosition;
+			var horizontalDist = delta.HorizontalLength;
+			var dat = self.World.Map.DistanceAboveTerrain(self.CenterPosition);
+
+			if (horizontalDist <= PickupHorizontalRange.Length && dat.Length <= PickupAltitudeRange.Length)
+			{
+				CompletePickup(self);
+				return true;
+			}
+
+			var desiredFacing = horizontalDist > 0 ? delta.Yaw : aircraft.Facing;
+			var desiredAltitude = horizontalDist <= DescentStartRange.Length
+				? new WDist(aircraft.Info.CruiseAltitude.Length * horizontalDist / DescentStartRange.Length)
+				: aircraft.Info.CruiseAltitude;
+
+			// Track the moving carrier directly on approach and descend smoothly onto its deck
+			var moveStep = aircraft.FlyStep(aircraft.MovementSpeed, desiredFacing);
+			if (horizontalDist < moveStep.HorizontalLength)
+				moveStep = new WVec(delta.X, delta.Y, 0);
+
+			Fly.FlyTick(self, aircraft, desiredFacing, desiredAltitude, moveStep);
+			return false;
+		}
+
+		void CompletePickup(Actor self)
+		{
 			self.World.AddFrameEndTask(w =>
 			{
 				if (self.IsDead || parent.IsDead)
@@ -44,9 +77,8 @@ namespace OpenRA.Mods.RA2.Activities
 
 				// Delayed launching is handled at spawner.
 				var ammoPools = self.TraitsImplementing<AmmoPool>().ToArray();
-				if (ammoPools != null)
-					foreach (var pool in ammoPools)
-						pool.GiveAmmo(self, pool.Info.Ammo);
+				foreach (var pool in ammoPools)
+					pool.GiveAmmo(self, pool.Info.Ammo);
 			});
 		}
 	}

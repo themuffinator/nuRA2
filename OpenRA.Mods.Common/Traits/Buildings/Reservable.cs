@@ -10,6 +10,8 @@
 #endregion
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -17,13 +19,38 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.Common.Traits
 {
 	[Desc("Reserve landing places for aircraft.")]
-	sealed class ReservableInfo : TraitInfo<Reservable> { }
+	public class ReservableInfo : TraitInfo
+	{
+		[Desc("Maximum number of aircraft that can simultaneously reserve landing pads on this actor.")]
+		public readonly int MaxReservations = 1;
+
+		public override object Create(ActorInitializer init) { return new Reservable(this); }
+	}
 
 	public class Reservable : ITick, INotifyOwnerChanged, INotifySold, INotifyActorDisposing, INotifyCreated
 	{
-		Actor reservedFor;
-		Aircraft reservedForAircraft;
+		sealed class Reservation
+		{
+			public readonly Actor Actor;
+			public readonly Aircraft Aircraft;
+			public readonly Exit Exit;
+
+			public Reservation(Actor actor, Aircraft aircraft, Exit exit)
+			{
+				Actor = actor;
+				Aircraft = aircraft;
+				Exit = exit;
+			}
+		}
+
+		public readonly ReservableInfo Info;
+		readonly List<Reservation> reservations = [];
 		RallyPoint rallyPoint;
+
+		public Reservable(ReservableInfo info)
+		{
+			Info = info;
+		}
 
 		void INotifyCreated.Created(Actor self)
 		{
@@ -32,31 +59,74 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			// Nothing to do.
-			if (reservedFor == null)
-				return;
-
-			if (!Target.FromActor(reservedFor).IsValidFor(self))
+			for (var i = reservations.Count - 1; i >= 0; i--)
 			{
-				// Not likely to arrive now.
-				reservedForAircraft.UnReserve();
-				reservedFor = null;
-				reservedForAircraft = null;
+				var r = reservations[i];
+				if (!Target.FromActor(r.Actor).IsValidFor(self))
+				{
+					// Not likely to arrive now.
+					r.Aircraft.UnReserve();
+				}
 			}
+		}
+
+		static bool NeedsResupply(Actor forActor)
+		{
+			if (forActor == null || forActor.IsDead)
+				return false;
+
+			var health = forActor.TraitOrDefault<IHealth>();
+			if (health != null && health.DamageState > DamageState.Undamaged)
+				return true;
+
+			var rearmable = forActor.TraitOrDefault<Rearmable>();
+			if (rearmable != null && rearmable.RearmableAmmoPools.Any(p => !p.HasFullAmmo))
+				return true;
+
+			return false;
+		}
+
+		Exit PickAvailableExit(Actor self, Actor forActor)
+		{
+			var usedExits = reservations.Select(r => r.Exit).Where(e => e != null).ToHashSet();
+			var freeExits = self.Exits().Where(e => !usedExits.Contains(e)).ToArray();
+			if (freeExits.Length > 0)
+				return freeExits.MinBy(e => (self.CenterPosition + e.Info.SpawnOffset - forActor.CenterPosition).HorizontalLengthSquared);
+
+			return self.NearestExitOrDefault(forActor.CenterPosition);
+		}
+
+		public Exit GetReservedExit(Actor forActor)
+		{
+			return reservations.FirstOrDefault(r => r.Actor == forActor)?.Exit;
+		}
+
+		public bool IsExitReserved(Exit exit)
+		{
+			return exit != null && reservations.Any(r => r.Exit == exit && !r.Aircraft.MayYieldReservation);
 		}
 
 		public IDisposable Reserve(Actor self, Actor forActor, Aircraft forAircraft)
 		{
-			if (reservedForAircraft != null && reservedForAircraft.MayYieldReservation)
-				UnReserve(self);
+			var existing = reservations.FirstOrDefault(r => r.Actor == forActor);
+			if (existing != null)
+				reservations.Remove(existing);
 
-			reservedFor = forActor;
-			reservedForAircraft = forAircraft;
+			if (reservations.Count >= Info.MaxReservations)
+			{
+				var yielding = reservations.FirstOrDefault(r => r.Aircraft.MayYieldReservation);
+				if (yielding != null)
+					UnReserve(self, yielding);
+			}
+
+			var exit = existing?.Exit ?? PickAvailableExit(self, forActor);
+			var entry = new Reservation(forActor, forAircraft, exit);
+			reservations.Add(entry);
 
 			// NOTE: we really don't care about the GC eating DisposableActions that apply to a world *other* than
 			// the one we're playing in.
 			return new DisposableAction(
-				() => { reservedFor = null; reservedForAircraft = null; },
+				() => reservations.Remove(entry),
 				() => Game.RunAfterTick(() =>
 				{
 					if (Game.IsCurrentWorld(self.World))
@@ -68,39 +138,58 @@ namespace OpenRA.Mods.Common.Traits
 		public static bool IsReserved(Actor a)
 		{
 			var res = a.TraitOrDefault<Reservable>();
-			return res != null && res.reservedForAircraft != null && !res.reservedForAircraft.MayYieldReservation;
+			if (res == null)
+				return false;
+
+			var activeCount = res.reservations.Count(r => !r.Aircraft.MayYieldReservation);
+			return activeCount >= res.Info.MaxReservations;
 		}
 
 		public static bool IsAvailableFor(Actor reservable, Actor forActor)
 		{
 			var res = reservable.TraitOrDefault<Reservable>();
-			return res == null || res.reservedForAircraft == null || res.reservedForAircraft.MayYieldReservation || res.reservedFor == forActor;
+			if (res == null)
+				return true;
+
+			if (res.reservations.Any(r => r.Actor == forActor))
+				return true;
+
+			if (res.reservations.Count < res.Info.MaxReservations)
+				return true;
+
+			// Prevent idle full-ammo aircraft from kicking each other off in an endless loop;
+			// allow evicting a yielding aircraft only when the incoming aircraft needs resupply.
+			return NeedsResupply(forActor) && res.reservations.Any(r => r.Aircraft.MayYieldReservation);
 		}
 
-		void UnReserve(Actor self)
+		void UnReserve(Actor self, Reservation entry)
 		{
-			if (reservedForAircraft != null)
+			if (entry.Aircraft.GetActorBelow() == self)
 			{
-				if (reservedForAircraft.GetActorBelow() == self)
-				{
-					// HACK: Cache this in a local var, such that the inner activity of AttackMoveActivity can access the trait easily after reservedForAircraft was nulled
-					var aircraft = reservedForAircraft;
-					if (rallyPoint != null && rallyPoint.Path.Count > 0)
-						foreach (var cell in rallyPoint.Path)
-							reservedFor.QueueActivity(new AttackMoveActivity(reservedFor, () => aircraft.MoveTo(cell, 1, targetLineColor: Color.OrangeRed)));
-					else
-						reservedFor.QueueActivity(new TakeOff(reservedFor));
-				}
-
-				reservedForAircraft.UnReserve();
+				// HACK: Cache this in a local var, such that the inner activity of AttackMoveActivity can access the trait easily after UnReserve
+				var aircraft = entry.Aircraft;
+				var actor = entry.Actor;
+				if (rallyPoint != null && rallyPoint.Path.Count > 0)
+					foreach (var cell in rallyPoint.Path)
+						actor.QueueActivity(new AttackMoveActivity(actor, () => aircraft.MoveTo(cell, 1, targetLineColor: Color.OrangeRed)));
+				else
+					actor.QueueActivity(new TakeOff(actor));
 			}
+
+			entry.Aircraft.UnReserve();
 		}
 
-		void INotifyActorDisposing.Disposing(Actor self) { UnReserve(self); }
+		void UnReserveAll(Actor self)
+		{
+			foreach (var entry in reservations.ToArray())
+				UnReserve(self, entry);
+		}
 
-		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner) { UnReserve(self); }
+		void INotifyActorDisposing.Disposing(Actor self) { UnReserveAll(self); }
 
-		void INotifySold.Selling(Actor self) { UnReserve(self); }
-		void INotifySold.Sold(Actor self) { UnReserve(self); }
+		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner) { UnReserveAll(self); }
+
+		void INotifySold.Selling(Actor self) { UnReserveAll(self); }
+		void INotifySold.Sold(Actor self) { UnReserveAll(self); }
 	}
 }

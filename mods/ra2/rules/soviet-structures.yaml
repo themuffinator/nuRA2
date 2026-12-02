@@ -367,6 +367,7 @@ naweap:
 	CommandBarBlacklist:
 		DisableStop: false
 	Exit@1:
+		SpawnOffset: -384,-384,0
 		ExitCell: 5,1
 	Production:
 		Produces: Vehicle
@@ -804,6 +805,7 @@ napsis:
 	RenderDetectionCircle:
 	DetectCloaked:
 		Range: 15c0
+		RequiresCondition: !lowpower
 	RevealsDisguise:
 		Range: 15c0
 		PauseOnCondition: lowpower
@@ -872,6 +874,8 @@ nairon:
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
+	WithSpriteBody:
+		PauseOnCondition: lowpower
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e2, e2, e2, e2, e2, e2, e2
@@ -920,6 +924,9 @@ namisl:
 		EndChargeSpeechNotification: AtomBombReady
 		LaunchSound: snuklaun.wav
 		LaunchSpeechNotification: AtomBombLaunchDetected
+		IncomingSound: snuklaun.wav
+		IncomingSpeechNotification: AtomBombLaunchDetected
+		DetectedSpeechNotification: AtomBombDetected
 		MissileWeapon: atomic
 		MissilePalette: player
 		MissileDelay: 35
@@ -987,6 +994,8 @@ naflak:
 		Range: 5c0
 	IsometricSelectable:
 		Height: 60
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Turreted:
 		TurnSpeed: 40
 		InitialFacing: 896
@@ -1004,6 +1013,7 @@ naflak:
 		QuantizedFacings: 16
 	RenderVoxels:
 	WithVoxelTurret:
+		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	WithRangeCircle:
 		Range: 12c0
@@ -1039,7 +1049,7 @@ tesla:
 	IsometricSelectable:
 		Height: 75
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, TeslaBoost
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, TeslaBoost
 	WithTeslaChargeOverlay:
 	Armament:
 		Weapon: CoilBolt
@@ -1093,6 +1103,8 @@ nalasr:
 		Type: Steel
 	RevealsShroud:
 		Range: 7c0
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 	Turreted:
 		TurnSpeed: 40
 		InitialFacing: 896
@@ -1109,6 +1121,7 @@ nalasr:
 		QuantizedFacings: 16
 	RenderVoxels:
 	WithVoxelTurret:
+		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	WithRangeCircle:
 		Range: 6c0

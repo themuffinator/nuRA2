@@ -180,6 +180,7 @@ orca:
 		Queue: Aircraft
 		BuildPaletteOrder: 10
 		Prerequisites: ~aircraft.harrier
+		LimitToRearmActorPads: true
 		Description: Fast assault fighter\n  Strong vs Buildings, Vehicles\n  Weak vs Infantry, Aircraft
 	Aircraft:
 		TurnSpeed: 12
@@ -353,6 +354,11 @@ hornet:
 	CarrierChild:
 		LandingDistance: 8c0
 		DamageTypes: DefaultDeath
+	Voiced:
+		VoiceSet: HornetVoice
+	DeathSounds:
+	SpawnActorOnDeath:
+		Actor: hornethusk
 	Rearmable:
 		RearmActors: carrier
 	WithAmmoPipsDecoration:
@@ -417,6 +423,8 @@ asw:
 	RejectsOrders:
 	SpawnActorOnDeath:
 		Actor: aswhusk
+	Voiced:
+		VoiceSet: OspreyVoice
 	-Selectable:
 	-ActorLostNotification:
 	CarrierChild:

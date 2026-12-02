@@ -20,10 +20,13 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits
 {
 	[Desc("Elevated bridge segment supporting destruction and BridgeHut repair without obstructing the ground/water layer underneath.")]
-	public sealed class ElevatedBridgeSegmentInfo : TraitInfo, IRulesetLoaded
+	public sealed class ElevatedBridgeSegmentInfo : TraitInfo, IRulesetLoaded, IMapPreviewSignatureInfo
 	{
 		[Desc("Bridge type identifier matched by BridgeHut and WithBridgeSpriteBody.")]
 		public readonly string Type = "ElevatedBridge";
+
+		[Desc("Terrain type used for map preview and radar colors.")]
+		public readonly string TerrainType = "Bridge";
 
 		[Desc("Offsets relative to this actor's Location covered by this bridge slice on BridgeLayer and ElevatedBridgeLayer.")]
 		public readonly ImmutableArray<CVec> FootprintOffsets = [];
@@ -59,10 +62,27 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		void IMapPreviewSignatureInfo.PopulateMapPreviewSignatureCells(Map map, ActorInfo ai, ActorReference s, List<(MPos Uv, Color Color)> destinationBuffer)
+		{
+			if (IsDead)
+				return;
+
+			var terrainInfo = map.Rules.TerrainInfo;
+			var color = terrainInfo.TerrainTypes[terrainInfo.GetTerrainIndex(TerrainType)].Color;
+			var location = s.Get<LocationInit>().Value;
+			if (FootprintOffsets.Length > 0)
+			{
+				foreach (var offset in FootprintOffsets)
+					destinationBuffer.Add(((location + offset).ToMPos(map), color));
+			}
+			else
+				destinationBuffer.Add((location.ToMPos(map), color));
+		}
+
 		public override object Create(ActorInitializer init) { return new ElevatedBridgeSegment(init.Self, this); }
 	}
 
-	public sealed class ElevatedBridgeSegment : IBridgeSegment, INotifyAddedToWorld, INotifyRemovedFromWorld
+	public sealed class ElevatedBridgeSegment : IBridgeSegment, IRadarSignature, INotifyAddedToWorld, INotifyRemovedFromWorld
 	{
 		public readonly ElevatedBridgeSegmentInfo Info;
 		readonly Actor self;
@@ -145,5 +165,16 @@ namespace OpenRA.Mods.RA2.Traits
 		ImmutableArray<CVec> IBridgeSegment.NeighbourOffsets => Info.NeighbourOffsets;
 		CPos IBridgeSegment.Location => self.Location;
 		public IReadOnlyList<CPos> FootprintCells => cells;
+
+		void IRadarSignature.PopulateRadarSignatureCells(Actor self, List<(CPos Cell, Color Color)> destinationBuffer)
+		{
+			if (Info.IsDead)
+				return;
+
+			var terrainInfo = self.World.Map.Rules.TerrainInfo;
+			var color = terrainInfo.TerrainTypes[terrainInfo.GetTerrainIndex(Info.TerrainType)].Color;
+			foreach (var cell in cells)
+				destinationBuffer.Add((cell, color));
+		}
 	}
 }

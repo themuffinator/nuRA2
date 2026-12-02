@@ -2,7 +2,7 @@
 	DisablePrefixes: Zapped, Burned, Melted, PsyCrush
 	Voices:
 		Zapped: igenzapa
-		Burned: ienadia #gotta put something as temp else game crashes
+		Burned:
 		Melted: igenmela, igenmelb, igenmelc
 		PsyCrush: igenexpa
 
@@ -70,6 +70,7 @@ SovietNavalVoice:
 		Attack: vwasata, vwasatb, vwasatc
 
 GIVoice:
+	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
 		Select: igisea, igiseb, igisec, igised, igisee, igisef
@@ -77,9 +78,22 @@ GIVoice:
 		Attack: igiata, igiatb, igiatc, igiatd, igiate, igiatf
 		Feedback: igifea, igifeb
 		Die: igidia, igidib, igidic, igidid, igidie
-		Zapped: igenzapa
-		Burned: ienadia #gotta put something as temp else game crashes
-		Melted: igenmela, igenmelb, igenmelc
+
+HornetVoice:
+	DefaultVariant: .wav
+	Voices:
+		Move:
+		Attack:
+		Action:
+		Die: vhordiea, vhordieb
+
+OspreyVoice:
+	DefaultVariant: .wav
+	Voices:
+		Move:
+		Attack:
+		Action:
+		Die: vospdiea
 
 ConscriptVoice:
 	Inherits@death: ^InfantryDeath

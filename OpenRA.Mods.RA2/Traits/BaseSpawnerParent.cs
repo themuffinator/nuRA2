@@ -209,7 +209,11 @@ namespace OpenRA.Mods.RA2.Traits
 				if (self.IsDead)
 					return;
 
-				var spawnOffset = exit == null ? WVec.Zero : exit.Info.SpawnOffset;
+				var localOffset = exit == null ? WVec.Zero : exit.Info.SpawnOffset;
+				var body = self.TraitOrDefault<BodyOrientation>();
+				var spawnOffset = body != null
+					? body.LocalToWorld(localOffset.Rotate(body.QuantizeOrientation(self.Orientation)))
+					: facing != null ? localOffset.Rotate(WRot.FromYaw(facing.Facing)) : localOffset;
 				child.Trait<IPositionable>().SetCenterPosition(child, centerPosition + spawnOffset);
 
 				var location = self.World.Map.CellContaining(centerPosition + spawnOffset);

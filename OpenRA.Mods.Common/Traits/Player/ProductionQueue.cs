@@ -437,11 +437,42 @@ namespace OpenRA.Mods.Common.Traits
 					if (queueCount + owned >= bi.BuildLimit)
 						return false;
 				}
+
+				if (bi.LimitToRearmActorPads && RemainingRearmPadCapacity(Actor.Owner, actor) <= 0)
+				{
+					notificationAudio = Info.LimitedAudio;
+					notificationText = Info.LimitedTextNotification;
+					return false;
+				}
 			}
 
 			notificationAudio = Info.QueuedAudio;
 			notificationText = Info.QueuedTextNotification;
 			return true;
+		}
+
+		int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
+		{
+			var rearmable = actor.TraitInfoOrDefault<RearmableInfo>();
+			if (rearmable == null || rearmable.RearmActors.Count == 0)
+				return int.MaxValue;
+
+			var totalPads = owner.World.ActorsWithTrait<Reservable>()
+				.Where(r => r.Actor.Owner == owner && !r.Actor.IsDead && r.Actor.IsInWorld && rearmable.RearmActors.Contains(r.Actor.Info.Name))
+				.Sum(r => r.Trait.Info.MaxReservations);
+
+			var owned = owner.World.ActorsHavingTrait<Buildable>()
+				.Count(a => a.Owner == owner && !a.IsDead && a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
+					&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true);
+
+			var inQueue = Queue.Count(pi =>
+			{
+				var info = owner.World.Map.Rules.Actors[pi.Item];
+				return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+					&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true;
+			});
+
+			return Math.Max(0, totalPads - (owned + inQueue));
 		}
 
 		public virtual void ResolveOrder(Actor self, Order order)
@@ -480,6 +511,9 @@ namespace OpenRA.Mods.Common.Traits
 							var owned = self.Owner.World.ActorsHavingTrait<Buildable>().Count(a => a.Info.Name == order.TargetString && a.Owner == self.Owner);
 							fromLimit = Math.Min(fromLimit, bi.BuildLimit - (inQueue + owned));
 						}
+
+						if (bi.LimitToRearmActorPads)
+							fromLimit = Math.Min(fromLimit, RemainingRearmPadCapacity(self.Owner, unit));
 
 						if (fromLimit <= 0)
 							return;

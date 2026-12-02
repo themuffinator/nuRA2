@@ -143,7 +143,10 @@
 		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: piffpiff
-		ValidTargets: Ground, Water
+		ValidTargets: Ground
+	Warhead@3EffWater: CreateEffect
+		Explosions: small_watersplash
+		ValidTargets: Water
 
 ^TeslaZap:
 	Range: 3c0

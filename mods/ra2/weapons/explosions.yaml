@@ -283,6 +283,7 @@ Demolish:
 	Warhead@2Eff: CreateEffect
 		Explosions: large_twlt
 		ImpactSounds: gexpifva.wav, gexpifvb.wav, gexpifvc.wav
+		ValidTargets: Ground, Water, Air
 
 V3Impact:
 	ValidTargets: Ground, Water

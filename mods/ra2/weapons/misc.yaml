@@ -31,8 +31,8 @@ BlimpBomb:
 		ImpactSounds: gexp14a.wav
 		ValidTargets: Ground, Air
 	Warhead@3EffWater: CreateEffect
-		Explosions: small_watersplash
-		ImpactSounds: gexpwasa.wav
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 	Warhead@4Smu: LeaveSmudge
 		SmudgeType: MediumCrater, MediumScorch
@@ -106,11 +106,13 @@ PsiWave:
 		Explosions: psi_wave
 
 DemoTruckTargeting:
-	ValidTargets: DetonateAttack
+	ValidTargets: Ground, Water, DetonateAttack
+	InvalidTargets: Air
 	Range: 2c0
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage
-		ValidTargets: DetonateAttack
+		ValidTargets: Ground, Water, DetonateAttack
+		InvalidTargets: Air
 
 HornetLauncher:
 	ReloadDelay: 30

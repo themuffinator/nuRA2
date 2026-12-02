@@ -186,11 +186,11 @@ SubTorpedo:
 		DamageTypes: ExplosionDeath
 	Warhead@2EffWater: CreateEffect
 		Explosions: large_watersplash
-		ImpactSounds: gexpwasa.wav
+		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 	Warhead@3EffGround: CreateEffect
 		Explosions: medium_clsn
-		ImpactSounds: gexpwasb.wav
+		ImpactSounds: gexp14a.wav
 		ValidTargets: Ground
 
 SubTorpedoE:
@@ -275,7 +275,9 @@ ASWBomb:
 			Concrete: 60
 			Drone: 25
 	Warhead@2Eff: CreateEffect
-		Explosions: small_grey_explosion
+		Explosions: small_watersplash
+		ImpactSounds: gexpwasa.wav
+		ValidTargets: Water, Submergeable
 		ExplosionPalette: effect
 	-Warhead@4Smu:
 

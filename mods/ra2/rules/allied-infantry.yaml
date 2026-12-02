@@ -191,6 +191,7 @@ e1:
 		DeployedCondition: deployed
 		UndeployedCondition: undeployed
 		CanDeployOnRamps: True
+		SmartDeploy: true
 		Facing: 512
 		RequiresCondition: !parachute
 		DeploySounds: igidepa.wav, igidepb.wav

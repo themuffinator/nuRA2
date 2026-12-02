@@ -72,6 +72,10 @@ MP5:
 		DamageTypes: BulletDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: piff
+		ValidTargets: Ground
+	Warhead@3EffWater: CreateEffect
+		Explosions: small_watersplash
+		ValidTargets: Water
 
 MP5E:
 	Inherits: MP5
@@ -121,7 +125,10 @@ AWPE:
 			Heavy: 40
 	Warhead@2Eff: CreateEffect
 		Explosions: piff
-		ValidTargets: Ground, Water, Air
+		ValidTargets: Ground, Air
+	Warhead@3EffWater: CreateEffect
+		Explosions: small_watersplash
+		ValidTargets: Water
 
 20mme:
 	Inherits: 20mm

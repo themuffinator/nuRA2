@@ -282,8 +282,9 @@ sqd:
 		IdleSequences: idle
 		StandSequences: stand
 		DefaultAttackSequence: punch
-	Repairable:
+	RepairableNear:
 		Voice: Attack
+		CloseEnough: 3c512
 		RepairActors: gayard, nayard
 	HitShape:
 	OwnerLostAction:

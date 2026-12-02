@@ -152,6 +152,9 @@ PrismShot:
 			Drone: 200
 			Rocket: 100
 		DamageTypes: ElectroDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: small_grey_explosion
+		ValidTargets: Ground, Water, Air
 
 Comet:
 	ValidTargets: Ground, Water

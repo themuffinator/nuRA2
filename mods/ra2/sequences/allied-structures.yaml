@@ -215,7 +215,7 @@ gaairc:
 		Offset: -14, -38, 4
 		ZRamp: 1
 		DepthSprite:
-	damage-idle-bottom:
+	damaged-idle-bottom:
 		Filename: ggaircbb.shp
 		TilesetFilenames:
 			SNOW: gaaircbb.shp
@@ -256,7 +256,7 @@ gaairc:
 		Offset: -14, -38, 5
 		ZRamp: 1
 		DepthSprite:
-	damage-idle-mid:
+	damaged-idle-mid:
 		Filename: ggairc_b.shp
 		TilesetFilenames:
 			SNOW: gaairc_b.shp
@@ -295,6 +295,7 @@ gaweap:
 		TilesetFilenames:
 			SNOW: gaweap_1.shp
 		ShadowStart: 2
+		ZOffset: -512
 		Offset: -30, -60, 15
 		ZRamp: 1
 		DepthSprite:
@@ -304,6 +305,7 @@ gaweap:
 			SNOW: gaweap_1.shp
 		Start: 1
 		ShadowStart: 3
+		ZOffset: -512
 		Offset: -30, -60, 15
 		ZRamp: 1
 		DepthSprite:
@@ -325,7 +327,7 @@ gaweap:
 		TilesetFilenames:
 			SNOW: gaweap_3.shp
 		ShadowStart: 2
-	damaged-air-open:
+	damaged-build-air-open:
 		Filename: ggweap_3.shp
 		TilesetFilenames:
 			SNOW: gaweap_3.shp
@@ -336,7 +338,7 @@ gaweap:
 		TilesetFilenames:
 			SNOW: gaweap_4.shp
 		ShadowStart: 2
-	damaged-air-inside:
+	damaged-build-air-inside:
 		Filename: ggweap_4.shp
 		TilesetFilenames:
 			SNOW: gaweap_4.shp
@@ -533,13 +535,15 @@ gatech:
 			SNOW: gatech_a.shp
 		Length: 12
 		ShadowStart: 24
-	damaged-idle-ights:
+		ZOffset: 128
+	damaged-idle-lights:
 		Filename: ggtech_a.shp
 		TilesetFilenames:
 			SNOW: gatech_a.shp
 		Start: 12
 		Length: 12
 		ShadowStart: 36
+		ZOffset: 128
 	make:
 		TilesetFilenames:
 			TEMPERATE: gttechmk.shp
@@ -679,7 +683,7 @@ gtgcan:
 			SNOW: gagcan.shp
 		Start: 2
 		ShadowStart: 5
-		Offset: 0, -30
+		Offset: 0, -30, 30
 	make:
 		TilesetFilenames:
 			TEMPERATE: gtgcanmk.shp
@@ -799,12 +803,14 @@ gacsph:
 		TilesetFilenames:
 			SNOW: gacsph_e.shp
 		ShadowStart: 2
+		ZOffset: 128
 	damaged-idle-dome:
 		Filename: ggcsph_e.shp
 		TilesetFilenames:
 			SNOW: gacsph_e.shp
 		Start: 1
 		ShadowStart: 3
+		ZOffset: 128
 	dead: # SHP broken & unused
 		Filename: ggcsphdm.shp
 		TilesetFilenames:

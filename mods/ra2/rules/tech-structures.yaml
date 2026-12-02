@@ -176,6 +176,7 @@ caoutp:
 		DisableStop: false
 	RepairsUnits:
 		Interval: 50
+		RepairOffset: 1024,0,0
 		FinishRepairingNotification: UnitRepaired
 	WithIdleOverlay@tower:
 		Sequence: idle-tower
@@ -197,6 +198,7 @@ caoutp:
 		LightAmbientColor: -0.5,-0.5,-0.5
 		LightDiffuseColor: 1.4,1.4,1.4
 	WithVoxelTurret:
+		ShowShadow: false
 	WithRangeCircle:
 		Range: 12c0
 		Type: patriot

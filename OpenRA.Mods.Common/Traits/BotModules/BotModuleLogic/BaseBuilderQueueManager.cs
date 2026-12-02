@@ -529,6 +529,9 @@ namespace OpenRA.Mods.Common.Traits
 					if (!world.CanPlaceBuilding(cell, variantActorInfo, vbi, null))
 						continue;
 
+					if (IsOccludedByTerrain(world.Map, cell, vbi))
+						continue;
+
 					if (distanceToBaseIsImportant && !vbi.IsCloseEnoughToBase(world, player, variantActorInfo, cell))
 						continue;
 
@@ -536,6 +539,26 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				return (null, center, 0);
+			}
+
+			static bool IsOccludedByTerrain(Map map, CPos topLeft, BuildingInfo bi)
+			{
+				if (map.Grid.MaximumTerrainHeight == 0)
+					return false;
+
+				foreach (var tile in bi.Tiles(topLeft))
+				{
+					var uv = tile.ToMPos(map);
+					if (!map.Height.Contains(uv))
+						continue;
+
+					var tileHeight = map.Height[uv];
+					var testCells = map.ProjectedCellsCovering(uv).SelectMany(map.Unproject);
+					if (testCells.Any(x => x.V >= uv.V + 2 && map.Height.Contains(x) && map.Height[x] > tileHeight))
+						return true;
+				}
+
+				return false;
 			}
 
 			var baseCenter = type == BuildingType.Defense ? baseBuilder.GetDefenseBaseCenter() : baseBuilder.GetRandomBaseCenter();

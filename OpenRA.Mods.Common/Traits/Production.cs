@@ -112,7 +112,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected Exit SelectExit(Actor self, ActorInfo producee, string productionType)
 		{
-			return SelectExit(self, producee, productionType, e => CanUseExit(self, producee, e.Info));
+			var reservable = self.TraitOrDefault<Reservable>();
+			return SelectExit(self, producee, productionType, e => CanUseExit(self, producee, e.Info)
+				&& (reservable == null || !reservable.IsExitReserved(e)));
 		}
 
 		public virtual bool Produce(Actor self, ActorInfo producee, string productionType, TypeDictionary inits, int refundableValue)

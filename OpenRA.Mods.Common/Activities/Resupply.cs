@@ -109,7 +109,11 @@ namespace OpenRA.Mods.Common.Activities
 				else if (repairableNear != null)
 					isCloseEnough = host.IsInRange(self.CenterPosition, closeEnough);
 				else
-					isCloseEnough = (host.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= closeEnough.LengthSquared;
+				{
+					var repairOffset = allRepairsUnits.FirstOrDefault(r => !r.IsTraitDisabled)?.Info.RepairOffset ?? WVec.Zero;
+					var repairTargetPos = host.CenterPosition + repairOffset;
+					isCloseEnough = (repairTargetPos - self.CenterPosition).HorizontalLengthSquared <= closeEnough.LengthSquared;
+				}
 			}
 
 			// This ensures transports are also cancelled when the host becomes invalid
@@ -138,13 +142,14 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (activeResupplyTypes != 0 && aircraft == null && !isCloseEnough)
 			{
-				var targetCell = self.World.Map.CellContaining(host.Actor.CenterPosition);
+				var repairOffset = allRepairsUnits.FirstOrDefault(r => !r.IsTraitDisabled)?.Info.RepairOffset ?? WVec.Zero;
+				var targetCell = self.World.Map.CellContaining(host.Actor.CenterPosition + repairOffset);
 
-				// HACK: Repairable needs the actor to move to host center.
+				// HACK: Repairable needs the actor to move to host center (or configured RepairOffset).
 				// TODO: Get rid of this or at least replace it with something less hacky.
 				moveCooldownHelper.NotifyMoveQueued();
 				if (repairableNear == null)
-					QueueChild(move.MoveOntoTarget(self, host, WVec.Zero, null, moveInfo.GetTargetLineColor()));
+					QueueChild(move.MoveOntoTarget(self, host, repairOffset, null, moveInfo.GetTargetLineColor()));
 				else
 					QueueChild(move.MoveWithinRange(host, closeEnough, targetLineColor: moveInfo.GetTargetLineColor()));
 

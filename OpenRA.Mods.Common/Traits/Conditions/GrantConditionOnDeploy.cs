@@ -146,7 +146,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// Note: We can't assume anything about the current deploy state
 			// because WrapMove may be called for a queued order
-			if (!Info.UndeployOnMove)
+			if (!Info.UndeployOnMove || IsTraitDisabled || IsTraitPaused)
 				return moveInner;
 
 			var activity = new DeployForGrantedCondition(self, this, true);
@@ -217,6 +217,9 @@ namespace OpenRA.Mods.Common.Traits
 			if (order.OrderString != "GrantConditionOnDeploy")
 				return;
 
+			if (!order.Queued && !CanDeploy())
+				return;
+
 			self.QueueActivity(order.Queued, new DeployForGrantedCondition(self, this));
 		}
 
@@ -275,7 +278,7 @@ namespace OpenRA.Mods.Common.Traits
 		void Deploy(bool init)
 		{
 			// Something went wrong, most likely due to deploy order spam and the fact that this is a delayed action.
-			if (!init && DeployState != DeployState.Undeployed)
+			if (!init && (IsTraitDisabled || IsTraitPaused || DeployState != DeployState.Undeployed))
 				return;
 
 			if (!IsValidTerrain(self.Location))
@@ -302,7 +305,7 @@ namespace OpenRA.Mods.Common.Traits
 		void Undeploy(bool init)
 		{
 			// Something went wrong, most likely due to deploy order spam and the fact that this is a delayed action.
-			if (!init && DeployState != DeployState.Deployed)
+			if (!init && (IsTraitDisabled || IsTraitPaused || DeployState != DeployState.Deployed))
 				return;
 
 			if (Info.UndeploySounds != null && Info.UndeploySounds.Length > 0)
@@ -341,7 +344,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (deployedToken != Actor.InvalidConditionToken)
 				deployedToken = self.RevokeCondition(deployedToken);
 
-			DeployState = DeployState.Deploying;
+			DeployState = DeployState.Undeploying;
 		}
 
 		void OnUndeployCompleted()
