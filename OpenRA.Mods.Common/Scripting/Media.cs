@@ -33,17 +33,25 @@ namespace OpenRA.Mods.Common.Scripting
 			catch (FileNotFoundException)
 			{
 				Ui.CloseWindow();
-				onComplete();
+				onComplete?.Invoke();
+				return;
+			}
+			catch (Exception ex)
+			{
+				Log.Write("debug", $"{nameof(Media)}.{nameof(PlayFMVFullscreen)}: Failed to open '{videoFileName}': {ex.Message}");
+				Ui.CloseWindow();
+				onComplete?.Invoke();
 				return;
 			}
 
 			if (player.Video == null)
 			{
 				Ui.CloseWindow();
-				onComplete();
+				onComplete?.Invoke();
 				return;
 			}
 
+			var wasPaused = w.Paused;
 			w.SetPauseState(true);
 
 			// Mute world sounds while preserving FMV audio track volume
@@ -55,17 +63,30 @@ namespace OpenRA.Mods.Common.Scripting
 			if (music)
 				Game.Sound.PauseMusic();
 
-			player.PlayThen(() =>
+			var restored = false;
+			void RestoreState(bool closeWindow)
 			{
+				if (restored)
+					return;
+
+				restored = true;
+				player.OnRemoved = null;
 				player.CloseVideo();
 				if (music)
 					Game.Sound.PlayMusic();
 
-				Ui.CloseWindow();
+				if (closeWindow)
+					Ui.CloseWindow();
+
 				Game.Sound.SoundVolumeModifier = oldModifier;
-				w.SetPauseState(false);
-				onComplete();
-			});
+				if (!w.Disposing)
+					w.SetPauseState(wasPaused);
+
+				onComplete?.Invoke();
+			}
+
+			player.OnRemoved = () => RestoreState(false);
+			player.PlayThen(() => RestoreState(true));
 		}
 
 		public static void PlayFMVInRadar(string videoFileName, Action onComplete)

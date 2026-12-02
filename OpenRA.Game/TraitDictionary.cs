@@ -13,6 +13,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Runtime.InteropServices;
 using OpenRA.Support;
 
@@ -42,8 +43,14 @@ namespace OpenRA
 	/// </summary>
 	sealed class TraitDictionary
 	{
+		static readonly ConcurrentDictionary<Type, Func<ITraitContainer>> ContainerFactories = new();
 		static readonly Func<Type, ITraitContainer> CreateTraitContainer = t =>
-			(ITraitContainer)typeof(TraitContainer<>).MakeGenericType(t).GetConstructor(Type.EmptyTypes).Invoke(null);
+			ContainerFactories.GetOrAdd(t, static type =>
+			{
+				var containerType = typeof(TraitContainer<>).MakeGenericType(type);
+				var ctor = containerType.GetConstructor(Type.EmptyTypes);
+				return Expression.Lambda<Func<ITraitContainer>>(Expression.New(ctor)).Compile();
+			})();
 
 		static readonly ConcurrentDictionary<Type, Type[]> TraitTypesCache = new();
 

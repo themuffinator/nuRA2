@@ -54,6 +54,8 @@ namespace OpenRA.Platforms.Default
 
 	public sealed class FreeTypeFont : IFont
 	{
+		const long MaxGlyphBytes = 64L * 1024 * 1024;
+
 		static readonly Lock LibraryLock = new();
 		static readonly FontGlyph EmptyGlyph = new()
 		{
@@ -65,22 +67,26 @@ namespace OpenRA.Platforms.Default
 
 		static IntPtr library = IntPtr.Zero;
 		readonly GCHandle faceHandle;
-		readonly IntPtr face;
+		IntPtr face;
+		uint lastScaledSize;
 		bool disposed;
 
 		public FreeTypeFont(byte[] data)
 		{
+			faceHandle = GCHandle.Alloc(data, GCHandleType.Pinned);
 			lock (LibraryLock)
 			{
 				if (library == IntPtr.Zero && FreeType.FT_Init_FreeType(out library) != FreeType.OK)
+				{
+					faceHandle.Free();
 					throw new InvalidOperationException("Failed to initialize FreeType");
-			}
+				}
 
-			faceHandle = GCHandle.Alloc(data, GCHandleType.Pinned);
-			if (FreeType.FT_New_Memory_Face(library, faceHandle.AddrOfPinnedObject(), data.Length, 0, out face) != FreeType.OK)
-			{
-				faceHandle.Free();
-				throw new InvalidDataException("Failed to initialize font");
+				if (FreeType.FT_New_Memory_Face(library, faceHandle.AddrOfPinnedObject(), data.Length, 0, out face) != FreeType.OK)
+				{
+					faceHandle.Free();
+					throw new InvalidDataException("Failed to initialize font");
+				}
 			}
 		}
 
@@ -89,8 +95,13 @@ namespace OpenRA.Platforms.Default
 			ObjectDisposedException.ThrowIf(disposed, this);
 
 			var scaledSize = (uint)Math.Max(1, (int)(size * deviceScale));
-			if (FreeType.FT_Set_Pixel_Sizes(face, scaledSize, scaledSize) != FreeType.OK)
-				return EmptyGlyph;
+			if (scaledSize != lastScaledSize)
+			{
+				if (FreeType.FT_Set_Pixel_Sizes(face, scaledSize, scaledSize) != FreeType.OK)
+					return EmptyGlyph;
+
+				lastScaledSize = scaledSize;
+			}
 
 			if (FreeType.FT_Load_Char(face, c, FreeType.FT_LOAD_RENDER) != FreeType.OK)
 				return EmptyGlyph;
@@ -113,7 +124,9 @@ namespace OpenRA.Platforms.Default
 
 			// Convert FreeType's 26.6 fixed point format to integers by discarding fractional bits
 			var glyphAdvance = (int)metricsAdvance >> 6;
-			if (bitmapBuffer == IntPtr.Zero || bitmapWidth <= 0 || bitmapRows <= 0 || bitmapPitch == 0)
+			var totalBytes = (long)bitmapWidth * bitmapRows;
+			if (bitmapBuffer == IntPtr.Zero || bitmapWidth <= 0 || bitmapRows <= 0 || bitmapPitch == 0 ||
+				Math.Abs((long)bitmapPitch) < bitmapWidth || totalBytes > MaxGlyphBytes)
 			{
 				return new FontGlyph
 				{
@@ -130,7 +143,7 @@ namespace OpenRA.Platforms.Default
 				Advance = glyphAdvance,
 				Offset = new int2(bitmapLeft, -bitmapTop),
 				Size = glyphSize,
-				Data = new byte[glyphSize.Width * glyphSize.Height]
+				Data = new byte[(int)totalBytes]
 			};
 
 			unsafe
@@ -138,12 +151,11 @@ namespace OpenRA.Platforms.Default
 				var p = bitmapPitch >= 0
 					? (byte*)bitmapBuffer
 					: (byte*)bitmapBuffer + (long)(glyphSize.Height - 1) * -bitmapPitch;
-				var k = 0;
+				var dst = g.Data.AsSpan();
+				var rowWidth = glyphSize.Width;
 				for (var j = 0; j < glyphSize.Height; j++)
 				{
-					for (var i = 0; i < glyphSize.Width; i++)
-						g.Data[k++] = p[i];
-
+					new ReadOnlySpan<byte>(p, rowWidth).CopyTo(dst.Slice(j * rowWidth, rowWidth));
 					p += bitmapPitch;
 				}
 			}
@@ -151,15 +163,34 @@ namespace OpenRA.Platforms.Default
 			return g;
 		}
 
+		~FreeTypeFont()
+		{
+			DisposeCore();
+		}
+
 		public void Dispose()
 		{
-			if (!disposed && faceHandle.IsAllocated)
-			{
-				FreeType.FT_Done_Face(face);
+			DisposeCore();
+			GC.SuppressFinalize(this);
+		}
 
-				faceHandle.Free();
-				disposed = true;
+		void DisposeCore()
+		{
+			if (disposed)
+				return;
+
+			disposed = true;
+			lock (LibraryLock)
+			{
+				if (face != IntPtr.Zero)
+				{
+					FreeType.FT_Done_Face(face);
+					face = IntPtr.Zero;
+				}
 			}
+
+			if (faceHandle.IsAllocated)
+				faceHandle.Free();
 		}
 	}
 }

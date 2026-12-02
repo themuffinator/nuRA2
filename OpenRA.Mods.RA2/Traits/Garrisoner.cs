@@ -50,12 +50,16 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		public const string EnterOrderID = "EnterGarrison";
 
+		readonly IOrderTargeter[] orders;
 		int garrisonConditionToken = Actor.InvalidConditionToken;
 
 		public Actor GarrisonBuilding { get; private set; }
 
 		public Garrisoner(GarrisonerInfo info)
-			: base(info) { }
+			: base(info)
+		{
+			orders = [new EnterGarrisonOrderTargeter(info)];
+		}
 
 		internal void OnEnteredGarrison(Actor self, Actor building)
 		{
@@ -73,16 +77,7 @@ namespace OpenRA.Mods.RA2.Traits
 				garrisonConditionToken = self.RevokeCondition(garrisonConditionToken);
 		}
 
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
-		{
-			get
-			{
-				if (IsTraitDisabled)
-					yield break;
-
-				yield return new EnterGarrisonOrderTargeter(Info);
-			}
-		}
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -98,6 +93,9 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			if (order.Target.Type != TargetType.Actor && order.Target.Type != TargetType.FrozenActor)
+				return;
+
+			if (order.Target.Type == TargetType.Actor && order.Target.Actor == self)
 				return;
 
 			self.QueueActivity(order.Queued, new EnterGarrison(self, order.Target, Info.TargetLineColor));

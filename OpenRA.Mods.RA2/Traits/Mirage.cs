@@ -123,15 +123,14 @@ namespace OpenRA.Mods.RA2.Traits
 			EffectiveOwner = self.World.Players.FirstOrDefault(p => p.InternalName == info.EffectiveOwner)
 				?? self.World.Players.FirstOrDefault(p => p.NonCombatant);
 
-			var targets = self.World.ActorsWithTrait<MirageTarget>().Distinct();
-			var targetTypes = targets.Select(a => a.Actor.Info).ToArray();
+			var targetTypes = self.World.ActorsWithTrait<MirageTarget>().Select(a => a.Actor.Info).ToArray();
 
 			if (targetTypes.Length == 0 && info.DefaultTargetTypes != null)
 			{
 				var defaults = new List<ActorInfo>(info.DefaultTargetTypes.Length);
 				foreach (var typeName in info.DefaultTargetTypes)
 				{
-					if (self.World.Map.Rules.Actors.TryGetValue(typeName, out var actorInfo))
+					if (self.World.Map.Rules.Actors.TryGetValue(typeName.ToLowerInvariant(), out var actorInfo))
 						defaults.Add(actorInfo);
 				}
 
@@ -153,7 +152,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		public bool IsMirage => !IsTraitDisabled && !IsTraitPaused && remainingTime <= 0;
+		public bool IsMirage => ActorType != null && !IsTraitDisabled && !IsTraitPaused && remainingTime <= 0;
 
 		public void Reveal() { Reveal(Info.RevealDelay); }
 
@@ -210,6 +209,13 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void TraitEnabled(Actor self)
 		{
 			remainingTime = Info.InitialDelay;
+		}
+
+		protected override void TraitPaused(Actor self)
+		{
+			wasMirage = false;
+			if (mirageToken != Actor.InvalidConditionToken)
+				mirageToken = self.RevokeCondition(mirageToken);
 		}
 
 		protected override void TraitDisabled(Actor self)

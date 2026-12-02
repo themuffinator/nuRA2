@@ -103,6 +103,15 @@ namespace OpenRA.Graphics
 
 		public Sprite Add(Png src, float scale = 1f)
 		{
+			if (Current == null)
+			{
+				Current = allocateSheet();
+				sheets.Add(Current);
+			}
+
+			if (src.Width == 0 || src.Height == 0)
+				return new Sprite(Current, Rectangle.Empty, 0, Vector3.Zero, CurrentChannel, BlendMode.Alpha, scale);
+
 			var rect = Allocate(new Size(src.Width, src.Height), scale);
 			Util.FastCopyIntoSprite(rect, src);
 			Current.CommitBufferedData(rect.Bounds);
@@ -121,16 +130,19 @@ namespace OpenRA.Graphics
 		public Sprite Allocate(Size imageSize, float scale = 1f) { return Allocate(imageSize, 0, Vector3.Zero, scale); }
 		public Sprite Allocate(Size imageSize, float zRamp, in Vector3 spriteOffset, float scale = 1f)
 		{
+			if (imageSize.Width < 0 || imageSize.Height < 0)
+				throw new ArgumentOutOfRangeException(nameof(imageSize), $"Sprite size {imageSize} cannot be negative.");
+
 			if (Current == null)
 			{
 				Current = allocateSheet();
 				sheets.Add(Current);
 			}
 
-			if (imageSize.Width + margin > Current.Size.Width || imageSize.Height + margin > Current.Size.Height)
+			if (imageSize.Width + 2 * margin > Current.Size.Width || imageSize.Height + 2 * margin > Current.Size.Height)
 				throw new SheetOverflowException($"Sprite of size {imageSize} exceeds sheet size {Current.Size}.");
 
-			if (imageSize.Width + p.X + margin > Current.Size.Width)
+			if (imageSize.Width + p.X + 2 * margin > Current.Size.Width)
 			{
 				p = new int2(0, p.Y + rowHeight + margin);
 				rowHeight = imageSize.Height;
@@ -139,7 +151,7 @@ namespace OpenRA.Graphics
 			if (imageSize.Height > rowHeight)
 				rowHeight = imageSize.Height;
 
-			if (p.Y + imageSize.Height + margin > Current.Size.Height)
+			if (p.Y + imageSize.Height + 2 * margin > Current.Size.Height)
 			{
 				var next = NextChannel(CurrentChannel);
 				if (next == null)

@@ -16,6 +16,8 @@
 using System;
 using System.IO;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
@@ -233,7 +235,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					{
 						while (i < j)
 						{
-							if (k < numBands && bands[k] == i)
+							while (k < numBands && bands[k] <= i)
 								q = quantBuf[k++];
 
 							var coeff = br.ReadBits(width);
@@ -286,16 +288,16 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		void WritePcmBlock(MemoryStream pcmOut)
 		{
 			var samplesPerInternalCh = frameLen - overlapLen;
+			ref var dstBase = ref MemoryMarshal.GetArrayDataReference(pcmBlockBuf);
 			if (!useDct || internalChannels == 1)
 			{
 				// RDFT output (mono or already-interleaved stereo) or mono DCT.
-				var src = channelOut[0];
+				ref var srcBase = ref MemoryMarshal.GetArrayDataReference(channelOut[0]);
 				var byteCount = samplesPerInternalCh * 2;
 				for (var i = 0; i < samplesPerInternalCh; i++)
 				{
-					var s = FloatToInt16(src[i]);
-					pcmBlockBuf[i * 2] = (byte)(s & 0xFF);
-					pcmBlockBuf[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
+					var s = FloatToInt16(Unsafe.Add(ref srcBase, i));
+					Unsafe.WriteUnaligned(ref Unsafe.Add(ref dstBase, i * 2), s);
 				}
 
 				pcmOut.Write(pcmBlockBuf, 0, byteCount);
@@ -303,30 +305,32 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			else
 			{
 				// Planar stereo DCT -> interleaved 16-bit PCM.
-				var left = channelOut[0];
-				var right = channelOut[1];
+				ref var leftBase = ref MemoryMarshal.GetArrayDataReference(channelOut[0]);
+				ref var rightBase = ref MemoryMarshal.GetArrayDataReference(channelOut[1]);
 				var byteCount = samplesPerInternalCh * 4;
-				var pos = 0;
 				for (var i = 0; i < samplesPerInternalCh; i++)
 				{
-					var sl = FloatToInt16(left[i]);
-					var sr = FloatToInt16(right[i]);
-					pcmBlockBuf[pos++] = (byte)(sl & 0xFF);
-					pcmBlockBuf[pos++] = (byte)((sl >> 8) & 0xFF);
-					pcmBlockBuf[pos++] = (byte)(sr & 0xFF);
-					pcmBlockBuf[pos++] = (byte)((sr >> 8) & 0xFF);
+					var sl = FloatToInt16(Unsafe.Add(ref leftBase, i));
+					var sr = FloatToInt16(Unsafe.Add(ref rightBase, i));
+					var pos = i * 4;
+					Unsafe.WriteUnaligned(ref Unsafe.Add(ref dstBase, pos), sl);
+					Unsafe.WriteUnaligned(ref Unsafe.Add(ref dstBase, pos + 2), sr);
 				}
 
 				pcmOut.Write(pcmBlockBuf, 0, byteCount);
 			}
 		}
 
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		static short FloatToInt16(float sample)
 		{
-			var scaled = (int)MathF.Round(sample * 32768.0f);
-			if (scaled < short.MinValue)
+			if (!float.IsFinite(sample))
+				return 0;
+
+			var scaled = MathF.Round(sample * 32768.0f);
+			if (scaled <= short.MinValue)
 				return short.MinValue;
-			if (scaled > short.MaxValue)
+			if (scaled >= short.MaxValue)
 				return short.MaxValue;
 			return (short)scaled;
 		}
@@ -371,11 +375,18 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			public void Transform(float[] srcReIm, float[] dstReIm)
 			{
+				ref var srcRef = ref MemoryMarshal.GetArrayDataReference(srcReIm);
+				ref var dstRef = ref MemoryMarshal.GetArrayDataReference(dstReIm);
+				ref var bitRevRef = ref MemoryMarshal.GetArrayDataReference(bitRev);
+				ref var cosRef = ref MemoryMarshal.GetArrayDataReference(cosTab);
+				ref var sinRef = ref MemoryMarshal.GetArrayDataReference(sinTab);
+
 				for (var i = 0; i < length; i++)
 				{
-					var r = bitRev[i];
-					dstReIm[i * 2] = srcReIm[r * 2];
-					dstReIm[i * 2 + 1] = srcReIm[r * 2 + 1];
+					var r = Unsafe.Add(ref bitRevRef, i) * 2;
+					var d = i * 2;
+					Unsafe.Add(ref dstRef, d) = Unsafe.Add(ref srcRef, r);
+					Unsafe.Add(ref dstRef, d + 1) = Unsafe.Add(ref srcRef, r + 1);
 				}
 
 				for (var half = 1; half < length; half <<= 1)
@@ -385,27 +396,29 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					for (var start = 0; start < length; start += size)
 					{
 						var twIdx = 0;
+						var idxEven = start * 2;
+						var idxOdd = (start + half) * 2;
 						for (var j = 0; j < half; j++)
 						{
-							var idxEven = (start + j) * 2;
-							var idxOdd = (start + j + half) * 2;
-
-							var wr = cosTab[twIdx];
-							var wi = sinTab[twIdx];
+							var wr = Unsafe.Add(ref cosRef, twIdx);
+							var wi = Unsafe.Add(ref sinRef, twIdx);
 							twIdx += step;
 
-							var ore = dstReIm[idxOdd];
-							var oim = dstReIm[idxOdd + 1];
+							var ore = Unsafe.Add(ref dstRef, idxOdd);
+							var oim = Unsafe.Add(ref dstRef, idxOdd + 1);
 							var tre = ore * wr - oim * wi;
 							var tim = ore * wi + oim * wr;
 
-							var ere = dstReIm[idxEven];
-							var eim = dstReIm[idxEven + 1];
+							var ere = Unsafe.Add(ref dstRef, idxEven);
+							var eim = Unsafe.Add(ref dstRef, idxEven + 1);
 
-							dstReIm[idxEven] = ere + tre;
-							dstReIm[idxEven + 1] = eim + tim;
-							dstReIm[idxOdd] = ere - tre;
-							dstReIm[idxOdd + 1] = eim - tim;
+							Unsafe.Add(ref dstRef, idxEven) = ere + tre;
+							Unsafe.Add(ref dstRef, idxEven + 1) = eim + tim;
+							Unsafe.Add(ref dstRef, idxOdd) = ere - tre;
+							Unsafe.Add(ref dstRef, idxOdd + 1) = eim - tim;
+
+							idxEven += 2;
+							idxOdd += 2;
 						}
 					}
 				}

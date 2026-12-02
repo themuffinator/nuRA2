@@ -129,7 +129,7 @@ namespace OpenRA.Mods.Common.Traits
 				: GetActorsThatCanBeOrderedByPlayer(randPlayer);
 
 			if (Info.CapturableActorTypes.Count > 0)
-				targetOptions = targetOptions.Where(target => Info.CapturableActorTypes.Contains(target.Info.Name.ToLowerInvariant()));
+				targetOptions = targetOptions.Where(target => Info.CapturableActorTypes.Contains(target.Info.Name));
 
 			var capturableTargetOptionsList = targetOptions
 				.Where(target =>
@@ -161,7 +161,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
-			capturingActors.Dispose();
+			capturingActors?.Dispose();
 		}
 	}
 }

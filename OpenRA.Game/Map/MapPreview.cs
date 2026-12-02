@@ -84,6 +84,7 @@ namespace OpenRA
 			public MapGridType GridType;
 			public Rectangle Bounds;
 			public Png Preview;
+			public bool HasPendingPreviewImage;
 			public MapStatus Status;
 			public MapClassification Class;
 			public MapVisibility Visibility;
@@ -111,16 +112,17 @@ namespace OpenRA
 				return node;
 			}
 
-			static bool IsLoadableRuleDefinition(MiniYamlNode n)
+			public static bool IsLoadableRuleDefinition(MiniYamlNode n)
 			{
 				if (n.Key[0] == '^')
 					return true;
 
-				var key = n.Key.ToLowerInvariant();
-				return key == "world" || key == "player";
+				return n.Key.Equals("world", StringComparison.OrdinalIgnoreCase) ||
+					n.Key.Equals("player", StringComparison.OrdinalIgnoreCase);
 			}
 
-			public void SetCustomRules(ModData modData, IReadOnlyFileSystem fileSystem, Dictionary<string, MiniYaml> yaml, MiniYamlNode[][] modDataRules)
+			public void SetCustomRules(ModData modData, IReadOnlyFileSystem fileSystem, Dictionary<string, MiniYaml> yaml,
+				MiniYamlNode[][] modDataRules, bool modRulesPreFiltered = false)
 			{
 				RuleDefinitions = LoadRuleSection(yaml, "Rules");
 				WeaponDefinitions = LoadRuleSection(yaml, "Weapons");
@@ -168,9 +170,15 @@ namespace OpenRA
 						}
 
 						var stringPool = new HashSet<string>(); // Reuse common strings in YAML
-						var sources =
-							modDataRules.Select(x => x.Where(IsLoadableRuleDefinition).ToList())
-							.Concat(files.Select(s => MiniYaml.FromStream(fileSystem.Open(s), s, stringPool: stringPool).Where(IsLoadableRuleDefinition).ToList()));
+						var baseSources = modRulesPreFiltered
+							? (IEnumerable<IEnumerable<MiniYamlNode>>)modDataRules
+							: modDataRules.Select(x => x.Where(IsLoadableRuleDefinition).ToList());
+						var sources = baseSources
+							.Concat(files.Select(s =>
+							{
+								using var stream = fileSystem.Open(s);
+								return MiniYaml.FromStream(stream, s, stringPool: stringPool).Where(IsLoadableRuleDefinition).ToList();
+							}));
 						if (RuleDefinitions.Nodes.Length > 0)
 							sources = sources.Append(RuleDefinitions.Nodes.Where(IsLoadableRuleDefinition).ToList());
 
@@ -211,6 +219,8 @@ namespace OpenRA
 
 		public string Path { get; private set; }
 
+		internal static bool IsLoadableRuleDefinition(MiniYamlNode n) => InnerData.IsLoadableRuleDefinition(n);
+
 		public Map ToMap()
 		{
 			IReadOnlyPackage mapPackage;
@@ -223,7 +233,7 @@ namespace OpenRA
 			}
 
 			using (new PerfTimer("Map"))
-				return new Map(modData, mapPackage);
+				return new Map(modData, mapPackage, Uid);
 		}
 
 		IReadOnlyPackage parentPackage;
@@ -242,7 +252,57 @@ namespace OpenRA
 		public bool HideSpawnPreviews => innerData.HideSpawnPreviews;
 		public MapGridType GridType => innerData.GridType;
 		public Rectangle Bounds => innerData.Bounds;
-		public Png Preview => innerData.Preview;
+
+		public Png Preview
+		{
+			get
+			{
+				var data = innerData;
+				if (data.Preview != null || !data.HasPendingPreviewImage)
+					return data.Preview;
+
+				lock (syncRoot)
+				{
+					data = innerData;
+					if (data.Preview != null || !data.HasPendingPreviewImage)
+						return data.Preview;
+
+					data.HasPendingPreviewImage = false;
+					try
+					{
+						var p = package;
+						var disposePackage = false;
+						if (p == null && parentPackage != null && Path != null)
+						{
+							p = parentPackage.OpenPackage(Path, modData.ModFiles);
+							disposePackage = true;
+						}
+
+						try
+						{
+							if (p != null && p.Contains("map.png"))
+							{
+								using var dataStream = p.GetStream("map.png");
+								if (dataStream != null)
+									data.Preview = new Png(dataStream);
+							}
+						}
+						finally
+						{
+							if (disposePackage)
+								p?.Dispose();
+						}
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to lazily decode map.png for '{data.Title}': {e.Message}");
+					}
+
+					return data.Preview;
+				}
+			}
+		}
+
 		public MapStatus Status => innerData.Status;
 		public MapClassification Class => innerData.Class;
 		public MapVisibility Visibility => innerData.Visibility;
@@ -354,11 +414,12 @@ namespace OpenRA
 		/// A new copy of the map package will be opened lazily when needed.
 		/// </summary>
 		public void UpdateFromMapWithoutOwningPackage(IReadOnlyPackage p, IReadOnlyPackage parent, MapClassification classification,
-			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null)
+			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null, bool modRulesPreFiltered = false,
+			byte[] preloadedMapYaml = null, HashSet<string> stringPool = null)
 		{
 			try
 			{
-				UpdateFromMap(p, classification, gridType, modDataRules);
+				UpdateFromMap(p, classification, gridType, modDataRules, modRulesPreFiltered, preloadedMapYaml, stringPool);
 			}
 			finally
 			{
@@ -375,18 +436,26 @@ namespace OpenRA
 		/// The package remains in memory and must not be disposed.
 		/// </summary>
 		public void UpdateFromMap(IReadOnlyPackage p, MapClassification classification,
-			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null)
+			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null, bool modRulesPreFiltered = false,
+			byte[] preloadedMapYaml = null, HashSet<string> stringPool = null)
 		{
 			Path = p.Name;
 			package = p;
 
+			var pool = stringPool ?? cache.StringPool;
 			Dictionary<string, MiniYaml> yaml;
-			using (var yamlStream = p.GetStream("map.yaml"))
+			if (preloadedMapYaml != null)
 			{
+				using var yamlStream = new MemoryStream(preloadedMapYaml, writable: false);
+				yaml = new MiniYaml(null, MiniYaml.FromStream(yamlStream, $"{p.Name}:map.yaml", stringPool: pool)).ToDictionary();
+			}
+			else
+			{
+				using var yamlStream = p.GetStream("map.yaml");
 				if (yamlStream == null)
 					throw new FileNotFoundException("Required file map.yaml not present in this map");
 
-				yaml = new MiniYaml(null, MiniYaml.FromStream(yamlStream, $"{p.Name}:map.yaml", stringPool: cache.StringPool)).ToDictionary();
+				yaml = new MiniYaml(null, MiniYaml.FromStream(yamlStream, $"{p.Name}:map.yaml", stringPool: pool)).ToDictionary();
 			}
 
 			var newData = innerData.Clone();
@@ -506,11 +575,11 @@ namespace OpenRA
 				newData.Status = MapStatus.Unavailable;
 			}
 
-			newData.SetCustomRules(modData, this, yaml, modDataRules);
+			newData.SetCustomRules(modData, this, yaml, modDataRules, modRulesPreFiltered);
 
-			if (cache.LoadPreviewImages && p.Contains("map.png"))
-				using (var dataStream = p.GetStream("map.png"))
-					newData.Preview = new Png(dataStream);
+			// PERF: Defer expensive Zlib PNG decoding of map.png until Preview/GetMinimap is actually accessed.
+			newData.Preview = null;
+			newData.HasPendingPreviewImage = cache.LoadPreviewImages && p.Contains("map.png");
 
 			newData.ModifiedDate = p.Name != null ? File.GetLastWriteTime(p.Name) : DateTime.Now;
 

@@ -77,7 +77,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			// last point the rad beam "reached"
 			var pos = Pos; // where we are
 			var last = wr.Screen3DPosition(pos); // we start from the shooter
-			var steps = cycleCount * quantizationCount;
+			var steps = System.Math.Min(cycleCount * quantizationCount, 1024);
 			var renderer = Game.Renderer.WorldRgbaColorRenderer;
 			for (var i = 0; i < steps; i++)
 			{

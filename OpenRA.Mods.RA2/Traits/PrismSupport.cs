@@ -10,9 +10,9 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Effects;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
@@ -61,6 +61,10 @@ namespace OpenRA.Mods.RA2.Traits
 		INotifyAttack, IFirepowerModifier, ITick, ISync
 	{
 		readonly Actor self;
+		readonly List<(Actor Supporter, PrismSupport SupporterTrait, Actor Recipient, PrismSupport RecipientTrait)> linksBuffer = [];
+		readonly List<TraitPair<PrismSupport>> candidatesBuffer = [];
+		readonly HashSet<uint> visitedBuffer = [];
+		readonly Queue<(Actor Actor, PrismSupport Trait)> frontierBuffer = new();
 		int cooldownToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
@@ -90,12 +94,20 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
+			if (IsTraitDisabled || IsTraitPaused)
+				return;
+
 			if (supportCooldown > 0)
 			{
 				supportCooldown--;
 				if (supportCooldown <= 0 && cooldownToken != Actor.InvalidConditionToken)
 					cooldownToken = self.RevokeCondition(cooldownToken);
 			}
+		}
+
+		protected override void TraitPaused(Actor self)
+		{
+			activeSupportCount = 0;
 		}
 
 		protected override void TraitDisabled(Actor self)
@@ -109,39 +121,46 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel)
 		{
 			activeSupportCount = 0;
-			if (IsTraitDisabled || IsTraitPaused || Info.MaxSupportTowers <= 0)
+			if (IsTraitDisabled || IsTraitPaused || supportCooldown > 0 || Info.MaxSupportTowers <= 0
+				|| !self.IsInWorld || self.IsDead || self.Disposed)
 				return;
 
-			var links = GatherSupportChain(self);
-			if (links.Count == 0)
+			GatherSupportChain(self);
+			if (linksBuffer.Count == 0)
 			{
 				LastSupportCount = 0;
 				return;
 			}
 
-			activeSupportCount = links.Count;
-			LastSupportCount = links.Count;
+			activeSupportCount = linksBuffer.Count;
+			LastSupportCount = linksBuffer.Count;
 
 			var beamDuration = Info.BeamDuration;
 			var beamWidth = Info.SupportBeamWidth;
-			var offset = Info.BeamOffset;
+			var beams = new (WPos Start, WPos End, Color Color)[linksBuffer.Count];
 
-			foreach (var (supporter, recipient) in links)
+			for (var i = 0; i < linksBuffer.Count; i++)
 			{
-				var supporterTrait = supporter.Trait<PrismSupport>();
+				var (supporter, supporterTrait, recipient, recipientTrait) = linksBuffer[i];
 				supporter.CancelActivity();
 				supporterTrait.StartSupportCooldown(supporterTrait.Info.SupportCooldown);
 
 				var start = supporter.CenterPosition + supporterTrait.Info.BeamOffset;
-				var end = recipient.CenterPosition + offset;
+				var end = recipient.CenterPosition + recipientTrait.Info.BeamOffset;
 				var color = supporter.OwnerColor();
-
-				self.World.AddFrameEndTask(w =>
-					w.Add(new PrismBeamEffect(start, end, color, beamWidth, beamDuration)));
+				beams[i] = (start, end, color);
 
 				if (!string.IsNullOrEmpty(supporterTrait.Info.SupportSound))
 					Game.Sound.Play(SoundType.World, supporterTrait.Info.SupportSound, supporter.CenterPosition);
 			}
+
+			linksBuffer.Clear();
+
+			self.World.AddFrameEndTask(w =>
+			{
+				for (var i = 0; i < beams.Length; i++)
+					w.Add(new PrismBeamEffect(beams[i].Start, beams[i].End, beams[i].Color, beamWidth, beamDuration));
+			});
 		}
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
@@ -162,50 +181,63 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		List<(Actor Supporter, Actor Recipient)> GatherSupportChain(Actor primary)
+		void GatherSupportChain(Actor primary)
 		{
-			var links = new List<(Actor Supporter, Actor Recipient)>();
-			var visited = new HashSet<uint> { primary.ActorID };
-			var frontier = new Queue<Actor>();
-			frontier.Enqueue(primary);
+			linksBuffer.Clear();
+			candidatesBuffer.Clear();
+			visitedBuffer.Clear();
+			frontierBuffer.Clear();
 
-			// Collect all eligible allied PrismSupport towers in deterministic ActorID order
-			var allCandidates = primary.World.ActorsWithTrait<PrismSupport>()
-				.Where(p => p.Actor != primary
-					&& p.Actor.Owner.IsAlliedWith(primary.Owner)
-					&& p.Trait.IsAvailableForSupport)
-				.OrderBy(p => p.Actor.ActorID)
-				.ToList();
+			visitedBuffer.Add(primary.ActorID);
+			frontierBuffer.Enqueue((primary, this));
 
-			while (frontier.Count > 0 && links.Count < Info.MaxSupportTowers)
+			// Collect all eligible mutually allied PrismSupport towers in deterministic ActorID order
+			foreach (var p in primary.World.ActorsWithTrait<PrismSupport>())
 			{
-				var receiver = frontier.Dequeue();
+				if (p.Actor == primary)
+					continue;
+
+				if (!p.Trait.IsAvailableForSupport)
+					continue;
+
+				if (!p.Actor.Owner.IsAlliedWith(primary.Owner) || !primary.Owner.IsAlliedWith(p.Actor.Owner))
+					continue;
+
+				candidatesBuffer.Add(p);
+			}
+
+			if (candidatesBuffer.Count == 0)
+				return;
+
+			candidatesBuffer.Sort((a, b) => a.Actor.ActorID.CompareTo(b.Actor.ActorID));
+
+			while (frontierBuffer.Count > 0 && linksBuffer.Count < Info.MaxSupportTowers)
+			{
+				var (receiver, receiverTrait) = frontierBuffer.Dequeue();
 				var receiverPos = receiver.CenterPosition;
 
-				foreach (var candidate in allCandidates)
+				for (var i = 0; i < candidatesBuffer.Count && linksBuffer.Count < Info.MaxSupportTowers; i++)
 				{
-					if (links.Count >= Info.MaxSupportTowers)
-						break;
-
-					if (visited.Contains(candidate.Actor.ActorID))
+					var candidate = candidatesBuffer[i];
+					if (visitedBuffer.Contains(candidate.Actor.ActorID))
 						continue;
 
 					var maxDist = candidate.Trait.Info.SupportRange.Length;
 					if ((candidate.Actor.CenterPosition - receiverPos).HorizontalLengthSquared > (long)maxDist * maxDist)
 						continue;
 
-					visited.Add(candidate.Actor.ActorID);
-					links.Add((candidate.Actor, receiver));
-					frontier.Enqueue(candidate.Actor);
+					visitedBuffer.Add(candidate.Actor.ActorID);
+					linksBuffer.Add((candidate.Actor, candidate.Trait, receiver, receiverTrait));
+					frontierBuffer.Enqueue((candidate.Actor, candidate.Trait));
 				}
 			}
 
-			return links;
+			candidatesBuffer.Clear();
 		}
 
 		int IFirepowerModifier.GetFirepowerModifier()
 		{
-			if (IsTraitDisabled || activeSupportCount <= 0)
+			if (IsTraitDisabled || IsTraitPaused || activeSupportCount <= 0)
 				return 100;
 
 			return 100 + activeSupportCount * Info.SupportBonusPercent;

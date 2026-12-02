@@ -24,10 +24,10 @@ namespace OpenRA.Mods.Cnc.VideoLoaders
 			if (s == null || s.Length < 44)
 				return false;
 
-			if (!BinkVideo.TryReadHeader(s, out _))
+			if (!BinkVideo.TryReadHeader(s, out var header))
 				return false;
 
-			video = new BinkVideo(s, useFramePadding);
+			video = new BinkVideo(s, useFramePadding, header);
 			return true;
 		}
 	}

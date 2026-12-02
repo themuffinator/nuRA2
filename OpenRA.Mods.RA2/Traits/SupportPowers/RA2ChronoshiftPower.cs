@@ -17,6 +17,7 @@ using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -113,7 +114,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			var destinationOrigin = self.World.Map.CellContaining(order.Target.CenterPosition);
 			var targetDelta = destinationOrigin - order.ExtraLocation;
 
-			if (!string.IsNullOrEmpty(info.EffectImage) && !string.IsNullOrEmpty(info.ChronoBubbleSequence))
+			if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage) && !string.IsNullOrEmpty(info.ChronoBubbleSequence))
 			{
 				var sourceCenter = self.World.Map.CenterOfCell(order.ExtraLocation);
 				var destCenter = self.World.Map.CenterOfCell(destinationOrigin);
@@ -135,6 +136,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				.ThenBy(t => t.ActorID)
 				.ToList();
 			var batchSet = batch.ToHashSet();
+			var orderedShifts = new List<(Actor Target, Chronoshiftable Chronoshiftable, CPos TargetCell)>();
 
 			foreach (var target in batch)
 			{
@@ -164,7 +166,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 				if (canShift)
 				{
-					cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
+					if (!cs.Info.ReturnToOrigin && info.Duration <= 0)
+						orderedShifts.Add((target, cs, targetCell));
+					else
+						cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
 				}
 				else if (info.KillOnInvalidTerrain)
 				{
@@ -185,7 +190,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var victim = target;
 					self.World.AddFrameEndTask(w =>
 					{
-						if (!string.IsNullOrEmpty(info.EffectImage))
+						if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage))
 						{
 							if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpInSequence))
 								w.Add(new SpriteEffect(sourcePos, w, info.EffectImage, info.WarpInSequence, info.EffectPalette));
@@ -198,6 +203,94 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 							victim.Kill(self, cs.Info.DamageTypes);
 					});
 				}
+			}
+
+			if (orderedShifts.Count > 0)
+			{
+				var killCargo = info.KillCargo;
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Disposing)
+						return;
+
+					var anyShifted = false;
+					var maxSearchRange = w.Map.Grid.MaximumTileSearchRange;
+					foreach (var (target, cs, desiredCell) in orderedShifts)
+					{
+						if (target.IsDead || target.Disposed || !target.IsInWorld || cs.IsTraitDisabled)
+							continue;
+
+						if (target.OccupiesSpace is not IPositionable pos)
+							continue;
+
+						var destCell = desiredCell;
+						if (!pos.CanEnterCell(destCell) || !self.Owner.Shroud.IsExplored(destCell))
+						{
+							CPos? fallback = null;
+							foreach (var tile in w.Map.FindTilesInCircle(desiredCell, maxSearchRange))
+							{
+								if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
+								{
+									fallback = tile;
+									break;
+								}
+							}
+
+							if (fallback == null)
+								continue;
+
+							destCell = fallback.Value;
+						}
+
+						var sourcePos = target.CenterPosition;
+						var destPos = w.Map.CenterOfCell(destCell);
+
+						target.CancelActivity();
+						pos.SetPosition(target, destCell);
+						target.Generation++;
+
+						if (killCargo)
+						{
+							var cargo = target.TraitOrDefault<Cargo>();
+							if (cargo != null)
+							{
+								while (!cargo.IsEmpty())
+								{
+									var passenger = cargo.Unload(target);
+									passenger.Kill(self);
+								}
+							}
+						}
+
+						var parasiteable = target.TraitOrDefault<Parasiteable>();
+						if (parasiteable != null && parasiteable.IsParasitized)
+							parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
+
+						if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
+						{
+							Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, sourcePos);
+							Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, destPos);
+						}
+
+						if (cs is ChronoshiftableWithSpriteEffect csSprite)
+							csSprite.PlayWarpEffects(w, target, sourcePos, destPos);
+
+						anyShifted = true;
+					}
+
+					if (anyShifted)
+					{
+						foreach (var a in w.ActorsWithTrait<ChronoshiftPostProcessEffect>())
+							a.Trait.Enable();
+
+						if (!self.Disposed)
+						{
+							var building = self.TraitOrDefault<WithSpriteBody>();
+							if (building != null && building.DefaultAnimation.HasSequence("active"))
+								building.PlayCustomAnimation(self, "active");
+						}
+					}
+				});
 			}
 		}
 
@@ -364,10 +457,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 						tile, wr.World.Map.CenterOfCell(destCell), WVec.Zero, -511, palette, 1f, alpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
 				}
 
+				var offset = world.Map.CenterOfCell(xy) - world.Map.CenterOfCell(sourceLocation);
 				foreach (var unit in power.UnitsInRange(sourceLocation))
 				{
-					var offset = world.Map.CenterOfCell(xy) - world.Map.CenterOfCell(sourceLocation);
-					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
+					if (!world.FogObscures(unit) && unit.CanBeViewedByPlayer(manager.Self.Owner))
 						foreach (var r in unit.Render(wr))
 							yield return r.OffsetBy(offset);
 				}
@@ -377,7 +470,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			{
 				foreach (var unit in power.UnitsInRange(sourceLocation))
 				{
-					if (unit.CanBeViewedByPlayer(manager.Self.Owner))
+					if (!world.FogObscures(unit) && unit.CanBeViewedByPlayer(manager.Self.Owner))
 					{
 						var decorations = unit.TraitsImplementing<ISelectionDecorations>().FirstEnabledTraitOrDefault();
 						if (decorations != null)

@@ -23,17 +23,17 @@ namespace OpenRA.Mods.RA2.Graphics
 		public int Ticks = 0;
 		readonly TintedCellsLayer layer;
 		readonly CPos location;
-		readonly WPos centeredLocation;
 		readonly IRenderable[] renderables;
 
 		public int Level { get; private set; }
 		public int ZOffset => layer.Info.ZOffset;
+		public WPos CenteredLocation { get; }
 
 		public TintedCell(TintedCellsLayer layer, CPos location, WPos centeredLocation)
 		{
 			this.layer = layer;
 			this.location = location;
-			this.centeredLocation = centeredLocation;
+			CenteredLocation = centeredLocation;
 			renderables = [this];
 		}
 
@@ -43,7 +43,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			Level = src.Level;
 			layer = src.layer;
 			location = src.location;
-			centeredLocation = src.centeredLocation;
+			CenteredLocation = src.CenteredLocation;
 			renderables = [this];
 		}
 
@@ -54,7 +54,7 @@ namespace OpenRA.Mods.RA2.Graphics
 		public PaletteReference Palette => null;
 		public bool IsDecoration => false;
 
-		WPos IRenderable.Pos => centeredLocation;
+		WPos IRenderable.Pos => CenteredLocation;
 
 		IFinalizedRenderable IRenderable.PrepareRender(WorldRenderer wr) { return this; }
 
@@ -78,7 +78,7 @@ namespace OpenRA.Mods.RA2.Graphics
 				var zOffset = new WVec(0, 0, ZOffset);
 				screen = new Vector3[corners.Length];
 				for (var i = 0; i < corners.Length; i++)
-					screen[i] = wr.Screen3DPxPosition(centeredLocation + corners[i] + zOffset);
+					screen[i] = wr.Screen3DPxPosition(CenteredLocation + corners[i] + zOffset);
 
 				SetLevel(Level);
 				firstTime = false;

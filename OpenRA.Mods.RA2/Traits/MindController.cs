@@ -165,20 +165,37 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		static bool IsTargetInvulnerableOrFrozen(Actor target, Actor attacker)
+		{
+			var temporal = target.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return true;
+
+			foreach (var mod in target.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(attacker, null) <= 0)
+					return true;
+
+			return false;
+		}
+
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
 		{
-			if (IsTraitDisabled || IsTraitPaused)
+			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || !self.IsInWorld)
 				return;
 
 			if (!Info.ArmamentNames.Contains(a.Info.Name))
 				return;
 
-			if (target.Actor == null || target.Actor.IsDead || target.Actor.Disposed || !target.IsValidFor(self))
+			if (target.Actor == null || target.Actor == self || target.Actor.IsDead || target.Actor.Disposed
+				|| !target.Actor.IsInWorld || !target.IsValidFor(self))
 				return;
 
 			if (self.Owner.RelationshipWith(target.Actor.Owner) == PlayerRelationship.Ally)
+				return;
+
+			if (IsTargetInvulnerableOrFrozen(target.Actor, self))
 				return;
 
 			var targetTypes = target.Actor.GetEnabledTargetTypes();
@@ -212,12 +229,25 @@ namespace OpenRA.Mods.RA2.Traits
 			mindControllable.LinkMaster(target.Actor, self);
 
 			if (Info.Sounds.Length != 0)
-				Game.Sound.Play(SoundType.World, Info.Sounds.Random(self.World.SharedRandom), self.CenterPosition);
+				Game.Sound.Play(SoundType.World, Info.Sounds.Random(Game.CosmeticRandom), self.CenterPosition);
 
-			if (Info.Capacity > 0 && Info.DiscardOldest && slaves.Count > Info.Capacity)
+			if (Info.Capacity > 0 && Info.DiscardOldest)
 			{
-				var oldest = slaves[0];
-				oldest.Trait<MindControllable>().RevokeMindControl(oldest);
+				while (slaves.Count > Info.Capacity)
+				{
+					var oldest = slaves[0];
+					if (oldest.IsDead || oldest.Disposed)
+					{
+						UnlinkSlave(self, oldest);
+						continue;
+					}
+
+					var oldestMc = oldest.TraitOrDefault<MindControllable>();
+					if (oldestMc != null && oldestMc.Master == self)
+						oldestMc.RevokeMindControl(oldest);
+					else
+						UnlinkSlave(self, oldest);
+				}
 			}
 		}
 
@@ -231,6 +261,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (overloadToken != Actor.InvalidConditionToken)
 				overloadToken = self.RevokeCondition(overloadToken);
+
+			if (self.World.Disposing)
+				return;
 
 			foreach (var s in currentSlaves)
 			{

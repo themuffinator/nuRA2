@@ -44,9 +44,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		readonly World world;
 		readonly PathFinderInfo info;
+		readonly Dictionary<Locomotor, HierarchicalPathFinder> hierarchicalPathFindersBlockedByNoneByLocomotor = [];
+		readonly Dictionary<Locomotor, HierarchicalPathFinder> hierarchicalPathFindersBlockedByImmovableByLocomotor = [];
 		PathFinderOverlay pathFinderOverlay;
-		Dictionary<Locomotor, HierarchicalPathFinder> hierarchicalPathFindersBlockedByNoneByLocomotor;
-		Dictionary<Locomotor, HierarchicalPathFinder> hierarchicalPathFindersBlockedByImmovableByLocomotor;
 
 		public PathFinder(Actor self, PathFinderInfo info)
 		{
@@ -65,15 +65,6 @@ namespace OpenRA.Mods.Common.Traits
 		public void WorldLoaded(World w, WorldRenderer wr)
 		{
 			pathFinderOverlay = world.WorldActor.TraitOrDefault<PathFinderOverlay>();
-
-			// Requires<LocomotorInfo> ensures all Locomotors have been initialized.
-			var locomotors = w.WorldActor.TraitsImplementing<Locomotor>().ToList();
-			hierarchicalPathFindersBlockedByNoneByLocomotor = locomotors.ToDictionary(
-				locomotor => locomotor,
-				locomotor => new HierarchicalPathFinder(world, locomotor, w.ActorMap, BlockedByActor.None));
-			hierarchicalPathFindersBlockedByImmovableByLocomotor = locomotors.ToDictionary(
-				locomotor => locomotor,
-				locomotor => new HierarchicalPathFinder(world, locomotor, w.ActorMap, BlockedByActor.Immovable));
 		}
 
 		/// <summary>
@@ -222,10 +213,19 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// If there is an actor to ignore, we cannot use an HPF that accounts for any blocking actors.
 			// One of the blocking actors might be the one we need to ignore!
-			var hpfs = check == BlockedByActor.None || ignoreActor != null
+			var hpfCheck = check == BlockedByActor.None || ignoreActor != null
+				? BlockedByActor.None
+				: BlockedByActor.Immovable;
+			var hpfs = hpfCheck == BlockedByActor.None
 				? hierarchicalPathFindersBlockedByNoneByLocomotor
 				: hierarchicalPathFindersBlockedByImmovableByLocomotor;
-			return hpfs[locomotor];
+			if (!hpfs.TryGetValue(locomotor, out var hpf))
+			{
+				hpf = new HierarchicalPathFinder(world, locomotor, world.ActorMap, hpfCheck);
+				hpfs.Add(locomotor, hpf);
+			}
+
+			return hpf;
 		}
 
 		/// <summary>
@@ -264,7 +264,7 @@ namespace OpenRA.Mods.Common.Traits
 		/// </remarks>
 		public bool PathExistsForLocomotor(Locomotor locomotor, CPos source, CPos target)
 		{
-			return hierarchicalPathFindersBlockedByNoneByLocomotor[locomotor].PathExists(source, target);
+			return GetHierarchicalPathFinder(locomotor, BlockedByActor.None, null).PathExists(source, target);
 		}
 
 		/// <summary>
@@ -283,7 +283,7 @@ namespace OpenRA.Mods.Common.Traits
 		/// </remarks>
 		public bool PathMightExistForLocomotorBlockedByImmovable(Locomotor locomotor, CPos source, CPos target)
 		{
-			return hierarchicalPathFindersBlockedByImmovableByLocomotor[locomotor].PathExists(source, target);
+			return GetHierarchicalPathFinder(locomotor, BlockedByActor.Immovable, null).PathExists(source, target);
 		}
 
 		static Locomotor GetActorLocomotor(Actor self)

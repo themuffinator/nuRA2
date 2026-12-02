@@ -745,6 +745,8 @@ namespace OpenRA.Platforms.Default
 		readonly Func<object, object> setData2;
 		readonly Action<object> setSubData1;
 		readonly Func<object, object> setSubData2;
+		readonly Action<object> setPackedSubData;
+		readonly Func<object, object> setPackedSubDataSync;
 		readonly Action<object> setData3;
 		readonly Func<object, object> setData4;
 		readonly Action<object> setData5;
@@ -766,6 +768,8 @@ namespace OpenRA.Platforms.Default
 			setData2 = tuple => { setData1(tuple); return null; };
 			setSubData1 = tuple => { var t = ((byte[], int, int, int, int))tuple; texture.SetSubData(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
 			setSubData2 = tuple => { setSubData1(tuple); return null; };
+			setPackedSubData = tuple => { var t = ((byte[], int, int, int, int))tuple; texture.SetPackedSubData(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
+			setPackedSubDataSync = tuple => { setPackedSubData(tuple); return null; };
 			setData3 = tuple => { var t = ((float[], int, int))tuple; texture.SetFloatData(t.Item1, t.Item2, t.Item3); };
 			setData4 = tuple => { setData3(tuple); return null; };
 			setData5 = rect => texture.SetDataFromReadBuffer((Rectangle)rect);
@@ -825,21 +829,60 @@ namespace OpenRA.Platforms.Default
 
 		public void SetSubData(byte[] colors, int xoffset, int yoffset, int width, int height)
 		{
-			// Objects 85000 bytes or more will be directly allocated in the Large Object Heap (LOH).
-			// https://docs.microsoft.com/en-us/dotnet/standard/garbage-collection/large-object-heap
+			ArgumentNullException.ThrowIfNull(colors);
+			if (width <= 0 || height <= 0)
+				return;
+
+			// Extract tightly packed sub-rectangles smaller than the LOH threshold (85 KB) and Post asynchronously
+			// so dirty font glyphs, palette rows, and small video frames never stall the main thread waiting on OpenGL.
+			var subBytes = 4L * width * height;
+			if (subBytes < 85000 && Size.Width > 0 && xoffset >= 0 && yoffset >= 0 &&
+				xoffset + width <= Size.Width && yoffset + height <= Size.Height &&
+				colors.Length >= 4L * ((long)(yoffset + height - 1) * Size.Width + xoffset + width))
+			{
+				var packed = new byte[(int)subBytes];
+				var rowBytes = 4 * width;
+				var srcStride = 4 * Size.Width;
+				var srcOffset = yoffset * srcStride + 4 * xoffset;
+				if (width == Size.Width && xoffset == 0)
+					Buffer.BlockCopy(colors, srcOffset, packed, 0, (int)subBytes);
+				else
+				{
+					for (var row = 0; row < height; row++)
+						Buffer.BlockCopy(colors, srcOffset + row * srcStride, packed, row * rowBytes, rowBytes);
+				}
+
+				device.Post(setPackedSubData, (packed, xoffset, yoffset, width, height));
+				return;
+			}
+
 			if (colors.Length < 85000)
 			{
-				// If we are able to create a small array the GC can collect easily, post a message to avoid blocking.
 				var temp = new byte[colors.Length];
 				Array.Copy(colors, temp, temp.Length);
 				device.Post(setSubData1, (temp, xoffset, yoffset, width, height));
 			}
 			else
 			{
-				// If the length is large and would result in an array on the Large Object Heap (LOH),
-				// send a message and block to avoid LOH allocation as this requires a Gen2 collection.
+				// Large updates avoid LOH allocations by blocking until uploaded.
 				device.Send(setSubData2, (colors, xoffset, yoffset, width, height));
 			}
+		}
+
+		public void SetPackedSubData(byte[] packedColors, int xoffset, int yoffset, int width, int height)
+		{
+			ArgumentNullException.ThrowIfNull(packedColors);
+			if (width <= 0 || height <= 0)
+				return;
+
+			if (packedColors.Length < 85000)
+			{
+				var temp = new byte[packedColors.Length];
+				Array.Copy(packedColors, temp, temp.Length);
+				device.Post(setPackedSubData, (temp, xoffset, yoffset, width, height));
+			}
+			else
+				device.Send(setPackedSubDataSync, (packedColors, xoffset, yoffset, width, height));
 		}
 
 		public void SetFloatData(float[] data, int width, int height)

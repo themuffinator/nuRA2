@@ -98,6 +98,8 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Dictionary<CPos, Smudge> tiles = [];
 		readonly Dictionary<CPos, Smudge> dirty = [];
 		readonly Dictionary<string, ISpriteSequence> smudges = [];
+		readonly List<CPos> removeBuffer = [];
+		readonly string[] smudgeTypes;
 		readonly World world;
 		readonly bool hasSmoke;
 
@@ -115,6 +117,7 @@ namespace OpenRA.Mods.Common.Traits
 			var types = sequences.Sequences(Info.Sequence);
 			foreach (var t in types)
 				smudges.Add(t, sequences.GetSequence(Info.Sequence, t));
+			smudgeTypes = smudges.Keys.ToArray();
 
 			world.Map.Tiles.CellEntryChanged += RemoveUnacceptableSmudgeOnCellChange;
 			world.Map.CustomTerrain.CellEntryChanged += RemoveUnacceptableSmudgeOnCellChange;
@@ -124,14 +127,23 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void WorldLoaded(World w, WorldRenderer wr)
 		{
-			var sprites = smudges.Values.SelectMany(v => Exts.MakeArray(v.Length, x => v.GetSprite(x))).ToList();
-			var sheet = sprites[0].Sheet;
-			var blendMode = sprites[0].BlendMode;
-			var emptySprite = new Sprite(sheet, Rectangle.Empty, TextureChannel.Alpha);
+			Sprite firstSprite = null;
+			foreach (var seq in smudges.Values)
+			{
+				for (var x = 0; x < seq.Length; x++)
+				{
+					var sprite = seq.GetSprite(x);
+					if (firstSprite == null)
+						firstSprite = sprite;
+					else if (sprite.BlendMode != firstSprite.BlendMode)
+						throw new InvalidDataException("Smudges specify different blend modes. "
+							+ "Try using different smudge types for smudges that use different blend modes.");
+				}
+			}
 
-			if (sprites.Any(s => s.BlendMode != blendMode))
-				throw new InvalidDataException("Smudges specify different blend modes. "
-					+ "Try using different smudge types for smudges that use different blend modes.");
+			var sheet = firstSprite.Sheet;
+			var blendMode = firstSprite.BlendMode;
+			var emptySprite = new Sprite(sheet, Rectangle.Empty, TextureChannel.Alpha);
 
 			paletteReference = wr.Palette(Info.Palette);
 			render = new TerrainSpriteLayer(w, wr, emptySprite, blendMode, true);
@@ -176,17 +188,17 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// A null Sequence indicates a deleted smudge.
-			if ((!dirty.ContainsKey(loc) || dirty[loc].Sequence == null) && !tiles.ContainsKey(loc))
+			if ((!dirty.TryGetValue(loc, out var existingDirty) || existingDirty.Sequence == null) && !tiles.ContainsKey(loc))
 			{
 				// No smudge; create a new one
-				var st = smudges.Keys.Random(Game.CosmeticRandom);
+				var st = smudgeTypes[Game.CosmeticRandom.Next(smudgeTypes.Length)];
 				dirty[loc] = new Smudge { Type = st, Depth = 0, Sequence = smudges[st] };
 			}
 			else
 			{
 				// Existing smudge; make it deeper
 				// A null Sequence indicates a deleted smudge.
-				var tile = dirty.TryGetValue(loc, out var d) && d.Sequence != null ? d : tiles[loc];
+				var tile = existingDirty.Sequence != null ? existingDirty : tiles[loc];
 				var maxDepth = smudges[tile.Type].Length;
 				if (tile.Depth < maxDepth - 1)
 					tile.Depth++;
@@ -227,7 +239,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (dirty.Count == 0)
 				return;
 
-			var remove = new List<CPos>();
+			removeBuffer.Clear();
 			foreach (var kv in dirty)
 			{
 				if (!world.FogObscures(kv.Key))
@@ -245,12 +257,12 @@ namespace OpenRA.Mods.Common.Traits
 						render.Update(kv.Key, smudge.Sequence, paletteReference, smudge.Depth);
 					}
 
-					remove.Add(kv.Key);
+					removeBuffer.Add(kv.Key);
 				}
 			}
 
-			foreach (var r in remove)
-				dirty.Remove(r);
+			for (var i = 0; i < removeBuffer.Count; i++)
+				dirty.Remove(removeBuffer[i]);
 		}
 
 		void IRenderOverlay.Render(WorldRenderer wr)
@@ -267,7 +279,7 @@ namespace OpenRA.Mods.Common.Traits
 			world.Map.CustomTerrain.CellEntryChanged -= RemoveUnacceptableSmudgeOnCellChange;
 			world.Map.Ramp.CellEntryChanged -= RemoveUnacceptableSmudgeOnCellChange;
 			world.Map.Height.CellEntryChanged -= RemoveUnacceptableSmudgeOnCellChange;
-			render.Dispose();
+			render?.Dispose();
 			disposed = true;
 		}
 	}

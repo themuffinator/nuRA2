@@ -75,7 +75,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void LinkMaster(Actor self, Actor master)
 		{
-			if (self.IsDead || self.Disposed || master == null || master.IsDead || master.Disposed)
+			if (self.IsDead || self.Disposed || !self.IsInWorld || master == null || master.IsDead || master.Disposed)
 				return;
 
 			self.CancelActivity();
@@ -86,7 +86,8 @@ namespace OpenRA.Mods.RA2.Traits
 			var previousMaster = Master;
 			UnlinkMaster(self, previousMaster);
 
-			QueueOwnerChange(self, master.Owner);
+			if (self.Owner != master.Owner)
+				QueueOwnerChange(self, master.Owner);
 
 			if (master.Owner == CreatorOwner)
 			{
@@ -122,20 +123,26 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.CancelActivity();
 
-			if (CreatorOwner == null || CreatorOwner.WinState == WinState.Lost)
+			if (!self.World.Disposing)
 			{
-				var fallback = self.World.Players.FirstOrDefault(p => p.InternalName == info.FallbackOwner)
-					?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
-					?? self.Owner;
-				QueueOwnerChange(self, fallback);
+				Player targetOwner;
+				if (CreatorOwner == null || CreatorOwner.WinState == WinState.Lost)
+				{
+					targetOwner = self.World.Players.FirstOrDefault(p => p.InternalName == info.FallbackOwner)
+						?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
+						?? self.Owner;
+				}
+				else
+					targetOwner = CreatorOwner;
+
+				if (targetOwner != self.Owner)
+					QueueOwnerChange(self, targetOwner);
 			}
-			else
-				QueueOwnerChange(self, CreatorOwner);
 
 			UnlinkMaster(self, Master);
 
-			if (info.RevokeControlSounds.Length != 0)
-				Game.Sound.Play(SoundType.World, info.RevokeControlSounds.Random(self.World.SharedRandom), self.CenterPosition);
+			if (!self.World.Disposing && info.RevokeControlSounds.Length != 0)
+				Game.Sound.Play(SoundType.World, info.RevokeControlSounds.Random(Game.CosmeticRandom), self.CenterPosition);
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
@@ -157,6 +164,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
+			expectedOwners.Clear();
 			UnlinkMaster(self, Master);
 		}
 

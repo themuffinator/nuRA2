@@ -170,12 +170,25 @@ namespace OpenRA.Mods.RA2.Traits
 			entry.SpawnerChild = child.Trait<BaseSpawnerChild>();
 		}
 
+		protected static bool HasMissingEntry(BaseSpawnerChildEntry[] childEntries)
+		{
+			for (var i = 0; i < childEntries.Length; i++)
+				if (!childEntries[i].IsValid)
+					return true;
+
+			return false;
+		}
+
 		protected BaseSpawnerChildEntry SelectEntryToSpawn(BaseSpawnerChildEntry[] childEntries)
 		{
-			// If any thing is marked dead or null, that's a candidate.
-			var candidates = childEntries.Where(m => !m.IsValid).ToList();
-			if (candidates.Count == 0)
+			if (!HasMissingEntry(childEntries))
 				return null;
+
+			// If any thing is marked dead or null, that's a candidate.
+			var candidates = new List<BaseSpawnerChildEntry>(childEntries.Length);
+			for (var i = 0; i < childEntries.Length; i++)
+				if (!childEntries[i].IsValid)
+					candidates.Add(childEntries[i]);
 
 			return candidates.Random(self.World.SharedRandom);
 		}
@@ -184,7 +197,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || self.Owner != newOwner)
+				if (w.Disposing || self.IsDead || self.Disposed || self.Owner != newOwner)
 					return;
 
 				foreach (var childEntry in ChildEntries)
@@ -201,7 +214,7 @@ namespace OpenRA.Mods.RA2.Traits
 				if (!childEntry.IsValid)
 					continue;
 
-				if (!childEntry.Actor.IsInWorld || Info.ChildDisposalOnKill == SpawnerChildDisposal.KillChildren)
+				if ((!childEntry.Actor.IsInWorld || Info.ChildDisposalOnKill == SpawnerChildDisposal.KillChildren) && !childEntry.Actor.Disposed)
 					childEntry.Actor.Dispose();
 			}
 		}

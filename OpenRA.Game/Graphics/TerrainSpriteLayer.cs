@@ -44,7 +44,7 @@ namespace OpenRA.Graphics
 
 		readonly PaletteReference[] palettes;
 
-		public TerrainSpriteLayer(World world, WorldRenderer wr, Sprite emptySprite, BlendMode blendMode, bool restrictToBounds)
+		public TerrainSpriteLayer(World world, WorldRenderer wr, Sprite emptySprite, BlendMode blendMode, bool restrictToBounds, bool enableTint = true)
 		{
 			this.world = world;
 			worldRenderer = wr;
@@ -68,7 +68,7 @@ namespace OpenRA.Graphics
 			palettes = new PaletteReference[map.MapSize.Width * map.MapSize.Height];
 			wr.PaletteInvalidated += UpdatePaletteIndices;
 
-			if (wr.TerrainLighting != null)
+			if (enableTint && wr.TerrainLighting != null)
 			{
 				ignoreTint = new bool[map.MapSize.Width * map.MapSize.Height];
 				wr.TerrainLighting.CellChanged += UpdateTint;
@@ -202,10 +202,11 @@ namespace OpenRA.Graphics
 			Util.FastCreateQuad(vertices, pos, sprite, samplers, palette?.TextureIndex ?? 0, offset, scale * sprite.Size, alpha * Vector3.One, alpha);
 			palettes[cellIndex] = palette;
 
-			if (worldRenderer.TerrainLighting != null)
+			if (this.ignoreTint != null)
 			{
 				this.ignoreTint[cellIndex] = ignoreTint;
-				UpdateTint(uv);
+				if (!ignoreTint)
+					UpdateTint(uv);
 			}
 
 			dirtyRows.Add(uv.V);
@@ -254,7 +255,7 @@ namespace OpenRA.Graphics
 		public void Dispose()
 		{
 			worldRenderer.PaletteInvalidated -= UpdatePaletteIndices;
-			if (worldRenderer.TerrainLighting != null)
+			if (ignoreTint != null && worldRenderer.TerrainLighting != null)
 				worldRenderer.TerrainLighting.CellChanged -= UpdateTint;
 
 			vertexBuffer.Dispose();

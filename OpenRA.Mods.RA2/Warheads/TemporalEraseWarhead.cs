@@ -35,24 +35,29 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
 				return;
 
-			var actors = target.Type == TargetType.Actor
-				? [target.Actor]
-				: firedBy.World.FindActorsInCircle(target.CenterPosition, Range);
-
 			var modifiedPower = Util.ApplyPercentageModifiers(PowerPerTick, args.DamageModifiers);
 			if (modifiedPower <= 0)
 				modifiedPower = 1;
 
-			foreach (var victim in actors)
+			if (target.Type == TargetType.Actor)
 			{
-				if (victim.IsDead || victim.Disposed || !IsValidAgainst(victim, firedBy))
-					continue;
-
-				var erasable = victim.TraitsImplementing<TemporalErasable>()
-					.FirstEnabledConditionalTraitOrDefault();
-
-				erasable?.ApplyTemporalBeam(firedBy, modifiedPower, HoldTicks);
+				ApplyToVictim(target.Actor, firedBy, modifiedPower);
+				return;
 			}
+
+			foreach (var victim in firedBy.World.FindActorsInCircle(target.CenterPosition, Range))
+				ApplyToVictim(victim, firedBy, modifiedPower);
+		}
+
+		void ApplyToVictim(Actor victim, Actor firedBy, int modifiedPower)
+		{
+			if (victim == null || victim.IsDead || victim.Disposed || !victim.IsInWorld || !IsValidAgainst(victim, firedBy))
+				return;
+
+			var erasable = victim.TraitsImplementing<TemporalErasable>()
+				.FirstEnabledConditionalTraitOrDefault();
+
+			erasable?.ApplyTemporalBeam(firedBy, modifiedPower, HoldTicks);
 		}
 	}
 }

@@ -39,19 +39,24 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
 				return;
 
-			var actors = target.Type == TargetType.Actor
-				? [target.Actor]
-				: firedBy.World.FindActorsInCircle(target.CenterPosition, Range);
-
-			foreach (var actor in actors)
+			if (target.Type == TargetType.Actor)
 			{
-				if (actor.IsDead || actor.Disposed || !IsValidAgainst(actor, firedBy))
-					continue;
+				TryRemove(target.Actor, firedBy);
+				return;
+			}
 
-				var parasiteable = actor.TraitsImplementing<Parasiteable>()
-					.FirstEnabledConditionalTraitOrDefault();
+			foreach (var actor in firedBy.World.FindActorsInCircle(target.CenterPosition, Range))
+				TryRemove(actor, firedBy);
+		}
 
-				if (parasiteable == null || !parasiteable.IsParasitized)
+		void TryRemove(Actor actor, Actor firedBy)
+		{
+			if (actor == null || actor.IsDead || actor.Disposed || !actor.IsInWorld || !IsValidAgainst(actor, firedBy))
+				return;
+
+			foreach (var parasiteable in actor.TraitsImplementing<Parasiteable>())
+			{
+				if (!parasiteable.IsParasitized)
 					continue;
 
 				if (ParasiteTypes.Count > 0 && !ParasiteTypes.Contains(parasiteable.ParasiteType))

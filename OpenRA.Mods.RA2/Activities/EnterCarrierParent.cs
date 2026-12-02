@@ -72,8 +72,13 @@ namespace OpenRA.Mods.RA2.Activities
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || !self.IsInWorld || parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner)
+				if (IsCanceling || w.Disposing || self.IsDead || self.Disposed || !self.IsInWorld
+					|| parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner
+					|| spawnerParent == null || spawnerParent.IsTraitDisabled)
+				{
+					pickupPending = false;
 					return;
+				}
 
 				spawnerParent.PickupChild(parent, self);
 				w.Remove(self);

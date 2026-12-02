@@ -307,26 +307,37 @@ namespace OpenRA.Network
 			queuedSyncPackets.Enqueue((frame, syncHash, defeatState));
 		}
 
+		readonly MemoryStream sendBuffer = new();
+
 		void Send(byte[] packet)
 		{
 			try
 			{
-				var ms = new MemoryStream();
-				ms.Write(packet.Length);
-				ms.Write(packet);
+				NetworkStream stream;
+				lock (tcpLock)
+				{
+					if (tcp == null || !tcp.Connected)
+						return;
+
+					stream = tcp.GetStream();
+				}
+
+				sendBuffer.SetLength(0);
+				sendBuffer.Write(packet.Length);
+				sendBuffer.Write(packet);
 
 				foreach (var s in queuedSyncPackets)
 				{
 					var q = OrderIO.SerializeSync(s);
 
-					ms.Write(q.Length);
-					ms.Write(q);
+					sendBuffer.Write(q.Length);
+					sendBuffer.Write(q);
 
 					sentSync.Enqueue(s);
 				}
 
 				queuedSyncPackets.Clear();
-				ms.WriteTo(tcp.GetStream());
+				sendBuffer.WriteTo(stream);
 			}
 			catch (SocketException) { /* drop this on the floor; we'll pick up the disconnect from the reader thread */ }
 			catch (ObjectDisposedException) { /* ditto */ }

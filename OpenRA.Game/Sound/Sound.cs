@@ -173,11 +173,17 @@ namespace OpenRA
 
 		public ISound Play(SoundType type, ImmutableArray<string> names, World world, Player player = null, float volumeModifier = 1f)
 		{
+			if (names.IsDefaultOrEmpty)
+				return null;
+
 			return Play(type, player, names.Random(world.LocalRandom), true, WPos.Zero, volumeModifier);
 		}
 
 		public ISound Play(SoundType type, ImmutableArray<string> names, World world, WPos pos, Player player = null, float volumeModifier = 1f)
 		{
+			if (names.IsDefaultOrEmpty)
+				return null;
+
 			return Play(type, player, names.Random(world.LocalRandom), false, pos, volumeModifier);
 		}
 
@@ -383,6 +389,7 @@ namespace OpenRA
 		public float MusicSeekPosition => music?.SeekPosition ?? 0;
 
 		public float VideoSeekPosition => video?.SeekPosition ?? 0;
+		public bool VideoComplete => video == null || video.Complete;
 
 		// Returns true if played successfully
 		public bool PlayPredefined(SoundType soundType, Ruleset ruleset, Player player, Actor voicedActor, string type, string definition, string variant,
@@ -390,13 +397,21 @@ namespace OpenRA
 		{
 			ArgumentNullException.ThrowIfNull(ruleset);
 
-			if (definition == null || DisableAllSounds || (DisableWorldSounds && soundType == SoundType.World))
+			if (type == null || definition == null || DisableAllSounds || (DisableWorldSounds && soundType == SoundType.World))
 				return false;
 
 			if (ruleset.Voices == null || ruleset.Notifications == null)
 				return false;
 
-			var rules = voicedActor != null ? ruleset.Voices[type] : ruleset.Notifications[type];
+			SoundInfo rules;
+			if (voicedActor != null)
+			{
+				if (!ruleset.Voices.TryGetValue(type, out rules))
+					return false;
+			}
+			else if (!ruleset.Notifications.TryGetValue(type, out rules))
+				return false;
+
 			if (rules == null)
 				return false;
 
@@ -427,9 +442,9 @@ namespace OpenRA
 
 			if (variant != null)
 			{
-				if (rules.Variants.TryGetValue(variant, out var v) && !rules.DisableVariants.Contains(definition))
+				if (rules.Variants.TryGetValue(variant, out var v) && v.Length > 0 && !rules.DisableVariants.Contains(definition))
 					suffix = v[(int)(id % v.Length)];
-				if (rules.Prefixes.TryGetValue(variant, out var p) && !rules.DisablePrefixes.Contains(definition))
+				if (rules.Prefixes.TryGetValue(variant, out var p) && p.Length > 0 && !rules.DisablePrefixes.Contains(definition))
 					prefix = p[(int)(id % p.Length)];
 			}
 
@@ -478,8 +493,25 @@ namespace OpenRA
 					var sound = PlaySound();
 					if (sound == null)
 						return false;
-					else
-						currentSounds[actorId] = sound;
+
+					if (currentSounds.Count >= 256)
+					{
+						List<uint> expired = null;
+						foreach (var kv in currentSounds)
+						{
+							if (kv.Value.Complete)
+							{
+								expired ??= [];
+								expired.Add(kv.Key);
+							}
+						}
+
+						if (expired != null)
+							foreach (var k in expired)
+								currentSounds.Remove(k);
+					}
+
+					currentSounds[actorId] = sound;
 				}
 			}
 

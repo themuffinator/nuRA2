@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Eluant;
@@ -81,7 +82,14 @@ namespace OpenRA.Mods.Common.Scripting
 		public Actor[] Reinforce(Player owner, string[] actorTypes, CPos[] entryPath, int interval = 25,
 			[ScriptEmmyTypeOverride("fun(a: actor)")] LuaFunction actionFunc = null)
 		{
-			var actors = new List<Actor>();
+			if (owner == null)
+				throw new LuaException("Reinforce requires a valid owner player.");
+			if (actorTypes == null)
+				throw new LuaException("Reinforce requires a non-null actorTypes array.");
+			if (entryPath == null || entryPath.Length == 0)
+				throw new LuaException("Reinforce requires a non-empty entryPath.");
+
+			var actors = new List<Actor>(actorTypes.Length);
 			for (var i = 0; i < actorTypes.Length; i++)
 			{
 				var af = actionFunc != null ? (LuaFunction)actionFunc.CopyReference() : null;
@@ -94,9 +102,21 @@ namespace OpenRA.Mods.Common.Scripting
 				{
 					queuedActivity = new CallFunc(() =>
 					{
-						using (af)
-						using (var a = actor.ToLuaValue(Context))
-							af.Call(a);
+						try
+						{
+							using (af)
+							{
+								if (Context.World.Disposing)
+									return;
+
+								using (var a = actor.ToLuaValue(Context))
+									af.Call(a).Dispose();
+							}
+						}
+						catch (Exception e)
+						{
+							Context.FatalError(e);
+						}
 					});
 				}
 
@@ -129,6 +149,11 @@ namespace OpenRA.Mods.Common.Scripting
 			[ScriptEmmyTypeOverride("fun(transport: actor)")] LuaFunction exitFunc = null,
 			int dropRange = 3)
 		{
+			if (owner == null)
+				throw new LuaException("ReinforceWithTransport requires a valid owner player.");
+			if (entryPath == null || entryPath.Length == 0)
+				throw new LuaException("ReinforceWithTransport requires a non-empty entryPath.");
+
 			var transport = CreateActor(owner, actorType, true, entryPath[0], entryPath.Length > 1 ? entryPath[1] : null);
 			var cargo = transport.TraitOrDefault<Cargo>();
 
@@ -151,9 +176,21 @@ namespace OpenRA.Mods.Common.Scripting
 				var af = (LuaFunction)actionFunc.CopyReference();
 				transport.QueueActivity(new CallFunc(() =>
 				{
-					using (af)
-					using (LuaValue t = transport.ToLuaValue(Context), p = passengers.ToArray().ToLuaValue(Context))
-						af.Call(t, p);
+					try
+					{
+						using (af)
+						{
+							if (Context.World.Disposing)
+								return;
+
+							using (LuaValue t = transport.ToLuaValue(Context), p = passengers.ToArray().ToLuaValue(Context))
+								af.Call(t, p).Dispose();
+						}
+					}
+					catch (Exception e)
+					{
+						Context.FatalError(e);
+					}
 				}));
 			}
 			else
@@ -174,9 +211,21 @@ namespace OpenRA.Mods.Common.Scripting
 				var ef = (LuaFunction)exitFunc.CopyReference();
 				transport.QueueActivity(new CallFunc(() =>
 				{
-					using (ef)
-					using (var t = transport.ToLuaValue(Context))
-						ef.Call(t);
+					try
+					{
+						using (ef)
+						{
+							if (Context.World.Disposing)
+								return;
+
+							using (var t = transport.ToLuaValue(Context))
+								ef.Call(t).Dispose();
+						}
+					}
+					catch (Exception e)
+					{
+						Context.FatalError(e);
+					}
 				}));
 			}
 			else if (exitPath != null)

@@ -39,7 +39,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyExperienceGained.ExperienceGained(Actor self, int amount, bool silent)
 		{
 			// Forward uncapped kill XP directly to parent carrier/destroyer so parent veterancy never stalls at child XP caps
-			if (silent || amount <= 0 || Parent == null || Parent.IsDead || Parent.Disposed)
+			if (silent || amount <= 0 || Parent == null || Parent.IsDead || Parent.Disposed || Parent.Owner != self.Owner)
 				return;
 
 			Parent.TraitOrDefault<GainsExperience>()?.GiveExperience(amount);
@@ -47,7 +47,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void EnterSpawner(Actor self)
 		{
-			if (Parent == null || Parent.IsDead)
+			if (Parent == null || Parent.IsDead || Parent.Disposed || !Parent.IsInWorld || Parent.Owner != self.Owner || spawnerParent == null)
 				return;
 
 			// Proceed with enter, if already at it.

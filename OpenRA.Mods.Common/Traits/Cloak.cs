@@ -121,7 +121,7 @@ namespace OpenRA.Mods.Common.Traits
 		[VerifySync]
 		int remainingTime;
 
-		bool isDocking;
+		int dockingCount;
 		Cloak[] otherCloaks;
 
 		CPos? lastPos;
@@ -220,7 +220,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (!IsTraitDisabled && !IsTraitPaused)
 			{
-				if (remainingTime > 0 && !isDocking)
+				if (remainingTime > 0 && dockingCount == 0)
 					remainingTime--;
 
 				if (Info.UncloakOn.HasFlag(UncloakType.Move) && (lastPos == null || lastPos.Value != self.Location))
@@ -237,7 +237,7 @@ namespace OpenRA.Mods.Common.Traits
 					cloakedToken = self.GrantCondition(Info.CloakedCondition);
 
 				// Sounds shouldn't play if the actor starts cloaked
-				if (!(firstTick && Info.InitialDelay == 0) && (otherCloaks == null || !otherCloaks.Any(a => a.Cloaked)))
+				if (!(firstTick && Info.InitialDelay == 0) && !AnyOtherCloakActive())
 				{
 					var pos = self.CenterPosition;
 					Game.Sound.Play(SoundType.World, Info.CloakSound, self.CenterPosition);
@@ -262,7 +262,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (cloakedToken != Actor.InvalidConditionToken)
 					cloakedToken = self.RevokeCondition(cloakedToken);
 
-				if (!(firstTick && Info.InitialDelay == 0) && (otherCloaks == null || !otherCloaks.Any(a => a.Cloaked)))
+				if (!(firstTick && Info.InitialDelay == 0) && !AnyOtherCloakActive())
 				{
 					var pos = self.CenterPosition;
 					Game.Sound.Play(SoundType.World, Info.UncloakSound, pos);
@@ -287,6 +287,18 @@ namespace OpenRA.Mods.Common.Traits
 			firstTick = false;
 		}
 
+		bool AnyOtherCloakActive()
+		{
+			if (otherCloaks == null)
+				return false;
+
+			for (var i = 0; i < otherCloaks.Length; i++)
+				if (otherCloaks[i].Cloaked)
+					return true;
+
+			return false;
+		}
+
 		protected override void TraitEnabled(Actor self)
 		{
 			remainingTime = Info.InitialDelay;
@@ -299,9 +311,20 @@ namespace OpenRA.Mods.Common.Traits
 			if (!Cloaked || self.Owner.IsAlliedWith(viewer))
 				return true;
 
-			return self.World.ActorsWithTrait<DetectCloaked>().Any(a => a.Actor.IsInWorld
-				&& a.Actor.Owner.IsAlliedWith(viewer) && Info.DetectionTypes.Overlaps(a.Trait.Info.DetectionTypes)
-				&& (self.CenterPosition - a.Actor.CenterPosition).HorizontalLengthSquared <= a.Trait.Range.LengthSquared);
+			var selfPos = self.CenterPosition;
+			foreach (var a in self.World.ActorsWithTrait<DetectCloaked>())
+			{
+				if (a.Trait.IsTraitDisabled || !a.Actor.IsInWorld || !a.Actor.Owner.IsAlliedWith(viewer))
+					continue;
+
+				if (!Info.DetectionTypes.Overlaps(a.Trait.Info.DetectionTypes))
+					continue;
+
+				if ((selfPos - a.Actor.CenterPosition).HorizontalLengthSquared <= a.Trait.Range.LengthSquared)
+					return true;
+			}
+
+			return false;
 		}
 
 		Color IRadarColorModifier.RadarColorOverride(Actor self, Color color)
@@ -316,30 +339,30 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (Info.UncloakOn.HasFlag(UncloakType.Dock))
 			{
-				isDocking = true;
+				dockingCount++;
 				Uncloak();
 			}
 		}
 
 		void INotifyDockClient.Undocked(Actor self, Actor host)
 		{
-			if (Info.UncloakOn.HasFlag(UncloakType.Dock))
-				isDocking = false;
+			if (Info.UncloakOn.HasFlag(UncloakType.Dock) && dockingCount > 0)
+				dockingCount--;
 		}
 
 		void INotifyDockHost.Docked(Actor self, Actor client)
 		{
 			if (Info.UncloakOn.HasFlag(UncloakType.Dock))
 			{
-				isDocking = true;
+				dockingCount++;
 				Uncloak();
 			}
 		}
 
 		void INotifyDockHost.Undocked(Actor self, Actor client)
 		{
-			if (Info.UncloakOn.HasFlag(UncloakType.Dock))
-				isDocking = false;
+			if (Info.UncloakOn.HasFlag(UncloakType.Dock) && dockingCount > 0)
+				dockingCount--;
 		}
 
 		void INotifyLoadCargo.Loading(Actor self)

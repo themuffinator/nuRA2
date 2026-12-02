@@ -57,7 +57,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new TintedCellsLayer(init.Self, this); }
 	}
 
-	public class TintedCellsLayer : INotifyActorDisposing, ITick, ITickRender, ISync
+	public class TintedCellsLayer : INotifyActorDisposing, ITick, ITickRender, IRenderOverlay, ISync
 	{
 		readonly World world;
 		public readonly TintedCellsLayerInfo Info;
@@ -72,6 +72,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly HashSet<CPos> dirty = [];
 		readonly List<CPos> removeBuffer = [];
 		Player lastRenderPlayer;
+		int lastRenderSyncTick = -1;
 
 		// Half-life decay constants computed once at init.
 		public readonly int FalloutScale;
@@ -121,7 +122,16 @@ namespace OpenRA.Mods.RA2.Traits
 				TotalLevel += kv.Value.Level - prevLevel;
 
 				if (kv.Value.Level <= 0)
+				{
 					removeBuffer.Add(kv.Key);
+
+					// Avoid unbounded dirty growth when headless / unrendered
+					if (renderedTiles.Count == 0)
+					{
+						dirty.Remove(kv.Key);
+						continue;
+					}
+				}
 
 				dirty.Add(kv.Key);
 			}
@@ -134,14 +144,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
 		{
-			if (lastRenderPlayer != self.World.RenderPlayer)
+			var playerChanged = lastRenderPlayer != self.World.RenderPlayer;
+			if (playerChanged)
 			{
 				lastRenderPlayer = self.World.RenderPlayer;
 
 				// Clear previously rendered fog-cached cells so another player's radiation does not leak across RenderPlayer changes.
-				foreach (var renderedTile in renderedTiles.Values)
-					world.Remove(renderedTile);
-
 				renderedTiles.Clear();
 				dirty.Clear();
 				foreach (var c in tiles.Keys)
@@ -151,13 +159,19 @@ namespace OpenRA.Mods.RA2.Traits
 			if (dirty.Count == 0)
 				return;
 
+			// Fog only changes on simulation ticks; avoid re-scanning fogged dirty cells on every high-FPS render frame.
+			if (!playerChanged && lastRenderSyncTick == self.World.WorldTick)
+				return;
+
+			lastRenderSyncTick = self.World.WorldTick;
+
 			removeBuffer.Clear();
 			foreach (var c in dirty)
 			{
 				if (self.World.FogObscures(c))
 					continue;
 
-				// Synchronize observations with true value in place to avoid churning World effects every decay tick.
+				// Synchronize observations with true value in place to avoid churning World effects.
 				if (tiles.TryGetValue(c, out var tile))
 				{
 					if (renderedTiles.TryGetValue(c, out var renderedTile))
@@ -167,14 +181,11 @@ namespace OpenRA.Mods.RA2.Traits
 					}
 					else
 					{
-						var copy = new TintedCell(tile);
-						renderedTiles[c] = copy;
-						world.Add(copy);
+						renderedTiles[c] = new TintedCell(tile);
 					}
 				}
-				else if (renderedTiles.TryGetValue(c, out var renderedTile))
+				else
 				{
-					world.Remove(renderedTile);
 					renderedTiles.Remove(c);
 				}
 
@@ -185,6 +196,29 @@ namespace OpenRA.Mods.RA2.Traits
 				dirty.Remove(removeBuffer[i]);
 
 			removeBuffer.Clear();
+		}
+
+		void IRenderOverlay.Render(WorldRenderer wr)
+		{
+			if (renderedTiles.Count == 0)
+				return;
+
+			var tileSize = wr.World.Map.Rules.TerrainInfo.TileSize;
+			var topLeft = wr.Viewport.TopLeft;
+			var bottomRight = wr.Viewport.BottomRight;
+			var minX = topLeft.X - tileSize.Width;
+			var minY = topLeft.Y - tileSize.Height;
+			var maxX = bottomRight.X + tileSize.Width;
+			var maxY = bottomRight.Y + tileSize.Height;
+
+			foreach (var tile in renderedTiles.Values)
+			{
+				var px = wr.ScreenPxPosition(tile.CenteredLocation);
+				if (px.X < minX || px.X > maxX || px.Y < minY || px.Y > maxY)
+					continue;
+
+				tile.Render(wr);
+			}
 		}
 
 		public int GetLevel(CPos cell)
@@ -209,9 +243,7 @@ namespace OpenRA.Mods.RA2.Traits
 				tiles[cell] = existing;
 			}
 
-			var newLevel = existing.Level + level;
-			if (newLevel > maxLevel)
-				newLevel = maxLevel;
+			var newLevel = (int)Math.Min((long)existing.Level + level, maxLevel);
 
 			// The given weapon can't saturate the cell anymore.
 			if (existing.Level >= newLevel)
@@ -222,6 +254,7 @@ namespace OpenRA.Mods.RA2.Traits
 			existing.SetLevel(newLevel);
 
 			dirty.Add(cell);
+			lastRenderSyncTick = -1;
 		}
 
 		/// <summary>Returns true when it decays.</summary>
@@ -235,7 +268,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var decreaseLevel = Info.FadeoutType == FadeoutType.Linear
 				? LinearDecayStep
-				: Math.Max(1, FalloutScale * tintedCell.Level / 1000);
+				: (int)Math.Max(1L, (long)FalloutScale * tintedCell.Level / 1000);
 
 			tintedCell.SetLevel(Math.Max(0, tintedCell.Level - decreaseLevel));
 			return true;
@@ -246,12 +279,6 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			if (disposed)
 				return;
-
-			if (world != null)
-			{
-				foreach (var tile in renderedTiles.Values)
-					world.Remove(tile);
-			}
 
 			renderedTiles.Clear();
 			tiles.Clear();

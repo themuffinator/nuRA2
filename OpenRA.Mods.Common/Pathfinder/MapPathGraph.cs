@@ -21,7 +21,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 	sealed class MapPathGraph : DensePathGraph
 	{
 		readonly CellInfoLayerPool.PooledCellInfoLayer pooledLayer;
-		readonly CellLayer<CellInfo>[] cellInfoForLayer;
+		readonly CellInfoLayerPool.StampedLayer[] cellInfoForLayer;
 
 		public MapPathGraph(CellInfoLayerPool layerPool, Locomotor locomotor, Actor actor, World world, BlockedByActor check,
 			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias, bool inReverse)
@@ -32,7 +32,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 			// This allows us to avoid the cost of allocating large arrays constantly.
 			// PERF: Avoid LINQ
 			pooledLayer = layerPool.Get();
-			cellInfoForLayer = new CellLayer<CellInfo>[CustomMovementLayers.Length];
+			cellInfoForLayer = new CellInfoLayerPool.StampedLayer[CustomMovementLayers.Length];
 			cellInfoForLayer[0] = pooledLayer.GetLayer();
 			foreach (var cml in CustomMovementLayers)
 				if (cml != null && cml.EnabledForLocomotor(locomotor.Info))
@@ -41,8 +41,18 @@ namespace OpenRA.Mods.Common.Pathfinder
 
 		public override CellInfo this[CPos pos]
 		{
-			get => cellInfoForLayer[pos.Layer][pos];
-			set => cellInfoForLayer[pos.Layer][pos] = value;
+			get
+			{
+				var layer = cellInfoForLayer[pos.Layer];
+				var stamped = layer.Data[pos];
+				return stamped.Generation == layer.Generation ? stamped.Info : default;
+			}
+
+			set
+			{
+				var layer = cellInfoForLayer[pos.Layer];
+				layer.Data[pos] = new CellInfoLayerPool.StampedCellInfo(layer.Generation, value);
+			}
 		}
 
 		protected override void Dispose(bool disposing)

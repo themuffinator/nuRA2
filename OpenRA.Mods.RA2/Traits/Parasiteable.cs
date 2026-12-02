@@ -83,10 +83,23 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool CanAcceptParasite(string type)
 		{
-			if (IsTraitDisabled || IsParasitized || self.IsDead || self.Disposed)
+			if (IsTraitDisabled || IsParasitized || self.IsDead || self.Disposed || !self.IsInWorld)
+				return false;
+
+			if (temporal != null && temporal.IsFrozen)
 				return false;
 
 			return Info.AcceptedTypes.Contains(type);
+		}
+
+		bool IsInvulnerableTo(Actor attacker)
+		{
+			var probe = new Damage(1);
+			foreach (var mod in self.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(attacker, probe) <= 0)
+					return true;
+
+			return false;
 		}
 
 		public bool AttachParasite(
@@ -106,7 +119,8 @@ namespace OpenRA.Mods.RA2.Traits
 			string attachOverlaySequence,
 			string attachOverlayPalette)
 		{
-			if (!CanAcceptParasite(type) || attacker == null || attacker.IsDead || attacker.Disposed || !attacker.IsInWorld)
+			if (!CanAcceptParasite(type) || attacker == null || attacker.IsDead || attacker.Disposed || !attacker.IsInWorld
+				|| IsInvulnerableTo(attacker))
 				return false;
 
 			// Guard against same-tick double-attach before FrameEnd removes the parasite from the world.
@@ -133,7 +147,7 @@ namespace OpenRA.Mods.RA2.Traits
 			overlayPalette = attachOverlayPalette;
 			tickCountdown = 1;
 
-			if (!string.IsNullOrEmpty(overlayImage) && !string.IsNullOrEmpty(overlaySequence)
+			if (Game.Renderer != null && !string.IsNullOrEmpty(overlayImage) && !string.IsNullOrEmpty(overlaySequence)
 				&& self.World.Map.Sequences.HasSequence(overlayImage, overlaySequence))
 			{
 				overlayAnim = new Animation(self.World, overlayImage);
@@ -149,7 +163,7 @@ namespace OpenRA.Mods.RA2.Traits
 			attacker.CancelActivity();
 			self.World.AddFrameEndTask(w =>
 			{
-				if (!attacker.Disposed && attacker.IsInWorld)
+				if (Parasite == attacker && !attacker.Disposed && !attacker.IsDead && attacker.IsInWorld)
 					w.Remove(attacker);
 			});
 
@@ -208,11 +222,17 @@ namespace OpenRA.Mods.RA2.Traits
 						pos.SetCenterPosition(p, w.Map.CenterOfCell(exitCell.Value));
 					}
 					else
+					{
+						if (w.Map.Contains(hostLocation))
+							pos.SetPosition(p, hostLocation, SubCell.Any);
 						pos.SetCenterPosition(p, spawnPos);
+					}
 				}
-				else
+				else if (pos != null)
 				{
-					pos?.SetCenterPosition(p, spawnPos);
+					if (w.Map.Contains(hostLocation))
+						pos.SetPosition(p, hostLocation, SubCell.Any);
+					pos.SetCenterPosition(p, spawnPos);
 				}
 
 				if (!p.IsInWorld)
@@ -270,7 +290,7 @@ namespace OpenRA.Mods.RA2.Traits
 			pPos?.SetCenterPosition(Parasite, self.CenterPosition);
 
 			// Temporal stasis pauses parasite damage
-			if (temporal != null && temporal.IsErasing)
+			if (IsTraitDisabled || (temporal != null && temporal.IsFrozen))
 				return;
 
 			overlayAnim?.Tick();

@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace OpenRA.Platforms.Default
@@ -18,60 +19,71 @@ namespace OpenRA.Platforms.Default
 			where T : struct
 	{
 		static readonly int VertexSize = Marshal.SizeOf<T>();
+		readonly int capacity;
+		readonly bool isDynamic;
 		uint buffer;
 		bool disposed;
 
 		public VertexBuffer(int size)
 		{
+			ArgumentOutOfRangeException.ThrowIfNegative(size);
+			capacity = size;
+			isDynamic = true;
+
 			OpenGL.glGenBuffers(1, out buffer);
 			OpenGL.CheckGLError();
 			Bind();
 
 			// Generates a buffer with uninitialized memory.
 			OpenGL.glBufferData(OpenGL.GL_ARRAY_BUFFER,
-					new IntPtr(VertexSize * size),
+					new IntPtr((nint)VertexSize * size),
 					IntPtr.Zero,
 					OpenGL.GL_DYNAMIC_DRAW);
 			OpenGL.CheckGLError();
 
 			// We need to zero all the memory. Let's generate a smallish array and copy that over the whole buffer.
 			var zeroedArrayElementSize = Math.Min(size, 2048);
-			var ptr = GCHandle.Alloc(new T[zeroedArrayElementSize], GCHandleType.Pinned);
-			try
+			if (zeroedArrayElementSize > 0)
 			{
-				for (var offset = 0; offset < size; offset += zeroedArrayElementSize)
+				var zeroed = new T[zeroedArrayElementSize];
+				unsafe
 				{
-					var length = Math.Min(zeroedArrayElementSize, size - offset);
-					OpenGL.glBufferSubData(OpenGL.GL_ARRAY_BUFFER,
-						new IntPtr(VertexSize * offset),
-						new IntPtr(VertexSize * length),
-						ptr.AddrOfPinnedObject());
-					OpenGL.CheckGLError();
+					fixed (byte* ptr = &Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(zeroed)))
+					{
+						var intPtr = new IntPtr(ptr);
+						for (var offset = 0; offset < size; offset += zeroedArrayElementSize)
+						{
+							var length = Math.Min(zeroedArrayElementSize, size - offset);
+							OpenGL.glBufferSubData(OpenGL.GL_ARRAY_BUFFER,
+								new IntPtr((nint)VertexSize * offset),
+								new IntPtr((nint)VertexSize * length),
+								intPtr);
+							OpenGL.CheckGLError();
+						}
+					}
 				}
-			}
-			finally
-			{
-				ptr.Free();
 			}
 		}
 
 		public VertexBuffer(T[] data, bool dynamic = true)
 		{
+			ArgumentNullException.ThrowIfNull(data);
+			capacity = data.Length;
+			isDynamic = dynamic;
+
 			OpenGL.glGenBuffers(1, out buffer);
 			OpenGL.CheckGLError();
 			Bind();
 
-			var ptr = GCHandle.Alloc(data, GCHandleType.Pinned);
-			try
+			unsafe
 			{
-				OpenGL.glBufferData(OpenGL.GL_ARRAY_BUFFER,
-					new IntPtr(VertexSize * data.Length),
-					ptr.AddrOfPinnedObject(),
-					dynamic ? OpenGL.GL_DYNAMIC_DRAW : OpenGL.GL_STATIC_DRAW);
-			}
-			finally
-			{
-				ptr.Free();
+				fixed (byte* ptr = &Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(data)))
+				{
+					OpenGL.glBufferData(OpenGL.GL_ARRAY_BUFFER,
+						new IntPtr((nint)VertexSize * data.Length),
+						data.Length > 0 ? new IntPtr(ptr) : IntPtr.Zero,
+						dynamic ? OpenGL.GL_DYNAMIC_DRAW : OpenGL.GL_STATIC_DRAW);
+				}
 			}
 
 			OpenGL.CheckGLError();
@@ -89,19 +101,36 @@ namespace OpenRA.Platforms.Default
 
 		public void SetData(T[] data, int offset, int start, int length)
 		{
+			ArgumentNullException.ThrowIfNull(data);
+			if (length <= 0)
+				return;
+
+			if (offset < 0 || start < 0 || (long)offset + length > data.Length || (long)start + length > capacity)
+				throw new ArgumentOutOfRangeException(nameof(length), $"Vertex buffer upload ({offset}+{length} -> {start}/{capacity}) out of bounds.");
+
 			Bind();
 
-			var ptr = GCHandle.Alloc(data, GCHandleType.Pinned);
-			try
+			unsafe
 			{
-				OpenGL.glBufferSubData(OpenGL.GL_ARRAY_BUFFER,
-					new IntPtr(VertexSize * start),
-					new IntPtr(VertexSize * length),
-					ptr.AddrOfPinnedObject() + VertexSize * offset);
-			}
-			finally
-			{
-				ptr.Free();
+				fixed (byte* ptr = &Unsafe.As<T, byte>(ref MemoryMarshal.GetArrayDataReference(data)))
+				{
+					var srcPtr = new IntPtr(ptr + (nint)VertexSize * offset);
+					if (isDynamic && start == 0 && length == capacity)
+					{
+						// Full dynamic buffer replacement: orphan prior storage to avoid implicit driver sync stalls.
+						OpenGL.glBufferData(OpenGL.GL_ARRAY_BUFFER,
+							new IntPtr((nint)VertexSize * length),
+							srcPtr,
+							OpenGL.GL_DYNAMIC_DRAW);
+					}
+					else
+					{
+						OpenGL.glBufferSubData(OpenGL.GL_ARRAY_BUFFER,
+							new IntPtr((nint)VertexSize * start),
+							new IntPtr((nint)VertexSize * length),
+							srcPtr);
+					}
+				}
 			}
 
 			OpenGL.CheckGLError();

@@ -123,7 +123,10 @@ namespace OpenRA.Mods.Common.Widgets
 		}
 
 		public override Rectangle EventBounds => eventBounds;
-		Dictionary<Rectangle, ProductionIcon> icons = [];
+		readonly Dictionary<Rectangle, ProductionIcon> icons = [];
+		readonly Dictionary<(ActorInfo Actor, string Faction), Sprite> iconSpriteCache = [];
+		readonly Dictionary<string, List<ProductionItem>> queuedByItem = [];
+		readonly HashSet<string> buildableNames = [];
 		Animation cantBuild;
 		Animation clock;
 		Rectangle eventBounds = Rectangle.Empty;
@@ -132,6 +135,8 @@ namespace OpenRA.Mods.Common.Widgets
 
 		SpriteFont overlayFont, symbolFont;
 		Vector2 iconOffset, holdOffset, readyOffset, timeOffset, infiniteOffset;
+		int cachedTimestep = -1;
+		PaletteReference clockPaletteReference, notBuildablePaletteReference;
 
 		Player cachedQueueOwner;
 		IProductionIconOverlay[] pios;
@@ -188,6 +193,8 @@ namespace OpenRA.Mods.Common.Widgets
 			holdOffset = iconOffset - overlayFont.Measure(HoldText).ToVector2() / 2;
 			ReadyText = FluentProvider.GetMessage(ReadyText);
 			readyOffset = iconOffset - overlayFont.Measure(ReadyText).ToVector2() / 2;
+			clockPaletteReference = worldRenderer.Palette(ClockPalette);
+			notBuildablePaletteReference = worldRenderer.Palette(NotBuildablePalette);
 
 			if (ChromeMetrics.TryGet("InfiniteOffset", out infiniteOffset))
 				infiniteOffset += QueuedOffset;
@@ -237,7 +244,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override void Tick()
 		{
-			TotalIconCount = AllBuildables.Count();
+			TotalIconCount = CurrentQueue != null ? CurrentQueue.AllItems().Count() : 0;
 
 			var totalRows = (TotalIconCount + Columns - 1) / Columns;
 			var maxOffset = Math.Max(0, totalRows - MaxIconRowOffset);
@@ -503,7 +510,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void RefreshIcons()
 		{
-			icons = [];
+			icons.Clear();
 			var producer = CurrentQueue != null ? CurrentQueue.MostLikelyProducer() : default;
 			if (CurrentQueue == null || producer.Trait == null)
 			{
@@ -518,6 +525,18 @@ namespace OpenRA.Mods.Common.Widgets
 
 			var oldIconCount = DisplayedIconCount;
 			DisplayedIconCount = 0;
+
+			queuedByItem.Clear();
+			foreach (var q in currentQueue.AllQueued())
+			{
+				if (!queuedByItem.TryGetValue(q.Item, out var list))
+				{
+					list = [];
+					queuedByItem.Add(q.Item, list);
+				}
+
+				list.Add(q);
+			}
 
 			var rb = RenderBounds;
 			var defaultFaction = producer.Trait.Faction;
@@ -545,15 +564,26 @@ namespace OpenRA.Mods.Common.Widgets
 				if (playerProducers != null)
 				{
 					var productionType = bi.BuildAtProductionType ?? CurrentQueue.Info.Type;
-					var matchingProducer = playerProducers.FirstOrDefault(p => p.Trait.Info.Produces.Contains(productionType));
-					if (matchingProducer.Trait != null)
-						producerFaction = matchingProducer.Trait.Faction;
+					for (var p = 0; p < playerProducers.Length; p++)
+					{
+						if (playerProducers[p].Trait.Info.Produces.Contains(productionType))
+						{
+							producerFaction = playerProducers[p].Trait.Faction;
+							break;
+						}
+					}
 				}
 
 				var itemFaction = BuildableInfo.GetInitialFaction(item, producerFaction);
-				var rsi = item.TraitInfo<RenderSpritesInfo>();
-				var icon = new Animation(World, rsi.GetImage(item, itemFaction));
-				icon.Play(bi.Icon);
+				var spriteKey = (item, itemFaction);
+				if (!iconSpriteCache.TryGetValue(spriteKey, out var sprite))
+				{
+					var rsi = item.TraitInfo<RenderSpritesInfo>();
+					var icon = new Animation(World, rsi.GetImage(item, itemFaction));
+					icon.Play(bi.Icon);
+					sprite = icon.Image;
+					iconSpriteCache.Add(spriteKey, sprite);
+				}
 
 				var palette = bi.IconPaletteIsPlayerPalette ? bi.IconPalette + producer.Actor.Owner.InternalName : bi.IconPalette;
 
@@ -562,12 +592,12 @@ namespace OpenRA.Mods.Common.Widgets
 					Actor = item,
 					Name = item.Name,
 					Hotkey = DisplayedIconCount < HotkeyCount ? hotkeys[DisplayedIconCount] : null,
-					Sprite = icon.Image,
+					Sprite = sprite,
 					Palette = worldRenderer.Palette(palette),
-					IconClockPalette = worldRenderer.Palette(ClockPalette),
-					IconDarkenPalette = worldRenderer.Palette(NotBuildablePalette),
+					IconClockPalette = clockPaletteReference,
+					IconDarkenPalette = notBuildablePaletteReference,
 					Pos = rect.Location.ToVector2(),
-					Queued = currentQueue.AllQueued().Where(a => a.Item == item.Name).ToList(),
+					Queued = queuedByItem.TryGetValue(item.Name, out var queuedList) ? queuedList : [],
 					ProductionQueue = currentQueue
 				};
 
@@ -583,12 +613,18 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override void Draw()
 		{
-			timeOffset = iconOffset - overlayFont.Measure(WidgetUtils.FormatTime(0, World.Timestep)).ToVector2() / 2;
+			if (cachedTimestep != World.Timestep)
+			{
+				cachedTimestep = World.Timestep;
+				timeOffset = iconOffset - overlayFont.Measure(WidgetUtils.FormatTime(0, cachedTimestep)).ToVector2() / 2;
+			}
 
 			if (CurrentQueue == null)
 				return;
 
-			var buildableItems = CurrentQueue.BuildableItems();
+			buildableNames.Clear();
+			foreach (var buildable in CurrentQueue.BuildableItems())
+				buildableNames.Add(buildable.Name);
 
 			// Icons
 			Game.Renderer.EnableAntialiasingFilter();
@@ -597,8 +633,15 @@ namespace OpenRA.Mods.Common.Widgets
 				WidgetUtils.DrawSpriteCentered(icon.Sprite, icon.Palette, icon.Pos + iconOffset);
 
 				// Draw the ProductionIconOverlay's sprites
-				foreach (var pio in pios.Where(p => p.IsOverlayActive(icon.Actor)))
-					WidgetUtils.DrawSpriteCentered(pio.Sprite, worldRenderer.Palette(pio.Palette), icon.Pos + iconOffset + pio.Offset(IconSize.ToVector2()));
+				if (pios != null)
+				{
+					for (var i = 0; i < pios.Length; i++)
+					{
+						var pio = pios[i];
+						if (pio.IsOverlayActive(icon.Actor))
+							WidgetUtils.DrawSpriteCentered(pio.Sprite, worldRenderer.Palette(pio.Palette), icon.Pos + iconOffset + pio.Offset(IconSize.ToVector2()));
+					}
+				}
 
 				// Build progress
 				if (icon.Queued.Count > 0)
@@ -611,7 +654,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 					WidgetUtils.DrawSpriteCentered(clock.Image, icon.IconClockPalette, icon.Pos + iconOffset);
 				}
-				else if (!buildableItems.Any(a => a.Name == icon.Name))
+				else if (!buildableNames.Contains(icon.Name))
 					WidgetUtils.DrawSpriteCentered(cantBuild.Image, icon.IconDarkenPalette, icon.Pos + iconOffset);
 			}
 

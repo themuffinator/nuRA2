@@ -50,6 +50,7 @@ namespace OpenRA.Mods.Common.Server
 		[FluentReference]
 		const string GameOffline = "notification-game-offline";
 
+		static readonly Regex MasterServerResponseRegex = new(@"^\[(?<code>-?\d+)\](?<message>.*)", RegexOptions.Compiled);
 		static readonly ushort LanAdvertisePort = (ushort)new Random(DateTime.Now.Millisecond).Next(2048, 60000);
 		static readonly FrozenDictionary<int, string> MasterServerErrors = new Dictionary<int, string>
 		{
@@ -60,7 +61,7 @@ namespace OpenRA.Mods.Common.Server
 		Beacon lanGameBeacon;
 		long lastPing = 0;
 		long lastChanged = 0;
-		bool isInitialPing = true;
+		volatile bool isInitialPing = true;
 
 		volatile bool isBusy;
 		readonly Queue<string> masterServerMessages = [];
@@ -163,8 +164,9 @@ namespace OpenRA.Mods.Common.Server
 			{
 				try
 				{
-					var client = HttpClientFactory.Create();
-					var response = await client.PostAsync(endpoint, new StringContent(postData));
+					using var client = HttpClientFactory.Create();
+					using var content = new StringContent(postData);
+					using var response = await client.PostAsync(endpoint, content);
 
 					var masterResponseText = await response.Content.ReadAsStringAsync();
 
@@ -176,8 +178,7 @@ namespace OpenRA.Mods.Common.Server
 
 						if (!string.IsNullOrWhiteSpace(masterResponseText))
 						{
-							var regex = new Regex(@"^\[(?<code>-?\d+)\](?<message>.*)");
-							var match = regex.Match(masterResponseText);
+							var match = MasterServerResponseRegex.Match(masterResponseText);
 							errorMessage = match.Success && int.TryParse(match.Groups["code"].Value, out errorCode) ?
 								match.Groups["message"].Value.Trim() : InvalidErrorCode;
 						}
@@ -208,8 +209,10 @@ namespace OpenRA.Mods.Common.Server
 					lock (masterServerMessagesLock)
 						masterServerMessages.Enqueue(Error);
 				}
-
-				isBusy = false;
+				finally
+				{
+					isBusy = false;
+				}
 			});
 		}
 

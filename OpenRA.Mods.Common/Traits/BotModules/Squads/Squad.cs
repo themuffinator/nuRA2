@@ -106,17 +106,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!valid)
 				return false;
 
-			// Refresh the target location.
-			// If the actor moved out of reach then we'll mark it invalid.
-			// e.g. a ship targeting a land unit that moves inland out of weapons range.
-			// or the target crossed a bridge which is then destroyed.
-			// If it is still in range but we have to target a nearby location, we can update that location.
-			// e.g. a ship targeting a land unit, but the land unit moved north.
-			// We need to update our location to move north as well.
-			// If we can reach the actor directly, we'll just target it directly.
+			// Refresh the target location without mutating TargetActor to null on failure,
+			// so mixed squads checking Units.Any(IsTargetValid) don't wipe the target for other units.
 			var target = SquadManager.FindEnemies([TargetActor], squadUnit).FirstOrDefault();
+			if (target.Actor == null)
+				return false;
+
 			SetActorToTarget(target);
-			return target.Actor != null;
+			return true;
 		}
 
 		public bool IsTargetVisible =>
@@ -142,7 +139,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				new("Units", FieldSaver.FormatValue(Units.Select(a => a.ActorID).ToArray()))
 			};
 
-			if (Target.Type != TargetType.Invalid)
+			if (Target.Type != TargetType.Invalid && TargetActor != null)
 			{
 				nodes.Add(new MiniYamlNode("ActorToTarget", FieldSaver.FormatValue(TargetActor.ActorID)));
 				nodes.Add(new MiniYamlNode("TargetOffset", FieldSaver.FormatValue(Target.CenterPosition - TargetActor.CenterPosition)));
@@ -174,7 +171,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			var unitsNode = yaml.NodeWithKeyOrDefault("Units");
 			if (unitsNode != null)
 				squad.Units.UnionWith(FieldLoader.GetValue<uint[]>("Units", unitsNode.Value.Value)
-					.Select(squadManager.World.GetActorById));
+					.Select(squadManager.World.GetActorById)
+					.Where(a => a != null));
 
 			return squad;
 		}

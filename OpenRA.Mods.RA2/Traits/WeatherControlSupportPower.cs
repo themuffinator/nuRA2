@@ -63,6 +63,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (!rules.Weapons.TryGetValue(weaponToLower, out var weapon))
 				throw new YamlException($"Weapons Ruleset does not contain an entry '{weaponToLower}'");
 
+			if (OffsetsX.X > OffsetsX.Y)
+				throw new YamlException($"WeatherControlSupportPower OffsetsX minimum ({OffsetsX.X}) cannot exceed maximum ({OffsetsX.Y}).");
+
+			if (OffsetsY.X > OffsetsY.Y)
+				throw new YamlException($"WeatherControlSupportPower OffsetsY minimum ({OffsetsY.X}) cannot exceed maximum ({OffsetsY.Y}).");
+
 			WeaponInfo = weapon;
 
 			base.RulesetLoaded(rules, ai);

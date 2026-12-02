@@ -122,8 +122,12 @@ namespace OpenRA.Server
 						yield break;
 
 				medians = new List<(int PlayerIndex, long Delta)>(deltas.Count);
+				var scratch = new long[NumberOfFrames];
 				foreach (var d in deltas)
-					medians.Add((d.Key, Median(d.Value.ToArray())));
+				{
+					d.Value.CopyTo(scratch, 0);
+					medians.Add((d.Key, Median(scratch)));
+				}
 
 				localTimestep = timestep;
 				localTicksPerInterval = ticksPerInterval;

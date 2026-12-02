@@ -65,6 +65,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 	{
 		public readonly Animation DefaultAnimation;
 		readonly Animation boundsAnimation;
+		string cachedIdleSequence;
 
 		public WithSpriteBody(ActorInitializer init, WithSpriteBodyInfo info)
 			: this(init, info, () => WAngle.Zero) { }
@@ -78,13 +79,14 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 			bool Paused() => IsTraitPaused && !IsTraitDisabled &&
 				DefaultAnimation.CurrentSequence != null &&
-				DefaultAnimation.CurrentSequence.Name == NormalizeSequence(self, Info.Sequence);
+				DefaultAnimation.CurrentSequence.Name == cachedIdleSequence;
 
 			Func<WVec> subtractDAT = null;
 			if (info.ForceToGround)
 				subtractDAT = () => new WVec(0, 0, -self.World.Map.DistanceAboveTerrain(self.CenterPosition).Length);
 
 			DefaultAnimation = new Animation(init.World, rs.GetImage(self), baseFacing, Paused);
+			cachedIdleSequence = NormalizeSequence(self, info.Sequence);
 			rs.Add(new AnimationWithOffset(DefaultAnimation, subtractDAT, () => IsTraitDisabled), info.Palette, info.IsPlayerPalette);
 
 			// Cache the bounds from the default sequence to avoid flickering when the animation changes
@@ -99,11 +101,12 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		protected override void TraitEnabled(Actor self)
 		{
+			cachedIdleSequence = NormalizeSequence(self, Info.Sequence);
 			if (Info.StartSequence != null)
 				PlayCustomAnimation(self, Info.StartSequence,
-					() => DefaultAnimation.PlayRepeating(NormalizeSequence(self, Info.Sequence)));
+					() => DefaultAnimation.PlayRepeating(cachedIdleSequence));
 			else
-				DefaultAnimation.PlayRepeating(NormalizeSequence(self, Info.Sequence));
+				DefaultAnimation.PlayRepeating(cachedIdleSequence);
 		}
 
 		public virtual void PlayCustomAnimation(Actor self, string name, Action after = null)
@@ -131,11 +134,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		public virtual void CancelCustomAnimation(Actor self)
 		{
-			DefaultAnimation.PlayRepeating(NormalizeSequence(self, Info.Sequence));
+			cachedIdleSequence = NormalizeSequence(self, Info.Sequence);
+			DefaultAnimation.PlayRepeating(cachedIdleSequence);
 		}
 
 		protected virtual void DamageStateChanged(Actor self)
 		{
+			cachedIdleSequence = NormalizeSequence(self, Info.Sequence);
 			if (DefaultAnimation.CurrentSequence != null)
 				DefaultAnimation.ReplaceAnim(NormalizeSequence(self, DefaultAnimation.CurrentSequence.Name));
 		}

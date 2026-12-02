@@ -179,10 +179,12 @@ namespace OpenRA.Scripting
 				"randomseed" // maybe unsafe as it affects the host RNG
 			};
 
-			var mathGlobal = (LuaTable)runtime.Globals["math"];
-			foreach (var mathFunction in mathGlobal.Keys)
-				if (forbiddenMath.Contains(mathFunction.ToString()))
-					mathGlobal[mathFunction] = null;
+			using (var mathGlobal = (LuaTable)runtime.Globals["math"])
+			{
+				foreach (var mathFunction in mathGlobal.Keys)
+					if (forbiddenMath.Contains(mathFunction.ToString()))
+						mathGlobal[mathFunction] = null;
+			}
 
 			// Register globals
 			runtime.Globals["EngineDir"] = Platform.EngineDir;
@@ -219,7 +221,10 @@ namespace OpenRA.Scripting
 			try
 			{
 				foreach (var script in scripts)
-					runtime.DoBuffer(world.Map.Open(script).ReadAllText(), script).Dispose();
+				{
+					using var scriptStream = world.Map.Open(script);
+					runtime.DoBuffer(scriptStream.ReadAllText(), script).Dispose();
+				}
 			}
 			catch (Exception e)
 			{
@@ -318,6 +323,7 @@ namespace OpenRA.Scripting
 				return;
 
 			disposed = true;
+			tick?.Dispose();
 			internedPlayers?.Dispose();
 			runtime?.Dispose();
 		}

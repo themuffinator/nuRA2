@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
@@ -72,11 +71,20 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || !enable)
 				return;
 
-			if (enable)
-				enable = self.World.ActorMap.GetActorsAt(exit).Any(a => a != self);
+			var occupied = false;
+			foreach (var a in self.World.ActorMap.GetActorsAt(exit))
+			{
+				if (a != self)
+				{
+					occupied = true;
+					break;
+				}
+			}
+
+			enable = occupied;
 		}
 
 		protected override void TraitDisabled(Actor self)

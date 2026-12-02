@@ -66,6 +66,8 @@ namespace OpenRA.Mods.RA2.Traits
 		int burst;
 
 		AmmoPool ammoPool;
+		IFirepowerModifier[] firepowerModifiers;
+		IReloadModifier[] reloadModifiers;
 
 		public PeriodicExplosion(Actor self, PeriodicExplosionInfo info)
 			: base(info)
@@ -80,71 +82,101 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			ammoPool = self.TraitsImplementing<AmmoPool>().FirstOrDefault(la => la.Info.Name == Info.AmmoPoolName);
+			firepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
+			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 			base.Created(self);
+		}
+
+		int[] GetFirepowerModifiers()
+		{
+			if (firepowerModifiers == null || firepowerModifiers.Length == 0)
+				return [];
+
+			var mods = new int[firepowerModifiers.Length];
+			for (var i = 0; i < firepowerModifiers.Length; i++)
+				mods[i] = firepowerModifiers[i].GetFirepowerModifier();
+
+			return mods;
+		}
+
+		int ApplyReloadModifiers(int baseDelay)
+		{
+			if (reloadModifiers == null || reloadModifiers.Length == 0)
+				return baseDelay;
+
+			var mods = new int[reloadModifiers.Length];
+			for (var i = 0; i < reloadModifiers.Length; i++)
+				mods[i] = reloadModifiers[i].GetReloadModifier();
+
+			return Util.ApplyPercentageModifiers(baseDelay, mods);
 		}
 
 		void ITick.Tick(Actor self)
 		{
-			for (var i = 0; i < delayedActions.Count; i++)
+			if (delayedActions.Count > 0)
 			{
-				var x = delayedActions[i];
-				if (--x.Ticks <= 0)
-					x.Action();
+				for (var i = 0; i < delayedActions.Count; i++)
+				{
+					var x = delayedActions[i];
+					if (--x.Ticks <= 0 && !IsTraitDisabled && !self.IsDead && !self.Disposed)
+						x.Action();
 
-				delayedActions[i] = x;
+					delayedActions[i] = x;
+				}
+
+				delayedActions.RemoveAll(a => a.Ticks <= 0);
 			}
 
-			delayedActions.RemoveAll(a => a.Ticks <= 0);
-
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || self.IsDead || self.Disposed)
 				return;
 
-			if (--fireDelay < 0)
+			if (fireDelay > 0)
 			{
-				if (ammoPool != null && !ammoPool.TakeAmmo(self, 1))
-					return;
+				fireDelay--;
+				return;
+			}
 
-				var localoffset = body != null
-					? body.LocalToWorld(info.LocalOffset.Rotate(body.QuantizeOrientation(self.Orientation)))
-					: info.LocalOffset;
+			if (ammoPool != null && !ammoPool.TakeAmmo(self, 1))
+				return;
 
-				var args = new WarheadArgs
-				{
-					Weapon = weapon,
-					DamageModifiers = self.TraitsImplementing<IFirepowerModifier>().Select(a => a.GetFirepowerModifier()).ToArray(),
-					Source = self.CenterPosition,
-					SourceActor = self,
-					WeaponTarget = Target.FromPos(self.CenterPosition + localoffset)
-				};
+			var localoffset = body != null
+				? body.LocalToWorld(info.LocalOffset.Rotate(body.QuantizeOrientation(self.Orientation)))
+				: info.LocalOffset;
 
-				weapon.Impact(args.WeaponTarget, args);
+			var args = new WarheadArgs
+			{
+				Weapon = weapon,
+				DamageModifiers = GetFirepowerModifiers(),
+				Source = self.CenterPosition,
+				SourceActor = self,
+				WeaponTarget = Target.FromPos(self.CenterPosition + localoffset)
+			};
 
-				if (weapon.Report != null && weapon.Report.Length != 0)
-					Game.Sound.Play(SoundType.World, weapon.Report.Random(self.World.SharedRandom), self.CenterPosition);
+			weapon.Impact(args.WeaponTarget, args);
 
-				if (burst == weapon.Burst && weapon.StartBurstReport != null && weapon.StartBurstReport.Length != 0)
-					Game.Sound.Play(SoundType.World, weapon.StartBurstReport.Random(self.World.SharedRandom), self.CenterPosition);
+			if (weapon.Report != null && weapon.Report.Length != 0)
+				Game.Sound.Play(SoundType.World, weapon.Report.Random(Game.CosmeticRandom), self.CenterPosition);
 
-				if (--burst > 0)
-				{
-					if (weapon.BurstDelays.Length == 0)
-						fireDelay = 0;
-					else if (weapon.BurstDelays.Length == 1)
-						fireDelay = weapon.BurstDelays[0];
-					else
-						fireDelay = weapon.BurstDelays[Math.Min(weapon.Burst - (burst + 1), weapon.BurstDelays.Length - 1)];
-				}
+			if (burst == weapon.Burst && weapon.StartBurstReport != null && weapon.StartBurstReport.Length != 0)
+				Game.Sound.Play(SoundType.World, weapon.StartBurstReport.Random(Game.CosmeticRandom), self.CenterPosition);
+
+			if (--burst > 0)
+			{
+				if (weapon.BurstDelays.Length == 0)
+					fireDelay = 0;
+				else if (weapon.BurstDelays.Length == 1)
+					fireDelay = weapon.BurstDelays[0];
 				else
-				{
-					var modifiers = self.TraitsImplementing<IReloadModifier>()
-						.Select(m => m.GetReloadModifier());
-					fireDelay = Util.ApplyPercentageModifiers(weapon.ReloadDelay, modifiers);
-					burst = weapon.Burst;
+					fireDelay = weapon.BurstDelays[Math.Min(weapon.Burst - (burst + 1), weapon.BurstDelays.Length - 1)];
+			}
+			else
+			{
+				fireDelay = Math.Max(0, ApplyReloadModifiers(weapon.ReloadDelay));
+				burst = weapon.Burst;
 
-					if (weapon.AfterFireSound != null && weapon.AfterFireSound.Length != 0)
-						ScheduleDelayedAction(weapon.AfterFireSoundDelay, () =>
-							Game.Sound.Play(SoundType.World, weapon.AfterFireSound.Random(self.World.SharedRandom), self.CenterPosition));
-				}
+				if (weapon.AfterFireSound != null && weapon.AfterFireSound.Length != 0)
+					ScheduleDelayedAction(weapon.AfterFireSoundDelay, () =>
+						Game.Sound.Play(SoundType.World, weapon.AfterFireSound.Random(Game.CosmeticRandom), self.CenterPosition));
 			}
 		}
 

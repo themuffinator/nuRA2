@@ -84,6 +84,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
+			if (World.OrderGenerator == null)
+				return false;
+
 			mousePos = worldRenderer.Viewport.ViewToWorldPx(mi.Location);
 
 			var useClassicMouseStyle = gameSettings.MouseControlStyle == MouseControlStyle.Classic;
@@ -203,7 +206,7 @@ namespace OpenRA.Mods.Common.Widgets
 					var visualTarget = o.VisualFeedbackTarget.Type != TargetType.Invalid ? o.VisualFeedbackTarget : o.Target;
 
 					foreach (var notifyOrderIssued in world.WorldActor.TraitsImplementing<INotifyOrderIssued>())
-						flashed = notifyOrderIssued.OrderIssued(world, o.OrderString, visualTarget);
+						flashed |= notifyOrderIssued.OrderIssued(world, o.OrderString, visualTarget);
 				}
 
 				world.IssueOrder(o);
@@ -215,7 +218,7 @@ namespace OpenRA.Mods.Common.Widgets
 			return Sync.RunUnsynced(World, () =>
 			{
 				// Always show an arrow while selecting
-				if (IsValidDragbox)
+				if (IsValidDragbox || World.OrderGenerator == null)
 					return null;
 
 				var cell = worldRenderer.Viewport.ViewToWorld(screenPos);

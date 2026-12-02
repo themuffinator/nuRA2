@@ -116,6 +116,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		const int MaxHeight = 4800;
 		const int MaxFrames = 1000000;
 		const int MaxAudioTracks = 256;
+		const uint MaxPacketSize = 64 * 1024 * 1024;
+		const int MaxInitialAudioBufferBytes = 16 * 1024 * 1024;
+		const long MaxDecodedAudioBytes = 256 * 1024 * 1024;
 		const int SmushBlockSize = 512;
 		const int DcStartBits = 11;
 
@@ -185,7 +188,26 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		public bool PreferScanlines => Header.PreferScanlines;
 		public bool UseSubDataUpload { get; }
 
-		public byte[] CurrentFrameData { get; }
+		public byte[] CurrentFrameData
+		{
+			get
+			{
+				if (bgraDirty && !disposed)
+				{
+					BinkDsp.ConvertYuv420ToBgra(
+						currentPlanes[0], planeStrides[0],
+						currentPlanes[1], currentPlanes[2], planeStrides[1],
+						hasAlpha ? currentPlanes[3] : null, planeStrides[3],
+						bgraFrameData, bgraStridePixels,
+						Header.Width, Header.Height,
+						fullRangeColor);
+					bgraDirty = false;
+				}
+
+				return bgraFrameData;
+			}
+		}
+
 		public int CurrentFrameIndex { get; private set; }
 
 		public bool HasAudio => selectedAudioTrack >= 0 && selectedAudioTrack < Header.AudioTracks.Length;
@@ -207,6 +229,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		}
 
 		readonly Stream stream;
+		readonly byte[] bgraFrameData;
 		readonly int bgraStridePixels;
 		readonly char version;
 		readonly bool hasAlpha;
@@ -214,6 +237,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		readonly bool fullRangeColor;
 		readonly uint[] frameOffsets;
 		readonly uint[] frameSizes;
+		bool bgraDirty;
 
 		// Decoded YUV(A) planes: 0=Y, 1=U, 2=V, 3=A
 		readonly int[] planeStrides = new int[4];
@@ -295,7 +319,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				if (!ReadExact(s, hdr))
 					return false;
 
-				var fileSize = BitConverter.ToUInt32(hdr[..4]) + 8u;
+				var fileSize = (uint)Math.Min(BitConverter.ToUInt32(hdr[..4]) + 8L, uint.MaxValue);
 				var numFrames = BitConverter.ToUInt32(hdr[4..8]);
 				var largestFrame = BitConverter.ToUInt32(hdr[8..12]);
 				var width = BitConverter.ToUInt32(hdr[16..20]);
@@ -340,6 +364,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 							return false;
 						sampleRates[i] = BitConverter.ToUInt16(entry[..2]);
 						audioFlags[i] = BitConverter.ToUInt16(entry[2..4]);
+						if (sampleRates[i] == 0)
+							return false;
 					}
 
 					tracks = new BinkAudioTrackInfo[numAudioTracks];
@@ -377,12 +403,23 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		}
 
 		public BinkVideo(Stream stream, bool useFramePadding)
+			: this(stream, useFramePadding, ReadHeaderOrThrow(stream))
+		{
+		}
+
+		static BinkHeader ReadHeaderOrThrow(Stream stream)
+		{
+			ArgumentNullException.ThrowIfNull(stream);
+			if (!TryReadHeader(stream, out var header))
+				throw new InvalidDataException("Stream is not a supported Bink 1 video.");
+
+			return header;
+		}
+
+		internal BinkVideo(Stream stream, bool useFramePadding, BinkHeader header)
 		{
 			this.stream = stream ?? throw new ArgumentNullException(nameof(stream));
 			UseSubDataUpload = useFramePadding;
-
-			if (!TryReadHeader(stream, out var header))
-				throw new InvalidDataException("Stream is not a supported Bink 1 video.");
 
 			Header = header;
 			version = header.Revision;
@@ -399,23 +436,47 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			frameOffsets = new uint[count];
 			frameSizes = new uint[count];
 
-			var maxFilePos = (uint)Math.Min(header.FileSize, stream.Length - header.BaseOffset);
+			var indexTableEnd = indexTablePos - header.BaseOffset + count * 4L;
+			var maxFilePos = Math.Min(header.FileSize, stream.Length - header.BaseOffset);
+			if (maxFilePos < indexTableEnd)
+				throw new InvalidDataException("Invalid Bink file length.");
+
 			var nextPos = stream.ReadUInt32();
+			var firstPos = (long)(nextPos & ~1u);
+			var hasEndSentinel = firstPos >= indexTableEnd + 4L && indexTablePos + (count + 1L) * 4L <= stream.Length;
 			uint maxPacketSize = 0;
 			for (var i = 0; i < count; i++)
 			{
-				var pos = nextPos & ~1u;
-				if (i == count - 1)
-					nextPos = maxFilePos;
-				else
-					nextPos = stream.ReadUInt32();
+				var pos = (long)(nextPos & ~1u);
+				if (pos < indexTableEnd || pos > maxFilePos)
+					throw new InvalidDataException($"Invalid Bink frame index table at frame {i}.");
 
-				var endPos = Math.Min(nextPos & ~1u, maxFilePos);
+				long endPos;
+				if (i == count - 1)
+				{
+					endPos = maxFilePos;
+					if (hasEndSentinel)
+					{
+						var sentinel = (long)(stream.ReadUInt32() & ~1u);
+						if (sentinel >= pos && sentinel <= maxFilePos)
+							endPos = sentinel;
+					}
+				}
+				else
+				{
+					nextPos = stream.ReadUInt32();
+					endPos = Math.Min(nextPos & ~1u, maxFilePos);
+				}
+
 				if (endPos < pos)
 					throw new InvalidDataException($"Invalid Bink frame index table at frame {i}.");
 
-				frameOffsets[i] = pos;
-				frameSizes[i] = endPos - pos;
+				var frameSize = endPos - pos;
+				if (frameSize > MaxPacketSize)
+					throw new InvalidDataException($"Bink frame {i} exceeds maximum supported packet size.");
+
+				frameOffsets[i] = (uint)pos;
+				frameSizes[i] = (uint)frameSize;
 				if (frameSizes[i] > maxPacketSize)
 					maxPacketSize = frameSizes[i];
 			}
@@ -451,16 +512,33 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				previousPlanes[3] = new byte[lumaStride * lumaAllocH];
 			}
 
-			// Allocate bundle buffers
-			var maxBlocks = lumaBw * lumaBh;
-			var bundleCapacity = Math.Max(maxBlocks * 64, 64);
-			for (var i = 0; i < BinkBNumSrc; i++)
+			// Allocate bundle buffers sized to each bundle's maximum single-chunk count (1 << Len)
+			// because CheckReadBundleCount resets CurDec/CurPtr once the prior chunk is consumed.
+			if (version == 'b')
 			{
-				bundles[i] = new Bundle
+				const int BinkBBundleCapacity = 1 << 13;
+				for (var i = 0; i < BinkBNumSrc; i++)
 				{
-					Data = new short[bundleCapacity],
-					Tree = new BinkTree { Syms = new byte[16] }
-				};
+					bundles[i] = new Bundle
+					{
+						Data = new short[BinkBBundleCapacity],
+						Tree = new BinkTree { Syms = new byte[16] }
+					};
+				}
+			}
+			else
+			{
+				for (var i = 0; i < NumSrc; i++)
+				{
+					bundles[i] = new Bundle
+					{
+						Tree = new BinkTree { Syms = new byte[16] }
+					};
+				}
+
+				InitLengths(Math.Max(header.Width, 8), lumaBw);
+				for (var i = 0; i < NumSrc; i++)
+					bundles[i].Data = new short[1 << bundles[i].Len];
 			}
 
 			for (var i = 0; i < 16; i++)
@@ -470,12 +548,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			{
 				bgraStridePixels = Exts.NextPowerOf2(header.Width);
 				var textureHeight = Exts.NextPowerOf2(header.Height);
-				CurrentFrameData = new byte[bgraStridePixels * textureHeight * 4];
+				bgraFrameData = new byte[bgraStridePixels * textureHeight * 4];
 			}
 			else
 			{
 				bgraStridePixels = header.Width;
-				CurrentFrameData = new byte[header.Width * header.Height * 4];
+				bgraFrameData = new byte[header.Width * header.Height * 4];
 			}
 
 			Reset();
@@ -513,6 +591,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				Array.Fill(previousPlanes[3], (byte)255);
 			}
 
+			bgraDirty = true;
 			DecodeCurrentFrame();
 		}
 
@@ -540,10 +619,13 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			ObjectDisposedException.ThrowIf(disposed, this);
 
 			var track = Header.AudioTracks[trackIndex];
+			if (track.SampleRate <= 0)
+				return [];
+
 			var decoder = new BinkAudioDecoder(track.SampleRate, track.Channels, track.UseDct, version);
 			var estimatedBytes = (int)Math.Min(
 				Math.Max(Header.DurationSeconds * track.SampleRate * track.Channels * 2, 4096),
-				256 * 1024 * 1024);
+				MaxInitialAudioBufferBytes);
 			using var pcm = new MemoryStream(estimatedBytes);
 
 			var trackCount = Header.AudioTracks.Length;
@@ -552,7 +634,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			try
 			{
-				for (var f = 0; f < frameCount; f++)
+				for (var f = 0; f < frameCount && pcm.Length < MaxDecodedAudioBytes; f++)
 				{
 					var frameStart = Header.BaseOffset + frameOffsets[f];
 					var remain = frameSizes[f];
@@ -565,7 +647,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 						var audioSize = stream.ReadUInt32();
 						remain -= 4;
-						if (audioSize > remain)
+						if (audioSize > remain || audioSize > MaxPacketSize)
 							break;
 
 						if (t == trackIndex && audioSize >= 4)
@@ -578,6 +660,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 								break;
 
 							decoder.DecodePacket(packetBuffer.AsSpan(0, toRead), pcm);
+							if (pcm.Length >= MaxDecodedAudioBytes)
+								break;
 						}
 						else if (audioSize > 0)
 						{
@@ -636,15 +720,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					return;
 
 				DecodeVideoPacket(packetBuffer.AsSpan(0, remain));
+				bgraDirty = true;
 			}
-
-			BinkDsp.ConvertYuv420ToBgra(
-				currentPlanes[0], planeStrides[0],
-				currentPlanes[1], currentPlanes[2], planeStrides[1],
-				hasAlpha ? currentPlanes[3] : null, planeStrides[3],
-				CurrentFrameData, bgraStridePixels,
-				Header.Width, Header.Height,
-				fullRangeColor);
 		}
 
 		void DecodeVideoPacket(ReadOnlySpan<byte> videoPacket)
@@ -833,13 +910,24 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			return true;
 		}
 
-		static bool CheckReadBundleCount(ref BinkBitReader br, Bundle b, out int count)
+		static bool CheckReadBundleCount(ref BinkBitReader br, Bundle b, bool xorBikk, out int count)
 		{
 			count = 0;
 			if (b.Done || b.CurDec > b.CurPtr)
 				return false;
 
+			b.CurDec = 0;
+			b.CurPtr = 0;
+			if (br.BitsLeft < b.Len)
+			{
+				b.Done = true;
+				return false;
+			}
+
 			count = br.ReadBits(b.Len);
+			if (xorBikk)
+				count ^= 0xBB;
+
 			if (count == 0)
 			{
 				b.Done = true;
@@ -851,7 +939,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		static bool ReadRuns(ref BinkBitReader br, Bundle b)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var count))
+			if (!CheckReadBundleCount(ref br, b, false, out var count))
 				return true;
 
 			var decEnd = b.CurDec + count;
@@ -867,7 +955,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			else
 			{
 				while (b.CurDec < decEnd)
+				{
+					if (br.BitsLeft <= 0)
+						return false;
+
 					b.Data[b.CurDec++] = GetHuff(ref br, in b.Tree);
+				}
 			}
 
 			return true;
@@ -875,7 +968,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		static bool ReadMotionValues(ref BinkBitReader br, Bundle b)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var count))
+			if (!CheckReadBundleCount(ref br, b, false, out var count))
 				return true;
 
 			var decEnd = b.CurDec + count;
@@ -898,6 +991,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			{
 				while (b.CurDec < decEnd)
 				{
+					if (br.BitsLeft <= 0)
+						return false;
+
 					int v = GetHuff(ref br, in b.Tree);
 					if (v != 0)
 					{
@@ -914,18 +1010,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		bool ReadBlockTypes(ref BinkBitReader br, Bundle b)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var count))
+			if (!CheckReadBundleCount(ref br, b, version == 'k', out var count))
 				return true;
-
-			if (version == 'k')
-			{
-				count ^= 0xBB;
-				if (count == 0)
-				{
-					b.Done = true;
-					return true;
-				}
-			}
 
 			var decEnd = b.CurDec + count;
 			if (decEnd > b.Data.Length || br.BitsLeft < 1)
@@ -942,6 +1028,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				short last = 0;
 				while (b.CurDec < decEnd)
 				{
+					if (br.BitsLeft <= 0)
+						return false;
+
 					var v = GetHuff(ref br, in b.Tree);
 					if (v < 12)
 					{
@@ -965,7 +1054,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		static bool ReadPatterns(ref BinkBitReader br, Bundle b)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var count))
+			if (!CheckReadBundleCount(ref br, b, false, out var count))
 				return true;
 
 			var decEnd = b.CurDec + count;
@@ -987,7 +1076,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		bool ReadColors(ref BinkBitReader br, Bundle b)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var count))
+			if (!CheckReadBundleCount(ref br, b, false, out var count))
 				return true;
 
 			var decEnd = b.CurDec + count;
@@ -1033,7 +1122,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		static bool ReadDcs(ref BinkBitReader br, Bundle b, int startBits, bool hasSign)
 		{
-			if (!CheckReadBundleCount(ref br, b, out var len))
+			if (!CheckReadBundleCount(ref br, b, false, out var len))
 				return true;
 
 			var firstBits = startBits - (hasSign ? 1 : 0);
@@ -1056,7 +1145,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			for (var i = 0; i < len; i += 8)
 			{
 				var len2 = Math.Min(len - i, 8);
-				if (b.CurDec + len2 > b.Data.Length)
+				if (b.CurDec + len2 > b.Data.Length || br.BitsLeft < 4)
 					return false;
 
 				var bsize = br.ReadBits(4);
@@ -1064,6 +1153,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				{
 					for (var j = 0; j < len2; j++)
 					{
+						if (br.BitsLeft < bsize)
+							return false;
+
 						var v2 = br.ReadBits(bsize);
 						if (v2 != 0)
 						{
@@ -1091,7 +1183,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		int GetValue(int bundleNum)
 		{
 			var b = bundles[bundleNum];
-			if (b.CurPtr >= b.Data.Length)
+			if (b.CurPtr >= b.CurDec)
 				return 0;
 
 			return b.Data[b.CurPtr++];
@@ -1348,7 +1440,11 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			if (refOff < 0 || refOff > refEnd)
 				return false;
 
-			BinkDsp.CopyBlock8x8(dstPlane, dstOffset, prevPlane, refOff, stride);
+			if (ReferenceEquals(dstPlane, prevPlane) && refOff + 8 * stride > dstOffset && refOff < dstOffset + 8 * stride)
+				BinkDsp.CopyBlock8x8Overlapped(dstPlane, dstOffset, refOff, stride, overlapScratch);
+			else
+				BinkDsp.CopyBlock8x8(dstPlane, dstOffset, prevPlane, refOff, stride);
+
 			return true;
 		}
 
@@ -1357,8 +1453,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			var stride = planeStrides[planeIdx];
 			var bw = isChroma ? (Header.Width + 15) >> 4 : (Header.Width + 7) >> 3;
 			var bh = isChroma ? (Header.Height + 15) >> 4 : (Header.Height + 7) >> 3;
-			var planeWidth = isChroma ? (Header.Width >> 1) : Header.Width;
-			var planeHeight = isChroma ? (Header.Height >> 1) : Header.Height;
+			var planeWidth = isChroma ? (Header.Width + 1) >> 1 : Header.Width;
+			var planeHeight = isChroma ? (Header.Height + 1) >> 1 : Header.Height;
 
 			var dstPlane = currentPlanes[planeIdx];
 			var prevPlane = hasPreviousFrame ? previousPlanes[planeIdx] : dstPlane;
@@ -1637,13 +1733,13 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		bool ReadBinkBBundle(ref BinkBitReader br, int bundleNum)
 		{
 			var b = bundles[bundleNum];
-			if (!CheckReadBundleCount(ref br, b, out var len))
+			if (!CheckReadBundleCount(ref br, b, false, out var len))
 				return true;
 
-			if (b.CurDec + len > b.Data.Length)
+			int bits = BinkData.BinkBBundleSizes[bundleNum];
+			if (b.CurDec + len > b.Data.Length || br.BitsLeft < (long)len * bits)
 				return false;
 
-			int bits = BinkData.BinkBBundleSizes[bundleNum];
 			var mask = 1 << (bits - 1);
 			var isSigned = BinkData.BinkBBundleSigned[bundleNum];
 			if (!isSigned)
@@ -1824,7 +1920,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			if (refOff < 0 || refOff > refEnd)
 				return;
 
-			if (refOff + 8 * stride < dstOff || refOff >= dstOff + 8 * stride)
+			if (refOff + 8 * stride <= dstOff || refOff >= dstOff + 8 * stride)
 				BinkDsp.CopyBlock8x8(plane, dstOff, plane, refOff, stride);
 			else
 				BinkDsp.CopyBlock8x8Overlapped(plane, dstOff, refOff, stride, overlapScratch);

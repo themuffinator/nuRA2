@@ -10,13 +10,14 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using OpenRA.FileFormats;
 
 namespace OpenRA.Network
 {
-	public sealed class ReplayRecorder
+	public sealed class ReplayRecorder : IDisposable
 	{
 		// Arbitrary value.
 		const int CreateReplayFileMaxRetryCount = 128;
@@ -80,6 +81,8 @@ namespace OpenRA.Network
 			{
 				writer.Flush();
 				var preStartData = preStartBuffer.ToArray();
+				writer.Dispose();
+				preStartBuffer.Dispose();
 				preStartBuffer = null;
 				StartSavingReplay(preStartData);
 			}
@@ -91,10 +94,23 @@ namespace OpenRA.Network
 
 		public void ReceiveFrame(int clientID, int frame, byte[] data)
 		{
-			var ms = new MemoryStream(4 + data.Length);
-			ms.Write(frame);
-			ms.Write(data);
-			Receive(clientID, ms.GetBuffer());
+			if (disposed)
+				return;
+
+			if (preStartBuffer != null)
+			{
+				var packet = new byte[4 + data.Length];
+				BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(0, 4), frame);
+				if (data.Length > 0)
+					Buffer.BlockCopy(data, 0, packet, 4, data.Length);
+				Receive(clientID, packet);
+				return;
+			}
+
+			writer.Write(clientID);
+			writer.Write(4 + data.Length);
+			writer.Write(frame);
+			writer.Write(data);
 		}
 
 		bool disposed;

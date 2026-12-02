@@ -64,7 +64,8 @@ namespace OpenRA.Network
 
 						case "Slot":
 							var s = Slot.Deserialize(node.Value);
-							session.Slots.Add(s.PlayerReference, s);
+							if (s?.PlayerReference != null)
+								session.Slots[s.PlayerReference] = s;
 							break;
 						case "DisabledSpawnPoints":
 							session.DisabledSpawnPoints = FieldLoader.GetValue<HashSet<int>>("DisabledSpawnPoints", node.Value.Value);
@@ -86,12 +87,12 @@ namespace OpenRA.Network
 
 		public Client ClientWithIndex(int clientID)
 		{
-			return Clients.SingleOrDefault(c => c.Index == clientID);
+			return Clients.FirstOrDefault(c => c.Index == clientID);
 		}
 
 		public Client ClientInSlot(string slot)
 		{
-			return Clients.SingleOrDefault(c => c.Slot == slot);
+			return Clients.FirstOrDefault(c => c.Slot == slot);
 		}
 
 		public string FirstEmptySlot()

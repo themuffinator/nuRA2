@@ -62,15 +62,22 @@ namespace OpenRA.Mods.RA2.Projectiles
 		}
 	}
 
-	public class RadBeam : IProjectile
+	public class RadBeam : IProjectile, ISync
 	{
 		readonly ProjectileArgs args;
 		readonly RadBeamInfo info;
 		readonly Animation hitanim;
 		readonly Color color;
+
+		[VerifySync]
 		int ticks = 0;
+
+		[VerifySync]
 		bool doneDamage;
+
 		bool animationComplete;
+
+		[VerifySync]
 		WPos target;
 
 		public RadBeam(ProjectileArgs args, RadBeamInfo info)
@@ -80,7 +87,8 @@ namespace OpenRA.Mods.RA2.Projectiles
 			color = info.UsePlayerColor ? args.SourceActor.Owner.Color : info.Color;
 			target = args.PassiveTarget;
 
-			if (!string.IsNullOrEmpty(info.HitAnim))
+			if (!string.IsNullOrEmpty(info.HitAnim) && !string.IsNullOrEmpty(info.HitAnimSequence)
+				&& args.SourceActor.World.Map.Sequences.HasSequence(info.HitAnim, info.HitAnimSequence))
 				hitanim = new Animation(args.SourceActor.World, info.HitAnim);
 		}
 
@@ -116,7 +124,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 				wr.World.FogObscures(args.Source))
 				yield break;
 
-			if (ticks < info.BeamDuration)
+			if (info.BeamDuration > 0 && ticks < info.BeamDuration)
 			{
 				var amp = info.ScaleAmplitudeWithDuration
 					? info.Amplitude * ticks / info.BeamDuration

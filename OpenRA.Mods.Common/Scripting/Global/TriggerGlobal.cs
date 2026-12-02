@@ -111,15 +111,20 @@ namespace OpenRA.Mods.Common.Scripting
 				throw new NullReferenceException(nameof(actors));
 
 			var group = actors.ToList();
+			if (group.Count == 0)
+				return;
+
 			var f = (LuaFunction)func.CopyReference();
 			void OnMemberKilled(Actor m)
 			{
 				try
 				{
-					group.Remove(m);
+					if (!group.Remove(m))
+						return;
+
 					if (group.Count == 0)
 						using (f)
-							f.Call();
+							f.Call().Dispose();
 				}
 				catch (Exception e)
 				{
@@ -136,6 +141,12 @@ namespace OpenRA.Mods.Common.Scripting
 			"function will be called as func(killed: actor).")]
 		public void OnAnyKilled(Actor[] actors, [ScriptEmmyTypeOverride("fun(killed: actor)")] LuaFunction func)
 		{
+			if (actors == null)
+				throw new NullReferenceException(nameof(actors));
+
+			if (actors.Length == 0)
+				return;
+
 			var called = false;
 			var f = (LuaFunction)func.CopyReference();
 			void OnMemberKilled(Actor m)
@@ -145,20 +156,16 @@ namespace OpenRA.Mods.Common.Scripting
 					if (called)
 						return;
 
+					called = true;
 					using (f)
 					using (var killed = m.ToLuaValue(Context))
 						f.Call(killed).Dispose();
-
-					called = true;
 				}
 				catch (Exception e)
 				{
 					Context.FatalError(e);
 				}
 			}
-
-			if (actors == null)
-				throw new NullReferenceException(nameof(actors));
 
 			foreach (var a in actors)
 				GetScriptTriggers(a).OnKilledInternal += OnMemberKilled;
@@ -329,8 +336,10 @@ namespace OpenRA.Mods.Common.Scripting
 			"The callback function will be called as func().")]
 		public void OnKilledOrCaptured(Actor actor, [ScriptEmmyTypeOverride("fun()")] LuaFunction func)
 		{
-			var called = false;
+			if (actor == null)
+				throw new NullReferenceException(nameof(actor));
 
+			var called = false;
 			var f = (LuaFunction)func.CopyReference();
 			void OnKilledOrCaptured(Actor m)
 			{
@@ -339,19 +348,15 @@ namespace OpenRA.Mods.Common.Scripting
 					if (called)
 						return;
 
+					called = true;
 					using (f)
 						f.Call().Dispose();
-
-					called = true;
 				}
 				catch (Exception e)
 				{
 					Context.FatalError(e);
 				}
 			}
-
-			if (actor == null)
-				throw new NullReferenceException(nameof(actor));
 
 			GetScriptTriggers(actor).OnCapturedInternal += OnKilledOrCaptured;
 			GetScriptTriggers(actor).OnKilledInternal += OnKilledOrCaptured;

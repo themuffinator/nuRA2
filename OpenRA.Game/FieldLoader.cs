@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,6 +20,8 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.InteropServices;
 using OpenRA.Primitives;
 using OpenRA.Support;
 
@@ -58,8 +61,8 @@ namespace OpenRA
 		public static UnknownFieldActionDelegate UnknownFieldAction = (fieldName) =>
 			throw new NotImplementedException($"FieldLoader: Missing field `{fieldName}`");
 
-		static readonly ConcurrentCache<Type, FieldLoadInfo[]> TypeLoadInfo =
-			new(BuildTypeLoadInfo);
+		static readonly ConcurrentCache<Type, TypeLoadPlan> TypeLoadPlans =
+			new(BuildTypeLoadPlan);
 		static readonly ConcurrentCache<string, BooleanExpression> BooleanExpressionCache =
 			new(expression => new BooleanExpression(expression));
 		static readonly ConcurrentCache<string, IntegerExpression> IntegerExpressionCache =
@@ -67,6 +70,9 @@ namespace OpenRA
 
 		delegate object ParseValueDelegate(string fieldName, Type fieldType, YamlValue value);
 		delegate object ParseNodesDelegate(string fieldName, Type fieldType, ImmutableArray<MiniYamlNode> nodes);
+
+		static readonly ConcurrentDictionary<Type, ParseValueDelegate> ClosedValueParsers = new();
+		static readonly ConcurrentDictionary<Type, ParseNodesDelegate> ClosedNodesParsers = new();
 
 		static readonly FrozenDictionary<Type, ParseValueDelegate> TypeParsers =
 			new Dictionary<Type, ParseValueDelegate>
@@ -125,23 +131,29 @@ namespace OpenRA
 		static readonly object BoxedFalse = false;
 		static readonly object[] BoxedInts = Exts.MakeArray(33, i => (object)i);
 
-		static readonly MethodInfo ToImmutableArray =
-			typeof(ImmutableArray)
-			.GetMethods()
-			.Single(m =>
-				m.Name == nameof(ImmutableArray.ToImmutableArray) &&
-				m.GetParameters()?.First().ParameterType.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+		static readonly MethodInfo ParseArrayTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseArrayTyped), BindingFlags.NonPublic | BindingFlags.Static);
 
-		static readonly MethodInfo ToFrozenSet =
-			typeof(FrozenSet)
-			.GetMethod(nameof(FrozenSet.ToFrozenSet));
+		static readonly MethodInfo ParseListTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseListTyped), BindingFlags.NonPublic | BindingFlags.Static);
 
-		static readonly MethodInfo ToFrozenDictionary =
-			typeof(FrozenDictionary)
-			.GetMethods()
-			.Single(m =>
-				m.Name == nameof(FrozenDictionary.ToFrozenDictionary) &&
-				m.GetParameters().Length == 2);
+		static readonly MethodInfo ParseHashSetTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseHashSetTyped), BindingFlags.NonPublic | BindingFlags.Static);
+
+		static readonly MethodInfo ParseDictionaryTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseDictionaryTyped), BindingFlags.NonPublic | BindingFlags.Static);
+
+		static readonly MethodInfo ParseImmutableArrayTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseImmutableArrayTyped), BindingFlags.NonPublic | BindingFlags.Static);
+
+		static readonly MethodInfo ParseFrozenSetTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseFrozenSetTyped), BindingFlags.NonPublic | BindingFlags.Static);
+
+		static readonly MethodInfo ParseFrozenDictionaryTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseFrozenDictionaryTyped), BindingFlags.NonPublic | BindingFlags.Static);
+
+		static readonly MethodInfo ParseBitSetTypedMethod =
+			typeof(FieldLoader).GetMethod(nameof(ParseBitSetTyped), BindingFlags.NonPublic | BindingFlags.Static);
 
 		static object ParseByte(string fieldName, Type fieldType, YamlValue value)
 		{
@@ -592,47 +604,78 @@ namespace OpenRA
 
 		static object ParseArray(string fieldName, Type fieldType, YamlValue value)
 		{
-			var elementType = fieldType.GetElementType();
+			var parser = ClosedValueParsers.GetOrAdd(fieldType, static t =>
+				(ParseValueDelegate)Delegate.CreateDelegate(
+					typeof(ParseValueDelegate),
+					ParseArrayTypedMethod.MakeGenericMethod(t.GetElementType())));
+			return parser(fieldName, fieldType, value);
+		}
 
+#pragma warning disable IDE0060 // Parameters required to match ParseValueDelegate/ParseNodesDelegate signatures
+		static object ParseArrayTyped<T>(string fieldName, Type fieldType, YamlValue value)
+		{
 			if (value.Span.IsEmpty)
-				return typeof(Array)
-					.GetMethod(nameof(Array.Empty))
-					.MakeGenericMethod(elementType)
-					.Invoke(null, null);
+				return Array.Empty<T>();
 
-			var objs = new List<object>();
+			var list = new List<T>();
 			var parts = value.Span.Split(Comma);
 			foreach (var part in parts)
 			{
-				var p = part.Trim(); // StringSplitOptions.TrimEntries
-				if (p.IsEmpty) continue; // StringSplitOptions.RemoveEmptyEntries
+				var p = part.Trim();
+				if (p.IsEmpty)
+					continue;
 
-				objs.Add(GetValue(fieldName, elementType, new YamlValue(p)));
+				list.Add((T)GetValue(fieldName, typeof(T), new YamlValue(p)));
 			}
 
-			var ret = Array.CreateInstance(elementType, objs.Count);
-			for (var i = 0; i < objs.Count; i++)
-				ret.SetValue(objs[i], i);
-			return ret;
+			return list.ToArray();
 		}
 
 		static object ParseHashSetOrList(string fieldName, Type fieldType, YamlValue value)
 		{
-			if (value.Span.IsEmpty)
-				return Activator.CreateInstance(fieldType);
+			var parser = ClosedValueParsers.GetOrAdd(fieldType, static t =>
+			{
+				var method = t.GetGenericTypeDefinition() == typeof(HashSet<>) ? ParseHashSetTypedMethod : ParseListTypedMethod;
+				return (ParseValueDelegate)Delegate.CreateDelegate(
+					typeof(ParseValueDelegate),
+					method.MakeGenericMethod(t.GetGenericArguments()[0]));
+			});
+			return parser(fieldName, fieldType, value);
+		}
 
-			var set = Activator.CreateInstance(fieldType);
-			var arguments = fieldType.GetGenericArguments();
-			var addMethod = fieldType.GetMethod(nameof(List<object>.Add), arguments);
-			var addArgs = new object[1];
+		static object ParseListTyped<T>(string fieldName, Type fieldType, YamlValue value)
+		{
+			var list = new List<T>();
+			if (value.Span.IsEmpty)
+				return list;
+
 			var parts = value.Span.Split(Comma);
 			foreach (var part in parts)
 			{
-				var p = part.Trim(); // StringSplitOptions.TrimEntries
-				if (p.IsEmpty) continue; // StringSplitOptions.RemoveEmptyEntries
+				var p = part.Trim();
+				if (p.IsEmpty)
+					continue;
 
-				addArgs[0] = GetValue(fieldName, arguments[0], new YamlValue(p));
-				addMethod.Invoke(set, addArgs);
+				list.Add((T)GetValue(fieldName, typeof(T), new YamlValue(p)));
+			}
+
+			return list;
+		}
+
+		static object ParseHashSetTyped<T>(string fieldName, Type fieldType, YamlValue value)
+		{
+			var set = new HashSet<T>();
+			if (value.Span.IsEmpty)
+				return set;
+
+			var parts = value.Span.Split(Comma);
+			foreach (var part in parts)
+			{
+				var p = part.Trim();
+				if (p.IsEmpty)
+					continue;
+
+				set.Add((T)GetValue(fieldName, typeof(T), new YamlValue(p)));
 			}
 
 			return set;
@@ -640,18 +683,24 @@ namespace OpenRA
 
 		static object ParseDictionary(string fieldName, Type fieldType, ImmutableArray<MiniYamlNode> nodes)
 		{
-			if (nodes.Length == 0)
-				return Activator.CreateInstance(fieldType);
+			var parser = ClosedNodesParsers.GetOrAdd(fieldType, static t =>
+				(ParseNodesDelegate)Delegate.CreateDelegate(
+					typeof(ParseNodesDelegate),
+					ParseDictionaryTypedMethod.MakeGenericMethod(t.GetGenericArguments())));
+			return parser(fieldName, fieldType, nodes);
+		}
 
-			var dict = Activator.CreateInstance(fieldType, nodes.Length);
-			var arguments = fieldType.GetGenericArguments();
-			var addMethod = fieldType.GetMethod(nameof(Dictionary<object, object>.Add), arguments);
-			var addArgs = new object[2];
+		static object ParseDictionaryTyped<TKey, TValue>(string fieldName, Type fieldType, ImmutableArray<MiniYamlNode> nodes)
+		{
+			if (nodes.Length == 0)
+				return new Dictionary<TKey, TValue>();
+
+			var dict = new Dictionary<TKey, TValue>(nodes.Length);
 			foreach (var node in nodes)
 			{
-				addArgs[0] = GetValue(fieldName, arguments[0], new YamlValue(node.Key));
-				addArgs[1] = GetValue(fieldName, arguments[1], node.Value);
-				addMethod.Invoke(dict, addArgs);
+				var key = (TKey)GetValue(fieldName, typeof(TKey), new YamlValue(node.Key));
+				var val = (TValue)GetValue(fieldName, typeof(TValue), node.Value);
+				dict.Add(key, val);
 			}
 
 			return dict;
@@ -659,87 +708,98 @@ namespace OpenRA
 
 		static object ParseImmutableArray(string fieldName, Type fieldType, YamlValue value)
 		{
-			var typeArgs = fieldType.GenericTypeArguments;
+			var parser = ClosedValueParsers.GetOrAdd(fieldType, static t =>
+				(ParseValueDelegate)Delegate.CreateDelegate(
+					typeof(ParseValueDelegate),
+					ParseImmutableArrayTypedMethod.MakeGenericMethod(t.GenericTypeArguments[0])));
+			return parser(fieldName, fieldType, value);
+		}
 
+		static object ParseImmutableArrayTyped<T>(string fieldName, Type fieldType, YamlValue value)
+		{
 			if (value.Span.IsEmpty)
-				return typeof(ImmutableArray<>).MakeGenericType(typeArgs)
-					.GetField(nameof(ImmutableArray<object>.Empty))
-					.GetValue(null);
+				return ImmutableArray<T>.Empty;
 
-			object array;
-			if (typeArgs[0] == typeof(WVec))
-				array = ParseWVecArray(fieldName, typeArgs[0].MakeArrayType(), value);
-			else if (typeArgs[0] == typeof(CPos))
-				array = ParseCPosArray(fieldName, typeArgs[0].MakeArrayType(), value);
-			else if (typeArgs[0] == typeof(CVec))
-				array = ParseCVecArray(fieldName, typeArgs[0].MakeArrayType(), value);
-			else if (typeArgs[0] == typeof(int2))
-				array = ParseInt2Array(fieldName, typeArgs[0].MakeArrayType(), value);
+			T[] array;
+			if (typeof(T) == typeof(WVec))
+				array = (T[])ParseWVecArray(fieldName, typeof(WVec[]), value);
+			else if (typeof(T) == typeof(CPos))
+				array = (T[])ParseCPosArray(fieldName, typeof(CPos[]), value);
+			else if (typeof(T) == typeof(CVec))
+				array = (T[])ParseCVecArray(fieldName, typeof(CVec[]), value);
+			else if (typeof(T) == typeof(int2))
+				array = (T[])ParseInt2Array(fieldName, typeof(int2[]), value);
 			else
-				array = ParseArray(fieldName, typeArgs[0].MakeArrayType(), value);
+				array = (T[])ParseArrayTyped<T>(fieldName, typeof(T[]), value);
 
-			var toImmutableArray = ToImmutableArray.MakeGenericMethod(typeArgs);
-
-			return toImmutableArray.Invoke(null, [array]);
+			return ImmutableCollectionsMarshal.AsImmutableArray(array);
 		}
 
 		static object ParseFrozenSet(string fieldName, Type fieldType, YamlValue value)
 		{
-			var typeArgs = fieldType.GenericTypeArguments;
+			var parser = ClosedValueParsers.GetOrAdd(fieldType, static t =>
+				(ParseValueDelegate)Delegate.CreateDelegate(
+					typeof(ParseValueDelegate),
+					ParseFrozenSetTypedMethod.MakeGenericMethod(t.GenericTypeArguments[0])));
+			return parser(fieldName, fieldType, value);
+		}
 
+		static object ParseFrozenSetTyped<T>(string fieldName, Type fieldType, YamlValue value)
+		{
 			if (value.Span.IsEmpty)
-				return typeof(FrozenSet<>).MakeGenericType(typeArgs)
-					.GetProperty(nameof(FrozenSet<object>.Empty))
-					.GetValue(null);
+				return FrozenSet<T>.Empty;
 
-			var set =
-				ParseHashSetOrList(fieldName, typeof(HashSet<>).MakeGenericType(typeArgs), value);
-
-			var toFrozenSet = ToFrozenSet.MakeGenericMethod(typeArgs);
-
-			return toFrozenSet.Invoke(null, [set, null]);
+			var set = (HashSet<T>)ParseHashSetTyped<T>(fieldName, typeof(HashSet<T>), value);
+			return set.ToFrozenSet();
 		}
 
 		static object ParseFrozenDictionary(string fieldName, Type fieldType, ImmutableArray<MiniYamlNode> nodes)
 		{
-			var typeArgs = fieldType.GenericTypeArguments;
+			var parser = ClosedNodesParsers.GetOrAdd(fieldType, static t =>
+				(ParseNodesDelegate)Delegate.CreateDelegate(
+					typeof(ParseNodesDelegate),
+					ParseFrozenDictionaryTypedMethod.MakeGenericMethod(t.GenericTypeArguments)));
+			return parser(fieldName, fieldType, nodes);
+		}
 
+		static object ParseFrozenDictionaryTyped<TKey, TValue>(string fieldName, Type fieldType, ImmutableArray<MiniYamlNode> nodes)
+		{
 			if (nodes.Length == 0)
-				return typeof(FrozenDictionary<,>).MakeGenericType(typeArgs)
-					.GetProperty(nameof(FrozenDictionary<object, object>.Empty))
-					.GetValue(null);
+				return FrozenDictionary<TKey, TValue>.Empty;
 
-			var dict =
-				ParseDictionary(fieldName, typeof(Dictionary<,>).MakeGenericType(typeArgs), nodes);
-
-			var toFrozenDict = ToFrozenDictionary.MakeGenericMethod(typeArgs);
-
-			return toFrozenDict.Invoke(null, [dict, null]);
+			var dict = (Dictionary<TKey, TValue>)ParseDictionaryTyped<TKey, TValue>(fieldName, typeof(Dictionary<TKey, TValue>), nodes);
+			return dict.ToFrozenDictionary();
 		}
 
 		static object ParseBitSet(string fieldName, Type fieldType, YamlValue value)
 		{
-			if (!value.Span.IsEmpty)
-			{
-				var values = new List<string>();
-				var parts = value.Span.Split(Comma);
-				foreach (var part in parts)
-				{
-					var p = part.Trim(); // StringSplitOptions.TrimEntries
-					if (p.IsEmpty) continue; // StringSplitOptions.RemoveEmptyEntries
-
-					values.Add(p.ToString());
-				}
-
-				var ctor = fieldType.GetConstructor([typeof(string[])]);
-				return ctor.Invoke([values.ToArray()]);
-			}
-			else
-			{
-				var ctor = fieldType.GetConstructor([typeof(string[])]);
-				return ctor.Invoke([Array.Empty<string>()]);
-			}
+			var parser = ClosedValueParsers.GetOrAdd(fieldType, static t =>
+				(ParseValueDelegate)Delegate.CreateDelegate(
+					typeof(ParseValueDelegate),
+					ParseBitSetTypedMethod.MakeGenericMethod(t.GetGenericArguments()[0])));
+			return parser(fieldName, fieldType, value);
 		}
+
+		static object ParseBitSetTyped<T>(string fieldName, Type fieldType, YamlValue value)
+			where T : class
+		{
+			if (value.Span.IsEmpty)
+				return default(BitSet<T>);
+
+			var values = new List<string>();
+			var parts = value.Span.Split(Comma);
+			foreach (var part in parts)
+			{
+				var p = part.Trim();
+				if (p.IsEmpty)
+					continue;
+
+				values.Add(p.ToString());
+			}
+
+			return new BitSet<T>(values.ToArray());
+		}
+#pragma warning restore IDE0060
 
 		static object ParseNullable(string fieldName, Type fieldType, YamlValue value)
 		{
@@ -747,63 +807,124 @@ namespace OpenRA
 				return null;
 
 			var innerType = fieldType.GetGenericArguments()[0];
-			var innerValue = GetValue("Nullable<T>", innerType, value);
-			return fieldType.GetConstructor([innerType]).Invoke([innerValue]);
+			return GetValue("Nullable<T>", innerType, value);
 		}
 
 		public static void Load(object self, MiniYaml my)
 		{
-			var loadInfo = TypeLoadInfo[self.GetType()];
+			var plan = TypeLoadPlans[self.GetType()];
 			List<string> missing = null;
+			var nodes = my.Nodes;
 
-			Dictionary<string, MiniYaml> md = null;
-
-			foreach (var fli in loadInfo)
+			if (nodes.Length == 0)
 			{
-				object val;
-
-				md ??= my.ToDictionary();
-				if (fli.Loader != null)
+				foreach (var fli in plan.RequiredNormalFields)
 				{
-					if (!fli.Attribute.Required || md.ContainsKey(fli.YamlName))
-						val = fli.Loader(my);
-					else
+					missing ??= [];
+					missing.Add(fli.YamlName);
+				}
+
+				foreach (var fli in plan.CustomLoaderFields)
+				{
+					if (fli.Attribute.Required)
 					{
 						missing ??= [];
 						missing.Add(fli.YamlName);
-						continue;
+					}
+					else
+						fli.SetValue(self, fli.Loader(my));
+				}
+
+				if (missing != null)
+					throw new MissingFieldsException(missing.ToArray());
+
+				return;
+			}
+
+			if (plan.CustomLoaderFields.Length == 0 && nodes.Length <= 8)
+			{
+				var requiredFound = 0;
+				for (var i = 0; i < nodes.Length; i++)
+				{
+					var node = nodes[i];
+					var key = node.Key;
+					for (var j = 0; j < i; j++)
+						if (nodes[j].Key == key)
+							throw new InvalidDataException($"Duplicate key '{key}' in {node.Location}");
+
+					if (plan.NormalFieldsByName.TryGetValue(key, out var fli))
+					{
+						fli.SetValue(self, GetValue(fli.Field.Name, fli.Field.FieldType, node.Value));
+						if (fli.Attribute.Required)
+							requiredFound++;
 					}
 				}
-				else
+
+				if (requiredFound < plan.RequiredNormalFields.Length)
 				{
-					if (!TryGetValueFromYaml(fli.YamlName, fli.Field, md, out val))
+					foreach (var fli in plan.RequiredNormalFields)
 					{
-						if (fli.Attribute.Required)
+						var found = false;
+						for (var i = 0; i < nodes.Length; i++)
+						{
+							if (nodes[i].Key == fli.YamlName)
+							{
+								found = true;
+								break;
+							}
+						}
+
+						if (!found)
 						{
 							missing ??= [];
 							missing.Add(fli.YamlName);
 						}
-
-						continue;
 					}
+
+					if (missing != null)
+						throw new MissingFieldsException(missing.ToArray());
 				}
 
-				fli.Field.SetValue(self, val);
+				return;
+			}
+
+			var md = my.ToDictionary();
+			foreach (var fli in plan.CustomLoaderFields)
+			{
+				if (!fli.Attribute.Required || md.ContainsKey(fli.YamlName))
+					fli.SetValue(self, fli.Loader(my));
+				else
+				{
+					missing ??= [];
+					missing.Add(fli.YamlName);
+				}
+			}
+
+			var matchedRequired = 0;
+			foreach (var (key, yaml) in md)
+			{
+				if (plan.NormalFieldsByName.TryGetValue(key, out var fli))
+				{
+					fli.SetValue(self, GetValue(fli.Field.Name, fli.Field.FieldType, yaml));
+					if (fli.Attribute.Required)
+						matchedRequired++;
+				}
+			}
+
+			if (matchedRequired < plan.RequiredNormalFields.Length)
+			{
+				foreach (var fli in plan.RequiredNormalFields)
+				{
+					if (!md.ContainsKey(fli.YamlName))
+					{
+						missing ??= [];
+						missing.Add(fli.YamlName);
+					}
+				}
 			}
 
 			if (missing != null)
 				throw new MissingFieldsException(missing.ToArray());
-		}
-
-		static bool TryGetValueFromYaml(string yamlName, FieldInfo field, Dictionary<string, MiniYaml> md, out object ret)
-		{
-			ret = null;
-
-			if (!md.TryGetValue(yamlName, out var yaml))
-				return false;
-
-			ret = GetValue(field.Name, field.FieldType, yaml);
-			return true;
 		}
 
 		public static T Load<T>(MiniYaml y) where T : new()
@@ -934,27 +1055,90 @@ namespace OpenRA
 			}
 		}
 
+		sealed class TypeLoadPlan
+		{
+			public readonly FieldLoadInfo[] AllFields;
+			public readonly FieldLoadInfo[] CustomLoaderFields;
+			public readonly FieldLoadInfo[] RequiredNormalFields;
+			public readonly FrozenDictionary<string, FieldLoadInfo> NormalFieldsByName;
+
+			public TypeLoadPlan(FieldLoadInfo[] allFields)
+			{
+				AllFields = allFields;
+				var custom = new List<FieldLoadInfo>();
+				var required = new List<FieldLoadInfo>();
+				var normal = new Dictionary<string, FieldLoadInfo>(allFields.Length);
+				foreach (var fli in allFields)
+				{
+					if (fli.Loader != null)
+						custom.Add(fli);
+					else
+					{
+						normal[fli.YamlName] = fli;
+						if (fli.Attribute.Required)
+							required.Add(fli);
+					}
+				}
+
+				CustomLoaderFields = custom.ToArray();
+				RequiredNormalFields = required.ToArray();
+				NormalFieldsByName = normal.ToFrozenDictionary();
+			}
+		}
+
 		public sealed class FieldLoadInfo
 		{
 			public readonly FieldInfo Field;
 			public readonly SerializeAttribute Attribute;
 			public readonly Func<MiniYaml, object> Loader;
 			public string YamlName => Field.Name;
+			readonly Action<object, object> setter;
 
 			public FieldLoadInfo(FieldInfo field, SerializeAttribute attr, Func<MiniYaml, object> loader = null)
 			{
 				Field = field;
 				Attribute = attr;
 				Loader = loader;
+				setter = CreateFieldSetter(field);
+			}
+
+			internal void SetValue(object target, object value)
+			{
+				setter(target, value);
+			}
+
+			static Action<object, object> CreateFieldSetter(FieldInfo field)
+			{
+				var declaringType = field.DeclaringType;
+				if (declaringType == null || declaringType.IsValueType)
+					return field.SetValue;
+
+				var dm = new DynamicMethod(
+					$"set_{declaringType.Name}_{field.Name}",
+					typeof(void),
+					[typeof(object), typeof(object)],
+					declaringType.Module,
+					skipVisibility: true);
+				var il = dm.GetILGenerator();
+				il.Emit(OpCodes.Ldarg_0);
+				il.Emit(OpCodes.Castclass, declaringType);
+				il.Emit(OpCodes.Ldarg_1);
+				if (field.FieldType.IsValueType)
+					il.Emit(OpCodes.Unbox_Any, field.FieldType);
+				else
+					il.Emit(OpCodes.Castclass, field.FieldType);
+				il.Emit(OpCodes.Stfld, field);
+				il.Emit(OpCodes.Ret);
+				return dm.CreateDelegate<Action<object, object>>();
 			}
 		}
 
 		public static IEnumerable<FieldLoadInfo> GetTypeLoadInfo(Type type)
 		{
-			return TypeLoadInfo[type].Where(fli => fli.Field.IsPublic || (fli.Attribute.Serialize && !fli.Attribute.IsDefault));
+			return TypeLoadPlans[type].AllFields.Where(fli => fli.Field.IsPublic || (fli.Attribute.Serialize && !fli.Attribute.IsDefault));
 		}
 
-		static FieldLoadInfo[] BuildTypeLoadInfo(Type type)
+		static TypeLoadPlan BuildTypeLoadPlan(Type type)
 		{
 			var ret = new List<FieldLoadInfo>();
 
@@ -972,7 +1156,7 @@ namespace OpenRA
 				ret.Add(fli);
 			}
 
-			return ret.ToArray();
+			return new TypeLoadPlan(ret.ToArray());
 		}
 
 		[AttributeUsage(AttributeTargets.Field)]

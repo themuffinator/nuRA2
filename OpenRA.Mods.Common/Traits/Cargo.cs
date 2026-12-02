@@ -166,18 +166,26 @@ namespace OpenRA.Mods.Common.Traits
 			if (cargo.Count > 0)
 			{
 				foreach (var c in cargo)
+				{
 					if (Info.PassengerConditions.TryGetValue(c.Info.Name, out var passengerCondition))
 						passengerTokens.GetOrAdd(c.Info.Name).Push(self.GrantCondition(passengerCondition));
 
-				if (!string.IsNullOrEmpty(Info.LoadedCondition))
-					loadedTokens.Push(self.GrantCondition(Info.LoadedCondition));
+					if (!string.IsNullOrEmpty(Info.LoadedCondition))
+						loadedTokens.Push(self.GrantCondition(Info.LoadedCondition));
+				}
 			}
 
 			// Defer notifications until we are certain all traits on the transport are initialised
 			self.World.AddFrameEndTask(w =>
 			{
+				if (self.IsDead || self.Disposed)
+					return;
+
 				foreach (var c in cargo)
 				{
+					if (c.IsDead || c.Disposed)
+						continue;
+
 					c.Trait<Passenger>().Transport = self;
 
 					foreach (var nec in c.TraitsImplementing<INotifyEnteredCargo>())
@@ -287,7 +295,7 @@ namespace OpenRA.Mods.Common.Traits
 			reserves.Remove(a);
 			ReleaseLock(self);
 
-			if (loadingToken != Actor.InvalidConditionToken)
+			if (reserves.Count == 0 && loadingToken != Actor.InvalidConditionToken)
 				loadingToken = self.RevokeCondition(loadingToken);
 		}
 
@@ -387,7 +395,7 @@ namespace OpenRA.Mods.Common.Traits
 				reserves.Remove(a);
 				ReleaseLock(self);
 
-				if (loadingToken != Actor.InvalidConditionToken)
+				if (reserves.Count == 0 && loadingToken != Actor.InvalidConditionToken)
 					loadingToken = self.RevokeCondition(loadingToken);
 			}
 
@@ -444,6 +452,7 @@ namespace OpenRA.Mods.Common.Traits
 					c.Kill(e.Attacker);
 
 			cargo.Clear();
+			totalWeight = 0;
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)
@@ -452,6 +461,7 @@ namespace OpenRA.Mods.Common.Traits
 				c.Dispose();
 
 			cargo.Clear();
+			totalWeight = 0;
 		}
 
 		void INotifySold.Selling(Actor self) { }
@@ -486,7 +496,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ITransformActorInitModifier.ModifyTransformActorInit(Actor self, TypeDictionary init)
 		{
-			init.Add(new RuntimeCargoInit(Info, Passengers.ToArray()));
+			// Transfer passenger ownership to the transformed actor so Disposing does not destroy them.
+			var transferred = cargo.ToArray();
+			cargo.Clear();
+			totalWeight = 0;
+			init.Add(new RuntimeCargoInit(Info, transferred));
 		}
 	}
 

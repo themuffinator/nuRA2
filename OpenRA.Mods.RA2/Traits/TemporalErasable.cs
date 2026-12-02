@@ -107,9 +107,25 @@ namespace OpenRA.Mods.RA2.Traits
 			base.Created(self);
 		}
 
+		bool IsExternallyInvulnerable(Actor attacker)
+		{
+			var probe = new Damage(1);
+			foreach (var mod in self.TraitsImplementing<IDamageModifier>())
+			{
+				if (ReferenceEquals(mod, this))
+					continue;
+
+				if (mod.GetDamageModifier(attacker, probe) <= 0)
+					return true;
+			}
+
+			return false;
+		}
+
 		public void ApplyTemporalBeam(Actor attacker, int powerPerTick, int holdTicks)
 		{
-			if (IsTraitDisabled || IsTemporallyErased || self.IsDead || self.Disposed || attacker == null || attacker.Disposed)
+			if (IsTraitDisabled || IsTemporallyErased || self.IsDead || self.Disposed || !self.IsInWorld
+				|| attacker == null || attacker.Disposed || IsExternallyInvulnerable(attacker))
 				return;
 
 			if (powerPerTick <= 0 || holdTicks <= 0)
@@ -168,7 +184,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTemporallyErased || self.IsDead || self.Disposed)
 				return;
 
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || !self.IsInWorld || (activeBeams.Count > 0 && IsExternallyInvulnerable(activeBeams[0].Attacker)))
 			{
 				if (activeBeams.Count > 0)
 				{
@@ -184,7 +200,11 @@ namespace OpenRA.Mods.RA2.Traits
 			for (var i = activeBeams.Count - 1; i >= 0; i--)
 			{
 				var beam = activeBeams[i];
-				if (beam.Attacker == null || beam.Attacker.IsDead || beam.Attacker.Disposed || !beam.Attacker.IsInWorld || beam.RemainingHoldTicks <= 0)
+				var attackerTemporal = beam.Attacker != null && !beam.Attacker.Disposed
+					? beam.Attacker.TraitOrDefault<TemporalErasable>()
+					: null;
+				if (beam.Attacker == null || beam.Attacker.IsDead || beam.Attacker.Disposed || !beam.Attacker.IsInWorld
+					|| beam.RemainingHoldTicks <= 0 || (attackerTemporal != null && attackerTemporal.IsFrozen))
 				{
 					activeBeams.RemoveAt(i);
 					continue;

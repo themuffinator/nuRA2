@@ -94,7 +94,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				Game.Sound.Play(SoundType.World, info.OnFireSound, order.Target.CenterPosition);
 
 			var centerCell = self.World.Map.CellContaining(order.Target.CenterPosition);
-			foreach (var actor in ActorsInFootprint(centerCell))
+			foreach (var actor in ActorsInFootprint(centerCell).OrderBy(a => a.ActorID))
 			{
 				if (actor.IsDead || actor.Disposed)
 					continue;
@@ -125,8 +125,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			var tiles = CellsMatching(xy, footprint, info.Dimensions);
 			var units = new HashSet<Actor>();
 			foreach (var t in tiles)
+			{
+				if (!Self.World.Map.Contains(t))
+					continue;
+
 				foreach (var a in Self.World.ActorMap.GetActorsAt(t))
 					units.Add(a);
+			}
 
 			return units.Where(IsAffectable);
 		}
@@ -194,7 +199,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				var xy = wr.Viewport.ViewToWorld(Viewport.LastMousePos);
 				foreach (var unit in power.ActorsInFootprint(xy))
 				{
-					if (!unit.CanBeViewedByPlayer(manager.Self.Owner))
+					if (world.FogObscures(unit) || !unit.CanBeViewedByPlayer(manager.Self.Owner))
 						continue;
 
 					var decorations = unit.TraitsImplementing<ISelectionDecorations>().FirstEnabledTraitOrDefault();

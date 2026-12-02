@@ -21,6 +21,8 @@ namespace OpenRA
 	{
 		// Ensure thread-safety.
 		static readonly Lock SyncObject = new();
+		static Manifest initializedManifest;
+		static IReadOnlyFileSystem initializedFileSystem;
 		static FluentBundle modFluentBundle;
 		static FluentBundle mapFluentBundle;
 
@@ -28,7 +30,15 @@ namespace OpenRA
 		{
 			lock (SyncObject)
 			{
-				modFluentBundle = new FluentBundle(manifest.FluentCulture, manifest.FluentMessages, fileSystem);
+				var baseFs = fileSystem is Map ? Game.ModData?.DefaultFileSystem ?? fileSystem : fileSystem;
+				if (modFluentBundle == null || initializedManifest != manifest || initializedFileSystem != baseFs)
+				{
+					modFluentBundle = new FluentBundle(manifest.FluentCulture, manifest.FluentMessages, baseFs);
+					initializedManifest = manifest;
+					initializedFileSystem = baseFs;
+				}
+
+				mapFluentBundle = null;
 				if (fileSystem is Map map && map.FluentMessageDefinitions != null)
 				{
 					var files = ImmutableArray<string>.Empty;

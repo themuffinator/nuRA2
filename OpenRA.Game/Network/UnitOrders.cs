@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,25 +52,35 @@ namespace OpenRA.Network
 			{
 				// Server message
 				case "Message":
+					if (clientId != 0)
+						break;
+
 					TextNotificationsManager.AddSystemLine(order.TargetString);
 					break;
 
 				// Client side resolved server message
 				case "FluentMessage":
 				{
-					if (string.IsNullOrEmpty(order.TargetString))
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
 						break;
 
-					var yaml = MiniYaml.FromString(order.TargetString, order.OrderString);
-					foreach (var node in yaml)
+					try
 					{
-						var message = new FluentMessage(node.Value);
-						if (message.Key == Joined)
-							TextNotificationsManager.AddPlayerJoinedLine(message.Key, message.Arguments.ToArray());
-						else if (message.Key == Left)
-							TextNotificationsManager.AddPlayerLeftLine(message.Key, message.Arguments.ToArray());
-						else
-							TextNotificationsManager.AddSystemLine(message.Key, message.Arguments.ToArray());
+						var yaml = MiniYaml.FromString(order.TargetString, order.OrderString);
+						foreach (var node in yaml)
+						{
+							var message = new FluentMessage(node.Value);
+							if (message.Key == Joined)
+								TextNotificationsManager.AddPlayerJoinedLine(message.Key, message.Arguments.ToArray());
+							else if (message.Key == Left)
+								TextNotificationsManager.AddPlayerLeftLine(message.Key, message.Arguments.ToArray());
+							else
+								TextNotificationsManager.AddSystemLine(message.Key, message.Arguments.ToArray());
+						}
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse FluentMessage order: {e.Message}");
 					}
 
 					break;
@@ -173,6 +184,9 @@ namespace OpenRA.Network
 
 				case "StartGame":
 				{
+					if (clientId != 0)
+						break;
+
 					if (Game.ModData.MapCache[orderManager.LobbyInfo.GlobalSettings.Map].Status != MapStatus.Available)
 					{
 						Game.Disconnect();
@@ -184,16 +198,23 @@ namespace OpenRA.Network
 
 					if (!string.IsNullOrEmpty(order.TargetString))
 					{
-						var data = MiniYaml.FromString(order.TargetString, order.OrderString).ToList();
-						var saveLastOrdersFrame = data.FirstOrDefault(n => n.Key == "SaveLastOrdersFrame");
-						if (saveLastOrdersFrame != null)
-							orderManager.GameSaveLastFrame =
-								FieldLoader.GetValue<int>("saveLastOrdersFrame", saveLastOrdersFrame.Value.Value);
+						try
+						{
+							var data = MiniYaml.FromString(order.TargetString, order.OrderString).ToList();
+							var saveLastOrdersFrame = data.FirstOrDefault(n => n.Key == "SaveLastOrdersFrame");
+							if (saveLastOrdersFrame != null)
+								orderManager.GameSaveLastFrame =
+									FieldLoader.GetValue<int>("saveLastOrdersFrame", saveLastOrdersFrame.Value.Value);
 
-						var saveSyncFrame = data.FirstOrDefault(n => n.Key == "SaveSyncFrame");
-						if (saveSyncFrame != null)
-							orderManager.GameSaveLastSyncFrame =
-								FieldLoader.GetValue<int>("SaveSyncFrame", saveSyncFrame.Value.Value);
+							var saveSyncFrame = data.FirstOrDefault(n => n.Key == "SaveSyncFrame");
+							if (saveSyncFrame != null)
+								orderManager.GameSaveLastSyncFrame =
+									FieldLoader.GetValue<int>("SaveSyncFrame", saveSyncFrame.Value.Value);
+						}
+						catch (Exception e)
+						{
+							Log.Write("debug", $"Failed to parse StartGame metadata: {e.Message}");
+						}
 					}
 					else
 						TextNotificationsManager.AddSystemLine(GameStarted);
@@ -204,17 +225,27 @@ namespace OpenRA.Network
 
 				case "SaveTraitData":
 				{
-					if (string.IsNullOrEmpty(order.TargetString))
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
 						break;
 
-					var data = MiniYaml.FromString(order.TargetString, order.OrderString).FirstOrDefault();
-					if (data != null && Exts.TryParseInt32Invariant(data.Key, out var traitIndex))
-						world?.AddGameSaveTraitData(traitIndex, data.Value);
+					try
+					{
+						var data = MiniYaml.FromString(order.TargetString, order.OrderString).FirstOrDefault();
+						if (data != null && Exts.TryParseInt32Invariant(data.Key, out var traitIndex))
+							world?.AddGameSaveTraitData(traitIndex, data.Value);
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SaveTraitData order: {e.Message}");
+					}
 
 					break;
 				}
 
 				case "GameSaved":
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world))
+						break;
+
 					if (orderManager.World != null)
 						foreach (var nsr in orderManager.World.WorldActor.TraitsImplementing<INotifyGameSaved>())
 							nsr.GameSaved(orderManager.World, order.ExtraData != 0);
@@ -246,9 +277,21 @@ namespace OpenRA.Network
 
 				case "HandshakeRequest":
 				{
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world))
+						break;
+
 					// Switch to the server's mod if we need and are able to
 					var mod = Game.ModData.Manifest;
-					var request = HandshakeRequest.Deserialize(order.TargetString, order.OrderString);
+					HandshakeRequest request;
+					try
+					{
+						request = HandshakeRequest.Deserialize(order.TargetString, order.OrderString);
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse HandshakeRequest: {e.Message}");
+						break;
+					}
 
 					var externalKey = ExternalMod.MakeKey(request.Mod, request.Version);
 					if ((request.Mod != mod.Id || request.Version != mod.Metadata.Version) &&
@@ -301,6 +344,9 @@ namespace OpenRA.Network
 
 				case "ServerError":
 				{
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world))
+						break;
+
 					orderManager.ServerError = order.TargetString;
 					orderManager.AuthenticationFailed = false;
 					break;
@@ -308,6 +354,9 @@ namespace OpenRA.Network
 
 				case "AuthenticationError":
 				{
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world))
+						break;
+
 					// The ConnectionFailedLogic will prompt the user for the password
 					orderManager.ServerError = order.TargetString;
 					orderManager.AuthenticationFailed = true;
@@ -316,75 +365,127 @@ namespace OpenRA.Network
 
 				case "SyncInfo":
 				{
-					orderManager.LobbyInfo = Session.Deserialize(order.TargetString, order.OrderString);
-					Game.SyncLobbyInfo();
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
+						break;
+
+					try
+					{
+						orderManager.LobbyInfo = Session.Deserialize(order.TargetString, order.OrderString);
+						Game.SyncLobbyInfo();
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncInfo: {e.Message}");
+					}
+
 					break;
 				}
 
 				case "SyncLobbyClients":
 				{
-					var clients = new List<Session.Client>();
-					var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
-					foreach (var node in nodes)
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
+						break;
+
+					try
 					{
-						var strings = node.Key.Split('@');
-						if (strings[0] == "Client")
-							clients.Add(Session.Client.Deserialize(node.Value));
+						var clients = new List<Session.Client>();
+						var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
+						foreach (var node in nodes)
+						{
+							var strings = node.Key.Split('@');
+							if (strings[0] == "Client")
+								clients.Add(Session.Client.Deserialize(node.Value));
+						}
+
+						orderManager.LobbyInfo.Clients = clients;
+						Game.SyncLobbyInfo();
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncLobbyClients: {e.Message}");
 					}
 
-					orderManager.LobbyInfo.Clients = clients;
-					Game.SyncLobbyInfo();
 					break;
 				}
 
 				case "SyncLobbySlots":
 				{
-					var slots = new Dictionary<string, Session.Slot>();
-					var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
-					foreach (var node in nodes)
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
+						break;
+
+					try
 					{
-						var strings = node.Key.Split('@');
-						if (strings[0] == "Slot")
+						var slots = new Dictionary<string, Session.Slot>();
+						var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
+						foreach (var node in nodes)
 						{
-							var slot = Session.Slot.Deserialize(node.Value);
-							slots.Add(slot.PlayerReference, slot);
+							var strings = node.Key.Split('@');
+							if (strings[0] == "Slot")
+							{
+								var slot = Session.Slot.Deserialize(node.Value);
+								if (slot?.PlayerReference != null)
+									slots[slot.PlayerReference] = slot;
+							}
 						}
+
+						orderManager.LobbyInfo.Slots = slots;
+						Game.SyncLobbyInfo();
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncLobbySlots: {e.Message}");
 					}
 
-					orderManager.LobbyInfo.Slots = slots;
-					Game.SyncLobbyInfo();
 					break;
 				}
 
 				case "SyncLobbyGlobalSettings":
 				{
-					var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
-					foreach (var node in nodes)
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
+						break;
+
+					try
 					{
-						var strings = node.Key.Split('@');
-						if (strings[0] == "GlobalSettings")
-							orderManager.LobbyInfo.GlobalSettings = Session.Global.Deserialize(node.Value);
+						var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
+						foreach (var node in nodes)
+						{
+							var strings = node.Key.Split('@');
+							if (strings[0] == "GlobalSettings")
+								orderManager.LobbyInfo.GlobalSettings = Session.Global.Deserialize(node.Value);
+						}
+
+						Game.SyncLobbyInfo();
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncLobbyGlobalSettings: {e.Message}");
 					}
 
-					Game.SyncLobbyInfo();
 					break;
 				}
 
 				case "SyncConnectionQuality":
 				{
-					if (string.IsNullOrEmpty(order.TargetString))
+					if (clientId != 0 || string.IsNullOrEmpty(order.TargetString))
 						break;
 
-					var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
-					foreach (var node in nodes)
+					try
 					{
-						var strings = node.Key.Split('@');
-						if (strings.Length >= 2 && strings[0] == "ConnectionQuality" && Exts.TryParseInt32Invariant(strings[1], out var index))
+						var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
+						foreach (var node in nodes)
 						{
-							var client = orderManager.LobbyInfo.Clients.FirstOrDefault(c => c.Index == index);
-							if (client != null)
-								client.ConnectionQuality = FieldLoader.GetValue<Session.ConnectionQuality>("ConnectionQuality", node.Value.Value);
+							var strings = node.Key.Split('@');
+							if (strings.Length >= 2 && strings[0] == "ConnectionQuality" && Exts.TryParseInt32Invariant(strings[1], out var index))
+							{
+								var client = orderManager.LobbyInfo.Clients.FirstOrDefault(c => c.Index == index);
+								if (client != null)
+									client.ConnectionQuality = FieldLoader.GetValue<Session.ConnectionQuality>("ConnectionQuality", node.Value.Value);
+							}
 						}
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncConnectionQuality: {e.Message}");
 					}
 
 					break;
@@ -392,19 +493,40 @@ namespace OpenRA.Network
 
 				case "SyncMapPool":
 				{
-					orderManager.ServerMapPool = FieldLoader.GetValue<FrozenSet<string>>("SyncMapPool", order.TargetString);
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world))
+						break;
+
+					try
+					{
+						orderManager.ServerMapPool = FieldLoader.GetValue<FrozenSet<string>>("SyncMapPool", order.TargetString);
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to parse SyncMapPool: {e.Message}");
+					}
+
 					break;
 				}
 
 				case "GenerateMap":
 				{
-					var yaml = new MiniYaml(order.OrderString, MiniYaml.FromString(order.TargetString, order.OrderString));
-					var args = FieldLoader.Load<MapGenerationArgs>(yaml);
-					var preview = Game.ModData.MapCache[args.Uid];
-					if (preview.Status != MapStatus.Available && preview.Class != MapClassification.Generated)
+					if (OrderNotFromServerOrWorldIsReplay(clientId, world) || string.IsNullOrEmpty(order.TargetString))
+						break;
+
+					try
 					{
-						preview.UpdateFromGenerationArgs(args);
-						preview.Generate();
+						var yaml = new MiniYaml(order.OrderString, MiniYaml.FromString(order.TargetString, order.OrderString));
+						var args = FieldLoader.Load<MapGenerationArgs>(yaml);
+						var preview = Game.ModData.MapCache[args.Uid];
+						if (preview.Status != MapStatus.Available && preview.Class != MapClassification.Generated)
+						{
+							preview.UpdateFromGenerationArgs(args);
+							preview.Generate();
+						}
+					}
+					catch (Exception e)
+					{
+						Log.Write("debug", $"Failed to process GenerateMap: {e.Message}");
 					}
 
 					break;

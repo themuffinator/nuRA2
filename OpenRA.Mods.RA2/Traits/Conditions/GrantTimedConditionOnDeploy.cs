@@ -83,6 +83,7 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		readonly Actor self;
 		readonly bool canTurn;
+		readonly IOrderTargeter[] orders;
 		int deployedToken = Actor.InvalidConditionToken;
 		int deployingToken = Actor.InvalidConditionToken;
 
@@ -99,6 +100,11 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			self = init.Self;
 			canTurn = self.Info.HasTraitInfo<IFacingInfo>();
+			orders =
+			[
+				new DeployOrderTargeter("GrantTimedConditionOnDeploy", 5,
+					() => IsCursorBlocked() ? Info.DeployBlockedCursor : Info.DeployCursor)
+			];
 		}
 
 		protected override void Created(Actor self)
@@ -126,15 +132,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		bool IIssueDeployOrder.CanIssueDeployOrder(Actor self, bool queued) { return !IsTraitPaused && !IsTraitDisabled; }
 
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
-		{
-			get
-			{
-				if (!IsTraitDisabled)
-					yield return new DeployOrderTargeter("GrantTimedConditionOnDeploy", 5,
-						() => IsCursorBlocked() ? Info.DeployBlockedCursor : Info.DeployCursor);
-			}
-		}
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{

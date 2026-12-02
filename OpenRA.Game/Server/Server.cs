@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -19,6 +20,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -99,6 +101,9 @@ namespace OpenRA.Server
 		[FluentReference("player")]
 		const string PlayerDisconnected = "notification-player-disconnected";
 
+		const int MaxConnections = 128;
+		const int MaxSyncWindowFrames = 1024;
+
 		[FluentReference("player", "team")]
 		const string PlayerTeamDisconnected = "notification-team-player-disconnected";
 
@@ -138,6 +143,7 @@ namespace OpenRA.Server
 
 		readonly int randomSeed;
 		readonly List<TcpListener> listeners = [];
+		readonly List<Connection> broadcastScratch = [];
 		readonly TypeDictionary serverTraits = [];
 		readonly PlayerDatabase playerDatabase;
 
@@ -209,9 +215,18 @@ namespace OpenRA.Server
 			}
 		}
 
-		public bool WaitForShutdown(int timeoutMilliseconds)
+		public int ConnectionCount
 		{
-			return serverThread == null || serverThread.Join(timeoutMilliseconds);
+			get
+			{
+				lock (LobbyInfoLock)
+					return Conns.Count;
+			}
+		}
+
+		public bool WaitForShutdown(int timeoutMilliseconds = 5000)
+		{
+			return serverThread == null || Thread.CurrentThread == serverThread || serverThread.Join(timeoutMilliseconds);
 		}
 
 		public void EndGame()
@@ -436,7 +451,15 @@ namespace OpenRA.Server
 								foreach (var (playerIndex, scale) in orderBuffer.GetTickScales())
 								{
 									var frame = CreateTickScaleFrame(scale);
-									var con = Conns.SingleOrDefault(c => c.PlayerIndex == playerIndex);
+									Connection con = null;
+									for (var i = 0; i < Conns.Count; i++)
+									{
+										if (Conns[i].PlayerIndex == playerIndex)
+										{
+											con = Conns[i];
+											break;
+										}
+									}
 
 									if (con != null && con.Validated)
 										DispatchFrameToClient(con, playerIndex, frame);
@@ -511,21 +534,49 @@ namespace OpenRA.Server
 
 		void AcceptConnection(Socket socket)
 		{
-			if (State != ServerState.WaitingPlayers)
+			if (State != ServerState.WaitingPlayers || Conns.Count >= MaxConnections)
+			{
+				try
+				{
+					socket.Dispose();
+				}
+				catch (Exception)
+				{
+				}
+
 				return;
+			}
 
-			// Validate player identity by asking them to sign a random blob of data
+			// Validate player identity by asking them to sign a cryptographically random blob of data
 			// which we can then verify against the player public key database
-			var token = Convert.ToBase64String(OpenRA.Exts.MakeArray(256, _ => (byte)Random.Next()));
+			var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(256));
 
-			var newConn = new Connection(this, socket, token);
+			Connection newConn;
+			try
+			{
+				newConn = new Connection(this, socket, token);
+			}
+			catch (Exception e)
+			{
+				Log.Write("server", $"Failed to initialize incoming connection: {e.Message}");
+				try
+				{
+					socket.Dispose();
+				}
+				catch (Exception)
+				{
+				}
+
+				return;
+			}
+
 			try
 			{
 				// Send handshake and client index.
-				var ms = new MemoryStream(8);
-				ms.Write(ProtocolVersion.Handshake);
-				ms.Write(newConn.PlayerIndex);
-				newConn.TrySendData(ms.ToArray());
+				var header = new byte[8];
+				BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), ProtocolVersion.Handshake);
+				BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4, 4), newConn.PlayerIndex);
+				newConn.TrySendData(header);
 
 				// Dispatch a handshake order
 				var request = new HandshakeRequest
@@ -547,7 +598,8 @@ namespace OpenRA.Server
 				Log.Write("server", $"Handshake for client {newConn.EndPoint} failed: {e}");
 			}
 
-			Conns.Add(newConn);
+			lock (LobbyInfoLock)
+				Conns.Add(newConn);
 		}
 
 		void ValidateClient(Connection newConn, string data, string name)
@@ -807,34 +859,35 @@ namespace OpenRA.Server
 
 		static byte[] CreateFrame(int client, int frame, byte[] data)
 		{
-			var ms = new MemoryStream(data.Length + 12);
-			ms.Write(data.Length + 4);
-			ms.Write(client);
-			ms.Write(frame);
-			ms.Write(data);
-			return ms.GetBuffer();
+			var packet = new byte[data.Length + 12];
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(0, 4), data.Length + 4);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(4, 4), client);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(8, 4), frame);
+			if (data.Length > 0)
+				Buffer.BlockCopy(data, 0, packet, 12, data.Length);
+			return packet;
 		}
 
 		static byte[] CreateAckFrame(int frame, byte count)
 		{
-			var ms = new MemoryStream(14);
-			ms.Write(6);
-			ms.Write(0);
-			ms.Write(frame);
-			ms.WriteByte((byte)OrderType.Ack);
-			ms.WriteByte(count);
-			return ms.GetBuffer();
+			var packet = new byte[14];
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(0, 4), 6);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(4, 4), 0);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(8, 4), frame);
+			packet[12] = (byte)OrderType.Ack;
+			packet[13] = count;
+			return packet;
 		}
 
 		static byte[] CreateTickScaleFrame(float scale)
 		{
-			var ms = new MemoryStream(17);
-			ms.Write(9);
-			ms.Write(0);
-			ms.Write(0);
-			ms.WriteByte((byte)OrderType.TickScale);
-			ms.Write(scale);
-			return ms.GetBuffer();
+			var packet = new byte[17];
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(0, 4), 9);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(4, 4), 0);
+			BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(8, 4), 0);
+			packet[12] = (byte)OrderType.TickScale;
+			BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(13, 4), scale);
+			return packet;
 		}
 
 		void DispatchOrdersToClient(Connection c, int client, int frame, byte[] data)
@@ -906,11 +959,16 @@ namespace OpenRA.Server
 		}
 
 		readonly Dictionary<int, byte[]> syncForFrame = [];
+		readonly Queue<int> syncFrameOrder = [];
+		int maxSyncFrameSeen;
 		int lastDefeatStateFrame;
 		ulong lastDefeatState;
 
 		void HandleSyncOrder(int frame, byte[] packet)
 		{
+			if (frame < 0 || (maxSyncFrameSeen > MaxSyncWindowFrames && frame < maxSyncFrameSeen - MaxSyncWindowFrames))
+				return;
+
 			if (syncForFrame.TryGetValue(frame, out var existingSync))
 			{
 				if (packet.Length != existingSync.Length)
@@ -937,7 +995,8 @@ namespace OpenRA.Server
 				if (frame > lastDefeatStateFrame && lastDefeatState != playerDefeatState)
 				{
 					var newDefeats = playerDefeatState & ~lastDefeatState;
-					for (var i = 0; i < worldPlayers.Count; i++)
+					var count = Math.Min(worldPlayers.Count, 64);
+					for (var i = 0; i < count; i++)
 						if ((newDefeats & (1UL << i)) != 0)
 							SetPlayerDefeat(i);
 
@@ -945,7 +1004,13 @@ namespace OpenRA.Server
 					lastDefeatStateFrame = frame;
 				}
 
+				if (frame > maxSyncFrameSeen)
+					maxSyncFrameSeen = frame;
+
 				syncForFrame.Add(frame, packet);
+				syncFrameOrder.Enqueue(frame);
+				while (syncForFrame.Count > MaxSyncWindowFrames && syncFrameOrder.Count > 0)
+					syncForFrame.Remove(syncFrameOrder.Dequeue());
 			}
 		}
 
@@ -953,10 +1018,16 @@ namespace OpenRA.Server
 		{
 			var from = conn.PlayerIndex;
 			var frameData = CreateFrame(from, frame, data);
-			foreach (var c in Conns.ToList())
+			broadcastScratch.Clear();
+			broadcastScratch.AddRange(Conns);
+			for (var i = 0; i < broadcastScratch.Count; i++)
+			{
+				var c = broadcastScratch[i];
 				if (c != conn && c.Validated)
 					DispatchFrameToClient(c, from, frameData);
+			}
 
+			broadcastScratch.Clear();
 			RecordOrder(frame, data, from);
 		}
 
@@ -982,10 +1053,16 @@ namespace OpenRA.Server
 		{
 			const int From = 0;
 			var frameData = CreateFrame(From, frame, data);
-			foreach (var c in Conns.ToList())
+			broadcastScratch.Clear();
+			broadcastScratch.AddRange(Conns);
+			for (var i = 0; i < broadcastScratch.Count; i++)
+			{
+				var c = broadcastScratch[i];
 				if (c.Validated)
 					DispatchFrameToClient(c, From, frameData);
+			}
 
+			broadcastScratch.Clear();
 			RecordOrder(frame, data, From);
 		}
 
@@ -1005,6 +1082,13 @@ namespace OpenRA.Server
 			// Make sure we don't accidentally forward on orders from clients who we have just dropped
 			if (!Conns.Contains(conn))
 				return;
+
+			if (frame < 0 || frame > int.MaxValue - OrderLatency)
+			{
+				Log.Write("server", $"Dropping client {conn.PlayerIndex} for sending out-of-range order frame {frame}.");
+				DropClient(conn);
+				return;
+			}
 
 			if (frame != 0 && State != ServerState.GameStarted)
 			{
@@ -1044,20 +1128,26 @@ namespace OpenRA.Server
 
 		void InterpretServerOrders(Connection conn, byte[] data)
 		{
-			var ms = new MemoryStream(data);
-			var br = new BinaryReader(ms);
+			using var ms = new MemoryStream(data);
+			using var br = new BinaryReader(ms);
 
 			try
 			{
 				while (ms.Position < ms.Length)
 				{
 					var o = Order.Deserialize(null, br);
-					if (o != null)
-						InterpretServerOrder(conn, o);
+					if (o == null)
+						break;
+
+					InterpretServerOrder(conn, o);
 				}
 			}
 			catch (EndOfStreamException) { }
 			catch (NotImplementedException) { }
+			catch (Exception e)
+			{
+				Log.Write("server", $"Failed to interpret server orders from client {conn.PlayerIndex}: {e.Message}");
+			}
 		}
 
 		public void SendOrderTo(Connection conn, string order, string data)
@@ -1089,6 +1179,35 @@ namespace OpenRA.Server
 		void WriteLineWithTimeStamp(string line)
 		{
 			Console.WriteLine($"[{DateTime.Now.ToString(Settings.TimestampFormat, CultureInfo.CurrentCulture)}] {line}");
+		}
+
+		static bool TryResolveSafeSavePath(string baseSavePath, string rawFilename, out string sanitizedFilename, out string resolvedPath)
+		{
+			sanitizedFilename = null;
+			resolvedPath = null;
+			if (string.IsNullOrWhiteSpace(rawFilename))
+				return false;
+
+			var filename = rawFilename;
+			var invalidChars = Path.GetInvalidFileNameChars();
+			int invalidIndex;
+			while ((invalidIndex = filename.IndexOfAny(invalidChars)) != -1)
+				filename = filename.Remove(invalidIndex, 1);
+
+			filename = filename.Trim();
+			if (string.IsNullOrEmpty(filename) || filename == "." || filename == ".." ||
+				filename.Contains(Path.DirectorySeparatorChar) || filename.Contains(Path.AltDirectorySeparatorChar))
+				return false;
+
+			var fullBase = Path.GetFullPath(baseSavePath);
+			var basePrefix = fullBase.EndsWith(Path.DirectorySeparatorChar) ? fullBase : fullBase + Path.DirectorySeparatorChar;
+			var fullTarget = Path.GetFullPath(Path.Combine(fullBase, filename));
+			if (!fullTarget.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase))
+				return false;
+
+			sanitizedFilename = filename;
+			resolvedPath = fullTarget;
+			return true;
 		}
 
 		void InterpretServerOrder(Connection conn, Order o)
@@ -1136,60 +1255,51 @@ namespace OpenRA.Server
 
 					case "GameSaveTraitData":
 					{
-						if (GameSave != null)
-						{
-							var data = MiniYaml.FromString(o.TargetString, o.OrderString).First();
-							GameSave.AddTraitData(OpenRA.Exts.ParseInt32Invariant(data.Key), data.Value);
-						}
+						if (GameSave == null || IsMultiplayer || GetClient(conn)?.IsAdmin != true || string.IsNullOrEmpty(o.TargetString))
+							break;
+
+						var data = MiniYaml.FromString(o.TargetString, o.OrderString).FirstOrDefault();
+						if (data != null && OpenRA.Exts.TryParseInt32Invariant(data.Key, out var traitIndex))
+							GameSave.AddTraitData(traitIndex, data.Value);
 
 						break;
 					}
 
 					case "CreateGameSave":
 					{
-						if (GameSave != null)
-						{
-							// Sanitize potentially malicious input
-							var filename = o.TargetString;
-							var invalidIndex = -1;
-							var invalidChars = Path.GetInvalidFileNameChars();
-							while ((invalidIndex = filename.IndexOfAny(invalidChars)) != -1)
-								filename = filename.Remove(invalidIndex, 1);
+						if (GameSave == null || IsMultiplayer || GetClient(conn)?.IsAdmin != true)
+							break;
 
-							var baseSavePath = Path.Combine(
-								Platform.SupportDir,
-								"Saves",
-								ModData.Manifest.Id,
-								ModData.Manifest.Metadata.Version);
+						var baseSavePath = Path.Combine(
+							Platform.SupportDir,
+							"Saves",
+							ModData.Manifest.Id,
+							ModData.Manifest.Metadata.Version);
 
-							if (!Directory.Exists(baseSavePath))
-								Directory.CreateDirectory(baseSavePath);
+						if (!TryResolveSafeSavePath(baseSavePath, o.TargetString, out var filename, out var savePath))
+							break;
 
-							GameSave.Save(Path.Combine(baseSavePath, filename));
-							DispatchServerOrdersToClients(Order.FromTargetString("GameSaved", filename, true, o.ExtraData));
-						}
+						if (!Directory.Exists(baseSavePath))
+							Directory.CreateDirectory(baseSavePath);
 
+						GameSave.Save(savePath);
+						DispatchServerOrdersToClients(Order.FromTargetString("GameSaved", filename, true, o.ExtraData));
 						break;
 					}
 
 					case "LoadGameSave":
 					{
-						if (Type == ServerType.Dedicated || State >= ServerState.GameStarted)
+						if (Type == ServerType.Dedicated || IsMultiplayer || State >= ServerState.GameStarted || GetClient(conn)?.IsAdmin != true)
 							break;
 
-						// Sanitize potentially malicious input
-						var filename = o.TargetString;
-						var invalidIndex = -1;
-						var invalidChars = Path.GetInvalidFileNameChars();
-						while ((invalidIndex = filename.IndexOfAny(invalidChars)) != -1)
-							filename = filename.Remove(invalidIndex, 1);
-
-						var savePath = Path.Combine(
+						var baseSavePath = Path.Combine(
 							Platform.SupportDir,
 							"Saves",
 							ModData.Manifest.Id,
-							ModData.Manifest.Metadata.Version,
-							filename);
+							ModData.Manifest.Metadata.Version);
+
+						if (!TryResolveSafeSavePath(baseSavePath, o.TargetString, out _, out var savePath))
+							break;
 
 						GameSave = new GameSave(savePath);
 						LobbyInfo.GlobalSettings = GameSave.GlobalSettings;
@@ -1201,17 +1311,17 @@ namespace OpenRA.Server
 						//  - Leftover humans become spectators
 
 						// Start by removing all bots and assigning all players as spectators
+						LobbyInfo.Clients.RemoveAll(c => c.Bot != null);
 						foreach (var c in LobbyInfo.Clients)
-						{
-							if (c.Bot != null)
-								LobbyInfo.Clients.Remove(c);
-							else
-								c.Slot = null;
-						}
+							c.Slot = null;
 
 						// Rebuild/remap the saved client state
 						// TODO: Multiplayer saves should leave all humans as spectators so they can manually pick slots
-						var adminClientIndex = LobbyInfo.Clients.First(c => c.IsAdmin).Index;
+						var adminClient = LobbyInfo.Clients.FirstOrDefault(c => c.IsAdmin);
+						if (adminClient == null)
+							break;
+
+						var adminClientIndex = adminClient.Index;
 						foreach (var kv in GameSave.SlotClients)
 						{
 							if (kv.Value.Bot != null)
@@ -1228,10 +1338,9 @@ namespace OpenRA.Server
 							}
 							else
 							{
-								// This will throw if the server doesn't have enough human clients to fill all player slots
-								// See TODO above - this isn't a problem in practice because MP saves won't use this
-								var client = LobbyInfo.Clients.First(c => c.Slot == null);
-								kv.Value.ApplyTo(client);
+								var client = LobbyInfo.Clients.FirstOrDefault(c => c.Slot == null);
+								if (client != null)
+									kv.Value.ApplyTo(client);
 							}
 						}
 
@@ -1243,10 +1352,10 @@ namespace OpenRA.Server
 
 					case "GenerateMap":
 					{
-						if (!GetClient(conn).IsAdmin || State >= ServerState.GameStarted)
+						if (GetClient(conn)?.IsAdmin != true || State >= ServerState.GameStarted)
 							break;
 
-						if (!LobbyInfo.GlobalSettings.EnableMapGeneration)
+						if (!LobbyInfo.GlobalSettings.EnableMapGeneration || string.IsNullOrEmpty(o.TargetString))
 							break;
 
 						try
@@ -1262,8 +1371,7 @@ namespace OpenRA.Server
 						}
 						catch (Exception e)
 						{
-							Console.WriteLine(e);
-							throw;
+							Log.Write("server", $"Failed to process GenerateMap order: {e}");
 						}
 
 						break;

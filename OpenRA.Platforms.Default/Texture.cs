@@ -138,6 +138,31 @@ namespace OpenRA.Platforms.Default
 			}
 		}
 
+		public void SetPackedSubData(byte[] packedColors, int xoffset, int yoffset, int width, int height)
+		{
+			VerifyThreadAffinity();
+			if (width <= 0 || height <= 0)
+				return;
+
+			if (xoffset < 0 || yoffset < 0 || xoffset + width > Size.Width || yoffset + height > Size.Height)
+				throw new ArgumentOutOfRangeException(nameof(xoffset), $"Sub-rectangle ({xoffset},{yoffset},{width},{height}) exceeds texture bounds {Size}.");
+
+			if (packedColors == null || packedColors.Length < 4L * width * height)
+				throw new ArgumentException("Packed texture sub-data buffer too small.", nameof(packedColors));
+
+			PrepareTexture();
+			unsafe
+			{
+				fixed (byte* ptr = &packedColors[0])
+				{
+					OpenGL.glTexSubImage2D(OpenGL.GL_TEXTURE_2D, 0, xoffset, yoffset, width, height,
+						OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, new IntPtr(ptr));
+				}
+			}
+
+			OpenGL.CheckGLError();
+		}
+
 		public void SetFloatData(float[] data, int width, int height)
 		{
 			VerifyThreadAffinity();

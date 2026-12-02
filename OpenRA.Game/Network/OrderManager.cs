@@ -115,7 +115,7 @@ namespace OpenRA.Network
 
 			foreach (var client in LobbyInfo.Clients)
 				if (!client.IsBot)
-					pendingOrders.Add(client.Index, new Queue<(int, OrderPacket)>());
+					pendingOrders.TryAdd(client.Index, new Queue<(int, OrderPacket)>());
 
 			// Generating sync reports is expensive, so only do it if we have
 			// other players to compare against if a desync did occur
@@ -206,7 +206,7 @@ namespace OpenRA.Network
 
 		public void ReceiveTickScale(float scale)
 		{
-			tickScale = scale;
+			tickScale = float.IsFinite(scale) ? scale.Clamp(0.5f, 2f) : 1f;
 		}
 
 		public void ReceiveImmediateOrders(int clientId, OrderPacket orders)
@@ -313,7 +313,8 @@ namespace OpenRA.Network
 			if (NetFrameNumber >= GameSaveLastSyncFrame)
 			{
 				var defeatState = 0UL;
-				for (var i = 0; i < World.Players.Length; i++)
+				var count = Math.Min(World.Players.Length, 64);
+				for (var i = 0; i < count; i++)
 					if (World.Players[i].WinState == WinState.Lost)
 						defeatState |= 1UL << i;
 
@@ -385,6 +386,6 @@ namespace OpenRA.Network
 
 		// The server may request clients to batch multiple frames worth of orders into a single packet
 		// to improve robustness against network jitter at the expense of input latency
-		bool IsNetFrame => LocalFrameNumber % LobbyInfo.GlobalSettings.NetFrameInterval == 0;
+		bool IsNetFrame => LocalFrameNumber % Math.Max(1, LobbyInfo.GlobalSettings.NetFrameInterval) == 0;
 	}
 }

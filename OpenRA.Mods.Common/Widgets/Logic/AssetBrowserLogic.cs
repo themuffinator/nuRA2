@@ -228,7 +228,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 				frameSlider.GetValue = () =>
 				{
-					if (isVideoLoaded)
+					if (isVideoLoaded && player?.Video != null)
 						return player.Video.CurrentFrameIndex;
 
 					if (currentSound != null)
@@ -248,13 +248,15 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 				frameText.GetText = () =>
 				{
-					if (isVideoLoaded)
+					if (isVideoLoaded && player?.Video != null)
 						return $"{player.Video.CurrentFrameIndex + 1} / {player.TotalFrames}";
 
 					if (currentSoundFormat != null)
 						return soundLength.Update(currentSoundFormat.LengthInSeconds);
 
-					return $"{currentFrame} / {currentSprites.Length - 1}";
+					return currentSprites != null && currentSprites.Length > 0
+						? $"{currentFrame} / {currentSprites.Length - 1}"
+						: "0 / 0";
 				};
 			}
 
@@ -319,7 +321,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				nextButton.OnClick = () =>
 				{
 					if (!isVideoLoaded)
-						nextButton.OnClick = SelectNextFrame;
+						SelectNextFrame();
 				};
 
 				nextButton.IsVisible = () => !isVideoLoaded && currentSoundFormat == null;

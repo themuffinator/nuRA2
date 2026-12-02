@@ -32,13 +32,14 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new BaseSpawnerChild(this); }
 	}
 
-	public class BaseSpawnerChild : INotifyCreated, INotifyKilled, INotifyOwnerChanged
+	public class BaseSpawnerChild : INotifyCreated, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged
 	{
 		protected AttackBase[] attackBases;
 
 		readonly BaseSpawnerChildInfo info;
 
 		BaseSpawnerParent spawnerParent = null;
+		bool notifiedParentLoss;
 
 		public Actor Parent { get; private set; }
 
@@ -59,12 +60,26 @@ namespace OpenRA.Mods.RA2.Traits
 			attackBases = self.TraitsImplementing<AttackBase>().ToArray();
 		}
 
-		void INotifyKilled.Killed(Actor self, AttackInfo e)
+		void NotifyParentLoss(Actor self)
 		{
+			if (notifiedParentLoss)
+				return;
+
+			notifiedParentLoss = true;
 			if (Parent == null || Parent.IsDead || Parent.Disposed)
 				return;
 
-			spawnerParent.OnChildKilled(Parent, self);
+			spawnerParent?.OnChildKilled(Parent, self);
+		}
+
+		void INotifyKilled.Killed(Actor self, AttackInfo e)
+		{
+			NotifyParentLoss(self);
+		}
+
+		void INotifyActorDisposing.Disposing(Actor self)
+		{
+			NotifyParentLoss(self);
 		}
 
 		public virtual void LinkParent(Actor self, Actor parent, BaseSpawnerParent spawnerParent)
@@ -83,6 +98,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (newTarget.Type == TargetType.Actor)
 				return lastTarget.Actor != newTarget.Actor;
+
+			if (newTarget.Type == TargetType.FrozenActor)
+				return lastTarget.FrozenActor != newTarget.FrozenActor;
 
 			return false;
 		}

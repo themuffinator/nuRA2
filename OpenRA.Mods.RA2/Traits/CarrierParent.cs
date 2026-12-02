@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -81,13 +80,25 @@ namespace OpenRA.Mods.RA2.Traits
 			for (var i = 0; i < burst; i++)
 				Replenish(self, ChildEntries);
 
-			if (!Info.NoRegeneration && SelectEntryToSpawn(childEntries) != null)
+			if (!Info.NoRegeneration && HasMissingEntry(childEntries))
 				respawnTicks = ComputeRespawnTicks();
+		}
+
+		int ApplyReloadModifiers(int baseTicks, int minTicks)
+		{
+			if (reloadModifiers == null || reloadModifiers.Length == 0)
+				return Math.Max(minTicks, baseTicks);
+
+			var mods = new int[reloadModifiers.Length];
+			for (var i = 0; i < reloadModifiers.Length; i++)
+				mods[i] = reloadModifiers[i].GetReloadModifier();
+
+			return Math.Max(minTicks, Util.ApplyPercentageModifiers(baseTicks, mods));
 		}
 
 		int ComputeRespawnTicks()
 		{
-			return Math.Max(1, Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier())));
+			return ApplyReloadModifiers(Info.RespawnTicks, 1);
 		}
 
 		public override BaseSpawnerChildEntry[] CreateChildEntries(BaseSpawnerParentInfo info)
@@ -247,7 +258,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			if (childEntry == null)
-				throw new InvalidOperationException("An actor that isn't my child entered me?");
+				return;
 
 			if (!childEntry.IsLaunched)
 				return;
@@ -255,13 +266,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (info.InstantRepair)
 			{
 				var health = child.TraitOrDefault<Health>();
-				if (health != null)
+				if (health != null && health.MaxHP > 0)
 					child.InflictDamage(child, new Damage(-health.MaxHP));
 			}
 
 			childEntry.IsLaunched = false;
 
-			childEntry.RearmTicks = Math.Max(0, Util.ApplyPercentageModifiers(info.RearmTicks, reloadModifiers.Select(rm => rm.GetReloadModifier())));
+			childEntry.RearmTicks = ApplyReloadModifiers(info.RearmTicks, 0);
 
 			if (!string.IsNullOrEmpty(info.LoadedCondition))
 				loadedTokens.Push(self.GrantCondition(info.LoadedCondition));
@@ -280,6 +291,9 @@ namespace OpenRA.Mods.RA2.Traits
 			if (launchCondition != Actor.InvalidConditionToken && --launchConditionTicks < 0)
 				launchCondition = self.RevokeCondition(launchCondition);
 
+			if (IsTraitDisabled)
+				return;
+
 			if (respawnTicks > 0)
 			{
 				respawnTicks--;
@@ -289,7 +303,7 @@ namespace OpenRA.Mods.RA2.Traits
 					Replenish(self, childEntries);
 
 					// If there's something left to spawn, restart the timer.
-					if (SelectEntryToSpawn(childEntries) != null)
+					if (HasMissingEntry(childEntries))
 						respawnTicks = ComputeRespawnTicks();
 				}
 			}

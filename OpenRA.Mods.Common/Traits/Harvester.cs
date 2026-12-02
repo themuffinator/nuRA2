@@ -123,9 +123,48 @@ namespace OpenRA.Mods.Common.Traits
 			base.Created(self);
 		}
 
-		public bool IsFull => storesResources.All(sr => sr.ContentsSum >= sr.Capacity);
-		public bool IsEmpty => storesResources.All(sr => sr.ContentsSum == 0);
-		public int Fullness => storesResources.Sum(sr => sr.ContentsSum * 100 / sr.Capacity) / storesResources.Length;
+		public bool IsFull
+		{
+			get
+			{
+				for (var i = 0; i < storesResources.Length; i++)
+					if (storesResources[i].ContentsSum < storesResources[i].Capacity)
+						return false;
+
+				return true;
+			}
+		}
+
+		public bool IsEmpty
+		{
+			get
+			{
+				for (var i = 0; i < storesResources.Length; i++)
+					if (storesResources[i].ContentsSum != 0)
+						return false;
+
+				return true;
+			}
+		}
+
+		public int Fullness
+		{
+			get
+			{
+				if (storesResources.Length == 0)
+					return 0;
+
+				var sum = 0;
+				for (var i = 0; i < storesResources.Length; i++)
+				{
+					var sr = storesResources[i];
+					if (sr.Capacity > 0)
+						sum += sr.ContentsSum * 100 / sr.Capacity;
+				}
+
+				return sum / storesResources.Length;
+			}
+		}
 
 		public override bool CanDock(BitSet<DockType> type, bool forceEnter = false)
 		{

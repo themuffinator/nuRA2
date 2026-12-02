@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
 namespace OpenRA.Mods.Cnc.FileFormats
@@ -20,7 +21,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 	public ref struct BinkBitReader
 	{
 		readonly ReadOnlySpan<byte> data;
-		readonly int totalBits;
+		readonly long totalBits;
 		int bytePos;
 		ulong bitBuf;
 		int bitCount;
@@ -28,16 +29,16 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		public BinkBitReader(ReadOnlySpan<byte> data)
 		{
 			this.data = data;
-			totalBits = data.Length * 8;
+			totalBits = data.Length * 8L;
 			bytePos = 0;
 			BitsRead = 0;
 			bitBuf = 0;
 			bitCount = 0;
 		}
 
-		public int BitsRead { get; private set; }
+		public long BitsRead { get; private set; }
 
-		public readonly int BitsLeft => totalBits - BitsRead;
+		public readonly long BitsLeft => totalBits - BitsRead;
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		void EnsureBits(int count)
@@ -46,10 +47,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			{
 				if (bytePos + 4 <= data.Length)
 				{
-					var word = (uint)(data[bytePos]
-						| (data[bytePos + 1] << 8)
-						| (data[bytePos + 2] << 16)
-						| (data[bytePos + 3] << 24));
+					var word = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(bytePos, 4));
 					bitBuf |= (ulong)word << bitCount;
 					bitCount += 32;
 					bytePos += 4;
@@ -149,7 +147,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void Align32()
 		{
-			var rem = (-BitsRead) & 31;
+			var rem = (int)((-BitsRead) & 31);
 			if (rem > 0)
 				SkipBits(rem);
 		}

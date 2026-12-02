@@ -140,6 +140,10 @@ namespace OpenRA.Graphics
 					"If you need to completely replace the texture data you should set data into the texture directly. " +
 					"If you need to make only small changes to the texture data consider creating a buffered sheet instead.");
 
+			region = Rectangle.Intersect(region, new Rectangle(0, 0, Size.Width, Size.Height));
+			if (region.Width <= 0 || region.Height <= 0)
+				return;
+
 			if (dirtyRegion == null)
 				dirtyRegion = region;
 			else
@@ -192,6 +196,8 @@ namespace OpenRA.Graphics
 		public void Dispose()
 		{
 			texture?.Dispose();
+			texture = null;
+			data = null;
 		}
 	}
 }

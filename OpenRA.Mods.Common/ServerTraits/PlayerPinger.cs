@@ -32,6 +32,7 @@ namespace OpenRA.Mods.Common.Server
 		const int PingInterval = 5000; // Ping every 5 seconds
 		const int ConnReportInterval = 20000; // Report every 20 seconds
 		const int ConnTimeout = 60000; // Drop unresponsive clients after 60 seconds
+		const int UnvalidatedTimeout = 15000; // Drop connections that never complete handshake within 15 seconds
 
 		long lastPing = 0;
 		long lastConnReport = 0;
@@ -43,6 +44,14 @@ namespace OpenRA.Mods.Common.Server
 			{
 				isInitialPing = false;
 				lastPing = Game.RunTime;
+
+				// Drop unvalidated connections that stall before completing handshake.
+				if (server.IsMultiplayer || server.Type == ServerType.Dedicated)
+				{
+					foreach (var c in server.Conns.ToList())
+						if (!c.Validated && c.TimeSinceLastResponse >= UnvalidatedTimeout)
+							server.DropClient(c);
+				}
 
 				// Ignore client timeout in singleplayer games to make debugging easier
 				var nonBotClientCount = 0;

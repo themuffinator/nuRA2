@@ -73,6 +73,39 @@ namespace OpenRA
 			traits.TrimExcess();
 		}
 
+		static readonly System.Reflection.FieldInfo InstanceNameField =
+			typeof(TraitInfo).GetField(nameof(Traits.TraitInfo.InstanceName));
+
+		static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (Type[] Requires, Type[] NotBefore)> TraitDependencyCache = new();
+
+		static (Type[] Requires, Type[] NotBefore) GetTraitDependencies(Type traitType)
+		{
+			return TraitDependencyCache.GetOrAdd(traitType, static t =>
+			{
+				List<Type> requires = null;
+				List<Type> notBefore = null;
+				foreach (var iface in t.GetInterfaces())
+				{
+					if (!iface.IsGenericType)
+						continue;
+
+					var def = iface.GetGenericTypeDefinition();
+					if (def == typeof(Requires<>))
+					{
+						requires ??= [];
+						requires.Add(iface.GetGenericArguments()[0]);
+					}
+					else if (def == typeof(NotBefore<>))
+					{
+						notBefore ??= [];
+						notBefore.Add(iface.GetGenericArguments()[0]);
+					}
+				}
+
+				return (requires?.ToArray() ?? [], notBefore?.ToArray() ?? []);
+			});
+		}
+
 		static TraitInfo LoadTraitInfo(ObjectCreator creator, string traitName, MiniYaml my)
 		{
 			if (!string.IsNullOrEmpty(my.Value))
@@ -80,15 +113,16 @@ namespace OpenRA
 
 			// HACK: The linter does not want to crash when a trait doesn't exist but only print an error instead
 			// ObjectCreator will only return null to signal us to abort here if the linter is running
-			var traitInstance = traitName.Split(TraitInstanceSeparator);
-			var info = creator.CreateObject<TraitInfo>(traitInstance[0] + "Info");
+			var sepIndex = traitName.IndexOf(TraitInstanceSeparator);
+			var traitTypeName = sepIndex >= 0 ? traitName[..sepIndex] : traitName;
+			var info = creator.CreateObject<TraitInfo>(traitTypeName + "Info");
 			if (info == null)
 				return null;
 
 			try
 			{
-				if (traitInstance.Length > 1)
-					info.GetType().GetField(nameof(info.InstanceName)).SetValue(info, traitInstance[1]);
+				if (sepIndex >= 0)
+					InstanceNameField.SetValue(info, traitName[(sepIndex + 1)..]);
 
 				FieldLoader.Load(info, my);
 			}
@@ -101,45 +135,131 @@ namespace OpenRA
 			return info;
 		}
 
+		readonly struct TraitConstructNode(TraitInfo trait, Type type, Type[] dependencies, Type[] optionalDependencies)
+		{
+			public readonly TraitInfo Trait = trait;
+			public readonly Type Type = type;
+			public readonly Type[] Dependencies = dependencies;
+			public readonly Type[] OptionalDependencies = optionalDependencies;
+		}
+
 		public IEnumerable<TraitInfo> TraitsInConstructOrder()
 		{
 			if (constructOrderCache != null)
 				return constructOrderCache;
 
-			var source = traits.WithInterface<TraitInfo>().Select(i => new
-			{
-				Trait = i,
-				Type = i.GetType(),
-				Dependencies = PrerequisitesOf(i).ToList(),
-				OptionalDependencies = OptionalPrerequisitesOf(i).ToList()
-			}).ToList();
+			var traitCollection = traits.WithInterface<TraitInfo>();
+			var source = new List<TraitConstructNode>(traitCollection.Count);
+			var resolved = new List<TraitConstructNode>(traitCollection.Count);
+			var unresolved = new List<TraitConstructNode>();
 
-			var resolved = source.Where(s => s.Dependencies.Count == 0 && s.OptionalDependencies.Count == 0).ToList();
-			var unresolved = source.ToHashSet();
-			unresolved.ExceptWith(resolved);
+			foreach (var t in traitCollection)
+			{
+				var type = t.GetType();
+				var (deps, optDeps) = GetTraitDependencies(type);
+				var node = new TraitConstructNode(t, type, deps, optDeps);
+				source.Add(node);
+				if (deps.Length == 0 && optDeps.Length == 0)
+					resolved.Add(node);
+				else
+					unresolved.Add(node);
+			}
 
 			static bool AreResolvable(Type a, Type b) => a.IsAssignableFrom(b);
 
-			// This query detects which unresolved traits can be immediately resolved as all their direct dependencies are met.
-			var more = unresolved.Where(u =>
-				u.Dependencies.All(d => // To be resolvable, all dependencies must be satisfied according to the following conditions:
-					resolved.Exists(r => AreResolvable(d, r.Type)) && // There must exist a resolved trait that meets the dependency.
-					!unresolved.Any(u1 => AreResolvable(d, u1.Type))) && // All matching traits that meet this dependency must be resolved first.
-				u.OptionalDependencies.All(d => // To be resolvable, all optional dependencies must be satisfied according to the following condition:
-					!unresolved.Any(u1 => AreResolvable(d, u1.Type)))); // All matching traits that meet this optional dependencies must be resolved first.
-
-			// Continue resolving traits as long as possible.
-			// Each time we resolve some traits, this means dependencies for other traits may then be possible to satisfy in the next pass.
-#pragma warning disable CA1851 // Possible multiple enumerations of 'IEnumerable' collection
-			var readyToResolve = more.ToList();
-			while (readyToResolve.Count != 0)
+			if (unresolved.Count != 0)
 			{
-				resolved.AddRange(readyToResolve);
-				unresolved.ExceptWith(readyToResolve);
-				readyToResolve.Clear();
-				readyToResolve.AddRange(more);
+				var readyToResolve = new List<TraitConstructNode>(unresolved.Count);
+				while (unresolved.Count != 0)
+				{
+					readyToResolve.Clear();
+					for (var i = 0; i < unresolved.Count; i++)
+					{
+						var u = unresolved[i];
+						var canResolve = true;
+
+						for (var dIdx = 0; dIdx < u.Dependencies.Length; dIdx++)
+						{
+							var d = u.Dependencies[dIdx];
+							var hasResolved = false;
+							for (var rIdx = 0; rIdx < resolved.Count; rIdx++)
+							{
+								if (AreResolvable(d, resolved[rIdx].Type))
+								{
+									hasResolved = true;
+									break;
+								}
+							}
+
+							if (!hasResolved)
+							{
+								canResolve = false;
+								break;
+							}
+
+							for (var uIdx = 0; uIdx < unresolved.Count; uIdx++)
+							{
+								if (AreResolvable(d, unresolved[uIdx].Type))
+								{
+									canResolve = false;
+									break;
+								}
+							}
+
+							if (!canResolve)
+								break;
+						}
+
+						if (!canResolve)
+							continue;
+
+						for (var dIdx = 0; dIdx < u.OptionalDependencies.Length; dIdx++)
+						{
+							var d = u.OptionalDependencies[dIdx];
+							for (var uIdx = 0; uIdx < unresolved.Count; uIdx++)
+							{
+								if (AreResolvable(d, unresolved[uIdx].Type))
+								{
+									canResolve = false;
+									break;
+								}
+							}
+
+							if (!canResolve)
+								break;
+						}
+
+						if (canResolve)
+							readyToResolve.Add(u);
+					}
+
+					if (readyToResolve.Count == 0)
+						break;
+
+					for (var i = 0; i < readyToResolve.Count; i++)
+						resolved.Add(readyToResolve[i]);
+
+					var writeIdx = 0;
+					for (var i = 0; i < unresolved.Count; i++)
+					{
+						var item = unresolved[i];
+						var wasResolved = false;
+						for (var j = 0; j < readyToResolve.Count; j++)
+						{
+							if (ReferenceEquals(readyToResolve[j].Trait, item.Trait))
+							{
+								wasResolved = true;
+								break;
+							}
+						}
+
+						if (!wasResolved)
+							unresolved[writeIdx++] = item;
+					}
+
+					unresolved.RemoveRange(writeIdx, unresolved.Count - writeIdx);
+				}
 			}
-#pragma warning restore CA1851
 
 			if (unresolved.Count != 0)
 			{
@@ -162,26 +282,22 @@ namespace OpenRA
 				throw new YamlException(exceptionString);
 			}
 
-			constructOrderCache = resolved.Select(r => r.Trait).ToArray();
+			var result = new TraitInfo[resolved.Count];
+			for (var i = 0; i < resolved.Count; i++)
+				result[i] = resolved[i].Trait;
+
+			constructOrderCache = result;
 			return constructOrderCache;
 		}
 
 		public static IEnumerable<Type> PrerequisitesOf(TraitInfo info)
 		{
-			return info
-				.GetType()
-				.GetInterfaces()
-				.Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Requires<>))
-				.Select(t => t.GetGenericArguments()[0]);
+			return GetTraitDependencies(info.GetType()).Requires;
 		}
 
 		public static IEnumerable<Type> OptionalPrerequisitesOf(TraitInfo info)
 		{
-			return info
-				.GetType()
-				.GetInterfaces()
-				.Where(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(NotBefore<>))
-				.Select(t => t.GetGenericArguments()[0]);
+			return GetTraitDependencies(info.GetType()).NotBefore;
 		}
 
 		public bool HasTraitInfo<T>() where T : ITraitInfoInterface { return traits.Contains<T>(); }

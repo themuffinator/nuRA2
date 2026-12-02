@@ -16,5 +16,6 @@ namespace OpenRA.Platforms.Default
 		uint ID { get; }
 		bool IsDisposed { get; }
 		void SetEmpty(int width, int height);
+		void SetPackedSubData(byte[] packedColors, int xoffset, int yoffset, int width, int height);
 	}
 }

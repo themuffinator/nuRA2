@@ -41,7 +41,9 @@ namespace OpenRA.Mods.Common.Scripting
 			if (!Self.World.Map.Rules.Actors.TryGetValue(actorType, out var actorInfo))
 				throw new LuaException($"Unknown actor type '{actorType}'");
 
-			var bi = actorInfo.TraitInfo<BuildableInfo>();
+			var bi = actorInfo.TraitInfoOrDefault<BuildableInfo>();
+			if (bi == null)
+				throw new LuaException($"Actor of type '{actorType}' cannot be produced.");
 			Self.QueueActivity(new WaitFor(() =>
 			{
 				// Go through all available traits and see which one successfully produces
@@ -135,6 +137,9 @@ namespace OpenRA.Mods.Common.Scripting
 			"only contain alive actors.")]
 		public bool Build(string[] actorTypes, [ScriptEmmyTypeOverride("fun(actors: actor[])")] LuaFunction actionFunc = null)
 		{
+			if (actorTypes == null || actorTypes.Length == 0)
+				return false;
+
 			if (triggers.HasAnyCallbacksFor(Trigger.OnProduction))
 				return false;
 
@@ -151,27 +156,33 @@ namespace OpenRA.Mods.Common.Scripting
 				var squad = new List<Actor>();
 				var func = actionFunc.CopyReference() as LuaFunction;
 
-				Action<Actor, Actor> productionHandler = (a, b) => { };
-				productionHandler = (factory, unit) =>
+				void ProductionHandler(Actor factory, Actor unit)
 				{
 					if (player != factory.Owner)
 					{
-						triggers.OnProducedInternal -= productionHandler;
+						triggers.OnProducedInternal -= ProductionHandler;
+						func?.Dispose();
 						return;
 					}
 
 					squad.Add(unit);
 					if (squad.Count >= squadSize)
 					{
-						using (func)
-						using (var luaSquad = squad.Where(u => !u.IsDead).ToArray().ToLuaValue(Context))
-							func.Call(luaSquad).Dispose();
-
-						triggers.OnProducedInternal -= productionHandler;
+						triggers.OnProducedInternal -= ProductionHandler;
+						try
+						{
+							using (func)
+							using (var luaSquad = squad.Where(u => !u.IsDead).ToArray().ToLuaValue(Context))
+								func?.Call(luaSquad).Dispose();
+						}
+						catch (Exception e)
+						{
+							Context.FatalError(e);
+						}
 					}
-				};
+				}
 
-				triggers.OnProducedInternal += productionHandler;
+				triggers.OnProducedInternal += ProductionHandler;
 			}
 
 			foreach (var actorType in actorTypes)
@@ -192,13 +203,14 @@ namespace OpenRA.Mods.Common.Scripting
 
 		BuildableInfo GetBuildableInfo(string actorType)
 		{
-			var ri = Self.World.Map.Rules.Actors[actorType];
-			var bi = ri.TraitInfoOrDefault<BuildableInfo>();
+			if (!Self.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
+				throw new LuaException($"Unknown actor type '{actorType}'");
 
+			var bi = ri.TraitInfoOrDefault<BuildableInfo>();
 			if (bi == null)
 				throw new LuaException($"Actor of type {actorType} cannot be produced");
-			else
-				return bi;
+
+			return bi;
 		}
 	}
 
@@ -257,6 +269,9 @@ namespace OpenRA.Mods.Common.Scripting
 			"during the first tick.")]
 		public bool Build(string[] actorTypes, [ScriptEmmyTypeOverride("fun(actors: actor[])")] LuaFunction actionFunc = null)
 		{
+			if (actorTypes == null || actorTypes.Length == 0)
+				return false;
+
 			var typeToQueueMap = new Dictionary<string, ClassicProductionQueue>();
 			foreach (var actorType in actorTypes.Distinct())
 			{
@@ -287,12 +302,19 @@ namespace OpenRA.Mods.Common.Scripting
 					squad.Add(unit);
 					if (squad.Count >= squadSize)
 					{
-						using (func)
-						using (var luaSquad = squad.Where(u => !u.IsDead).ToArray().ToLuaValue(Context))
-							func.Call(luaSquad).Dispose();
-
 						foreach (var q in queueTypes)
 							productionHandlers.Remove(q);
+
+						try
+						{
+							using (func)
+							using (var luaSquad = squad.Where(u => !u.IsDead).ToArray().ToLuaValue(Context))
+								func?.Call(luaSquad).Dispose();
+						}
+						catch (Exception e)
+						{
+							Context.FatalError(e);
+						}
 					}
 				}
 
@@ -322,13 +344,14 @@ namespace OpenRA.Mods.Common.Scripting
 
 		BuildableInfo GetBuildableInfo(string actorType)
 		{
-			var ri = Player.World.Map.Rules.Actors[actorType];
-			var bi = ri.TraitInfoOrDefault<BuildableInfo>();
+			if (!Player.World.Map.Rules.Actors.TryGetValue(actorType, out var ri))
+				throw new LuaException($"Unknown actor type '{actorType}'");
 
+			var bi = ri.TraitInfoOrDefault<BuildableInfo>();
 			if (bi == null)
 				throw new LuaException($"Actor of type {actorType} cannot be produced");
-			else
-				return bi;
+
+			return bi;
 		}
 	}
 }

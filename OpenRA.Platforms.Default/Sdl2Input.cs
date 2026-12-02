@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Runtime.InteropServices;
 using System.Text;
 using SDL2;
 
@@ -42,19 +41,23 @@ namespace OpenRA.Platforms.Default
 
 		static int2 EventPosition(Sdl2PlatformWindow device, int x, int y)
 		{
+			var effectiveScale = device.EffectiveWindowScale;
+			if (effectiveScale <= 0f || !float.IsFinite(effectiveScale))
+				return new int2(x, y);
+
 			// On Windows and Linux (X11) events are given in surface coordinates
 			// These must be scaled to our effective window coordinates
 			// Round fractional components up to avoid rounding small deltas to 0
 			if (Platform.CurrentPlatform != PlatformType.OSX && device.EffectiveWindowSize != device.SurfaceSize)
 			{
-				var s = 1 / device.EffectiveWindowScale;
+				var s = 1f / effectiveScale;
 				return new int2((int)(Math.Sign(x) / 2f + x * s), (int)(Math.Sign(y) / 2f + y * s));
 			}
 
 			// On macOS we must still account for the user-requested scale modifier
-			if (Platform.CurrentPlatform == PlatformType.OSX && device.EffectiveWindowScale != device.NativeWindowScale)
+			if (Platform.CurrentPlatform == PlatformType.OSX && effectiveScale != device.NativeWindowScale)
 			{
-				var s = device.NativeWindowScale / device.EffectiveWindowScale;
+				var s = device.NativeWindowScale / effectiveScale;
 				return new int2((int)(Math.Sign(x) / 2f + x * s), (int)(Math.Sign(y) / 2f + y * s));
 			}
 
@@ -97,6 +100,7 @@ namespace OpenRA.Platforms.Default
 						{
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_LOST:
 								device.HasInputFocus = false;
+								lastButtonBits = MouseButton.None;
 								break;
 
 							case SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_GAINED:
@@ -218,45 +222,56 @@ namespace OpenRA.Platforms.Default
 
 					case SDL.SDL_EventType.SDL_MOUSEWHEEL:
 					{
+						FlushPendingMotion();
 						SDL.SDL_GetMouseState(out var x, out var y);
 
 						var pos = EventPosition(device, x, y);
-						inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Scroll, MouseButton.None, pos, new int2(0, e.wheel.y), mods, 0));
+						var wheelY = e.wheel.direction == (uint)SDL.SDL_MouseWheelDirection.SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+						inputHandler.OnMouseInput(new MouseInput(MouseInputEvent.Scroll, MouseButton.None, pos, new int2(0, wheelY), mods, 0));
 
 						break;
 					}
 
 					case SDL.SDL_EventType.SDL_TEXTINPUT:
 					{
-						var rawBytes = new byte[SDL.SDL_TEXTINPUTEVENT_TEXT_SIZE];
-						unsafe { Marshal.Copy((IntPtr)e.text.text, rawBytes, 0, SDL.SDL_TEXTINPUTEVENT_TEXT_SIZE); }
-						inputHandler.OnTextInput(Encoding.UTF8.GetString(rawBytes, 0, rawBytes.IndexOf((byte)0)));
+						ReadOnlySpan<byte> rawSpan;
+						unsafe
+						{
+							rawSpan = new ReadOnlySpan<byte>(e.text.text, SDL.SDL_TEXTINPUTEVENT_TEXT_SIZE);
+						}
+
+						var nullIndex = rawSpan.IndexOf((byte)0);
+						var textSpan = nullIndex >= 0 ? rawSpan[..nullIndex] : rawSpan;
+						if (textSpan.Length > 0)
+							inputHandler.OnTextInput(Encoding.UTF8.GetString(textSpan));
 						break;
 					}
 
 					case SDL.SDL_EventType.SDL_KEYDOWN:
 					case SDL.SDL_EventType.SDL_KEYUP:
 					{
+						var eventMods = MakeModifiers((int)e.key.keysym.mod);
+						mods = eventMods;
 						var keyCode = (Keycode)e.key.keysym.sym;
 						var type = e.type == SDL.SDL_EventType.SDL_KEYDOWN ?
 							KeyInputEvent.Down : KeyInputEvent.Up;
 
 						var tapCount = e.type == SDL.SDL_EventType.SDL_KEYDOWN ?
-							MultiTapDetection.DetectFromKeyboard(keyCode, mods) :
-							MultiTapDetection.InfoFromKeyboard(keyCode, mods);
+							MultiTapDetection.DetectFromKeyboard(keyCode, eventMods) :
+							MultiTapDetection.InfoFromKeyboard(keyCode, eventMods);
 
 						var keyEvent = new KeyInput
 						{
 							Event = type,
 							Key = keyCode,
-							Modifiers = mods,
+							Modifiers = eventMods,
 							UnicodeChar = (char)e.key.keysym.sym,
 							MultiTapCount = tapCount,
 							IsRepeat = e.key.repeat != 0
 						};
 
 						// Special case workaround for windows users
-						if (e.key.keysym.sym == SDL.SDL_Keycode.SDLK_F4 && mods.HasModifier(Modifiers.Alt) &&
+						if (e.key.keysym.sym == SDL.SDL_Keycode.SDLK_F4 && eventMods.HasModifier(Modifiers.Alt) &&
 							Platform.CurrentPlatform == PlatformType.Windows)
 							Game.Exit();
 						else

@@ -118,7 +118,16 @@ namespace OpenRA.Mods.Common.Traits
 				var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
 				if (unitBuilder != null && Info.McvTypes.Count > 0 && ShouldBuildMCV(bot, unitBuilder))
 				{
-					var mcvType = Info.McvTypes.Random(world.LocalRandom);
+					var buildableMcvs = AIUtils.FindQueuesByCategory(player)
+						.SelectMany(g => g)
+						.SelectMany(q => q.BuildableItems())
+						.Where(a => Info.McvTypes.Contains(a.Name))
+						.Select(a => a.Name)
+						.Distinct()
+						.ToList();
+					var mcvType = buildableMcvs.Count > 0
+						? buildableMcvs.Random(world.LocalRandom)
+						: Info.McvTypes.Random(world.LocalRandom);
 					if (unitBuilder.RequestedProductionCount(bot, mcvType) == 0)
 						unitBuilder.RequestUnitProduction(bot, mcvType);
 				}
@@ -157,7 +166,10 @@ namespace OpenRA.Mods.Common.Traits
 					Info.RestrictMCVDeploymentFallbackToBase &&
 					AIUtils.CountActorByCommonName(constructionYards) > 0;
 
-				var transformsInfo = mcv.Info.TraitInfo<TransformsInfo>();
+				var transformsInfo = mcv.Info.TraitInfoOrDefault<TransformsInfo>();
+				if (transformsInfo == null)
+					return;
+
 				var desiredLocation = ChooseMcvDeployLocation(transformsInfo.IntoActor, transformsInfo.Offset, restrictToBase);
 				if (desiredLocation == null)
 					return;
@@ -179,7 +191,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		CPos? ChooseMcvDeployLocation(string actorType, CVec offset, bool distanceToBaseIsImportant)
 		{
-			var actorInfo = world.Map.Rules.Actors[actorType];
+			if (!world.Map.Rules.Actors.TryGetValue(actorType, out var actorInfo))
+				return null;
+
 			var bi = actorInfo.TraitInfoOrDefault<BuildingInfo>();
 			if (bi == null)
 				return null;

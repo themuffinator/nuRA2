@@ -17,10 +17,34 @@ namespace OpenRA.Mods.Common.Pathfinder
 {
 	sealed class CellInfoLayerPool
 	{
-		const int MaxPoolSize = 4;
+		const int MaxPoolSize = 12;
 		readonly Lock poolLock = new();
-		readonly Stack<CellLayer<CellInfo>> pool = new(MaxPoolSize);
+		readonly Stack<StampedLayer> pool = new(MaxPoolSize);
 		readonly Map map;
+
+		public readonly struct StampedCellInfo
+		{
+			public readonly uint Generation;
+			public readonly CellInfo Info;
+
+			public StampedCellInfo(uint generation, CellInfo info)
+			{
+				Generation = generation;
+				Info = info;
+			}
+		}
+
+		public sealed class StampedLayer
+		{
+			public readonly CellLayer<StampedCellInfo> Data;
+			public uint Generation;
+
+			public StampedLayer(Map map)
+			{
+				Data = new CellLayer<StampedCellInfo>(map);
+				Generation = 0;
+			}
+		}
 
 		public CellInfoLayerPool(Map map)
 		{
@@ -32,25 +56,28 @@ namespace OpenRA.Mods.Common.Pathfinder
 			return new PooledCellInfoLayer(this);
 		}
 
-		CellLayer<CellInfo> GetLayer()
+		StampedLayer GetLayer()
 		{
-			CellLayer<CellInfo> layer = null;
+			StampedLayer layer = null;
 			lock (poolLock)
 				if (pool.Count > 0)
 					layer = pool.Pop();
 
-			// As the default value of CellInfo represents an Unvisited location,
-			// we don't need to initialize the values in the layer,
-			// we can just clear them to the defaults.
-			if (layer == null)
-				layer = new CellLayer<CellInfo>(map);
-			else
-				layer.Clear();
+			layer ??= new StampedLayer(map);
+
+			// Increment generation to logically reset all cells in O(1) without zeroing the whole layer.
+			// Only clear if the 32-bit generation counter wraps around back to 0.
+			layer.Generation++;
+			if (layer.Generation == 0)
+			{
+				layer.Data.Clear();
+				layer.Generation = 1;
+			}
 
 			return layer;
 		}
 
-		void ReturnLayer(CellLayer<CellInfo> layer)
+		void ReturnLayer(StampedLayer layer)
 		{
 			lock (poolLock)
 				if (pool.Count < MaxPoolSize)
@@ -60,14 +87,14 @@ namespace OpenRA.Mods.Common.Pathfinder
 		public sealed class PooledCellInfoLayer : IDisposable
 		{
 			CellInfoLayerPool layerPool;
-			List<CellLayer<CellInfo>> layers = [];
+			List<StampedLayer> layers = [];
 
 			public PooledCellInfoLayer(CellInfoLayerPool layerPool)
 			{
 				this.layerPool = layerPool;
 			}
 
-			public CellLayer<CellInfo> GetLayer()
+			public StampedLayer GetLayer()
 			{
 				var layer = layerPool.GetLayer();
 				layers.Add(layer);

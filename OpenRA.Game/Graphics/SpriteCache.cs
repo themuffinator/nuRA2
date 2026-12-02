@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using OpenRA.FileSystem;
 
 namespace OpenRA.Graphics
@@ -59,19 +60,61 @@ namespace OpenRA.Graphics
 			return token;
 		}
 
+		static ISpriteFrame[] ParseFrames(Stream stream, string filename, ISpriteLoader[] loaders)
+		{
+			var startPos = stream.CanSeek ? stream.Position : 0;
+
+			// Try loaders matching the file extension hint first to avoid redundant magic checks on common assets.
+			var ext = Path.GetExtension(filename);
+			var preferredIndex = -1;
+			if (!string.IsNullOrEmpty(ext))
+			{
+				for (var i = 0; i < loaders.Length; i++)
+				{
+					var typeName = loaders[i].GetType().Name;
+					if ((ext.Equals(".shp", StringComparison.OrdinalIgnoreCase) && typeName.StartsWith("Shp", StringComparison.Ordinal)) ||
+						(ext.Equals(".png", StringComparison.OrdinalIgnoreCase) && typeName.StartsWith("Png", StringComparison.Ordinal)) ||
+						((ext.Equals(".tem", StringComparison.OrdinalIgnoreCase) || ext.Equals(".sno", StringComparison.OrdinalIgnoreCase) ||
+							ext.Equals(".urb", StringComparison.OrdinalIgnoreCase) || ext.Equals(".des", StringComparison.OrdinalIgnoreCase) ||
+							ext.Equals(".lun", StringComparison.OrdinalIgnoreCase) || ext.Equals(".ubn", StringComparison.OrdinalIgnoreCase)) &&
+							typeName.StartsWith("Tmp", StringComparison.Ordinal)))
+					{
+						preferredIndex = i;
+						break;
+					}
+				}
+			}
+
+			if (preferredIndex >= 0)
+			{
+				if (stream.CanSeek)
+					stream.Position = startPos;
+				if (loaders[preferredIndex].TryParseSprite(stream, filename, out var frames, out _))
+					return frames;
+			}
+
+			for (var i = 0; i < loaders.Length; i++)
+			{
+				if (i == preferredIndex)
+					continue;
+
+				if (stream.CanSeek)
+					stream.Position = startPos;
+
+				if (loaders[i].TryParseSprite(stream, filename, out var frames, out _))
+					return frames;
+			}
+
+			return null;
+		}
+
 		static ISpriteFrame[] GetFrames(IReadOnlyFileSystem fileSystem, string filename, ISpriteLoader[] loaders)
 		{
 			if (!fileSystem.TryOpen(filename, out var stream))
 				return null;
 
 			using (stream)
-			{
-				foreach (var loader in loaders)
-					if (loader.TryParseSprite(stream, filename, out var frames, out _))
-						return frames;
-
-				return null;
-			}
+				return ParseFrames(stream, filename, loaders);
 		}
 
 		public ISpriteFrame[] LoadFramesUncached(string filename)
@@ -81,46 +124,112 @@ namespace OpenRA.Graphics
 
 		public void LoadReservations(ModData modData)
 		{
-			var pendingResolve = new List<(
-				string Filename,
-				int FrameIndex,
-				bool Premultiplied,
-				AdjustFrame AdjustFrame,
-				ISpriteFrame Frame,
-				Sprite[] SpritesForToken)>();
+			var fileCount = reservationsByFilename.Count;
+			var filenames = new string[fileCount];
+			var tokenLists = new List<int>[fileCount];
+			var rawFiles = new byte[fileCount][];
+
+			// Phase 1: Read raw file bytes sequentially from fileSystem (MIX archives share an underlying FileStream).
+			var fileIdx = 0;
 			foreach (var (filename, tokens) in reservationsByFilename)
 			{
-				modData.LoadScreen?.Display();
-				var loadedFrames = GetFrames(fileSystem, filename, loaders);
+				if ((fileIdx & 63) == 0)
+					modData.LoadScreen?.Display();
+
+				filenames[fileIdx] = filename;
+				tokenLists[fileIdx] = tokens;
+				if (fileSystem.TryOpen(filename, out var stream))
+				{
+					using (stream)
+						rawFiles[fileIdx] = stream.ReadAllBytes();
+				}
+
+				fileIdx++;
+			}
+
+			// Phase 2: Decompress and decode sprite frames in parallel across CPU cores.
+			var decodedFiles = new ISpriteFrame[fileCount][];
+			if (fileCount > 1)
+			{
+				Parallel.For(0, fileCount, i =>
+				{
+					var bytes = rawFiles[i];
+					if (bytes == null)
+						return;
+
+					using var ms = new MemoryStream(bytes, writable: false);
+					decodedFiles[i] = ParseFrames(ms, filenames[i], loaders);
+					rawFiles[i] = null;
+				});
+			}
+			else if (fileCount == 1 && rawFiles[0] != null)
+			{
+				using var ms = new MemoryStream(rawFiles[0], writable: false);
+				decodedFiles[0] = ParseFrames(ms, filenames[0], loaders);
+				rawFiles[0] = null;
+			}
+
+			modData.LoadScreen?.Display();
+
+			// Phase 3: Deduplicate sprite frames before sorting by height for sheet packing.
+			var uniqueEntries = new List<(ISpriteFrame Frame, bool Premultiplied, List<(Sprite[] Target, int FrameIndex)> Consumers)>();
+			var keyToEntryIndex = new Dictionary<(string Filename, int FrameIndex, bool Premultiplied, AdjustFrame AdjustFrame), int>();
+
+			for (var idx = 0; idx < fileCount; idx++)
+			{
+				var filename = filenames[idx];
+				var loadedFrames = decodedFiles[idx];
+				var tokens = tokenLists[idx];
+
 				foreach (var token in tokens)
 				{
-					if (spriteReservations.TryGetValue(token, out var rs))
+					if (!spriteReservations.TryGetValue(token, out var rs))
+						continue;
+
+					if (loadedFrames != null)
 					{
-						if (loadedFrames != null)
+						var resolved = new Sprite[loadedFrames.Length];
+						resolvedSprites[token] = resolved;
+						if (rs.Frames != null)
 						{
-							var resolved = new Sprite[loadedFrames.Length];
-							resolvedSprites[token] = resolved;
-							if (rs.Frames != null && rs.Frames.Any(i => i >= loadedFrames.Length))
-								throw new InvalidOperationException($"{rs.Location}: {filename} does not contain frames: " +
-									string.Join(',', rs.Frames.Where(f => f >= loadedFrames.Length)));
-
-							var frames = rs.Frames != null ? rs.Frames : Enumerable.Range(0, loadedFrames.Length);
-							var total = rs.Frames != null ? rs.Frames.Length : loadedFrames.Length;
-
-							var j = 0;
-							foreach (var i in frames)
+							List<int> invalidFrames = null;
+							foreach (var frameIdx in rs.Frames)
 							{
-								var frame = loadedFrames[i];
-								if (rs.AdjustFrame != null)
-									frame = rs.AdjustFrame(frame, j++, total);
-								pendingResolve.Add((filename, i, rs.Premultiplied, rs.AdjustFrame, frame, resolved));
+								if (frameIdx < 0 || frameIdx >= loadedFrames.Length)
+								{
+									invalidFrames ??= [];
+									invalidFrames.Add(frameIdx);
+								}
 							}
+
+							if (invalidFrames != null)
+								throw new InvalidOperationException($"{rs.Location}: {filename} does not contain frames: " +
+									string.Join(',', invalidFrames));
 						}
-						else
+
+						var total = rs.Frames != null ? rs.Frames.Length : loadedFrames.Length;
+						for (var j = 0; j < total; j++)
 						{
-							resolvedSprites[token] = null;
-							missingFiles[token] = (filename, rs.Location);
+							var frameIndex = rs.Frames != null ? rs.Frames[j] : j;
+							var key = (filename, frameIndex, rs.Premultiplied, rs.AdjustFrame);
+							if (!keyToEntryIndex.TryGetValue(key, out var entryIdx))
+							{
+								var frame = loadedFrames[frameIndex];
+								if (rs.AdjustFrame != null)
+									frame = rs.AdjustFrame(frame, j, total);
+
+								entryIdx = uniqueEntries.Count;
+								keyToEntryIndex.Add(key, entryIdx);
+								uniqueEntries.Add((frame, rs.Premultiplied, [(resolved, frameIndex)]));
+							}
+							else
+								uniqueEntries[entryIdx].Consumers.Add((resolved, frameIndex));
 						}
+					}
+					else
+					{
+						resolvedSprites[token] = null;
+						missingFiles[token] = (filename, rs.Location);
 					}
 				}
 			}
@@ -132,29 +241,22 @@ namespace OpenRA.Graphics
 
 			// When the sheet builder is adding sprites, it reserves height for the tallest sprite seen along the row.
 			// We can achieve better sheet packing by keeping sprites with similar heights together.
-			var orderedPendingResolve = pendingResolve.OrderBy(x => x.Frame.Size.Height);
+			uniqueEntries.Sort(static (a, b) => a.Frame.Size.Height.CompareTo(b.Frame.Size.Height));
 
-			var spriteCache = new Dictionary<(
-				string Filename,
-				int FrameIndex,
-				bool Premultiplied,
-				AdjustFrame AdjustFrame),
-				Sprite>(pendingResolve.Count);
-			foreach (var (filename, frameIndex, premultiplied, adjustFrame, frame, spritesForToken) in orderedPendingResolve)
+			for (var i = 0; i < uniqueEntries.Count; i++)
 			{
-				// Premultiplied and non-premultiplied sprites must be cached separately
-				// to cover the case where the same image is requested in both versions.
-				var key = (filename, frameIndex, premultiplied, adjustFrame);
-				if (!spriteCache.TryGetValue(key, out var sprite))
+				var (frame, premultiplied, consumers) = uniqueEntries[i];
+				var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(frame.Type)];
+				var sprite = sheetBuilder.Add(frame, premultiplied);
+
+				for (var c = 0; c < consumers.Count; c++)
 				{
-					var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(frame.Type)];
-					sprite = sheetBuilder.Add(frame, premultiplied);
-					spriteCache.Add(key, sprite);
+					var (target, frameIndex) = consumers[c];
+					target[frameIndex] = sprite;
 				}
 
-				spritesForToken[frameIndex] = sprite;
-
-				modData.LoadScreen?.Display();
+				if ((i & 1023) == 0)
+					modData.LoadScreen?.Display();
 			}
 
 			foreach (var sb in SheetBuilders.Values)

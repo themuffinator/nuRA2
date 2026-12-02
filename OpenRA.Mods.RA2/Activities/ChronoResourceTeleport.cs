@@ -41,8 +41,12 @@ namespace OpenRA.Mods.RA2.Activities
 			if (temporal != null && (temporal.IsErasing || temporal.IsTemporallyErased))
 				return true;
 
-			var pos = self.Trait<IPositionable>();
-			if (!pos.CanEnterCell(destination))
+			var mobile = self.TraitOrDefault<Mobile>();
+			if (mobile != null && (mobile.IsTraitDisabled || mobile.IsTraitPaused))
+				return true;
+
+			var pos = self.TraitOrDefault<IPositionable>();
+			if (pos == null || !self.World.Map.Contains(destination) || !pos.CanEnterCell(destination))
 				return true;
 
 			var image = info.Image ?? self.Info.Name;

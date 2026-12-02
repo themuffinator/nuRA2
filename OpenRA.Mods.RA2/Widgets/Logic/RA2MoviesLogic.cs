@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using OpenRA.FileSystem;
 using OpenRA.Graphics;
@@ -276,6 +277,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		readonly SpriteFont descFont;
 		readonly SpriteFont statusFont;
 		readonly List<MovieEntry> entries = [];
+		readonly Lock movieIoLock = new();
 
 		MovieEntry selectedMovie;
 		Widget fullscreenOverlay;
@@ -353,7 +355,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (resumeButton != null)
 			{
 				resumeButton.IsVisible = () => isPlaying && fullscreenOverlay == null && activePlayer != null && activePlayer.Paused;
-				resumeButton.OnClick = () => activePlayer?.Play();
+				resumeButton.OnClick = () => activePlayer?.Resume();
 			}
 
 			var stopButton = widget.Get<ButtonWidget>("STOP_BUTTON");
@@ -403,7 +405,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (e.Key == Keycode.P && isPlaying && activePlayer != null)
 			{
 				if (activePlayer.Paused)
-					activePlayer.Play();
+					activePlayer.Resume();
 				else
 					activePlayer.Pause();
 				return true;
@@ -806,7 +808,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			StopMovie();
 
 			isLoading = true;
-			var generation = ++loadGeneration;
+			var generation = Interlocked.Increment(ref loadGeneration);
 			UpdateStatusLabel(FluentProvider.GetMessage(StatusLoading));
 
 			Task.Run(() =>
@@ -816,24 +818,37 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				Stream stream = null;
 				try
 				{
-					stream = modData.DefaultFileSystem.Open(moviePath);
-					video = VideoLoader.GetVideo(stream, true, modData.VideoLoaders);
-					if (video == null)
+					// Serialize MIX FileStream access so rapid movie switching cannot concurrently seek the same archive stream.
+					lock (movieIoLock)
 					{
-						stream.Dispose();
-						stream = null;
-					}
-					else
-					{
-						if (video.HasAudio)
-							_ = video.AudioData;
+						if (Volatile.Read(ref loadGeneration) != generation)
+							return;
 
-						var isYrMovie = moviePath.StartsWith("movmd03|", StringComparison.OrdinalIgnoreCase)
-							|| moviePath.StartsWith("langmd|", StringComparison.OrdinalIgnoreCase);
-						subtitles = VideoSubtitleTrack.TryLoadForVideo(
-							modData.DefaultFileSystem,
-							moviePath,
-							allowUnprefixedFallback: !isYrMovie);
+						stream = modData.DefaultFileSystem.Open(moviePath);
+						video = VideoLoader.GetVideo(stream, true, modData.VideoLoaders);
+						if (video == null)
+						{
+							stream.Dispose();
+							stream = null;
+						}
+						else
+						{
+							// Video owns stream once constructed.
+							stream = null;
+
+							if (Volatile.Read(ref loadGeneration) == generation && video.HasAudio)
+								_ = video.AudioData;
+
+							if (Volatile.Read(ref loadGeneration) == generation)
+							{
+								var isYrMovie = moviePath.StartsWith("movmd03|", StringComparison.OrdinalIgnoreCase)
+									|| moviePath.StartsWith("langmd|", StringComparison.OrdinalIgnoreCase);
+								subtitles = VideoSubtitleTrack.TryLoadForVideo(
+									modData.DefaultFileSystem,
+									moviePath,
+									allowUnprefixedFallback: !isYrMovie);
+							}
+						}
 					}
 				}
 				catch (Exception ex)
@@ -844,9 +859,15 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 					stream?.Dispose();
 				}
 
+				if (Volatile.Read(ref loadGeneration) != generation)
+				{
+					(video as IDisposable)?.Dispose();
+					return;
+				}
+
 				Game.RunAfterTick(() =>
 				{
-					if (generation != loadGeneration)
+					if (Volatile.Read(ref loadGeneration) != generation)
 					{
 						(video as IDisposable)?.Dispose();
 						return;
@@ -895,7 +916,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 		void StopMovie()
 		{
-			loadGeneration++;
+			Interlocked.Increment(ref loadGeneration);
 			isLoading = false;
 
 			if (selectedMovie != null)

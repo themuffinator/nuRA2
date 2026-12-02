@@ -42,19 +42,15 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		public const string DefuseOrderID = "DefuseIvanBomb";
 
+		readonly IOrderTargeter[] orders;
+
 		public DefusesIvanBomb(DefusesIvanBombInfo info)
-			: base(info) { }
-
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
+			: base(info)
 		{
-			get
-			{
-				if (IsTraitDisabled)
-					yield break;
-
-				yield return new DefuseBombOrderTargeter(Info);
-			}
+			orders = [new DefuseBombOrderTargeter(info)];
 		}
+
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -66,7 +62,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString != DefuseOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor)
+			if (order.OrderString != DefuseOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor || order.Target.Actor == self)
 				return;
 
 			self.QueueActivity(order.Queued, new DefuseIvanBombActivity(this, order.Target, Info.Range, Info.TargetLineColor));
@@ -88,8 +84,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override bool CanTargetActor(Actor self, Actor target, TargetModifiers modifiers, ref string cursor)
 			{
+				if (target == self)
+					return false;
+
 				var bombable = target.TraitOrDefault<IvanBombable>();
-				return bombable != null && bombable.HasBomb;
+				return bombable != null && !bombable.IsTraitDisabled && bombable.HasBomb;
 			}
 
 			public override bool CanTargetFrozenActor(Actor self, FrozenActor target, TargetModifiers modifiers, ref string cursor)
@@ -116,11 +115,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling || trait.IsTraitDisabled || !target.IsValidFor(self) || target.Type != TargetType.Actor)
+				if (IsCanceling || trait.IsTraitDisabled || !target.IsValidFor(self) || target.Type != TargetType.Actor || target.Actor == self)
 					return true;
 
 				var bombable = target.Actor.TraitOrDefault<IvanBombable>();
-				if (bombable == null || !bombable.HasBomb)
+				if (bombable == null || bombable.IsTraitDisabled || !bombable.HasBomb)
 					return true;
 
 				var isBuilding = target.Actor.Info.HasTraitInfo<BuildingInfo>();

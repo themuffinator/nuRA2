@@ -96,8 +96,9 @@ namespace OpenRA
 		public IEnumerable<KeyValuePair<string, MusicInfo>> InstalledMusic { get { return Music.Where(m => m.Value.Exists); } }
 
 		static IReadOnlyDictionary<string, T> MergeOrDefault<T>(string name,
+			ModData modData,
 			IReadOnlyFileSystem fileSystem,
-			IEnumerable<string> files,
+			ImmutableArray<string> files,
 			MiniYaml additional,
 			IReadOnlyDictionary<string, T> defaults,
 			Func<MiniYamlNode, T> makeObject,
@@ -106,13 +107,108 @@ namespace OpenRA
 			if (additional == null && defaults != null)
 				return defaults;
 
-			IEnumerable<MiniYamlNode> yamlNodes = MiniYaml.Load(fileSystem, files, additional);
+			var useCachedBase = modData != null && (fileSystem == modData.DefaultFileSystem || fileSystem is Map);
+			IEnumerable<MiniYamlNode> yamlNodes = useCachedBase
+				? MiniYaml.LoadWithCachedBase(modData.GetDefaultYaml(files), fileSystem, additional)
+				: MiniYaml.Load(fileSystem, files, additional);
 
 			// Optionally, the caller can filter out elements from the loaded set of nodes. Default behavior is unfiltered.
 			if (filterNode != null)
 				yamlNodes = yamlNodes.Where(k => !filterNode(k));
 
 			return yamlNodes.ToDictionaryWithConflictLog(k => k.Key.ToLowerInvariant(), makeObject, "LoadFromManifest<" + name + ">");
+		}
+
+		static IReadOnlyDictionary<string, ActorInfo> MergeActorsOrDefault(
+			ModData modData,
+			IReadOnlyFileSystem fileSystem,
+			ImmutableArray<string> files,
+			MiniYaml additional,
+			IReadOnlyDictionary<string, ActorInfo> defaults)
+		{
+			if (additional == null && defaults != null)
+				return defaults;
+
+			var baseYaml = modData.GetDefaultYaml(files);
+			var yamlNodes = MiniYaml.LoadWithCachedBase(baseYaml, fileSystem, additional);
+
+			// When a map only overrides non-inherited concrete actors (e.g. World/Player) without map-local YAML files
+			// or removals, reuse unmodified default ActorInfo instances instead of reflecting all 400+ actors from scratch.
+			if (defaults != null && additional != null && additional.Value == null)
+			{
+				HashSet<string> modifiedActors = null;
+				var canReuseUnmodified = true;
+
+				var inheritedParents = GetInheritedParentNames(baseYaml);
+				foreach (var n in additional.Nodes)
+				{
+					if (string.IsNullOrEmpty(n.Key) || n.Key.StartsWith('-') || n.Key.StartsWith(ActorInfo.AbstractActorPrefix) || inheritedParents.Contains(n.Key))
+					{
+						canReuseUnmodified = false;
+						break;
+					}
+
+					modifiedActors ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+					modifiedActors.Add(n.Key);
+				}
+
+				if (canReuseUnmodified && modifiedActors != null)
+				{
+					var dict = new Dictionary<string, ActorInfo>(defaults.Count);
+					foreach (var node in yamlNodes)
+					{
+						if (node.Key.StartsWith(ActorInfo.AbstractActorPrefix))
+							continue;
+
+						var key = node.Key.ToLowerInvariant();
+						var actorInfo = !modifiedActors.Contains(node.Key) && defaults.TryGetValue(key, out var existing)
+							? existing
+							: new ActorInfo(modData.ObjectCreator, key, node.Value);
+
+						if (!dict.TryAdd(key, actorInfo))
+							throw new YamlException($"LoadFromManifest<Rules>: Duplicate key '{key}'");
+					}
+
+					return dict;
+				}
+			}
+
+			var result = new Dictionary<string, ActorInfo>(yamlNodes.Count);
+			foreach (var node in yamlNodes)
+			{
+				if (node.Key.StartsWith(ActorInfo.AbstractActorPrefix))
+					continue;
+
+				var key = node.Key.ToLowerInvariant();
+				if (!result.TryAdd(key, new ActorInfo(modData.ObjectCreator, key, node.Value)))
+					throw new YamlException($"LoadFromManifest<Rules>: Duplicate key '{key}'");
+			}
+
+			return result;
+		}
+
+		static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MiniYamlNode[][], HashSet<string>> InheritedParentNamesCache = [];
+
+		static HashSet<string> GetInheritedParentNames(MiniYamlNode[][] baseYaml)
+		{
+			return InheritedParentNamesCache.GetValue(baseYaml, static yamlFiles =>
+			{
+				var parents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				foreach (var file in yamlFiles)
+				{
+					foreach (var topNode in file)
+					{
+						foreach (var child in topNode.Value.Nodes)
+						{
+							if ((child.Key == "Inherits" || child.Key.StartsWith("Inherits@", StringComparison.Ordinal)) &&
+								!string.IsNullOrEmpty(child.Value.Value))
+								parents.Add(child.Value.Value);
+						}
+					}
+				}
+
+				return parents;
+			});
 		}
 
 		public static Ruleset LoadDefaults(ModData modData)
@@ -123,23 +219,21 @@ namespace OpenRA
 			Ruleset ruleset = null;
 			void LoadRuleset()
 			{
-				var actors = MergeOrDefault("Manifest,Rules", fs, m.Rules, null, null,
-					k => new ActorInfo(modData.ObjectCreator, k.Key.ToLowerInvariant(), k.Value),
-					filterNode: n => n.Key.StartsWith(ActorInfo.AbstractActorPrefix));
+				var actors = MergeActorsOrDefault(modData, fs, m.Rules, null, null);
 
-				var weapons = MergeOrDefault("Manifest,Weapons", fs, m.Weapons, null, null,
+				var weapons = MergeOrDefault("Manifest,Weapons", modData, fs, m.Weapons, null, null,
 					k => new WeaponInfo(k.Value));
 
-				var voices = MergeOrDefault("Manifest,Voices", fs, m.Voices, null, null,
+				var voices = MergeOrDefault("Manifest,Voices", modData, fs, m.Voices, null, null,
 					k => new SoundInfo(k.Value));
 
-				var notifications = MergeOrDefault("Manifest,Notifications", fs, m.Notifications, null, null,
+				var notifications = MergeOrDefault("Manifest,Notifications", modData, fs, m.Notifications, null, null,
 					k => new SoundInfo(k.Value));
 
-				var music = MergeOrDefault("Manifest,Music", fs, m.Music, null, null,
+				var music = MergeOrDefault("Manifest,Music", modData, fs, m.Music, null, null,
 					k => new MusicInfo(k.Key, k.Value));
 
-				var modelSequences = MergeOrDefault("Manifest,ModelSequences", fs, m.ModelSequences, null, null,
+				var modelSequences = MergeOrDefault("Manifest,ModelSequences", modData, fs, m.ModelSequences, null, null,
 					k => k);
 
 				// The default ruleset does not include a preferred tileset
@@ -181,20 +275,18 @@ namespace OpenRA
 			Ruleset ruleset = null;
 			void LoadRuleset()
 			{
-				var actors = MergeOrDefault("Rules", fileSystem, m.Rules, mapRules, dr.Actors,
-					k => new ActorInfo(modData.ObjectCreator, k.Key.ToLowerInvariant(), k.Value),
-					filterNode: n => n.Key.StartsWith(ActorInfo.AbstractActorPrefix));
+				var actors = MergeActorsOrDefault(modData, fileSystem, m.Rules, mapRules, mapWeapons == null ? dr.Actors : null);
 
-				var weapons = MergeOrDefault("Weapons", fileSystem, m.Weapons, mapWeapons, dr.Weapons,
+				var weapons = MergeOrDefault("Weapons", modData, fileSystem, m.Weapons, mapWeapons, dr.Weapons,
 					k => new WeaponInfo(k.Value));
 
-				var voices = MergeOrDefault("Voices", fileSystem, m.Voices, mapVoices, dr.Voices,
+				var voices = MergeOrDefault("Voices", modData, fileSystem, m.Voices, mapVoices, dr.Voices,
 					k => new SoundInfo(k.Value));
 
-				var notifications = MergeOrDefault("Notifications", fileSystem, m.Notifications, mapNotifications, dr.Notifications,
+				var notifications = MergeOrDefault("Notifications", modData, fileSystem, m.Notifications, mapNotifications, dr.Notifications,
 					k => new SoundInfo(k.Value));
 
-				var music = MergeOrDefault("Music", fileSystem, m.Music, mapMusic, dr.Music,
+				var music = MergeOrDefault("Music", modData, fileSystem, m.Music, mapMusic, dr.Music,
 					k => new MusicInfo(k.Key, k.Value));
 
 				// TODO: Add support for merging custom terrain modifications
@@ -202,7 +294,7 @@ namespace OpenRA
 
 				var modelSequences = dr.ModelSequences;
 				if (mapModelSequences != null)
-					modelSequences = MergeOrDefault("ModelSequences", fileSystem, m.ModelSequences, mapModelSequences, dr.ModelSequences,
+					modelSequences = MergeOrDefault("ModelSequences", modData, fileSystem, m.ModelSequences, mapModelSequences, dr.ModelSequences,
 						k => k);
 
 				ruleset = new Ruleset(actors, weapons, voices, notifications, music, terrainInfo, modelSequences);

@@ -201,11 +201,12 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// Initialize tile cache
 			// This includes the region outside the visible area to cover any sprites peeking outside the map
+			var variantCount = info.ShroudVariants.Length;
 			foreach (var uv in w.Map.AllCells.MapCoords)
 			{
 				var pos = w.Map.CenterOfCell(uv.ToCPos(map));
 				var screen = wr.Screen3DPosition(pos - new WVec(0, 0, pos.Z));
-				var variant = (byte)Game.CosmeticRandom.Next(info.ShroudVariants.Length);
+				var variant = variantCount > 1 ? (byte)Game.CosmeticRandom.Next(variantCount) : (byte)0;
 				tileInfos[uv] = new TileInfo(screen, variant);
 			}
 
@@ -226,8 +227,8 @@ namespace OpenRA.Mods.Common.Traits
 			var emptySprite = new Sprite(shroudSprites[0].Sprite.Sheet, Rectangle.Empty, TextureChannel.Alpha);
 			shroudPaletteReference = wr.Palette(info.ShroudPalette);
 			fogPaletteReference = wr.Palette(info.FogPalette);
-			shroudLayer = new TerrainSpriteLayer(w, wr, emptySprite, shroudBlend, false);
-			fogLayer = new TerrainSpriteLayer(w, wr, emptySprite, fogBlend, false);
+			shroudLayer = new TerrainSpriteLayer(w, wr, emptySprite, shroudBlend, false, enableTint: false);
+			fogLayer = new TerrainSpriteLayer(w, wr, emptySprite, fogBlend, false, enableTint: false);
 
 			WorldOnRenderPlayerChanged(world.RenderPlayer);
 		}

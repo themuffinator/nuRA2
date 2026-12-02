@@ -57,8 +57,10 @@ namespace OpenRA.Network
 			while (data.Position < data.Length)
 			{
 				var o = Order.Deserialize(world, reader);
-				if (o != null)
-					yield return o;
+				if (o == null)
+					yield break;
+
+				yield return o;
 			}
 		}
 
@@ -193,6 +195,12 @@ namespace OpenRA.Network
 
 			frame = BitConverter.ToInt32(packet.Data, 0);
 			count = packet.Data[5];
+			if (count == 0)
+			{
+				frame = 0;
+				return false;
+			}
+
 			return true;
 		}
 

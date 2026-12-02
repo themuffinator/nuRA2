@@ -17,9 +17,9 @@ namespace OpenRA.Platforms.Default
 	static class MultiTapDetection
 	{
 		static readonly Cache<(Keycode Key, Modifiers Mods), TapHistory> KeyHistoryCache =
-			new(_ => new TapHistory(DateTime.Now - TimeSpan.FromSeconds(1)));
+			new(_ => new TapHistory(Environment.TickCount64 - 1000));
 		static readonly Cache<byte, TapHistory> ClickHistoryCache =
-			new(_ => new TapHistory(DateTime.Now - TimeSpan.FromSeconds(1)));
+			new(_ => new TapHistory(Environment.TickCount64 - 1000));
 
 		public static int DetectFromMouse(byte button, int2 xy)
 		{
@@ -44,16 +44,17 @@ namespace OpenRA.Platforms.Default
 
 	sealed class TapHistory
 	{
-		public (DateTime Time, int2 Location) FirstRelease, SecondRelease, ThirdRelease;
+		public (long TimeMs, int2 Location) FirstRelease, SecondRelease, ThirdRelease;
 
-		public TapHistory(DateTime now)
+		public TapHistory(long nowMs)
 		{
-			FirstRelease = SecondRelease = ThirdRelease = (now, int2.Zero);
+			FirstRelease = SecondRelease = ThirdRelease = (nowMs, int2.Zero);
 		}
 
-		static bool CloseEnough((DateTime Time, int2 Location) a, (DateTime Time, int2 Location) b)
+		static bool CloseEnough((long TimeMs, int2 Location) a, (long TimeMs, int2 Location) b)
 		{
-			return a.Time - b.Time < TimeSpan.FromMilliseconds(250)
+			var delta = a.TimeMs - b.TimeMs;
+			return delta >= 0 && delta < 250
 				&& (a.Location - b.Location).Length < 4;
 		}
 
@@ -61,7 +62,7 @@ namespace OpenRA.Platforms.Default
 		{
 			FirstRelease = SecondRelease;
 			SecondRelease = ThirdRelease;
-			ThirdRelease = (DateTime.Now, xy);
+			ThirdRelease = (Environment.TickCount64, xy);
 
 			if (!CloseEnough(ThirdRelease, SecondRelease))
 				return 1;

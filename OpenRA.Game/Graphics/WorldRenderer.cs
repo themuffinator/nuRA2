@@ -174,7 +174,12 @@ namespace OpenRA.Graphics
 			if (renderablesKeysBuffer.Length < renderablesBuffer.Count)
 				renderablesKeysBuffer = new long[Exts.NextPowerOf2(renderablesBuffer.Count)];
 			for (var i = 0; i < renderablesBuffer.Count; i++)
-				renderablesKeysBuffer[i] = ((long)RenderableZPositionComparisonKey(renderablesBuffer[i]) << 32) + i;
+			{
+				var r = renderablesBuffer[i];
+				var pos = r.Pos;
+				renderablesKeysBuffer[i] = ((long)(pos.Y + pos.Z + r.ZOffset) << 32) + i;
+			}
+
 			var keys = renderablesKeysBuffer.AsSpan(0, renderablesBuffer.Count);
 			keys.Sort(CollectionsMarshal.AsSpan(renderablesBuffer));
 

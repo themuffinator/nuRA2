@@ -169,10 +169,11 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 			// Number of power units represent each bar
 			var stepSize = PowerUnitsPerBar;
-			if (stepSize <= 0 || Children.Count == 0 || World.LocalPlayer == null)
+			var player = World.RenderPlayer ?? World.LocalPlayer;
+			if (stepSize <= 0 || Children.Count == 0 || player == null)
 				return;
 
-			var powerManager = World.LocalPlayer.PlayerActor.TraitOrDefault<PowerManager>();
+			var powerManager = player.PlayerActor.TraitOrDefault<PowerManager>();
 			if (powerManager == null)
 				return;
 

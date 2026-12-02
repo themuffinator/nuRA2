@@ -37,17 +37,19 @@ namespace OpenRA.Mods.Common.Scripting
 		INotifyObjectivesUpdated, INotifyCapture, INotifyInfiltrated, INotifyAddedToWorld, INotifyRemovedFromWorld, INotifyDiscovered, INotifyActorDisposing,
 		INotifyPassengerEntered, INotifyPassengerExited, INotifySold, INotifySupportPower, INotifyWinStateChanged, INotifyTimeLimit
 	{
+		static readonly int TriggerCount = Enum.GetValues<Trigger>().Length;
+
 		readonly World world;
 		readonly Actor self;
 
-		public event Action<Actor> OnKilledInternal = _ => { };
-		public event Action<Actor> OnCapturedInternal = _ => { };
-		public event Action<Actor> OnRemovedInternal = _ => { };
-		public event Action<Actor> OnAddedInternal = _ => { };
-		public event Action<Actor, Actor> OnProducedInternal = (a, b) => { };
-		public event Action<Actor, Actor> OnOtherProducedInternal = (a, b) => { };
+		public event Action<Actor> OnKilledInternal;
+		public event Action<Actor> OnCapturedInternal;
+		public event Action<Actor> OnRemovedInternal;
+		public event Action<Actor> OnAddedInternal;
+		public event Action<Actor, Actor> OnProducedInternal;
+		public event Action<Actor, Actor> OnOtherProducedInternal;
 
-		readonly List<Triggerable>[] triggerables = Exts.MakeArray(Enum.GetValues<Trigger>().Length, _ => new List<Triggerable>());
+		List<Triggerable>[] triggerables;
 
 		readonly struct Triggerable : IDisposable
 		{
@@ -74,19 +76,28 @@ namespace OpenRA.Mods.Common.Scripting
 			this.self = self;
 		}
 
-		List<Triggerable> Triggerables(Trigger trigger)
+		List<Triggerable> TryGetTriggerables(Trigger trigger)
 		{
-			return triggerables[(int)trigger];
+			return triggerables?[(int)trigger];
 		}
 
 		public void RegisterCallback(Trigger trigger, LuaFunction func, ScriptContext context)
 		{
-			Triggerables(trigger).Add(new Triggerable(func, context, self));
+			triggerables ??= new List<Triggerable>[TriggerCount];
+			var list = triggerables[(int)trigger];
+			if (list == null)
+			{
+				list = [];
+				triggerables[(int)trigger] = list;
+			}
+
+			list.Add(new Triggerable(func, context, self));
 		}
 
 		public bool HasAnyCallbacksFor(Trigger trigger)
 		{
-			return Triggerables(trigger).Count > 0;
+			var list = TryGetTriggerables(trigger);
+			return list != null && list.Count > 0;
 		}
 
 		void INotifyIdle.TickIdle(Actor self)
@@ -94,7 +105,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnIdle))
+			var list = TryGetTriggerables(Trigger.OnIdle);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -113,7 +128,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnDamaged))
+			var list = TryGetTriggerables(Trigger.OnDamaged);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -135,22 +154,26 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnKilled))
+			var list = TryGetTriggerables(Trigger.OnKilled);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					using (var b = e.Attacker.ToLuaValue(f.Context))
-						f.Function.Call(f.Self, b).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var b = e.Attacker.ToLuaValue(f.Context))
+							f.Function.Call(f.Self, b).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnKilledInternal(self);
+			OnKilledInternal?.Invoke(self);
 		}
 
 		void INotifyProduction.UnitProduced(Actor self, Actor other, CPos exit)
@@ -159,22 +182,26 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnProduction))
+			var list = TryGetTriggerables(Trigger.OnProduction);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					using (var b = other.ToLuaValue(f.Context))
-						f.Function.Call(f.Self, b).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var b = other.ToLuaValue(f.Context))
+							f.Function.Call(f.Self, b).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnProducedInternal(self, other);
+			OnProducedInternal?.Invoke(self, other);
 		}
 
 		void INotifyWinStateChanged.OnPlayerWon(Player player)
@@ -182,7 +209,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnPlayerWon))
+			var list = TryGetTriggerables(Trigger.OnPlayerWon);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -202,7 +233,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnPlayerLost))
+			var list = TryGetTriggerables(Trigger.OnPlayerLost);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -222,7 +257,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnObjectiveAdded))
+			var list = TryGetTriggerables(Trigger.OnObjectiveAdded);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -243,7 +282,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnObjectiveCompleted))
+			var list = TryGetTriggerables(Trigger.OnObjectiveCompleted);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -264,7 +307,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnObjectiveFailed))
+			var list = TryGetTriggerables(Trigger.OnObjectiveFailed);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -286,7 +333,11 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnBuildingPlaced))
+			var list = TryGetTriggerables(Trigger.OnBuildingPlaced);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -307,24 +358,28 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnCapture))
+			var list = TryGetTriggerables(Trigger.OnCapture);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					using (var b = captor.ToLuaValue(f.Context))
-					using (var c = oldOwner.ToLuaValue(f.Context))
-					using (var d = newOwner.ToLuaValue(f.Context))
-						f.Function.Call(f.Self, b, c, d).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var b = captor.ToLuaValue(f.Context))
+						using (var c = oldOwner.ToLuaValue(f.Context))
+						using (var d = newOwner.ToLuaValue(f.Context))
+							f.Function.Call(f.Self, b, c, d).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnCapturedInternal(self);
+			OnCapturedInternal?.Invoke(self);
 		}
 
 		void INotifyInfiltrated.Infiltrated(Actor self, Actor infiltrator, BitSet<TargetableType> types)
@@ -332,7 +387,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnInfiltrated))
+			var list = TryGetTriggerables(Trigger.OnInfiltrated);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -352,21 +411,25 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnAddedToWorld))
+			var list = TryGetTriggerables(Trigger.OnAddedToWorld);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					f.Function.Call(f.Self).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						f.Function.Call(f.Self).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnAddedInternal(self);
+			OnAddedInternal?.Invoke(self);
 		}
 
 		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
@@ -375,21 +438,25 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnRemovedFromWorld))
+			var list = TryGetTriggerables(Trigger.OnRemovedFromWorld);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					f.Function.Call(f.Self).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						f.Function.Call(f.Self).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnRemovedInternal(self);
+			OnRemovedInternal?.Invoke(self);
 		}
 
 		void INotifySold.Selling(Actor self) { }
@@ -399,7 +466,11 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnSold))
+			var list = TryGetTriggerables(Trigger.OnSold);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -419,24 +490,28 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 
 			// Run Lua callbacks
-			foreach (var f in Triggerables(Trigger.OnOtherProduction))
+			var list = TryGetTriggerables(Trigger.OnOtherProduction);
+			if (list != null && list.Count > 0)
 			{
-				try
+				foreach (var f in list.ToArray())
 				{
-					using (var a = producee.ToLuaValue(f.Context))
-					using (var b = produced.ToLuaValue(f.Context))
-					using (var c = productionType.ToLuaValue(f.Context))
-						f.Function.Call(a, b, c).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var a = producee.ToLuaValue(f.Context))
+						using (var b = produced.ToLuaValue(f.Context))
+						using (var c = productionType.ToLuaValue(f.Context))
+							f.Function.Call(a, b, c).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
 			// Run any internally bound callbacks
-			OnOtherProducedInternal(producee, produced);
+			OnOtherProducedInternal?.Invoke(producee, produced);
 		}
 
 		void INotifyDiscovered.OnDiscovered(Actor self, Player discoverer, bool playNotification)
@@ -444,32 +519,40 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnDiscovered))
+			var discoveredList = TryGetTriggerables(Trigger.OnDiscovered);
+			if (discoveredList != null && discoveredList.Count > 0)
 			{
-				try
+				foreach (var f in discoveredList.ToArray())
 				{
-					using (var b = discoverer.ToLuaValue(f.Context))
-						f.Function.Call(f.Self, b).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var b = discoverer.ToLuaValue(f.Context))
+							f.Function.Call(f.Self, b).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 
-			foreach (var f in Triggerables(Trigger.OnPlayerDiscovered))
+			var playerDiscoveredList = TryGetTriggerables(Trigger.OnPlayerDiscovered);
+			if (playerDiscoveredList != null && playerDiscoveredList.Count > 0)
 			{
-				try
+				foreach (var f in playerDiscoveredList.ToArray())
 				{
-					using (var a = self.Owner.ToLuaValue(f.Context))
-					using (var b = discoverer.ToLuaValue(f.Context))
-						f.Function.Call(a, b, f.Self).Dispose();
-				}
-				catch (Exception ex)
-				{
-					f.Context.FatalError(ex);
-					return;
+					try
+					{
+						using (var a = self.Owner.ToLuaValue(f.Context))
+						using (var b = discoverer.ToLuaValue(f.Context))
+							f.Function.Call(a, b, f.Self).Dispose();
+					}
+					catch (Exception ex)
+					{
+						f.Context.FatalError(ex);
+						return;
+					}
 				}
 			}
 		}
@@ -479,7 +562,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnPassengerEntered))
+			var list = TryGetTriggerables(Trigger.OnPassengerEntered);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -500,7 +587,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnPassengerExited))
+			var list = TryGetTriggerables(Trigger.OnPassengerExited);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -522,7 +613,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnSupportPowerActivated))
+			var list = TryGetTriggerables(Trigger.OnSupportPowerActivated);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -542,7 +637,11 @@ namespace OpenRA.Mods.Common.Scripting
 			if (world.Disposing)
 				return;
 
-			foreach (var f in Triggerables(Trigger.OnTimerExpired))
+			var list = TryGetTriggerables(Trigger.OnTimerExpired);
+			if (list == null || list.Count == 0)
+				return;
+
+			foreach (var f in list.ToArray())
 			{
 				try
 				{
@@ -558,19 +657,37 @@ namespace OpenRA.Mods.Common.Scripting
 
 		public void Clear(Trigger trigger)
 		{
+			var list = TryGetTriggerables(trigger);
+			if (list == null || list.Count == 0)
+				return;
+
 			world.AddFrameEndTask(w =>
 			{
-				var triggerables = Triggerables(trigger);
-				foreach (var f in triggerables)
+				foreach (var f in list)
 					f.Dispose();
-				triggerables.Clear();
+				list.Clear();
 			});
 		}
 
 		public void ClearAll()
 		{
-			foreach (var t in Enum.GetValues<Trigger>())
-				Clear(t);
+			if (triggerables == null)
+				return;
+
+			var arrays = triggerables;
+			world.AddFrameEndTask(w =>
+			{
+				for (var i = 0; i < arrays.Length; i++)
+				{
+					var list = arrays[i];
+					if (list == null || list.Count == 0)
+						continue;
+
+					foreach (var f in list)
+						f.Dispose();
+					list.Clear();
+				}
+			});
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)

@@ -300,15 +300,18 @@ namespace OpenRA.Platforms.Default
 						{
 							var info = default(SDL.SDL_SysWMinfo);
 							SDL.SDL_VERSION(out info.version);
-							SDL.SDL_GetWindowWMInfo(Window, ref info);
+							if (SDL.SDL_GetWindowWMInfo(Window, ref info) == SDL.SDL_bool.SDL_TRUE &&
+								info.subsystem == SDL.SDL_SYSWM_TYPE.SDL_SYSWM_X11 &&
+								info.info.x11.display != IntPtr.Zero)
+							{
+								var d = info.info.x11.display;
+								var w = info.info.x11.window;
+								var property = XInternAtom(d, "_KDE_NET_WM_DESKTOP_FILE", false);
+								var type = XInternAtom(d, "UTF8_STRING", false);
 
-							var d = info.info.x11.display;
-							var w = info.info.x11.window;
-							var property = XInternAtom(d, "_KDE_NET_WM_DESKTOP_FILE", false);
-							var type = XInternAtom(d, "UTF8_STRING", false);
-
-							XChangeProperty(d, w, property, type, 8, IntPtr.Zero, desktopFilename, desktopFilename.Length + 1);
-							XFlush(d);
+								XChangeProperty(d, w, property, type, 8, IntPtr.Zero, desktopFilename, desktopFilename.Length + 1);
+								XFlush(d);
+							}
 						}
 						catch
 						{
@@ -324,15 +327,15 @@ namespace OpenRA.Platforms.Default
 					// OSX defines the window size in "points", with a device-dependent number of pixels per point.
 					// The window scale is simply the ratio of GL pixels / window points.
 					SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
-					surfaceSize = new Size(width, height);
-					windowScale = width * 1f / windowSize.Width;
+					surfaceSize = new Size(Math.Max(1, width), Math.Max(1, height));
+					windowScale = windowSize.Width > 0 ? surfaceSize.Width * 1f / windowSize.Width : 1f;
 
 					// SDL expects OpenGL Context to be on the main thread on OSX by default.
 					// If this hint isn't set, window management calls will deadlock.
 					SDL.SDL_SetHint(SDL.SDL_HINT_MAC_OPENGL_ASYNC_DISPATCH, "1");
 				}
 				else
-					windowSize = new Size((int)(surfaceSize.Width / windowScale), (int)(surfaceSize.Height / windowScale));
+					windowSize = new Size(Math.Max(1, (int)(surfaceSize.Width / windowScale)), Math.Max(1, (int)(surfaceSize.Height / windowScale)));
 
 				if (Game.Settings.Game.LockMouseWindow)
 					GrabWindowMouseFocus();
@@ -499,8 +502,12 @@ namespace OpenRA.Platforms.Default
 
 		public void SetRelativeMouseMode(bool mode)
 		{
+			VerifyThreadAffinity();
 			if (mode)
 			{
+				if (lockedMousePosition.HasValue)
+					return;
+
 				SDL.SDL_GetMouseState(out var x, out var y);
 				lockedMousePosition = new int2(x, y);
 				relativeMouseModeActive = SDL.SDL_SetRelativeMouseMode(SDL.SDL_bool.SDL_TRUE) == 0;

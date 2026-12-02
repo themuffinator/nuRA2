@@ -127,7 +127,10 @@ namespace OpenRA.Mods.Common.Server
 			var botsNode = nodes.NodeWithKeyOrDefault("Bots");
 			if (botsNode != null)
 			{
-				var botController = server.LobbyInfo.Clients.First(c => c.IsAdmin);
+				var botController = server.LobbyInfo.Clients.FirstOrDefault(c => c.IsAdmin);
+				if (botController == null)
+					return true;
+
 				foreach (var botNode in botsNode.Value.Nodes)
 				{
 					var botInfo = server.Map.PlayerActorInfo.TraitInfos<IBotInfo>()
@@ -169,7 +172,9 @@ namespace OpenRA.Mods.Common.Server
 			if (server.Type != ServerType.Skirmish)
 				return;
 
-			var playerClient = server.LobbyInfo.NonBotClients.First();
+			var playerClient = server.LobbyInfo.NonBotClients.FirstOrDefault();
+			if (playerClient == null)
+				return;
 			var map = server.ModData.MapCache[server.LobbyInfo.GlobalSettings.Map];
 			var nodes = new List<MiniYamlNode>
 			{
@@ -198,7 +203,7 @@ namespace OpenRA.Mods.Common.Server
 			var slot = server.LobbyInfo.FirstEmptyBotSlot();
 			var bot = server.Map.PlayerActorInfo.TraitInfos<IBotInfo>().Select(t => t.Type).FirstOrDefault();
 			var botController = server.LobbyInfo.Clients.FirstOrDefault(c => c.IsAdmin);
-			if (slot != null && bot != null)
+			if (slot != null && bot != null && botController != null)
 				server.InterpretCommand($"slot_bot {slot} {botController.Index} {bot}", conn);
 		}
 	}

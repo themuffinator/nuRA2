@@ -36,23 +36,43 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void WorldLoaded(World w, WorldRenderer wr)
 		{
-			var tileType = w.Map.Rules.TerrainInfo.GetTerrainIndex(info.TerrainType);
+			var map = w.Map;
+			if (map.Grid.MaximumTerrainHeight == 0)
+				return;
+
+			var tileType = map.Rules.TerrainInfo.GetTerrainIndex(info.TerrainType);
 
 			// Units are allowed behind cliffs *only* if they are part of a tunnel portal
 			var tunnelPortals = w.WorldActor.Info.TraitInfos<TerrainTunnelInfo>()
 				.SelectMany(mti => mti.PortalCells())
 				.ToHashSet();
+			var hasTunnelPortals = tunnelPortals.Count > 0;
 
-			foreach (var uv in w.Map.AllCells.MapCoords)
+			foreach (var uv in map.AllCells.MapCoords)
 			{
-				if (tunnelPortals.Contains(uv.ToCPos(w.Map)))
+				if (hasTunnelPortals && tunnelPortals.Contains(uv.ToCPos(map)))
 					continue;
 
 				// All the map cells that visually overlap the current cell
-				var testCells = w.Map.ProjectedCellsCovering(uv)
-					.SelectMany(w.Map.Unproject);
-				if (testCells.Any(x => x.V >= uv.V + 4))
-					w.Map.CustomTerrain[uv] = tileType;
+				var minOverlapV = uv.V + 4;
+				var covered = false;
+				foreach (var puv in map.ProjectedCellsCovering(uv))
+				{
+					foreach (var x in map.Unproject(puv))
+					{
+						if (x.V >= minOverlapV)
+						{
+							covered = true;
+							break;
+						}
+					}
+
+					if (covered)
+						break;
+				}
+
+				if (covered)
+					map.CustomTerrain[uv] = tileType;
 			}
 		}
 	}

@@ -32,6 +32,12 @@ namespace OpenRA.Mods.Cnc.Graphics
 		int cachedVertexCount;
 		byte[] scratchColors = [];
 		byte[] scratchNormals = [];
+		bool[] scratchOccupied = [];
+		byte[] scratchGridColor = [];
+		byte[] scratchGridNormal = [];
+		bool[] scratchXPlanes = [];
+		bool[] scratchYPlanes = [];
+		bool[] scratchZPlanes = [];
 
 		readonly List<SheetBuilder> sheetBuilders = [];
 		SheetBuilder sheetBuilder;
@@ -104,13 +110,22 @@ namespace OpenRA.Mods.Cnc.Graphics
 			if (sx == 0 || sy == 0 || sz == 0)
 				return [];
 
-			// Flatten sparse column dictionaries into a dense grid once to avoid repeated dictionary lookups.
+			// Flatten sparse column dictionaries into a dense reusable grid once to avoid repeated dictionary lookups and allocations.
 			var strideY = sz;
 			var strideX = sy * sz;
 			var gridSize = sx * strideX;
-			var occupied = new bool[gridSize];
-			var gridColor = new byte[gridSize];
-			var gridNormal = new byte[gridSize];
+			if (scratchOccupied.Length < gridSize)
+			{
+				scratchOccupied = new bool[gridSize];
+				scratchGridColor = new byte[gridSize];
+				scratchGridNormal = new byte[gridSize];
+			}
+			else
+				Array.Clear(scratchOccupied, 0, gridSize);
+
+			var occupied = scratchOccupied;
+			var gridColor = scratchGridColor;
+			var gridNormal = scratchGridNormal;
 
 			for (var x = 0; x < sx; x++)
 			{
@@ -135,9 +150,24 @@ namespace OpenRA.Mods.Cnc.Graphics
 			}
 
 			// Cull slices without any visible faces
-			var xPlanes = new bool[sx + 1];
-			var yPlanes = new bool[sy + 1];
-			var zPlanes = new bool[sz + 1];
+			if (scratchXPlanes.Length <= sx)
+				scratchXPlanes = new bool[sx + 1];
+			else
+				Array.Clear(scratchXPlanes, 0, sx + 1);
+
+			if (scratchYPlanes.Length <= sy)
+				scratchYPlanes = new bool[sy + 1];
+			else
+				Array.Clear(scratchYPlanes, 0, sy + 1);
+
+			if (scratchZPlanes.Length <= sz)
+				scratchZPlanes = new bool[sz + 1];
+			else
+				Array.Clear(scratchZPlanes, 0, sz + 1);
+
+			var xPlanes = scratchXPlanes;
+			var yPlanes = scratchYPlanes;
+			var zPlanes = scratchZPlanes;
 			for (var x = 0; x < sx; x++)
 			{
 				var xBase = x * strideX;

@@ -60,16 +60,26 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var image = info.Image ?? self.Info.Name;
 
-			self.World.AddFrameEndTask(w =>
-			{
-				if (info.WarpInSequence != null)
-					w.Add(new SpriteEffect(cachedSourcePosition, w, image, info.WarpInSequence, info.Palette));
-
-				if (info.WarpOutSequence != null)
-					w.Add(new SpriteEffect(cachedTargetPosition, w, image, info.WarpOutSequence, info.Palette));
-			});
+			self.World.AddFrameEndTask(w => PlayWarpEffects(w, image, cachedSourcePosition, cachedTargetPosition));
 
 			return true;
+		}
+
+		internal void PlayWarpEffects(World w, Actor self, WPos sourcePos, WPos targetPos)
+		{
+			PlayWarpEffects(w, info.Image ?? self.Info.Name, sourcePos, targetPos);
+		}
+
+		void PlayWarpEffects(World w, string image, WPos sourcePos, WPos targetPos)
+		{
+			if (Game.Renderer == null || string.IsNullOrEmpty(image))
+				return;
+
+			if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(image, info.WarpInSequence))
+				w.Add(new SpriteEffect(sourcePos, w, image, info.WarpInSequence, info.Palette));
+
+			if (!string.IsNullOrEmpty(info.WarpOutSequence) && w.Map.Sequences.HasSequence(image, info.WarpOutSequence))
+				w.Add(new SpriteEffect(targetPos, w, image, info.WarpOutSequence, info.Palette));
 		}
 	}
 }

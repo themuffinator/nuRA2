@@ -70,7 +70,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			world = self.World;
 			player = self.Owner;
-			unitsToBuild = new ActorIndex.OwnerAndNames(world, info.UnitsToBuild.Keys, player);
+			unitsToBuild = new ActorIndex.OwnerAndNames(world, info.UnitsToBuild?.Keys ?? [], player);
 		}
 
 		protected override void Created(Actor self)
@@ -100,11 +100,11 @@ namespace OpenRA.Mods.Common.Traits
 				if (buildRequest != null)
 				{
 					queuesByCategory ??= AIUtils.FindQueuesByCategory(player);
-					BuildUnit(bot, buildRequest, queuesByCategory);
-					queuedBuildRequests.Remove(buildRequest);
+					if (TryBuildUnit(bot, buildRequest, queuesByCategory))
+						queuedBuildRequests.RemoveAt(0);
 				}
 
-				if (Info.IdleBaseUnitsMaximum <= 0 || Info.IdleBaseUnitsMaximum > idleUnitCount)
+				if (Info.UnitQueues.Length > 0 && (Info.IdleBaseUnitsMaximum <= 0 || Info.IdleBaseUnitsMaximum > idleUnitCount))
 				{
 					queuesByCategory ??= AIUtils.FindQueuesByCategory(player);
 					for (var i = 0; i < Info.UnitQueues.Length; i++)
@@ -150,7 +150,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void BuildRandomUnit(IBot bot, ProductionQueue[] queues)
 		{
-			if (Info.UnitsToBuild.Count == 0)
+			if (Info.UnitsToBuild == null || Info.UnitsToBuild.Count == 0)
 				return;
 
 			// Pick a free queue
@@ -166,21 +166,34 @@ namespace OpenRA.Mods.Common.Traits
 			bot.QueueOrder(Order.StartProduction(queue.Actor, unit.Name, 1));
 		}
 
-		// In cases where we want to build a specific unit but don't know the queue name (because there's more than one possibility)
-		void BuildUnit(IBot bot, string name, ILookup<string, ProductionQueue> queuesByCategory)
+		// In cases where we want to build a specific unit but don't know the queue name (because there's more than one possibility).
+		// Returns true if the request was fulfilled or permanently unbuildable, false if a matching queue exists but is currently busy.
+		bool TryBuildUnit(IBot bot, string name, ILookup<string, ProductionQueue> queuesByCategory)
 		{
-			var actorInfo = world.Map.Rules.Actors[name];
-			if (actorInfo == null)
-				return;
+			if (!world.Map.Rules.Actors.TryGetValue(name, out var actorInfo))
+				return true;
 
 			var buildableInfo = actorInfo.TraitInfoOrDefault<BuildableInfo>();
 			if (buildableInfo == null)
-				return;
+				return true;
 
+			var hasMatchingQueue = false;
 			ProductionQueue queue = null;
 			foreach (var pq in buildableInfo.Queue)
 			{
-				queue = queuesByCategory[pq].FirstOrDefault(q => !q.AllQueued().Any());
+				foreach (var candidate in queuesByCategory[pq])
+				{
+					if (!candidate.BuildableItems().Any(a => a.Name == name))
+						continue;
+
+					hasMatchingQueue = true;
+					if (!candidate.AllQueued().Any())
+					{
+						queue = candidate;
+						break;
+					}
+				}
+
 				if (queue != null)
 					break;
 			}
@@ -189,7 +202,10 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				bot.QueueOrder(Order.StartProduction(queue.Actor, name, 1));
 				AIUtils.BotDebug("{0} decided to build {1} (external request)", queue.Actor.Owner, name);
+				return true;
 			}
+
+			return !hasMatchingQueue;
 		}
 
 		ActorInfo ChooseRandomUnitToBuild(ProductionQueue queue)
@@ -259,8 +275,8 @@ namespace OpenRA.Mods.Common.Traits
 					.SelectMany(q => q.Trait.AllQueued())
 					.Count(pi =>
 					{
-						var info = world.Map.Rules.Actors[pi.Item];
-						return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+						return world.Map.Rules.Actors.TryGetValue(pi.Item, out var info)
+							&& info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
 							&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true;
 					});
 

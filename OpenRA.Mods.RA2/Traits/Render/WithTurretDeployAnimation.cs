@@ -16,13 +16,24 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits.Render
 {
-	public class WithTurretDeployAnimationInfo : ConditionalTraitInfo, Requires<WithSpriteTurretInfo>
+	public class WithTurretDeployAnimationInfo : ConditionalTraitInfo, Requires<WithSpriteTurretInfo>, IRulesetLoaded
 	{
 		[Desc("Turret name")]
 		public readonly string Turret = "primary";
 
+		[SequenceReference]
 		public readonly string DeploySequence = "deploy";
+
+		[SequenceReference]
 		public readonly string UndeploySequence = "undeploy";
+
+		public override void RulesetLoaded(Ruleset rules, ActorInfo ai)
+		{
+			base.RulesetLoaded(rules, ai);
+
+			if (!ai.TraitInfos<WithSpriteTurretInfo>().Any(st => st.Turret == Turret))
+				throw new YamlException($"Actor '{ai.Name}' has WithTurretDeployAnimation referencing unknown turret '{Turret}'.");
+		}
 
 		public override object Create(ActorInitializer init)
 		{
@@ -40,7 +51,7 @@ namespace OpenRA.Mods.RA2.Traits.Render
 			: base(info)
 		{
 			wst = self.TraitsImplementing<WithSpriteTurret>()
-				.Single(st => st.Info.Turret == info.Turret);
+				.First(st => st.Info.Turret == info.Turret);
 		}
 
 		protected override void Created(Actor self)
@@ -63,6 +74,9 @@ namespace OpenRA.Mods.RA2.Traits.Render
 
 			wst.PlayCustomAnimation(self, Info.DeploySequence, () =>
 			{
+				if (self.IsDead || self.Disposed || IsTraitDisabled)
+					return;
+
 				foreach (var n in notifiers)
 					n.FinishedDeploy(self);
 			});
@@ -82,6 +96,9 @@ namespace OpenRA.Mods.RA2.Traits.Render
 
 			wst.PlayCustomAnimation(self, Info.UndeploySequence, () =>
 			{
+				if (self.IsDead || self.Disposed || IsTraitDisabled)
+					return;
+
 				foreach (var n in notifiers)
 					n.FinishedUndeploy(self);
 			});

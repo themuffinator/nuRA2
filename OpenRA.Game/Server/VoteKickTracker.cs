@@ -86,6 +86,9 @@ namespace OpenRA.Server
 			foreach (var c in server.Conns)
 			{
 				var client = server.GetClient(c);
+				if (client == null)
+					continue;
+
 				if (client != kickee && ClientHasPower(client))
 					eligiblePlayers++;
 
@@ -124,7 +127,7 @@ namespace OpenRA.Server
 				// Prevent vote kick spam abuse.
 				if (failedVoteKickers.TryGetValue(kicker, out var time))
 				{
-					if (time + server.Settings.VoteKickerCooldown > kickeeConn.ConnectionTimer.ElapsedMilliseconds)
+					if (time + server.Settings.VoteKickerCooldown > Game.RunTime)
 					{
 						server.SendFluentMessageTo(conn, UnableToStartAVote);
 						return false;
@@ -167,6 +170,12 @@ namespace OpenRA.Server
 				votesAgainst++;
 			}
 
+			if (eligiblePlayers <= 0)
+			{
+				EndKickVote();
+				return false;
+			}
+
 			var votesNeeded = eligiblePlayers / 2 + 1;
 			server.SendFluentMessage(VoteKickProgress,
 				"kickee", kickee.Name,
@@ -197,8 +206,8 @@ namespace OpenRA.Server
 			if (voteKickTimer == null)
 				return;
 
-			if (server.Conns.Contains(voteKickerStarter.Conn))
-				failedVoteKickers[voteKickerStarter.Client] = voteKickerStarter.Conn.ConnectionTimer.ElapsedMilliseconds;
+			if (voteKickerStarter.Client != null && server.Conns.Contains(voteKickerStarter.Conn))
+				failedVoteKickers[voteKickerStarter.Client] = Game.RunTime;
 
 			EndKickVote();
 		}

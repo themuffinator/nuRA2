@@ -471,34 +471,62 @@ namespace OpenRA.Mods.Common.Graphics
 
 			Sprite depthSprite = null;
 			if (depthSpriteReservation != null)
-				depthSprite = cache.ResolveSprites(depthSpriteReservation.Value).First(s => s != null);
-
-			var allSprites = spritesToLoad.SelectMany(r =>
 			{
-				var resolved = cache.ResolveSprites(r.Token);
-				if (r.Frames != null)
-					resolved = r.Frames.Select(f => resolved[f]).ToArray();
-
-				return resolved.Select(s =>
+				var depthResolved = cache.ResolveSprites(depthSpriteReservation.Value);
+				for (var i = 0; i < depthResolved.Length; i++)
 				{
+					if (depthResolved[i] != null)
+					{
+						depthSprite = depthResolved[i];
+						break;
+					}
+				}
+			}
+
+			var resolvedGroups = new Sprite[spritesToLoad.Count][];
+			var totalSpriteCount = 0;
+			for (var rIdx = 0; rIdx < spritesToLoad.Count; rIdx++)
+			{
+				var r = spritesToLoad[rIdx];
+				var resolved = cache.ResolveSprites(r.Token);
+				resolvedGroups[rIdx] = resolved;
+				totalSpriteCount += r.Frames != null ? r.Frames.Length : resolved.Length;
+			}
+
+			var allSprites = new Sprite[totalSpriteCount];
+			var writePos = 0;
+			for (var rIdx = 0; rIdx < spritesToLoad.Count; rIdx++)
+			{
+				var r = spritesToLoad[rIdx];
+				var resolved = resolvedGroups[rIdx];
+				var count = r.Frames != null ? r.Frames.Length : resolved.Length;
+				for (var j = 0; j < count; j++)
+				{
+					var s = r.Frames != null ? resolved[r.Frames[j]] : resolved[j];
 					if (s == null)
-						return null;
+					{
+						allSprites[writePos++] = null;
+						continue;
+					}
 
 					var dx = r.Offset.X + (r.FlipX ? -s.Offset.X : s.Offset.X);
 					var dy = r.Offset.Y + (r.FlipY ? -s.Offset.Y : s.Offset.Y);
 					var dz = r.Offset.Z + s.Offset.Z + r.ZRamp * dy;
 					var sprite = new Sprite(s.Sheet, FlipRectangle(s.Bounds, r.FlipX, r.FlipY), r.ZRamp, new Vector3(dx, dy, dz), s.Channel, r.BlendMode);
 					if (depthSprite == null)
-						return sprite;
+					{
+						allSprites[writePos++] = sprite;
+						continue;
+					}
 
 					var cw = (depthSprite.Bounds.Left + depthSprite.Bounds.Right) / 2 + (int)(s.Offset.X + depthSpriteOffset.X);
 					var ch = (depthSprite.Bounds.Top + depthSprite.Bounds.Bottom) / 2 + (int)(s.Offset.Y + depthSpriteOffset.Y);
 					var w = s.Bounds.Width / 2;
 					var h = s.Bounds.Height / 2;
 
-					return new SpriteWithSecondaryData(sprite, depthSprite.Sheet, Rectangle.FromLTRB(cw - w, ch - h, cw + w, ch + h), depthSprite.Channel);
-				});
-			}).ToArray();
+					allSprites[writePos++] = new SpriteWithSecondaryData(sprite, depthSprite.Sheet, Rectangle.FromLTRB(cw - w, ch - h, cw + w, ch + h), depthSprite.Channel);
+				}
+			}
 
 			length ??= allSprites.Length - start;
 
@@ -526,16 +554,49 @@ namespace OpenRA.Mods.Common.Graphics
 			if (index.Length == 0)
 				throw new YamlException($"Sequence {image}.{Name} does not define any frames.");
 
-			var minIndex = index.Min();
-			var maxIndex = index.Max();
+			var minIndex = int.MaxValue;
+			var maxIndex = int.MinValue;
+			for (var i = 0; i < index.Length; i++)
+			{
+				var idx = index[i];
+				if (idx < minIndex) minIndex = idx;
+				if (idx > maxIndex) maxIndex = idx;
+			}
+
 			if (minIndex < 0 || maxIndex >= allSprites.Length)
 				throw new YamlException($"Sequence {image}.{Name} uses frames between {minIndex}..{maxIndex}, but only 0..{allSprites.Length - 1} exist.");
 
-			sprites = index.Select(f => allSprites[f]).ToArray();
-			if (shadowStart >= 0)
-				shadowSprites = index.Select(f => allSprites[f - start + shadowStart]).ToArray();
+			var unionBounds = Rectangle.Empty;
+			sprites = new Sprite[index.Length];
+			for (var i = 0; i < index.Length; i++)
+			{
+				var sprite = allSprites[index[i]];
+				sprites[i] = sprite;
+				var sb = OffsetSpriteBounds(sprite);
+				if (!sb.IsEmpty)
+					unionBounds = unionBounds.IsEmpty ? sb : Rectangle.Union(unionBounds, sb);
+			}
 
-			bounds = sprites.Concat(shadowSprites ?? Enumerable.Empty<Sprite>()).Select(OffsetSpriteBounds).Union();
+			if (shadowStart >= 0)
+			{
+				var shadowDelta = shadowStart - start;
+				if (minIndex + shadowDelta < 0 || maxIndex + shadowDelta >= allSprites.Length)
+					throw new YamlException(
+						$"Sequence {image}.{Name} uses shadow frames between {minIndex + shadowDelta}..{maxIndex + shadowDelta}, " +
+						$"but only 0..{allSprites.Length - 1} exist.");
+
+				shadowSprites = new Sprite[index.Length];
+				for (var i = 0; i < index.Length; i++)
+				{
+					var shadow = allSprites[index[i] + shadowDelta];
+					shadowSprites[i] = shadow;
+					var sb = OffsetSpriteBounds(shadow);
+					if (!sb.IsEmpty)
+						unionBounds = unionBounds.IsEmpty ? sb : Rectangle.Union(unionBounds, sb);
+				}
+			}
+
+			bounds = unionBounds;
 		}
 
 		protected static Rectangle OffsetSpriteBounds(Sprite sprite)

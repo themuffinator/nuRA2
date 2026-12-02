@@ -21,7 +21,7 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits
 {
 	[Desc("Render an animated voxel based upon the voxel being inair.")]
-	public class WithVoxelHelicopterBodyInfo : ConditionalTraitInfo, IRenderActorPreviewVoxelsInfo, Requires<RenderVoxelsInfo>
+	public class WithVoxelHelicopterBodyInfo : ConditionalTraitInfo, IRenderActorPreviewVoxelsInfo, Requires<RenderVoxelsInfo>, Requires<BodyOrientationInfo>
 	{
 		public readonly string Sequence = "idle";
 
@@ -73,17 +73,17 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || frames <= 1)
 				return;
 
-			if (self.World.Map.DistanceAboveTerrain(self.CenterPosition) > WDist.Zero)
-				tick++;
+			if (self.World.Map.DistanceAboveTerrain(self.CenterPosition) <= WDist.Zero)
+				return;
 
-			if (tick < info.TickRate)
+			if (++tick < info.TickRate)
 				return;
 
 			tick = 0;
-			if (++frame == frames)
+			if (++frame >= frames)
 				frame = 0;
 		}
 
@@ -94,7 +94,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		Rectangle IAutoMouseBounds.AutoMouseoverBounds(Actor self, WorldRenderer wr)
 		{
-			return modelAnimation.ScreenBounds(self.CenterPosition, wr, rv.Info.Scale);
+			return IsTraitDisabled ? Rectangle.Empty : modelAnimation.ScreenBounds(self.CenterPosition, wr, rv.Info.Scale);
 		}
 	}
 }

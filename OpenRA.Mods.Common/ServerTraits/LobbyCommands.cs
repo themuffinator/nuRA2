@@ -253,8 +253,9 @@ namespace OpenRA.Mods.Common.Server
 				var nonBotPlayers = server.LobbyInfo.NonBotPlayers;
 
 				// Are all players and admin (could be spectating) ready?
+				var admin = server.LobbyInfo.Clients.FirstOrDefault(c => c.IsAdmin);
 				if (nonBotPlayers.Any(c => c.State != Session.ClientState.Ready) ||
-					server.LobbyInfo.Clients.First(c => c.IsAdmin).State != Session.ClientState.Ready)
+					admin == null || admin.State != Session.ClientState.Ready)
 					return;
 
 				// Does server have at least 2 human players?
@@ -388,6 +389,12 @@ namespace OpenRA.Mods.Common.Server
 		{
 			lock (server.LobbyInfoLock)
 			{
+				if (!client.IsAdmin)
+				{
+					server.SendFluentMessageTo(conn, NotAdmin);
+					return true;
+				}
+
 				if (bool.TryParse(s, out server.LobbyInfo.GlobalSettings.AllowSpectators))
 				{
 					server.SyncLobbyGlobalSettings();
@@ -441,7 +448,7 @@ namespace OpenRA.Mods.Common.Server
 						var occupantConn = server.Conns.FirstOrDefault(c => c.PlayerIndex == occupant.Index);
 						if (occupantConn != null)
 						{
-							server.SendOrderTo(conn, "ServerError", SlotClosed);
+							server.SendOrderTo(occupantConn, "ServerError", SlotClosed);
 							server.DropClient(occupantConn);
 						}
 					}
@@ -1120,44 +1127,47 @@ namespace OpenRA.Mods.Common.Server
 
 		static bool ClearPlayerSpawn(S server, Connection conn, Session.Client client, string s)
 		{
-			if (!Exts.TryParseInt32Invariant(s, out var spawnPoint))
+			lock (server.LobbyInfoLock)
 			{
-				server.SendFluentMessageTo(conn, MalformedCommand, ["command", "clear_spawn"]);
-				return true;
-			}
+				if (!Exts.TryParseInt32Invariant(s, out var spawnPoint))
+				{
+					server.SendFluentMessageTo(conn, MalformedCommand, ["command", "clear_spawn"]);
+					return true;
+				}
 
-			if (spawnPoint == 0)
-				return true;
-
-			var existingClient = server.LobbyInfo.Clients.FirstOrDefault(cc => cc.SpawnPoint == spawnPoint);
-			if (client != existingClient && !client.IsAdmin)
-			{
-				server.SendFluentMessageTo(conn, AdminClearSpawn);
-				return true;
-			}
-
-			// Clearing a selected spawn point removes the player
-			if (existingClient != null)
-			{
-				// Prevent a map-defined lock spawn from being affected
-				if (existingClient.Slot != null && server.LobbyInfo.Slots[existingClient.Slot].LockSpawn)
+				if (spawnPoint <= 0 || spawnPoint > server.Map.SpawnPoints.Length)
 					return true;
 
-				existingClient.SpawnPoint = 0;
-				if (existingClient.State == Session.ClientState.Ready)
-					existingClient.State = Session.ClientState.NotReady;
+				var existingClient = server.LobbyInfo.Clients.FirstOrDefault(cc => cc.SpawnPoint == spawnPoint);
+				if (client != existingClient && !client.IsAdmin)
+				{
+					server.SendFluentMessageTo(conn, AdminClearSpawn);
+					return true;
+				}
 
-				server.SyncLobbyClients();
+				// Clearing a selected spawn point removes the player
+				if (existingClient != null)
+				{
+					// Prevent a map-defined lock spawn from being affected
+					if (existingClient.Slot != null && server.LobbyInfo.Slots[existingClient.Slot].LockSpawn)
+						return true;
+
+					existingClient.SpawnPoint = 0;
+					if (existingClient.State == Session.ClientState.Ready)
+						existingClient.State = Session.ClientState.NotReady;
+
+					server.SyncLobbyClients();
+					return true;
+				}
+
+				// Clearing an empty spawn point prevents it from being selected
+				// Clearing a disabled spawn restores it for use
+				if (!server.LobbyInfo.DisabledSpawnPoints.Add(spawnPoint))
+					server.LobbyInfo.DisabledSpawnPoints.Remove(spawnPoint);
+
+				server.SyncLobbyInfo();
 				return true;
 			}
-
-			// Clearing an empty spawn point prevents it from being selected
-			// Clearing a disabled spawn restores it for use
-			if (!server.LobbyInfo.DisabledSpawnPoints.Add(spawnPoint))
-				server.LobbyInfo.DisabledSpawnPoints.Remove(spawnPoint);
-
-			server.SyncLobbyInfo();
-			return true;
 		}
 
 		static bool Spawn(S server, Connection conn, Session.Client client, string s)

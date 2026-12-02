@@ -44,11 +44,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled || --damageTicks > 0)
+			if (IsTraitDisabled)
 				return;
 
-			// Prevents harming cargo.
-			if (!self.IsInWorld)
+			if (damageTicks > 0)
+			{
+				damageTicks--;
+				return;
+			}
+
+			// Prevents harming cargo or actors outside map bounds.
+			if (!self.IsInWorld || !self.World.Map.Contains(self.Location))
 				return;
 
 			var t = self.World.Map.GetTerrainInfo(self.Location);

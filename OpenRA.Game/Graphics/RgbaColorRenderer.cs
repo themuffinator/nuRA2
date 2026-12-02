@@ -82,14 +82,24 @@ namespace OpenRA.Graphics
 		static Vector3 IntersectionOf(in Vector3 a, in Vector3 da, in Vector3 b, in Vector3 db)
 		{
 			var d = da.X * db.Y - da.Y * db.X;
+			var midpoint = 0.5f * (a + b);
 			if (Math.Abs(d) <= 1e-6f)
-				return 0.5f * (a + b);
+				return midpoint;
 
 			var crossA = a.X * (a.Y + da.Y) - a.Y * (a.X + da.X);
 			var crossB = b.X * (b.Y + db.Y) - b.Y * (b.X + db.X);
-			var x = da.X * crossB - db.X * crossA;
-			var y = da.Y * crossB - db.Y * crossA;
-			return new Vector3(x / d, y / d, 0.5f * (a.Z + b.Z));
+			var x = (da.X * crossB - db.X * crossA) / d;
+			var y = (da.Y * crossB - db.Y * crossA) / d;
+			var result = new Vector3(x, y, midpoint.Z);
+
+			// Clamp extreme miter spikes on acute hairpin corners.
+			var sepSq = (a - b).AsVector2().LengthSquared();
+			var miterSq = (result - midpoint).AsVector2().LengthSquared();
+			var maxMiterSq = Math.Max(16f, sepSq * 16f);
+			if (miterSq > maxMiterSq)
+				return midpoint;
+
+			return result;
 		}
 
 		void DrawDisconnectedLine(IEnumerable<Vector3> points, float width, Color color, BlendMode blendMode)
@@ -193,8 +203,12 @@ namespace OpenRA.Graphics
 		{
 			if (!connectSegments)
 				DrawDisconnectedLine(points, width, color, blendMode);
+			else if (points is Vector3[] array)
+				DrawConnectedLine(array, width, color, false, blendMode);
+			else if (points is List<Vector3> list)
+				DrawConnectedLine(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list), width, color, false, blendMode);
 			else
-				DrawConnectedLine(points as Vector3[] ?? points.ToArray(), width, color, false, blendMode);
+				DrawConnectedLine(points.ToArray(), width, color, false, blendMode);
 		}
 
 		public void DrawPolygon(ReadOnlySpan<Vector3> vertices, float width, Color color, BlendMode blendMode = BlendMode.Alpha)

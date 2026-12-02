@@ -103,15 +103,19 @@ namespace OpenRA.Mods.Common.Widgets
 			TooltipTemplate = other.TooltipTemplate;
 			TooltipContainer = other.TooltipContainer;
 			SpawnOccupants = other.SpawnOccupants;
+			DisabledSpawnPoints = other.DisabledSpawnPoints;
+			OnMouseDown = other.OnMouseDown;
+			ShowUnoccupiedSpawnpoints = other.ShowUnoccupiedSpawnpoints;
 
 			tooltipContainer = Exts.Lazy(() => Ui.Root.Get<TooltipContainerWidget>(TooltipContainer));
 
-			spawnClaimed = ChromeProvider.GetImage("lobby-bits", "spawn-claimed");
-			spawnUnclaimed = ChromeProvider.GetImage("lobby-bits", "spawn-unclaimed");
-			spawnFont = Game.Renderer.Fonts[ChromeMetrics.Get<string>("SpawnFont")];
-			spawnColor = ChromeMetrics.Get<Color>("SpawnColor");
-			spawnContrastColor = ChromeMetrics.Get<Color>("SpawnContrastColor");
-			spawnLabelOffset = ChromeMetrics.Get<int2>("SpawnLabelOffset");
+			spawnClaimed = other.spawnClaimed;
+			spawnUnclaimed = other.spawnUnclaimed;
+			spawnDisabled = other.spawnDisabled;
+			spawnFont = other.spawnFont;
+			spawnColor = other.spawnColor;
+			spawnContrastColor = other.spawnContrastColor;
+			spawnLabelOffset = other.spawnLabelOffset;
 		}
 
 		public override MapPreviewWidget Clone() { return new MapPreviewWidget(this); }
@@ -147,8 +151,11 @@ namespace OpenRA.Mods.Common.Widgets
 		public int2 ConvertToPreview(CPos cell, MapGridType gridType)
 		{
 			var preview = Preview();
+			if (preview == null)
+				return int2.Zero;
+
 			var point = cell.ToMPos(gridType);
-			var height = preview != null && preview.SpawnPointHeights != null && preview.SpawnPointHeights.TryGetValue(cell, out var h) ? h : 0;
+			var height = preview.SpawnPointHeights != null && preview.SpawnPointHeights.TryGetValue(cell, out var h) ? h : 0;
 			var projectedV = point.V - height;
 			var cellWidth = gridType == MapGridType.RectangularIsometric ? 2 : 1;
 			var dx = (int)(previewScale * cellWidth * (point.U - preview.Bounds.Left));
@@ -170,7 +177,7 @@ namespace OpenRA.Mods.Common.Widgets
 			// Stash a copy of the minimap to ensure consistency
 			// (it may be modified by another thread)
 			minimap = preview.GetMinimap();
-			if (minimap == null)
+			if (minimap == null || minimap.Size.X <= 0 || minimap.Size.Y <= 0)
 				return;
 
 			// Update map rect
@@ -202,8 +209,8 @@ namespace OpenRA.Mods.Common.Widgets
 					var sprite = disabled ? spawnDisabled : occupied ? spawnClaimed : spawnUnclaimed;
 					var offset = int2.FromVector(sprite.Size) / 2;
 
-					if (((pos - Viewport.LastMousePos).ToVector2() / offset.ToVector2()).LengthSquared() <= 1)
-						TooltipSpawnIndex = spawnPoints.IndexOf(p) + 1;
+					if (offset.X > 0 && offset.Y > 0 && ((pos - Viewport.LastMousePos).ToVector2() / offset.ToVector2()).LengthSquared() <= 1)
+						TooltipSpawnIndex = i + 1;
 
 					if (disabled)
 					{
@@ -223,7 +230,7 @@ namespace OpenRA.Mods.Common.Widgets
 					WidgetUtils.DrawSprite(sprite, (pos - offset).ToVector2());
 
 					var spawnLabelText = occupied && occupant.Team > 0 ? occupant.Team.ToStringInvariant() :
-						Convert.ToChar('A' + spawnPoints.IndexOf(p)).ToString();
+						Convert.ToChar('A' + i).ToString();
 
 					var textOffset = spawnFont.Measure(spawnLabelText) / 2 + spawnLabelOffset;
 					spawnFont.DrawTextWithContrast(spawnLabelText, (pos - textOffset).ToVector2(), spawnColor, spawnContrastColor, 1);

@@ -80,14 +80,17 @@ namespace OpenRA.Mods.Common.Traits
 				foreach (var scrutinized in checkActors)
 					answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner), firedBy);
 
-				var delta = new WVec(radiusToUse, radiusToUse, WDist.Zero);
-				var tl = world.Map.CellContaining(pos - delta);
-				var br = world.Map.CellContaining(pos + delta);
-				var checkFrozen = firedBy.FrozenActorLayer.FrozenActorsInRegion(new CellRegion(world.Map.Grid.Type, tl, br));
+				if (firedBy.FrozenActorLayer != null)
+				{
+					var delta = new WVec(radiusToUse, radiusToUse, WDist.Zero);
+					var tl = world.Map.CellContaining(pos - delta);
+					var br = world.Map.CellContaining(pos + delta);
+					var checkFrozen = firedBy.FrozenActorLayer.FrozenActorsInRegion(new CellRegion(world.Map.Grid.Type, tl, br));
 
-				// IsValid check filters out Frozen Actors that have not initialized their Owner
-				foreach (var scrutinized in checkFrozen)
-					answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner));
+					// IsValid check filters out Frozen Actors that have not initialized their Owner
+					foreach (var scrutinized in checkFrozen)
+						answer += consideration.GetAttractiveness(scrutinized, firedBy.RelationshipWith(scrutinized.Owner));
+				}
 			}
 
 			return answer;
@@ -117,7 +120,12 @@ namespace OpenRA.Mods.Common.Traits
 			return answer;
 		}
 
-		public int GetNextScanTime(World world) { return world.LocalRandom.Next(MinimumScanTimeInterval, MaximumScanTimeInterval); }
+		public int GetNextScanTime(World world)
+		{
+			return MaximumScanTimeInterval > MinimumScanTimeInterval
+				? world.LocalRandom.Next(MinimumScanTimeInterval, MaximumScanTimeInterval)
+				: MinimumScanTimeInterval;
+		}
 
 		/// <summary>Makes up part of a decision, describing how to evaluate a target.</summary>
 		public class Consideration
@@ -167,7 +175,7 @@ namespace OpenRA.Mods.Common.Traits
 						case DecisionMetric.Health:
 							var health = a.TraitOrDefault<IHealth>();
 
-							if (health == null)
+							if (health == null || health.MaxHP <= 0)
 								return 0;
 
 							// Cast to long to avoid overflow when multiplying by the health
@@ -199,7 +207,7 @@ namespace OpenRA.Mods.Common.Traits
 
 						case DecisionMetric.Health:
 							var healthInfo = fa.Info.TraitInfoOrDefault<IHealthInfo>();
-							return (healthInfo != null) ? fa.HP * Attractiveness / healthInfo.MaxHP : 0;
+							return healthInfo != null && healthInfo.MaxHP > 0 ? (int)((long)fa.HP * Attractiveness / healthInfo.MaxHP) : 0;
 
 						default:
 							return Attractiveness;

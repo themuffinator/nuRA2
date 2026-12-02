@@ -170,17 +170,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IsNotHiddenUnit(Actor a)
 		{
-			var hasModifier = false;
-			var visModifiers = a.TraitsImplementing<IVisibilityModifier>();
-			foreach (var v in visModifiers)
-			{
-				if (v.IsVisible(a, Player))
-					return true;
+			foreach (var v in a.TraitsImplementing<IVisibilityModifier>())
+				if (!v.IsVisible(a, Player))
+					return false;
 
-				hasModifier = true;
-			}
-
-			return !hasModifier;
+			return true;
 		}
 
 		protected override void Created(Actor self)
@@ -302,7 +296,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		(Actor Actor, WVec Offset) FindClosestEnemy(IEnumerable<Actor> actors, Actor sourceActor)
 		{
-			return WorldUtils.ClosestToIgnoringPath(FindEnemies(actors, sourceActor), x => x.Actor, sourceActor);
+			var sourcePos = sourceActor.CenterPosition;
+			var ordered = actors
+				.Where(IsPreferredEnemyUnit)
+				.OrderBy(a => (a.CenterPosition - sourcePos).LengthSquared);
+
+			return FindEnemies(ordered, sourceActor).FirstOrDefault();
 		}
 
 		void CleanSquads()
@@ -358,7 +357,7 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// PERF: Spread out squad updates across multiple ticks.
-			var updateCount = Exts.IntegerDivisionRoundingAwayFromZero(squadsPendingUpdate.Count, attackForceTicks);
+			var updateCount = Exts.IntegerDivisionRoundingAwayFromZero(squadsPendingUpdate.Count, Math.Max(1, attackForceTicks));
 			for (var i = 0; i < updateCount; i++)
 			{
 				var squadPendingUpdate = squadsPendingUpdate.Pop();
@@ -511,33 +510,36 @@ namespace OpenRA.Mods.Common.Traits
 			var protectSq = GetSquadOfType(SquadType.Protection);
 			protectSq ??= RegisterNewSquad(bot, SquadType.Protection, (attacker, WVec.Zero));
 
-			var unusedUnits = new List<Actor>();
-			foreach (var a in unitsHangingAroundTheBase)
+			if (unitsHangingAroundTheBase.Count > 0)
 			{
-				if (a.Info.HasTraitInfo<AircraftInfo>() && !Info.AirUnitsTypes.Contains(a.Info.Name))
+				var unusedUnits = new List<Actor>(unitsHangingAroundTheBase.Count);
+				foreach (var a in unitsHangingAroundTheBase)
 				{
-					protectSq.Units.Add(a);
-					continue;
+					if (a.Info.HasTraitInfo<AircraftInfo>() && !Info.AirUnitsTypes.Contains(a.Info.Name))
+					{
+						protectSq.Units.Add(a);
+						continue;
+					}
+
+					var mobile = a.TraitOrDefault<Mobile>();
+					if (mobile == null)
+					{
+						unusedUnits.Add(a);
+						continue;
+					}
+
+					if (FindEnemies([attacker], a).Any())
+						protectSq.Units.Add(a);
+					else
+						unusedUnits.Add(a);
 				}
 
-				var mobile = a.TraitOrDefault<Mobile>();
-				if (mobile == null)
-				{
-					unusedUnits.Add(a);
-					continue;
-				}
-
-				if (FindEnemies([attacker], a).Any())
-					protectSq.Units.Add(a);
-				else
-					unusedUnits.Add(a);
+				unitsHangingAroundTheBase = unusedUnits;
+				foreach (var n in notifyIdleBaseUnits)
+					n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
 			}
 
-			unitsHangingAroundTheBase = unusedUnits;
-			foreach (var n in notifyIdleBaseUnits)
-				n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
-
-			if (protectSq.IsValid && !protectSq.IsTargetValid(protectSq.CenterUnit()))
+			if (protectSq.IsValid && !protectSq.Units.Any(protectSq.IsTargetValid))
 				protectSq.SetActorToTarget((attacker, WVec.Zero));
 		}
 

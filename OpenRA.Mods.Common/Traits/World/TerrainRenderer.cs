@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Terrain;
@@ -67,6 +68,8 @@ namespace OpenRA.Mods.Common.Traits
 		readonly DefaultTerrain terrainInfo;
 		readonly DefaultTileCache tileCache;
 		WorldRenderer worldRenderer;
+		PaletteReference defaultPalette;
+		IRenderOverlay[] renderOverlays;
 		bool disposed;
 
 		public TerrainRenderer(World world)
@@ -82,6 +85,8 @@ namespace OpenRA.Mods.Common.Traits
 		void IWorldLoaded.WorldLoaded(World world, WorldRenderer wr)
 		{
 			worldRenderer = wr;
+			defaultPalette = wr.Palette(terrainInfo.Palette);
+			renderOverlays = world.WorldActor.TraitsImplementing<IRenderOverlay>().ToArray();
 			spriteLayer = new TerrainSpriteLayer(world, wr, tileCache.MissingTile, BlendMode.Alpha, world.Type != WorldType.Editor);
 			foreach (var cell in map.AllCells)
 				UpdateCell(cell);
@@ -93,12 +98,14 @@ namespace OpenRA.Mods.Common.Traits
 		public void UpdateCell(CPos cell)
 		{
 			var tile = map.Tiles[cell];
-			var palette = terrainInfo.Palette;
+			string templatePalette = null;
 			if (terrainInfo.Templates.TryGetValue(tile.Type, out var template))
-				palette = ((DefaultTerrainTemplateInfo)template).Palette ?? palette;
+				templatePalette = ((DefaultTerrainTemplateInfo)template).Palette;
 
 			var sprite = tileCache.TileSprite(tile);
-			var paletteReference = worldRenderer.Palette(palette);
+			var paletteReference = templatePalette == null || templatePalette == terrainInfo.Palette
+				? defaultPalette
+				: worldRenderer.Palette(templatePalette);
 			spriteLayer.Update(cell, sprite, paletteReference);
 		}
 
@@ -106,8 +113,8 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			spriteLayer.Draw(wr.Viewport);
 
-			foreach (var r in wr.World.WorldActor.TraitsImplementing<IRenderOverlay>())
-				r.Render(wr);
+			for (var i = 0; i < renderOverlays.Length; i++)
+				renderOverlays[i].Render(wr);
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)
@@ -118,7 +125,7 @@ namespace OpenRA.Mods.Common.Traits
 			map.Tiles.CellEntryChanged -= UpdateCell;
 			map.Height.CellEntryChanged -= UpdateCell;
 
-			spriteLayer.Dispose();
+			spriteLayer?.Dispose();
 
 			tileCache.Dispose();
 			disposed = true;

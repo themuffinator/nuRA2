@@ -43,14 +43,51 @@ namespace OpenRA.Network
 
 		static async void DeviceFound(object sender, DeviceEventArgs args)
 		{
-			await Locker.WaitAsync();
 			try
 			{
-				// Only interact with one at a time. Some support both UPnP and NAT-PMP.
-				natDevice = args.Device;
+				await Locker.WaitAsync();
+				try
+				{
+					// Only interact with one at a time. Some support both UPnP and NAT-PMP.
+					natDevice = args.Device;
 
-				Log.Write("nat", $"Device found: {natDevice.DeviceEndpoint}");
-				Log.Write("nat", $"Type: {natDevice.NatProtocol}");
+					Log.Write("nat", $"Device found: {natDevice.DeviceEndpoint}");
+					Log.Write("nat", $"Type: {natDevice.NatProtocol}");
+				}
+				finally
+				{
+					Locker.Release();
+				}
+			}
+			catch (Exception e)
+			{
+				Log.Write("nat", $"NAT discovery callback failed: {e.Message}");
+			}
+		}
+
+		public static bool TryForwardPort(int listen, int external)
+		{
+			Locker.Wait();
+			try
+			{
+				if (natDevice == null)
+					return false;
+
+				var lifetime = Game.Settings.Server.NatPortMappingLifetime;
+				var newMapping = new Mapping(Protocol.Tcp, listen, external, lifetime, "OpenRA");
+				try
+				{
+					natDevice.CreatePortMap(newMapping);
+					mapping = newMapping;
+				}
+				catch (Exception e)
+				{
+					Log.Write("nat", "Port forwarding failed.");
+					Log.Write("nat", e);
+					return false;
+				}
+
+				return true;
 			}
 			finally
 			{
@@ -58,59 +95,54 @@ namespace OpenRA.Network
 			}
 		}
 
-		public static bool TryForwardPort(int listen, int external)
-		{
-			if (natDevice == null)
-				return false;
-
-			var lifetime = Game.Settings.Server.NatPortMappingLifetime;
-			mapping = new Mapping(Protocol.Tcp, listen, external, lifetime, "OpenRA");
-			try
-			{
-				natDevice.CreatePortMap(mapping);
-			}
-			catch (Exception e)
-			{
-				Log.Write("nat", "Port forwarding failed.");
-				Log.Write("nat", e);
-				return false;
-			}
-
-			return true;
-		}
-
 		public static bool TryRemovePortForward()
 		{
-			if (natDevice == null || mapping == null)
-				return false;
-
+			Locker.Wait();
 			try
 			{
-				natDevice.DeletePortMap(mapping);
-				mapping = null;
-			}
-			catch (Exception e)
-			{
-				Log.Write("nat", "Port removal failed.");
-				Log.Write("nat", e);
-				return false;
-			}
+				if (natDevice == null || mapping == null)
+					return false;
 
-			return true;
+				try
+				{
+					natDevice.DeletePortMap(mapping);
+					mapping = null;
+				}
+				catch (Exception e)
+				{
+					Log.Write("nat", "Port removal failed.");
+					Log.Write("nat", e);
+					return false;
+				}
+
+				return true;
+			}
+			finally
+			{
+				Locker.Release();
+			}
 		}
 
 		public static void Shutdown()
 		{
-			if (!initialized)
-				return;
+			Locker.Wait();
+			try
+			{
+				if (!initialized)
+					return;
 
-			initialized = false;
-			NatUtility.DeviceFound -= DeviceFound;
-			if (NatUtility.IsSearching)
-				NatUtility.StopDiscovery();
+				initialized = false;
+				NatUtility.DeviceFound -= DeviceFound;
+				if (NatUtility.IsSearching)
+					NatUtility.StopDiscovery();
 
-			natDevice = null;
-			mapping = null;
+				natDevice = null;
+				mapping = null;
+			}
+			finally
+			{
+				Locker.Release();
+			}
 		}
 	}
 }

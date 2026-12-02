@@ -148,9 +148,13 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void ReplaceChild(Widget oldChild, Widget newChild)
 		{
+			var index = Children.IndexOf(oldChild);
+			if (index < 0)
+				return;
+
 			oldChild.Removed();
 			newChild.Parent = this;
-			Children[Children.IndexOf(oldChild)] = newChild;
+			Children[index] = newChild;
 			Layout.AdjustChildren();
 			Scroll(0);
 		}
@@ -168,9 +172,9 @@ namespace OpenRA.Mods.Common.Widgets
 			// Scroll thumb is only visible if the content does not fit within the panel bounds
 			var thumbHeight = 0;
 			var thumbOrigin = rb.Y + ScrollbarWidth;
-			if (ContentHeight > rb.Height)
+			if (ContentHeight > rb.Height && scrollbarHeight > 0)
 			{
-				thumbHeight = Math.Max(MinimumThumbSize, scrollbarHeight * rb.Height / ContentHeight);
+				thumbHeight = Math.Min(scrollbarHeight, Math.Max(MinimumThumbSize, scrollbarHeight * rb.Height / ContentHeight));
 				thumbOrigin += (int)((scrollbarHeight - thumbHeight) * currentListOffset / (rb.Height - ContentHeight));
 			}
 
@@ -317,8 +321,9 @@ namespace OpenRA.Mods.Common.Widgets
 			var absOffsetDiff = Math.Abs(offsetDiff);
 			if (absOffsetDiff > 1f)
 			{
-				var dt = Game.RunTime - lastSmoothScrollTime;
-				currentListOffset += offsetDiff * SmoothScrollSpeed.Clamp(0.1f, 1.0f) * dt / 40;
+				var dt = Math.Max(0, Game.RunTime - lastSmoothScrollTime);
+				var factor = Math.Min(1f, SmoothScrollSpeed.Clamp(0.1f, 1.0f) * dt / 40f);
+				currentListOffset += offsetDiff * factor;
 
 				Ui.ResetTooltips();
 			}
@@ -369,15 +374,20 @@ namespace OpenRA.Mods.Common.Widgets
 			{
 				var rb = RenderBounds;
 				var scrollbarHeight = rb.Height - 2 * ScrollbarWidth;
-				var thumbHeight = ContentHeight == 0 ? 0 : Math.Max(MinimumThumbSize, (int)(scrollbarHeight * Math.Min(rb.Height * 1f / ContentHeight, 1f)));
-				var oldOffset = currentListOffset;
+				var thumbHeight = ContentHeight <= 0 || scrollbarHeight <= 0
+					? 0
+					: Math.Min(scrollbarHeight, Math.Max(MinimumThumbSize, (int)(scrollbarHeight * Math.Min(rb.Height * 1f / ContentHeight, 1f))));
+				var trackRange = scrollbarHeight - thumbHeight;
+				if (trackRange > 0 && ContentHeight > rb.Height)
+				{
+					var oldOffset = currentListOffset;
+					var newOffset = currentListOffset + (int)((lastMouseLocation.Y - mi.Location.Y) * (ContentHeight - rb.Height) * 1f / trackRange);
+					newOffset = Math.Min(0, Math.Max(rb.Height - ContentHeight, newOffset));
+					SetListOffset(newOffset, false);
 
-				var newOffset = currentListOffset + (int)((lastMouseLocation.Y - mi.Location.Y) * (ContentHeight - rb.Height) * 1f / (scrollbarHeight - thumbHeight));
-				newOffset = Math.Min(0, Math.Max(rb.Height - ContentHeight, newOffset));
-				SetListOffset(newOffset, false);
-
-				if (oldOffset != newOffset)
-					lastMouseLocation = mi.Location;
+					if (oldOffset != newOffset)
+						lastMouseLocation = mi.Location;
+				}
 			}
 			else
 			{
@@ -403,6 +413,23 @@ namespace OpenRA.Mods.Common.Widgets
 		Func<object, Widget> makeWidget;
 		Func<Widget, object, bool> widgetItemEquals;
 		bool autoScroll;
+
+		public override void Removed()
+		{
+			if (collection != null)
+			{
+				collection.OnAdd -= BindingAdd;
+				collection.OnRemove -= BindingRemove;
+				collection.OnRemoveAt -= BindingRemoveAt;
+				collection.OnSet -= BindingSet;
+				collection.OnRefresh -= BindingRefresh;
+				collection = null;
+			}
+
+			makeWidget = null;
+			widgetItemEquals = null;
+			base.Removed();
+		}
 
 		public void Unbind()
 		{

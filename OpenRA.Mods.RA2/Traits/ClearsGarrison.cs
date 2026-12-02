@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Activities;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Orders;
@@ -48,19 +47,15 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		public const string ClearOrderID = "ClearGarrison";
 
+		readonly IOrderTargeter[] orders;
+
 		public ClearsGarrison(ClearsGarrisonInfo info)
-			: base(info) { }
-
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
+			: base(info)
 		{
-			get
-			{
-				if (IsTraitDisabled)
-					yield break;
-
-				yield return new ClearGarrisonOrderTargeter(Info);
-			}
+			orders = [new ClearGarrisonOrderTargeter(info)];
 		}
+
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -72,7 +67,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString != ClearOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor)
+			if (order.OrderString != ClearOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor || order.Target.Actor == self)
 				return;
 
 			self.QueueActivity(order.Queued, new ClearGarrisonActivity(this, order.Target, Info));
@@ -95,7 +90,8 @@ namespace OpenRA.Mods.RA2.Traits
 			public override bool CanTargetActor(Actor self, Actor target, TargetModifiers modifiers, ref string cursor)
 			{
 				var garrisonable = target.TraitOrDefault<Garrisonable>();
-				return garrisonable != null && !garrisonable.IsEmpty && self.Owner.RelationshipWith(target.Owner) == PlayerRelationship.Enemy;
+				return garrisonable != null && !garrisonable.IsTraitDisabled && !garrisonable.IsEmpty
+					&& self.Owner.RelationshipWith(target.Owner) == PlayerRelationship.Enemy;
 			}
 
 			public override bool CanTargetFrozenActor(Actor self, FrozenActor target, TargetModifiers modifiers, ref string cursor)
@@ -124,11 +120,24 @@ namespace OpenRA.Mods.RA2.Traits
 					return true;
 
 				var garrisonable = target.Actor.TraitOrDefault<Garrisonable>();
-				if (garrisonable == null || garrisonable.IsEmpty || self.Owner.RelationshipWith(target.Actor.Owner) != PlayerRelationship.Enemy)
+				if (garrisonable == null || garrisonable.IsTraitDisabled || garrisonable.IsEmpty
+					|| self.Owner.RelationshipWith(target.Actor.Owner) != PlayerRelationship.Enemy)
 					return true;
 
-				var adjacent = Common.Util.AdjacentCells(self.World, target).Contains(self.Location);
-				if (!adjacent && !target.IsInRange(self.CenterPosition, info.Range))
+				var inRange = target.IsInRange(self.CenterPosition, info.Range);
+				if (!inRange)
+				{
+					foreach (var cell in Common.Util.AdjacentCells(self.World, target))
+					{
+						if (cell == self.Location)
+						{
+							inRange = true;
+							break;
+						}
+					}
+				}
+
+				if (!inRange)
 				{
 					var targetCell = target.Actor.Location;
 					if (lastAttemptedCell == targetCell)

@@ -81,8 +81,9 @@ namespace OpenRA.Platforms.Default
 			var devices = new List<string>();
 			var buffer = new List<byte>();
 			var offset = 0;
+			const int MaxBytes = 65536;
 
-			do
+			while (offset < MaxBytes)
 			{
 				var b = Marshal.ReadByte(devicesPtr, offset++);
 				if (b != 0)
@@ -91,11 +92,13 @@ namespace OpenRA.Platforms.Default
 					continue;
 				}
 
+				if (buffer.Count == 0)
+					break;
+
 				// A null indicates termination of that string, so add that to our list.
 				devices.Add(Encoding.UTF8.GetString(buffer.ToArray()));
 				buffer.Clear();
 			}
-			while (Marshal.ReadByte(devicesPtr, offset) != 0); // Two successive nulls indicates the end of the list.
 
 			return devices.ToArray();
 		}
@@ -279,18 +282,26 @@ namespace OpenRA.Platforms.Default
 				return null;
 
 			var slot = sourcePool[source];
-			slot.Pos = pos;
-			slot.FrameStarted = currFrame;
-			slot.IsRelative = relative;
-			slot.SoundSource = alSoundSource;
-			var master = currentMasterVolume > 0.0001f ? currentMasterVolume : (Game.Settings?.Sound.SoundVolume ?? 1f);
-			var finalVolume = volume * atten;
-			var relativeModifier = master > 0.0001f ? finalVolume / master : atten;
-			slot.Sound = new OpenAlSound(source, loop, relative, pos, finalVolume, alSoundSource.SampleRate, alSoundSource.Buffer)
+			try
 			{
-				RelativeVolumeModifier = relativeModifier
-			};
-			return slot.Sound;
+				slot.Pos = pos;
+				slot.FrameStarted = currFrame;
+				slot.IsRelative = relative;
+				slot.SoundSource = alSoundSource;
+				var master = currentMasterVolume > 0.0001f ? currentMasterVolume : (Game.Settings?.Sound.SoundVolume ?? 1f);
+				var finalVolume = volume * atten;
+				var relativeModifier = master > 0.0001f ? finalVolume / master : atten;
+				slot.Sound = new OpenAlSound(source, loop, relative, pos, finalVolume, alSoundSource.SampleRate, alSoundSource.Buffer)
+				{
+					RelativeVolumeModifier = relativeModifier
+				};
+				return slot.Sound;
+			}
+			catch
+			{
+				ReclaimSlot(source, slot);
+				throw;
+			}
 		}
 
 		public ISound Play2DStream(Stream stream, int channels, int sampleBits, int sampleRate, bool loop, bool relative, WPos pos, float volume)
@@ -301,12 +312,20 @@ namespace OpenRA.Platforms.Default
 				return null;
 
 			var slot = sourcePool[source];
-			slot.Pos = pos;
-			slot.FrameStarted = currFrame;
-			slot.IsRelative = relative;
-			slot.SoundSource = null;
-			slot.Sound = new OpenAlAsyncLoadSound(source, loop, relative, pos, volume, channels, sampleBits, sampleRate, stream);
-			return slot.Sound;
+			try
+			{
+				slot.Pos = pos;
+				slot.FrameStarted = currFrame;
+				slot.IsRelative = relative;
+				slot.SoundSource = null;
+				slot.Sound = new OpenAlAsyncLoadSound(source, loop, relative, pos, volume, channels, sampleBits, sampleRate, stream);
+				return slot.Sound;
+			}
+			catch
+			{
+				ReclaimSlot(source, slot);
+				throw;
+			}
 		}
 
 		public float Volume
@@ -520,7 +539,7 @@ namespace OpenRA.Platforms.Default
 			AL10.alSourcef(source, AL10.AL_MAX_DISTANCE, 136533);
 		}
 
-		internal void UnbindSource()
+		internal virtual void UnbindSource()
 		{
 			done = true;
 			Source = uint.MaxValue;
@@ -550,7 +569,7 @@ namespace OpenRA.Platforms.Default
 		{
 			get
 			{
-				if (done)
+				if (done || SampleRate <= 0f)
 					return float.NaN;
 
 				AL10.alGetSourcei(Source, AL11.AL_SAMPLE_OFFSET, out var sampleOffset);
@@ -652,8 +671,10 @@ namespace OpenRA.Platforms.Default
 					var dataLength = (int)memoryStream.Length;
 					var bytesPerSecond = channels * (sampleBits / 8f) * sampleRate;
 					var lengthInSecs = bytesPerSecond > 0f ? dataLength / bytesPerSecond : 0f;
-					using (var soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate))
+					OpenAlSoundSource soundSource = null;
+					try
 					{
+						soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate);
 						lock (syncObject)
 						{
 							if (cts.IsCancellationRequested)
@@ -687,7 +708,8 @@ namespace OpenRA.Platforms.Default
 							{
 								// Wait until the track is due to complete, and at most 60 times a second to prevent a
 								// busy-wait.
-								var delaySecs = Math.Max(lengthInSecs - currentSeek, 1 / 60f);
+								var remaining = float.IsFinite(currentSeek) ? lengthInSecs - currentSeek : 1 / 60f;
+								var delaySecs = Math.Clamp(remaining, 1 / 60f, 1.0f);
 								await Task.Delay(TimeSpan.FromSeconds(delaySecs), cts.Token);
 							}
 							catch (OperationCanceledException)
@@ -695,6 +717,13 @@ namespace OpenRA.Platforms.Default
 								// Sound was stopped early, allow normal cleanup to occur.
 							}
 						}
+					}
+					finally
+					{
+						// Detach AL_BUFFER BEFORE deleting soundSource; OpenAL forbids deleting a buffer still bound to a source.
+						AL10.alSourceStop(source);
+						AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+						soundSource?.Dispose();
 					}
 				}
 				catch (OperationCanceledException)
@@ -713,6 +742,12 @@ namespace OpenRA.Platforms.Default
 						silentSource.Dispose();
 				}
 			});
+		}
+
+		internal override void UnbindSource()
+		{
+			Stop();
+			base.UnbindSource();
 		}
 
 		public void SetPaused(bool paused)

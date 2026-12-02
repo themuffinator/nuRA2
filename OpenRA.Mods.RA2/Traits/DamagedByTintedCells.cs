@@ -12,7 +12,6 @@
 using System;
 using System.Collections.Frozen;
 using System.Linq;
-using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -90,7 +89,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled || --damageTicks > 0)
+			if (IsTraitDisabled)
+				return;
+
+			if (damageTicks > 0 && --damageTicks > 0)
 				return;
 
 			// Prevents harming cargo and skips all work when no radiation cells are active.
@@ -104,9 +106,10 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!Info.InvalidTargets.IsEmpty && self.GetEnabledTargetTypes().Overlaps(Info.InvalidTargets))
 				return;
 
-			var damage = level * Info.Damage / Info.DamageLevel;
+			var damage = (int)((long)level * Info.Damage / Info.DamageLevel);
 			if (armors != null)
 			{
+				decimal scaled = damage;
 				for (var i = 0; i < armors.Length; i++)
 				{
 					var armor = armors[i];
@@ -114,10 +117,10 @@ namespace OpenRA.Mods.RA2.Traits
 						continue;
 
 					if (Info.Versus.TryGetValue(armor.Info.Type, out var mod))
-						damage = Util.ApplyPercentageModifiers(damage, [mod]);
-
-					break;
+						scaled *= mod / 100m;
 				}
+
+				damage = (int)scaled;
 			}
 
 			if (damage <= 0)

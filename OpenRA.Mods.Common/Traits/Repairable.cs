@@ -133,10 +133,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (isAircraft)
 				return;
 
-			if (!CanRepairAt(order.Target.Actor) || (!CanRepair() && !CanRearm()))
+			var targetActor = order.Target.Actor;
+			if (targetActor.IsDead || !targetActor.IsInWorld || !targetActor.Owner.IsAlliedWith(self.Owner)
+				|| !CanRepairAt(targetActor) || (!CanRepair() && !CanRearm()))
 				return;
 
-			self.QueueActivity(order.Queued, new Resupply(self, order.Target.Actor, new WDist(512)));
+			self.QueueActivity(order.Queued, new Resupply(self, targetActor, new WDist(512)));
 			self.ShowTargetLines();
 		}
 
@@ -154,7 +156,7 @@ namespace OpenRA.Mods.Common.Traits
 		public Actor FindRepairBuilding(Actor self)
 		{
 			var repairBuilding = self.World.ActorsWithTrait<RepairsUnits>()
-				.Where(a => !a.Actor.IsDead && a.Actor.IsInWorld
+				.Where(a => !a.Actor.IsDead && a.Actor.IsInWorld && !a.Trait.IsTraitDisabled
 					&& a.Actor.Owner.IsAlliedWith(self.Owner) &&
 					Info.RepairActors.Contains(a.Actor.Info.Name))
 				.OrderBy(a => a.Actor.Owner == self.Owner ? 0 : 1)

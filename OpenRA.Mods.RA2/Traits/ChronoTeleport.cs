@@ -81,6 +81,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public const string DeployOrderID = "ChronoTeleportDeploy";
 
 		readonly Actor self;
+		readonly IOrderTargeter[] orders;
 		TemporalErasable temporal;
 		int phaseToken = Actor.InvalidConditionToken;
 
@@ -97,6 +98,11 @@ namespace OpenRA.Mods.RA2.Traits
 			: base(info)
 		{
 			this.self = self;
+			orders =
+			[
+				new ChronoTeleportOrderTargeter(info),
+				new DeployOrderTargeter(DeployOrderID, 5, () => CanTeleport ? Info.DeployCursor : Info.DeployBlockedCursor)
+			];
 		}
 
 		protected override void Created(Actor self)
@@ -121,17 +127,14 @@ namespace OpenRA.Mods.RA2.Traits
 				return false;
 
 			var pos = self.Trait<IPositionable>();
-			var bestCell = FindBestLandingCell(self, pos, destination);
-			if (bestCell == null || bestCell.Value == self.Location)
+			var landing = FindBestLandingCell(self, pos, destination);
+			if (landing == null || landing.Value.Cell == self.Location)
 				return false;
 
 			var originCell = self.Location;
 			var originPos = self.CenterPosition;
-			var targetCell = bestCell.Value;
-
-			var subCell = pos.GetAvailableSubCell(targetCell);
-			if (subCell == SubCell.Invalid)
-				return false;
+			var targetCell = landing.Value.Cell;
+			var subCell = landing.Value.SubCell;
 
 			var delay = ComputePhaseDelay(originCell, targetCell);
 
@@ -174,15 +177,23 @@ namespace OpenRA.Mods.RA2.Traits
 				phaseToken = self.GrantCondition(Info.PhaseCondition);
 		}
 
-		static CPos? FindBestLandingCell(Actor self, IPositionable pos, CPos destination)
+		static (CPos Cell, SubCell SubCell)? FindBestLandingCell(Actor self, IPositionable pos, CPos destination)
 		{
 			if (self.World.Map.Contains(destination) && self.Owner.Shroud.IsExplored(destination) && pos.CanEnterCell(destination))
-				return destination;
+			{
+				var sub = pos.GetAvailableSubCell(destination);
+				if (sub != SubCell.Invalid)
+					return (destination, sub);
+			}
 
 			foreach (var tile in self.World.Map.FindTilesInCircle(destination, 4))
 			{
 				if (self.World.Map.Contains(tile) && self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
-					return tile;
+				{
+					var sub = pos.GetAvailableSubCell(tile);
+					if (sub != SubCell.Invalid)
+						return (tile, sub);
+				}
 			}
 
 			return null;
@@ -190,6 +201,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
+			if (IsTraitPaused || (temporal != null && temporal.IsFrozen))
+				return;
+
 			if (PhaseRemaining > 0)
 			{
 				PhaseRemaining--;
@@ -205,18 +219,7 @@ namespace OpenRA.Mods.RA2.Traits
 				phaseToken = self.RevokeCondition(phaseToken);
 		}
 
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
-		{
-			get
-			{
-				if (IsTraitDisabled)
-					yield break;
-
-				yield return new ChronoTeleportOrderTargeter(Info);
-				yield return new DeployOrderTargeter(DeployOrderID, 5,
-					() => CanTeleport ? Info.DeployCursor : Info.DeployBlockedCursor);
-			}
-		}
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{

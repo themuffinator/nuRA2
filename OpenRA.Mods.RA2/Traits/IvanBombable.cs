@@ -89,7 +89,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool AttachBomb(Actor attacker, WeaponInfo explosionWeapon, int delay)
 		{
-			if (IsTraitDisabled || HasBomb || self.IsDead || self.Disposed || explosionWeapon == null || delay <= 0)
+			if (IsTraitDisabled || HasBomb || self.IsDead || self.Disposed || !self.IsInWorld || explosionWeapon == null || delay <= 0)
 				return false;
 
 			Bomber = attacker;
@@ -102,7 +102,7 @@ namespace OpenRA.Mods.RA2.Traits
 			RemainingTicks = delay;
 			soundCooldown = 0;
 
-			if (!string.IsNullOrEmpty(Info.BombImage) && !string.IsNullOrEmpty(Info.BombSequence)
+			if (Game.Renderer != null && !string.IsNullOrEmpty(Info.BombImage) && !string.IsNullOrEmpty(Info.BombSequence)
 				&& self.World.Map.Sequences.HasSequence(Info.BombImage, Info.BombSequence))
 			{
 				bombAnim = new Animation(self.World, Info.BombImage);
@@ -138,7 +138,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void Detonate(Actor self)
 		{
-			if (detonationWeapon == null)
+			if (detonationWeapon == null || self.World.Disposing)
 				return;
 
 			var weapon = detonationWeapon;

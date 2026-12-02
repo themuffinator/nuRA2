@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -62,7 +63,7 @@ namespace OpenRA.Mods.Common.Traits
 		protected override void TraitEnabled(Actor self)
 		{
 			foreach (var decision in Info.Decisions)
-				powerDecisions.Add(decision.OrderName, decision);
+				powerDecisions[decision.OrderName] = decision;
 		}
 
 		void IBotTick.BotTick(IBot bot)
@@ -137,9 +138,9 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			var map = world.Map;
-			var checkRadius = powerDecision.CoarseScanRadius;
+			var checkRadius = Math.Max(1, powerDecision.CoarseScanRadius);
 			var suitableLocations = new List<(MPos UV, int Attractiveness)>();
-			var totalAttractiveness = 0;
+			var totalAttractiveness = 0L;
 
 			for (var i = 0; i < map.MapSize.Width; i += checkRadius)
 			{
@@ -186,8 +187,8 @@ namespace OpenRA.Mods.Common.Traits
 				return null;
 			}
 
-			var checkRadius = powerDecision.CoarseScanRadius;
-			var fineCheck = powerDecision.FineScanRadius;
+			var checkRadius = Math.Max(1, powerDecision.CoarseScanRadius);
+			var fineCheck = Math.Max(1, powerDecision.FineScanRadius);
 			for (var i = 0 - extendedRange; i <= checkRadius + extendedRange; i += fineCheck)
 			{
 				var x = checkPos.X + i;

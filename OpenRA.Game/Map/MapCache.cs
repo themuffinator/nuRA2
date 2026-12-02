@@ -132,17 +132,40 @@ namespace OpenRA
 				mapDirectoryTrackers.Add(new MapDirectoryTracker(package, classification));
 			}
 
-			// PERF: Load the mod YAML once outside the loop, and reuse it when resolving each maps custom YAML.
+			// PERF: Pre-initialize default rules and pre-filter mod YAML once outside the loop.
+			_ = modData.DefaultRules;
 			var modDataRules = modData.GetRulesYaml();
-			foreach (var kv in MapLocations)
-			{
-				foreach (var map in kv.Key.Contents)
-				{
-					if (Game.IsExiting)
-						return;
+			var filteredModDataRules = new MiniYamlNode[modDataRules.Length][];
+			for (var i = 0; i < modDataRules.Length; i++)
+				filteredModDataRules[i] = modDataRules[i].Where(MapPreview.IsLoadableRuleDefinition).ToArray();
 
-					LoadMapInternal(map, kv.Key, kv.Value, null, gridType, modDataRules);
-				}
+			var mapEntries = new List<(string Map, IReadOnlyPackage Package, MapClassification Classification)>();
+			foreach (var kv in MapLocations)
+				foreach (var map in kv.Key.Contents)
+					mapEntries.Add((map, kv.Key, kv.Value));
+
+			if (mapEntries.Count > 1)
+			{
+				System.Threading.Tasks.Parallel.ForEach(
+					mapEntries,
+					() => new HashSet<string>(),
+					(entry, loopState, localStringPool) =>
+					{
+						if (Game.IsExiting)
+						{
+							loopState.Stop();
+							return localStringPool;
+						}
+
+						LoadMapInternal(entry.Map, entry.Package, entry.Classification, null, gridType, filteredModDataRules, true, localStringPool);
+						return localStringPool;
+					},
+					_ => { });
+			}
+			else if (mapEntries.Count == 1 && !Game.IsExiting)
+			{
+				var entry = mapEntries[0];
+				LoadMapInternal(entry.Map, entry.Package, entry.Classification, null, gridType, filteredModDataRules, true, StringPool);
 			}
 
 			// We only want to track maps in runtime, not at loadtime
@@ -155,7 +178,7 @@ namespace OpenRA
 		}
 
 		void LoadMapInternal(string map, IReadOnlyPackage package, MapClassification classification, string oldMap,
-			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null)
+			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null, bool modRulesPreFiltered = false, HashSet<string> stringPool = null)
 		{
 			IReadOnlyPackage mapPackage = null;
 			try
@@ -165,15 +188,22 @@ namespace OpenRA
 					mapPackage = package.OpenPackage(map, modFiles);
 					if (mapPackage != null)
 					{
-						var uid = Map.ComputeUID(mapPackage);
-						previews[uid].UpdateFromMapWithoutOwningPackage(mapPackage, package, classification, gridType, modDataRules);
+						var uid = Map.ComputeUID(mapPackage, out var mapYamlBytes);
+						MapPreview preview;
+						lock (syncRoot)
+							preview = previews[uid];
+
+						preview.UpdateFromMapWithoutOwningPackage(mapPackage, package, classification, gridType, modDataRules, modRulesPreFiltered, mapYamlBytes, stringPool);
 						mapPackage.Dispose();
 
 						if (oldMap != uid)
 						{
-							LastModifiedMap = uid;
-							if (oldMap != null)
-								mapUpdates[oldMap] = uid;
+							lock (syncRoot)
+							{
+								LastModifiedMap = uid;
+								if (oldMap != null)
+									mapUpdates[oldMap] = uid;
+							}
 						}
 					}
 				}
@@ -208,7 +238,7 @@ namespace OpenRA
 
 				// Don't try to open the map directory in the support directory if it doesn't exist
 				var resolved = Platform.ResolvePath(name);
-				if (resolved.StartsWith(Platform.SupportDir, StringComparison.Ordinal) && (!Directory.Exists(resolved) || !File.Exists(resolved)))
+				if (resolved.StartsWith(Platform.SupportDir, StringComparison.Ordinal) && !Directory.Exists(resolved) && !File.Exists(resolved))
 					continue;
 
 				using (var package = (IReadWritePackage)modFiles.OpenPackage(name))

@@ -129,12 +129,33 @@ namespace OpenRA
 
 		internal Actor(World world, string name, TypeDictionary initDict)
 		{
-			var duplicateInit = initDict.WithInterface<ISingleInstanceInit>()
-				.CountBy(i => i.GetType())
-				.FirstOrDefault(i => i.Value > 1);
-
-			if (duplicateInit.Key != null)
-				throw new InvalidDataException($"Duplicate initializer '{duplicateInit.Key.Name}'");
+			var singleInits = initDict.WithInterface<ISingleInstanceInit>();
+			if (singleInits.Count > 1)
+			{
+				if (singleInits.Count <= 8)
+				{
+					var i = 0;
+					Span<Type> seen = new Type[singleInits.Count];
+					foreach (var si in singleInits)
+					{
+						var t = si.GetType();
+						for (var j = 0; j < i; j++)
+							if (seen[j] == t)
+								throw new InvalidDataException($"Duplicate initializer '{t.Name}'");
+						seen[i++] = t;
+					}
+				}
+				else
+				{
+					var seen = new HashSet<Type>(singleInits.Count);
+					foreach (var si in singleInits)
+					{
+						var t = si.GetType();
+						if (!seen.Add(t))
+							throw new InvalidDataException($"Duplicate initializer '{t.Name}'");
+					}
+				}
+			}
 
 			var init = new ActorInitializer(this, initDict);
 
@@ -153,17 +174,17 @@ namespace OpenRA
 				if (!world.Map.Rules.Actors.TryGetValue(name, out Info))
 					throw new NotImplementedException("No rules definition for unit " + name);
 
-				var resolveOrdersList = new List<IResolveOrder>();
-				var renderModifiersList = new List<IRenderModifier>();
-				var rendersList = new List<IRender>();
-				var mouseBoundsList = new List<IMouseBounds>();
-				var visibilityModifiersList = new List<IVisibilityModifier>();
-				var becomingIdlesList = new List<INotifyBecomingIdle>();
-				var tickIdlesList = new List<INotifyIdle>();
-				var targetablesList = new List<ITargetable>();
-				var targetablePositionsList = new List<ITargetablePositions>();
-				var syncHashesList = new List<SyncHash>();
-				var crushablesList = new List<ICrushable>();
+				List<IResolveOrder> resolveOrdersList = null;
+				List<IRenderModifier> renderModifiersList = null;
+				List<IRender> rendersList = null;
+				List<IMouseBounds> mouseBoundsList = null;
+				List<IVisibilityModifier> visibilityModifiersList = null;
+				List<INotifyBecomingIdle> becomingIdlesList = null;
+				List<INotifyIdle> tickIdlesList = null;
+				List<ITargetable> targetablesList = null;
+				List<ITargetablePositions> targetablePositionsList = null;
+				List<SyncHash> syncHashesList = null;
+				List<ICrushable> crushablesList = null;
 
 				foreach (var traitInfo in Info.TraitsInConstructOrder())
 				{
@@ -179,33 +200,42 @@ namespace OpenRA
 					{ if (trait is IEffectiveOwner t) EffectiveOwner = t; }
 					{ if (trait is IFacing t) facing = t; }
 					{ if (trait is IHealth t) health = t; }
-					{ if (trait is IResolveOrder t) resolveOrdersList.Add(t); }
-					{ if (trait is IRenderModifier t) renderModifiersList.Add(t); }
-					{ if (trait is IRender t) rendersList.Add(t); }
-					{ if (trait is IMouseBounds t) mouseBoundsList.Add(t); }
-					{ if (trait is IVisibilityModifier t) visibilityModifiersList.Add(t); }
+					{ if (trait is IResolveOrder t) (resolveOrdersList ??= []).Add(t); }
+					{ if (trait is IRenderModifier t) (renderModifiersList ??= []).Add(t); }
+					{ if (trait is IRender t) (rendersList ??= []).Add(t); }
+					{ if (trait is IMouseBounds t) (mouseBoundsList ??= []).Add(t); }
+					{ if (trait is IVisibilityModifier t) (visibilityModifiersList ??= []).Add(t); }
 					{ if (trait is IDefaultVisibility t) defaultVisibility = t; }
-					{ if (trait is INotifyBecomingIdle t) becomingIdlesList.Add(t); }
-					{ if (trait is INotifyIdle t) tickIdlesList.Add(t); }
-					{ if (trait is ITargetable t) targetablesList.Add(t); }
-					{ if (trait is ITargetablePositions t) targetablePositionsList.Add(t); }
-					{ if (trait is ISync t) syncHashesList.Add(new SyncHash(t)); }
-					{ if (trait is ICrushable t) crushablesList.Add(t); }
+					{ if (trait is INotifyBecomingIdle t) (becomingIdlesList ??= []).Add(t); }
+					{ if (trait is INotifyIdle t) (tickIdlesList ??= []).Add(t); }
+					{ if (trait is ITargetable t) (targetablesList ??= []).Add(t); }
+					{ if (trait is ITargetablePositions t) (targetablePositionsList ??= []).Add(t); }
+					{ if (trait is ISync t) (syncHashesList ??= []).Add(new SyncHash(t)); }
+					{ if (trait is ICrushable t) (crushablesList ??= []).Add(t); }
 				}
 
-				resolveOrders = resolveOrdersList.ToArray();
-				renderModifiers = renderModifiersList.ToArray();
-				renders = rendersList.ToArray();
-				mouseBounds = mouseBoundsList.ToArray();
-				visibilityModifiers = visibilityModifiersList.ToArray();
-				becomingIdles = becomingIdlesList.ToArray();
-				tickIdles = tickIdlesList.ToArray();
-				Targetables = targetablesList.ToArray();
-				targetablePositions = targetablePositionsList.ToArray();
-				EnabledTargetablePositions = targetablePositions.Where(Exts.IsTraitEnabled);
-				enabledTargetableWorldPositions = EnabledTargetablePositions.SelectMany(tp => tp.TargetablePositions(this));
-				SyncHashes = syncHashesList.ToArray();
-				crushables = crushablesList.ToArray();
+				resolveOrders = resolveOrdersList?.ToArray() ?? [];
+				renderModifiers = renderModifiersList?.ToArray() ?? [];
+				renders = rendersList?.ToArray() ?? [];
+				mouseBounds = mouseBoundsList?.ToArray() ?? [];
+				visibilityModifiers = visibilityModifiersList?.ToArray() ?? [];
+				becomingIdles = becomingIdlesList?.ToArray() ?? [];
+				tickIdles = tickIdlesList?.ToArray() ?? [];
+				Targetables = targetablesList?.ToArray() ?? [];
+				targetablePositions = targetablePositionsList?.ToArray() ?? [];
+				if (targetablePositions.Length == 0)
+				{
+					EnabledTargetablePositions = [];
+					enabledTargetableWorldPositions = [];
+				}
+				else
+				{
+					EnabledTargetablePositions = targetablePositions.Where(Exts.IsTraitEnabled);
+					enabledTargetableWorldPositions = EnabledTargetablePositions.SelectMany(tp => tp.TargetablePositions(this));
+				}
+
+				SyncHashes = syncHashesList?.ToArray() ?? [];
+				crushables = crushablesList?.ToArray() ?? [];
 			}
 		}
 

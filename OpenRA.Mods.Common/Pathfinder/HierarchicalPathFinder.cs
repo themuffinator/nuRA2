@@ -105,6 +105,14 @@ namespace OpenRA.Mods.Common.Pathfinder
 		readonly Func<CPos, CPos, int> costEstimator;
 		readonly HashSet<int> dirtyGridIndexes = [];
 		readonly HashSet<CPos> cellsWithBlockingActor;
+		readonly bool[] scratchCellAccessible = new bool[GridSize * GridSize];
+		readonly bool[] scratchVisited = new bool[GridSize * GridSize];
+		readonly Queue<CPos> scratchBfsQueue = new(GridSize * GridSize);
+		readonly List<CPos> scratchLocalCellsInRegion = new(GridSize * GridSize);
+		readonly Dictionary<CPos, List<GraphConnection>> scratchEdgesBySrc = [];
+		readonly HashSet<(CPos Src, CPos Dst)> scratchSeenEdges = [];
+		readonly HashSet<int> rebuildAffectedGrids = [];
+		readonly HashSet<CPos> rebuildAbstractNodes = [];
 		Grid mapBounds;
 		int gridXs;
 		int gridYs;
@@ -137,11 +145,20 @@ namespace OpenRA.Mods.Common.Pathfinder
 		{
 			readonly CPos?[] singleAbstractCellForLayer;
 			readonly Dictionary<CPos, CPos> localCellToAbstractCell;
+			readonly ulong populatedLayersMask;
 
-			public GridInfo(CPos?[] singleAbstractCellForLayer, Dictionary<CPos, CPos> localCellToAbstractCell)
+			public GridInfo(CPos?[] singleAbstractCellForLayer, Dictionary<CPos, CPos> localCellToAbstractCell, ulong populatedLayersMask)
 			{
 				this.singleAbstractCellForLayer = singleAbstractCellForLayer;
 				this.localCellToAbstractCell = localCellToAbstractCell;
+				this.populatedLayersMask = populatedLayersMask;
+			}
+
+			public bool IsEmpty => populatedLayersMask == 0;
+
+			public bool HasAnyCells(byte layer)
+			{
+				return layer < 64 ? (populatedLayersMask & (1UL << layer)) != 0 : populatedLayersMask != 0;
 			}
 
 			/// <summary>
@@ -151,29 +168,40 @@ namespace OpenRA.Mods.Common.Pathfinder
 			/// </summary>
 			public CPos? AbstractCellForLocalCell(CPos localCell, HierarchicalPathFinder hpf)
 			{
-				var abstractCell = singleAbstractCellForLayer[localCell.Layer];
-				if (abstractCell != null)
+				if (populatedLayersMask == 0)
+					return null;
+
+				if (singleAbstractCellForLayer != null)
 				{
-					// All reachable cells in the grid are joined together so only a single abstract cell was needed,
-					// but there may be unreachable cells in the grid which we must exclude.
-					if (hpf != null && !hpf.CellIsAccessible(localCell))
-						return null;
-					return abstractCell;
+					var abstractCell = singleAbstractCellForLayer[localCell.Layer];
+					if (abstractCell != null)
+					{
+						// All reachable cells in the grid are joined together so only a single abstract cell was needed,
+						// but there may be unreachable cells in the grid which we must exclude.
+						if (hpf != null && !hpf.CellIsAccessible(localCell))
+							return null;
+						return abstractCell;
+					}
 				}
 
 				// Only reachable cells would be populated in the lookup, so no need to check their cost.
-				if (localCellToAbstractCell.TryGetValue(localCell, out var abstractCellFromMap))
+				if (localCellToAbstractCell != null && localCellToAbstractCell.TryGetValue(localCell, out var abstractCellFromMap))
 					return abstractCellFromMap;
 				return null;
 			}
 
 			public void CopyAbstractCellsInto(HashSet<CPos> set)
 			{
-				foreach (var single in singleAbstractCellForLayer)
-					if (single != null)
-						set.Add(single.Value);
-				foreach (var cell in localCellToAbstractCell.Values)
-					set.Add(cell);
+				if (populatedLayersMask == 0)
+					return;
+
+				if (singleAbstractCellForLayer != null)
+					foreach (var single in singleAbstractCellForLayer)
+						if (single != null)
+							set.Add(single.Value);
+				if (localCellToAbstractCell != null)
+					foreach (var cell in localCellToAbstractCell.Values)
+						set.Add(cell);
 			}
 		}
 
@@ -230,9 +258,13 @@ namespace OpenRA.Mods.Common.Pathfinder
 					var dst = edges[i].Destination;
 					if (!changedEdges.TryGetValue(dst, out var connChangedEdges))
 					{
-						var baseEdges = abstractEdges[dst];
-						connChangedEdges = new List<GraphConnection>(baseEdges.Count + 1);
-						connChangedEdges.AddRange(baseEdges);
+						if (abstractEdges.TryGetValue(dst, out var baseEdges))
+						{
+							connChangedEdges = new List<GraphConnection>(baseEdges.Count + 1);
+							connChangedEdges.AddRange(baseEdges);
+						}
+						else
+							connChangedEdges = new List<GraphConnection>(1);
 						changedEdges[dst] = connChangedEdges;
 					}
 
@@ -349,15 +381,19 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		GridInfo BuildGrid(int gridX, int gridY, ICustomMovementLayer[] customMovementLayers)
 		{
-			var singleAbstractCellForLayer = new CPos?[customMovementLayers.Length];
-			var localCellToAbstractCell = new Dictionary<CPos, CPos>();
+			CPos?[] singleAbstractCellForLayer = null;
+			Dictionary<CPos, CPos> localCellToAbstractCell = null;
+			ulong populatedLayersMask = 0;
 			var checkTerrainHeight = world.Map.Grid.MaximumTerrainHeight > 0;
 			var heightLayer = world.Map.Height;
 
-			var cellAccessible = new bool[GridSize * GridSize];
-			var visited = new bool[GridSize * GridSize];
-			var bfsQueue = new Queue<CPos>(GridSize * GridSize);
-			var localCellsInRegion = new List<CPos>(GridSize * GridSize);
+			var cellAccessible = scratchCellAccessible;
+			var visited = scratchVisited;
+			var bfsQueue = scratchBfsQueue;
+			var localCellsInRegion = scratchLocalCellsInRegion;
+			var gridWidth = Math.Min(mapBounds.BottomRight.X - gridX, GridSize);
+			var gridHeight = Math.Min(mapBounds.BottomRight.Y - gridY, GridSize);
+			var cellCount = gridWidth * gridHeight;
 
 			for (byte gridLayer = 0; gridLayer < customMovementLayers.Length; gridLayer++)
 			{
@@ -366,11 +402,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 					!customMovementLayers[gridLayer].EnabledForLocomotor(locomotor.Info)))
 					continue;
 
-				var gridWidth = Math.Min(mapBounds.BottomRight.X - gridX, GridSize);
-				var gridHeight = Math.Min(mapBounds.BottomRight.Y - gridY, GridSize);
 				var totalAccessible = 0;
-				Array.Clear(cellAccessible, 0, gridWidth * gridHeight);
-				Array.Clear(visited, 0, gridWidth * gridHeight);
+				Array.Clear(cellAccessible, 0, cellCount);
+				Array.Clear(visited, 0, cellCount);
 
 				for (var ly = 0; ly < gridHeight; ly++)
 				{
@@ -389,6 +423,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 
 				if (totalAccessible == 0)
 					continue;
+
+				populatedLayersMask |= 1UL << Math.Min((int)gridLayer, 63);
 
 				static CPos AbstractCellForLocalCells(List<CPos> cells, byte layer)
 				{
@@ -437,7 +473,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 				var hasPopulatedAbstractCellForLayer = false;
 				var checkHeight = checkTerrainHeight && gridLayer == 0;
 
-				for (var startIdx = 0; startIdx < gridWidth * gridHeight && remainingAccessible > 0; startIdx++)
+				for (var startIdx = 0; startIdx < cellCount && remainingAccessible > 0; startIdx++)
 				{
 					if (!cellAccessible[startIdx] || visited[startIdx])
 						continue;
@@ -487,20 +523,26 @@ namespace OpenRA.Mods.Common.Pathfinder
 					// we can represent this grid with one abstract cell.
 					// We don't need to remember how to map back from a local cell to an abstract cell.
 					if (!hasPopulatedAbstractCellForLayer && remainingAccessible == 0)
+					{
+						singleAbstractCellForLayer ??= new CPos?[customMovementLayers.Length];
 						singleAbstractCellForLayer[gridLayer] = abstractCell;
+					}
 					else
 					{
 						// When there is more than one region within the grid
 						// (imagine a wall or stream separating the grid into disjoint areas)
 						// then we will remember a mapping from local cells to each of their abstract cells.
 						hasPopulatedAbstractCellForLayer = true;
+						localCellToAbstractCell ??= new Dictionary<CPos, CPos>(totalAccessible);
 						for (var i = 0; i < localCellsInRegion.Count; i++)
 							localCellToAbstractCell.Add(localCellsInRegion[i], abstractCell);
 					}
 				}
 			}
 
-			return new GridInfo(singleAbstractCellForLayer, localCellToAbstractCell);
+			return populatedLayersMask == 0
+				? default
+				: new GridInfo(singleAbstractCellForLayer, localCellToAbstractCell, populatedLayersMask);
 		}
 
 		/// <summary>
@@ -522,13 +564,22 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// within adjacent grids on the same layer. Also determines any edges available to grids on other layers via
 		/// custom movement layers.
 		/// </summary>
-		IEnumerable<KeyValuePair<CPos, List<GraphConnection>>> GetAbstractEdgesForGrid(int gridX, int gridY, ICustomMovementLayer[] customMovementLayers)
+		Dictionary<CPos, List<GraphConnection>> GetAbstractEdgesForGrid(int gridX, int gridY, ICustomMovementLayer[] customMovementLayers)
 		{
-			var edgesBySrc = new Dictionary<CPos, List<GraphConnection>>();
-			var seenEdges = new HashSet<(CPos Src, CPos Dst)>();
+			var edgesBySrc = scratchEdgesBySrc;
+			edgesBySrc.Clear();
+			var gridInfo = gridInfos[GridIndex(new CPos(gridX, gridY))];
+			if (gridInfo.IsEmpty)
+				return edgesBySrc;
+
+			var seenEdges = scratchSeenEdges;
+			seenEdges.Clear();
 
 			for (byte gridLayer = 0; gridLayer < customMovementLayers.Length; gridLayer++)
 			{
+				if (!gridInfo.HasAnyCells(gridLayer))
+					continue;
+
 				if (gridLayer != 0 &&
 					(customMovementLayers[gridLayer] == null ||
 					!customMovementLayers[gridLayer].EnabledForLocomotor(locomotor.Info)))
@@ -592,15 +643,36 @@ namespace OpenRA.Mods.Common.Pathfinder
 				void AddAbstractCustomLayerEdges()
 				{
 					var gridCml = customMovementLayers[gridLayer];
-					for (byte candidateLayer = 0; candidateLayer < customMovementLayers.Length; candidateLayer++)
+					if (gridLayer == 0)
 					{
-						if (gridLayer == candidateLayer)
-							continue;
+						for (byte candidateLayer = 1; candidateLayer < customMovementLayers.Length; candidateLayer++)
+						{
+							if (!gridInfo.HasAnyCells(candidateLayer))
+								continue;
 
-						var candidateCml = customMovementLayers[candidateLayer];
-						if (candidateLayer != 0 && (candidateCml == null || !candidateCml.EnabledForLocomotor(locomotor.Info)))
-							continue;
+							var candidateCml = customMovementLayers[candidateLayer];
+							if (candidateCml == null || !candidateCml.EnabledForLocomotor(locomotor.Info))
+								continue;
 
+							for (var y = gridY; y < gridY + GridSize; y++)
+							{
+								for (var x = gridX; x < gridX + GridSize; x++)
+								{
+									var cell = new CPos(x, y, 0);
+									if (!CellIsAccessible(cell))
+										continue;
+
+									var candidateCell = new CPos(cell.X, cell.Y, candidateLayer);
+									if (candidateCml.EntryMovementCost(locomotor.Info, candidateCell) == PathGraph.MovementCostForUnreachableCell)
+										continue;
+
+									AddEdgesIfMovementAllowedBetweenCells(cell, candidateCell);
+								}
+							}
+						}
+					}
+					else if (gridInfo.HasAnyCells(0))
+					{
 						for (var y = gridY; y < gridY + GridSize; y++)
 						{
 							for (var x = gridX; x < gridX + GridSize; x++)
@@ -609,19 +681,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 								if (!CellIsAccessible(cell))
 									continue;
 
-								CPos candidateCell;
-								if (gridLayer == 0)
-								{
-									candidateCell = new CPos(cell.X, cell.Y, candidateLayer);
-									if (candidateCml.EntryMovementCost(locomotor.Info, candidateCell) == PathGraph.MovementCostForUnreachableCell)
-										continue;
-								}
-								else
-								{
-									candidateCell = new CPos(cell.X, cell.Y, 0);
-									if (gridCml.ExitMovementCost(locomotor.Info, candidateCell) == PathGraph.MovementCostForUnreachableCell)
-										continue;
-								}
+								var candidateCell = new CPos(cell.X, cell.Y, 0);
+								if (gridCml.ExitMovementCost(locomotor.Info, candidateCell) == PathGraph.MovementCostForUnreachableCell)
+									continue;
 
 								AddEdgesIfMovementAllowedBetweenCells(cell, candidateCell);
 							}
@@ -635,7 +697,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 				AddAbstractEdges(1, GridSize, new CVec(0, 1), new int2(0, GridSize - 1));
 				AddAbstractEdges(GridSize, 1, new CVec(1, 0), new int2(GridSize - 1, 0));
 
-				AddAbstractCustomLayerEdges();
+				if (customMovementLayers.Length > 1)
+					AddAbstractCustomLayerEdges();
 			}
 
 			return edgesBySrc;
@@ -1061,56 +1124,47 @@ namespace OpenRA.Mods.Common.Pathfinder
 			abstractDomains.Clear();
 
 			var customMovementLayers = world.GetCustomMovementLayers();
+			rebuildAffectedGrids.Clear();
+			rebuildAbstractNodes.Clear();
+
+			// Pass 1: rebuild all dirty grids and remove their stale abstract nodes before computing edges.
 			foreach (var gridIndex in dirtyGridIndexes)
 			{
 				var oldGrid = gridInfos[gridIndex];
+				oldGrid.CopyAbstractCellsInto(rebuildAbstractNodes);
+				foreach (var oldAbstractNode in rebuildAbstractNodes)
+					abstractGraph.Remove(oldAbstractNode);
+				rebuildAbstractNodes.Clear();
+
 				var gridTopLeft = GetGridTopLeft(gridIndex, 0);
 				gridInfos[gridIndex] = BuildGrid(gridTopLeft.X, gridTopLeft.Y, customMovementLayers);
-				RebuildCostTable(gridTopLeft.X, gridTopLeft.Y, oldGrid, customMovementLayers);
+				rebuildAffectedGrids.Add(gridIndex);
+
+				foreach (var direction in CVec.Directions)
+				{
+					var adjacentGrid = gridTopLeft + GridSize * direction;
+					if (mapBounds.Contains(adjacentGrid))
+						rebuildAffectedGrids.Add(GridIndex(adjacentGrid));
+				}
 			}
 
 			dirtyGridIndexes.Clear();
-		}
 
-		/// <summary>
-		/// Updates the abstract graph to account for changes in a specific grid. Any nodes and edges related to that
-		/// grid will be removed, new nodes and edges will be determined and then inserted into the graph.
-		/// </summary>
-		void RebuildCostTable(int gridX, int gridY, GridInfo oldGrid, ICustomMovementLayer[] customMovementLayers)
-		{
-			// For this grid, it is possible the abstract nodes have changed.
-			// Remove the old abstract nodes for this grid.
-			// This is important as GetAbstractEdgesForGrid will look at the *current* grids.
-			// So it won't be aware of any nodes that disappeared before we updated the grid.
-			var abstractNodes = new HashSet<CPos>();
-			oldGrid.CopyAbstractCellsInto(abstractNodes);
-			foreach (var oldAbstractNode in abstractNodes)
-				abstractGraph.Remove(oldAbstractNode);
-			abstractNodes.Clear();
-
-			// Add new abstract edges for this grid, since we cleared out the old nodes everything should be new.
-			foreach (var edges in GetAbstractEdgesForGrid(gridX, gridY, customMovementLayers))
-				abstractGraph.Add(edges.Key, edges.Value);
-
-			foreach (var direction in CVec.Directions)
+			// Pass 2: recompute edges once for every dirty grid and its neighbors against updated GridInfos.
+			foreach (var gridIndex in rebuildAffectedGrids)
 			{
-				var adjacentGrid = new CPos(gridX, gridY) + GridSize * direction;
-				if (!mapBounds.Contains(adjacentGrid))
-					continue;
-
-				// For all adjacent grids, their abstract nodes will not have changed, but the connections may have done.
-				// Update the connections, and keep track of which nodes we have updated.
-				gridInfos[GridIndex(adjacentGrid)].CopyAbstractCellsInto(abstractNodes);
-				foreach (var edges in GetAbstractEdgesForGrid(adjacentGrid.X, adjacentGrid.Y, customMovementLayers))
+				var gridTopLeft = GetGridTopLeft(gridIndex, 0);
+				gridInfos[gridIndex].CopyAbstractCellsInto(rebuildAbstractNodes);
+				foreach (var edges in GetAbstractEdgesForGrid(gridTopLeft.X, gridTopLeft.Y, customMovementLayers))
 				{
 					abstractGraph[edges.Key] = edges.Value;
-					abstractNodes.Remove(edges.Key);
+					rebuildAbstractNodes.Remove(edges.Key);
 				}
 
 				// If any nodes were left over they have no connections now, so we can remove them from the graph.
-				foreach (var unconnectedNode in abstractNodes)
+				foreach (var unconnectedNode in rebuildAbstractNodes)
 					abstractGraph.Remove(unconnectedNode);
-				abstractNodes.Clear();
+				rebuildAbstractNodes.Clear();
 			}
 		}
 

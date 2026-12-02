@@ -83,7 +83,11 @@ namespace OpenRA.Mods.RA2.Projectiles
 		[VerifySync]
 		readonly WPos target, source;
 
+		[VerifySync]
 		int ticks = 0;
+
+		WPos lastLaunchPos;
+		WAngle lastLaunchFacing;
 
 		public ElectricBolt(ElectricBoltInfo info, ProjectileArgs args)
 		{
@@ -97,9 +101,13 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 			target = args.PassiveTarget;
 			source = args.Source;
+			lastLaunchPos = args.Source;
+			lastLaunchFacing = args.Facing;
 			random = args.SourceActor.World.LocalRandom;
 
-			hasLaunchEffect = !string.IsNullOrEmpty(info.LaunchEffectImage) && !string.IsNullOrEmpty(info.LaunchEffectSequence);
+			hasLaunchEffect = !string.IsNullOrEmpty(info.LaunchEffectImage)
+				&& !string.IsNullOrEmpty(info.LaunchEffectSequence)
+				&& args.SourceActor.World.Map.Sequences.HasSequence(info.LaunchEffectImage, info.LaunchEffectSequence);
 
 			var direction = args.PassiveTarget - args.Source;
 
@@ -176,8 +184,26 @@ namespace OpenRA.Mods.RA2.Projectiles
 		public void Tick(World world)
 		{
 			if (hasLaunchEffect && ticks == 0)
-				world.AddFrameEndTask(w => w.Add(new SpriteEffect(args.CurrentSource, args.CurrentMuzzleFacing, world,
+			{
+				WPos SafeSource()
+				{
+					if (args.SourceActor != null && !args.SourceActor.Disposed && args.SourceActor.IsInWorld)
+						lastLaunchPos = args.CurrentSource();
+
+					return lastLaunchPos;
+				}
+
+				WAngle SafeFacing()
+				{
+					if (args.SourceActor != null && !args.SourceActor.Disposed && args.SourceActor.IsInWorld)
+						lastLaunchFacing = args.CurrentMuzzleFacing();
+
+					return lastLaunchFacing;
+				}
+
+				world.AddFrameEndTask(w => w.Add(new SpriteEffect(SafeSource, SafeFacing, w,
 					info.LaunchEffectImage, info.LaunchEffectSequence, info.LaunchEffectPalette)));
+			}
 
 			if (ticks == 0)
 				args.Weapon.Impact(Target.FromPos(target), new WarheadArgs(args));

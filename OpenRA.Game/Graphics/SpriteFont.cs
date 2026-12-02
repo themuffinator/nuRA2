@@ -90,7 +90,7 @@ namespace OpenRA.Graphics
 				// Convert screen coordinates back to UI coordinates for drawing
 				if (g.Sprite != null)
 				{
-					var contrastSprite = contrastGlyphs[(s, screenContrast)];
+					var contrastSprite = screenContrast <= 0 ? g.Sprite : contrastGlyphs[(s, screenContrast)];
 					Game.Renderer.RgbaSpriteRenderer.DrawSprite(contrastSprite,
 						(((screen + g.Offset).ToVector2() - contrastVector) / deviceScale).AsVector3(),
 						1f / deviceScale,
@@ -363,53 +363,93 @@ namespace OpenRA.Graphics
 		{
 			var glyph = glyphs[c.C];
 			var r = c.Radius;
+			if (r <= 0)
+				return glyph.Sprite;
 
 			var s = builder.Allocate(new Size(glyph.Sprite.Bounds.Width + 2 * r, glyph.Sprite.Bounds.Height + 2 * r));
 			var dest = s.Sheet.GetData();
 			var destStride = s.Sheet.Size.Width * 4;
 
-			var glyphData = glyph.Sprite.Sheet.GetData();
-			var glyphStride = glyph.Sprite.Sheet.Size.Width * 4;
-			var glyphBounds = glyph.Sprite.Bounds;
+			// Avoid synchronous full-atlas GPU texture readback when the source glyph lives on an unbuffered rolled-over sheet.
+			byte[] glyphData;
+			int glyphStride;
+			int glyphPixelStep;
+			int glyphAlphaOffset;
+			int glyphLeft;
+			int glyphTop;
+			int glyphWidth;
+			int glyphHeight;
+
+			if (glyph.Sprite.Sheet.Buffered)
+			{
+				glyphData = glyph.Sprite.Sheet.GetData();
+				glyphStride = glyph.Sprite.Sheet.Size.Width * 4;
+				glyphPixelStep = 4;
+				glyphAlphaOffset = 3;
+				glyphLeft = glyph.Sprite.Bounds.Left;
+				glyphTop = glyph.Sprite.Bounds.Top;
+				glyphWidth = glyph.Sprite.Bounds.Width;
+				glyphHeight = glyph.Sprite.Bounds.Height;
+			}
+			else
+			{
+				var raw = font.CreateGlyph(c.C, size, deviceScale);
+				glyphData = raw.Data;
+				glyphStride = raw.Size.Width;
+				glyphPixelStep = 1;
+				glyphAlphaOffset = 0;
+				glyphLeft = 0;
+				glyphTop = 0;
+				glyphWidth = raw.Size.Width;
+				glyphHeight = raw.Size.Height;
+			}
 
 			var elem = dilationElements[r];
 			var elemStride = 2 * r + 1;
 
 			// Expand the glyph by applying the greyscale dilation operator to the source glyph's alpha channel
-			for (var j = 0; j < s.Size.Y; j++)
+			if (glyphData != null && glyphWidth > 0 && glyphHeight > 0)
 			{
-				for (var i = 0; i < s.Size.X; i++)
+				for (var j = 0; j < s.Size.Y; j++)
 				{
-					// Apply the weight map to the source glyph and find the largest weighted alpha
-					var first = true;
-					var alpha = (byte)0;
-					for (var wj = 0; wj <= 2 * r; wj++)
+					for (var i = 0; i < s.Size.X; i++)
 					{
-						for (var wi = 0; wi <= 2 * r; wi++)
+						// Apply the weight map to the source glyph and find the largest weighted alpha
+						var first = true;
+						var alpha = (byte)0;
+						for (var wj = 0; wj <= 2 * r; wj++)
 						{
-							// Ignore pixels that are outside the source glyph bounds
-							var ii = i + wi - 2 * r;
 							var jj = j + wj - 2 * r;
-							if (ii < 0 || ii >= glyphBounds.Width || jj < 0 || jj >= glyphBounds.Height)
+							if (jj < 0 || jj >= glyphHeight)
 								continue;
 
-							// Weighted alpha for this pixel
-							var weighted = (byte)(elem[wj * elemStride + wi] * glyphData[glyphStride * (jj + glyphBounds.Top) + 4 * (ii + glyphBounds.Left) + 3]);
-							if (first || weighted > alpha)
+							var srcRowBase = glyphStride * (jj + glyphTop);
+							var elemRowBase = wj * elemStride;
+							for (var wi = 0; wi <= 2 * r; wi++)
 							{
-								alpha = weighted;
-								first = false;
+								var ii = i + wi - 2 * r;
+								if (ii < 0 || ii >= glyphWidth)
+									continue;
+
+								// Weighted alpha for this pixel
+								var srcAlpha = glyphData[srcRowBase + glyphPixelStep * (ii + glyphLeft) + glyphAlphaOffset];
+								var weighted = (byte)(elem[elemRowBase + wi] * srcAlpha);
+								if (first || weighted > alpha)
+								{
+									alpha = weighted;
+									first = false;
+								}
 							}
 						}
-					}
 
-					if (alpha > 0)
-					{
-						var q = destStride * (j + s.Bounds.Top) + 4 * (i + s.Bounds.Left);
-						dest[q] = alpha;
-						dest[q + 1] = alpha;
-						dest[q + 2] = alpha;
-						dest[q + 3] = alpha;
+						if (alpha > 0)
+						{
+							var q = destStride * (j + s.Bounds.Top) + 4 * (i + s.Bounds.Left);
+							dest[q] = alpha;
+							dest[q + 1] = alpha;
+							dest[q + 2] = alpha;
+							dest[q + 3] = alpha;
+						}
 					}
 				}
 			}

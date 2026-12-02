@@ -13,6 +13,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
+using System.Threading;
 using System.Threading.Tasks;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
@@ -87,8 +88,17 @@ namespace OpenRA.Mods.Common.Widgets
 		int textureWidth;
 		int textureHeight;
 		Sheet videoSheet;
+		int loadGeneration;
+
+		string lastSubtitleText;
+		int lastSubtitleMaxWidth;
+		SpriteFont lastSubtitleFont;
+		string[] cachedSubtitleLines;
+		int[] cachedSubtitleLineWidths;
+		int2 cachedSubtitleTextSize;
 
 		Action onComplete;
+		public Action OnRemoved;
 
 		/// <summary>
 		/// Tries to load a video from the specified file and play it. Does nothing if the file name matches the already loaded video.
@@ -101,8 +111,20 @@ namespace OpenRA.Mods.Common.Widgets
 
 			CloseVideo();
 			cachedVideoFileName = filename;
-			var stream = Game.ModData.DefaultFileSystem.Open(filename);
-			var video = VideoLoader.GetVideo(stream, true, Game.ModData.VideoLoaders);
+			Stream stream = null;
+			IVideo video;
+			try
+			{
+				stream = Game.ModData.DefaultFileSystem.Open(filename);
+				video = VideoLoader.GetVideo(stream, true, Game.ModData.VideoLoaders);
+			}
+			catch
+			{
+				stream?.Dispose();
+				cachedVideoFileName = null;
+				throw;
+			}
+
 			if (video == null)
 			{
 				stream.Dispose();
@@ -127,34 +149,42 @@ namespace OpenRA.Mods.Common.Widgets
 			if (Video != null)
 				CloseVideo();
 
+			var gen = Interlocked.Increment(ref loadGeneration);
 			cachedVideoFileName = filename;
 
 			Task.Run(() =>
 			{
+				Stream stream = null;
 				try
 				{
-					var stream = Game.ModData.DefaultFileSystem.Open(filename);
+					stream = Game.ModData.DefaultFileSystem.Open(filename);
 					var video = VideoLoader.GetVideo(stream, true, Game.ModData.VideoLoaders);
 					if (video == null)
 					{
 						stream.Dispose();
+						stream = null;
 						Game.RunAfterTick(() =>
 						{
-							if (filename == cachedVideoFileName)
+							if (Volatile.Read(ref loadGeneration) == gen)
 								cachedVideoFileName = null;
 							after?.Invoke();
 						});
 						return;
 					}
 
+					// Ownership of stream now belongs to video.
+					stream = null;
+
 					// Pre-decode audio on background thread so playback starts smoothly without UI hitching.
-					if (video.HasAudio)
+					if (Volatile.Read(ref loadGeneration) == gen && video.HasAudio)
 						_ = video.AudioData;
 
-					var subtitles = VideoSubtitleTrack.TryLoadForVideo(Game.ModData.DefaultFileSystem, filename);
+					var subtitles = Volatile.Read(ref loadGeneration) == gen
+						? VideoSubtitleTrack.TryLoadForVideo(Game.ModData.DefaultFileSystem, filename)
+						: null;
 
 					// Safeguard against race conditions with two videos being loaded at the same time - prefer to play only the last one.
-					if (filename != cachedVideoFileName)
+					if (Volatile.Read(ref loadGeneration) != gen)
 					{
 						(video as IDisposable)?.Dispose();
 						Game.RunAfterTick(() => after?.Invoke());
@@ -163,7 +193,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 					Game.RunAfterTick(() =>
 					{
-						if (filename != cachedVideoFileName)
+						if (Volatile.Read(ref loadGeneration) != gen)
 						{
 							(video as IDisposable)?.Dispose();
 							after?.Invoke();
@@ -181,19 +211,21 @@ namespace OpenRA.Mods.Common.Widgets
 				}
 				catch (FileNotFoundException)
 				{
+					stream?.Dispose();
 					Game.RunAfterTick(() =>
 					{
-						if (filename == cachedVideoFileName)
+						if (Volatile.Read(ref loadGeneration) == gen)
 							cachedVideoFileName = null;
 						after?.Invoke();
 					});
 				}
 				catch (Exception ex)
 				{
+					stream?.Dispose();
 					Log.Write("debug", $"{nameof(VideoPlayerWidget)}: Failed to load '{filename}': {ex.Message}");
 					Game.RunAfterTick(() =>
 					{
-						if (filename == cachedVideoFileName)
+						if (Volatile.Read(ref loadGeneration) == gen)
 							cachedVideoFileName = null;
 						after?.Invoke();
 					});
@@ -258,7 +290,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		void UpdateVideoLayout()
 		{
-			if (Video == null)
+			if (Video == null || Video.Width == 0 || Video.Height == 0 || effectiveAspectRatio <= 0f || RenderBounds.Width <= 0 || RenderBounds.Height <= 0)
 				return;
 
 			lastLayoutBounds = RenderBounds;
@@ -314,7 +346,7 @@ namespace OpenRA.Mods.Common.Widgets
 				if (useAudioClock)
 				{
 					var seekPos = Game.Sound.VideoSeekPosition;
-					if (float.IsNaN(seekPos))
+					if (Game.Sound.VideoComplete || float.IsNaN(seekPos))
 					{
 						Stop();
 						return;
@@ -383,14 +415,15 @@ namespace OpenRA.Mods.Common.Widgets
 					var videoScale = Math.Min((float)RenderBounds.Width / Video.Width, RenderBounds.Height / (Video.Height * effectiveAspectRatio));
 					var halfRowHeight = (int)(videoScale * scale / 2 + 0.5f);
 
+					var overlayHeight = halfRowHeight > 0 ? (int)(RenderBounds.Height * scale / halfRowHeight) : 0;
+
 					// If the video is "too tightly packed" into the player and there is no room for drawing an overlay disable it.
-					if (halfRowHeight == 0)
+					if (halfRowHeight <= 0 || overlayHeight <= 0)
 					{
 						useOverlay = false;
 					}
 					else
 					{
-						var overlayHeight = (int)(RenderBounds.Height * scale / halfRowHeight);
 						var overlaySheetSize = new Size(1, Exts.NextPowerOf2(overlayHeight));
 						var overlay = new byte[4 * Exts.NextPowerOf2(overlayHeight)];
 						overlaySheet = new Sheet(SheetType.BGRA, overlaySheetSize);
@@ -426,13 +459,26 @@ namespace OpenRA.Mods.Common.Widgets
 				return;
 
 			var maxWidth = Math.Max((int)videoSize.X - 32, 120);
-			var wrapped = WidgetUtils.WrapText(text, maxWidth, font);
-			var textSize = font.Measure(wrapped);
+			if (!string.Equals(text, lastSubtitleText, StringComparison.Ordinal) ||
+				maxWidth != lastSubtitleMaxWidth ||
+				!ReferenceEquals(font, lastSubtitleFont))
+			{
+				var wrapped = WidgetUtils.WrapText(text, maxWidth, font);
+				cachedSubtitleTextSize = font.Measure(wrapped);
+				cachedSubtitleLines = wrapped.Split('\n');
+				cachedSubtitleLineWidths = new int[cachedSubtitleLines.Length];
+				for (var i = 0; i < cachedSubtitleLines.Length; i++)
+					cachedSubtitleLineWidths[i] = font.Measure(cachedSubtitleLines[i]).X;
+
+				lastSubtitleText = text;
+				lastSubtitleMaxWidth = maxWidth;
+				lastSubtitleFont = font;
+			}
 
 			const int PaddingX = 12;
 			const int PaddingY = 6;
-			var boxWidth = textSize.X + PaddingX * 2;
-			var boxHeight = textSize.Y + PaddingY * 2;
+			var boxWidth = cachedSubtitleTextSize.X + PaddingX * 2;
+			var boxHeight = cachedSubtitleTextSize.Y + PaddingY * 2;
 			var boxX = (int)(videoOrigin.X + (videoSize.X - boxWidth) / 2);
 			var boxY = (int)(videoOrigin.Y + videoSize.Y - boxHeight - 16);
 
@@ -441,14 +487,13 @@ namespace OpenRA.Mods.Common.Widgets
 				new Vector3(boxX + boxWidth, boxY + boxHeight, 0),
 				Color.FromArgb(196, 0, 0, 0));
 
-			var lines = wrapped.Split('\n');
-			var lineHeight = lines.Length > 0 ? textSize.Y / lines.Length : textSize.Y;
+			var lines = cachedSubtitleLines;
+			var lineHeight = lines.Length > 0 ? cachedSubtitleTextSize.Y / lines.Length : cachedSubtitleTextSize.Y;
 			var y = boxY + PaddingY;
-			foreach (var line in lines)
+			for (var i = 0; i < lines.Length; i++)
 			{
-				var lineWidth = font.Measure(line).X;
-				var lineX = boxX + (boxWidth - lineWidth) / 2;
-				font.DrawTextWithContrast(line, new Vector2(lineX, y), Color.White, Color.Black, 1);
+				var lineX = boxX + (boxWidth - cachedSubtitleLineWidths[i]) / 2;
+				font.DrawTextWithContrast(lines[i], new Vector2(lineX, y), Color.White, Color.Black, 1);
 				y += lineHeight;
 			}
 		}
@@ -484,7 +529,15 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void Play()
 		{
-			PlayThen(() => { });
+			PlayThen(onComplete ?? (() => { }));
+		}
+
+		public void Resume()
+		{
+			if (!Paused || Video == null)
+				return;
+
+			PlayThen(onComplete);
 		}
 
 		public void PlayThen(Action after)
@@ -541,6 +594,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void CloseVideo()
 		{
+			Interlocked.Increment(ref loadGeneration);
 			var videoToDispose = Video;
 			if (videoToDispose != null)
 			{
@@ -554,10 +608,15 @@ namespace OpenRA.Mods.Common.Widgets
 
 			cachedVideoFileName = null;
 			Subtitles = null;
+			lastSubtitleText = null;
 		}
 
 		public override void Removed()
 		{
+			var onRemoved = OnRemoved;
+			OnRemoved = null;
+			onRemoved?.Invoke();
+
 			CloseVideo();
 			videoSheet?.Dispose();
 			videoSheet = null;

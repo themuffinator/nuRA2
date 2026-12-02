@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -173,12 +174,42 @@ namespace OpenRA
 
 		public IEnumerable<string> Languages { get; }
 
+		readonly System.Threading.Lock defaultYamlCacheLock = new();
+		readonly Dictionary<ImmutableArray<string>, MiniYamlNode[][]> defaultYamlCache = [];
+
+		internal MiniYamlNode[][] GetDefaultYaml(ImmutableArray<string> files)
+		{
+			lock (defaultYamlCacheLock)
+			{
+				if (defaultYamlCache.TryGetValue(files, out var cached))
+					return cached;
+
+				var stringPool = new HashSet<string>();
+				var parsed = new MiniYamlNode[files.Length][];
+				for (var i = 0; i < files.Length; i++)
+				{
+					using var stream = DefaultFileSystem.Open(files[i]);
+					parsed[i] = MiniYaml.FromStream(stream, files[i], stringPool: stringPool).ToArray();
+				}
+
+				defaultYamlCache[files] = parsed;
+				return parsed;
+			}
+		}
+
 		public void PrepareMap(Map map)
 		{
 			LoadScreen?.Display();
 
-			// Reinitialize all our assets
-			InitializeLoaders(map);
+			// Reinitialize map-scoped assets without tearing down unchanged mod-only chrome assets
+			if (!ChromeMetrics.IsInitializedFor(this) || !ChromeProvider.IsInitializedFor(this))
+				InitializeLoaders(map);
+			else
+			{
+				FluentProvider.Initialize(Manifest, map);
+				Game.Sound.Initialize(SoundLoaders, map);
+			}
+
 			map.Sequences.LoadSprites();
 
 			// Load music with map assets mounted
@@ -189,8 +220,7 @@ namespace OpenRA
 
 		public MiniYamlNode[][] GetRulesYaml()
 		{
-			var stringPool = new HashSet<string>(); // Reuse common strings in YAML
-			return Manifest.Rules.Select(s => MiniYaml.FromStream(DefaultFileSystem.Open(s), s, stringPool: stringPool).ToArray()).ToArray();
+			return GetDefaultYaml(Manifest.Rules);
 		}
 
 		/// <summary>Load a cached IGlobalModData instance.</summary>

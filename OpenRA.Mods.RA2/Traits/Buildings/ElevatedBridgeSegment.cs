@@ -49,6 +49,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly BitSet<DamageType> DamageTypes = default;
 
 		public WeaponInfo DemolishWeaponInfo { get; private set; }
+		public string ReplaceWithActorName { get; private set; }
 
 		public void RulesetLoaded(Ruleset rules, ActorInfo ai)
 		{
@@ -59,6 +60,15 @@ namespace OpenRA.Mods.RA2.Traits
 					throw new YamlException($"Weapons Ruleset does not contain an entry '{weaponToLower}'");
 
 				DemolishWeaponInfo = weapon;
+			}
+
+			if (!string.IsNullOrEmpty(ReplaceWithActor))
+			{
+				var replaceKey = ReplaceWithActor.ToLowerInvariant();
+				if (!rules.Actors.ContainsKey(replaceKey))
+					throw new YamlException($"Actors Ruleset does not contain an entry '{replaceKey}'");
+
+				ReplaceWithActorName = replaceKey;
 			}
 		}
 
@@ -90,6 +100,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly ElevatedBridgeLayer elevatedBridgeLayer;
 		readonly IHealth health;
 		readonly CPos[] cells;
+		bool repairQueued;
 
 		public ElevatedBridgeSegment(Actor self, ElevatedBridgeSegmentInfo info)
 		{
@@ -122,19 +133,23 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			if (Info.IsDead)
 			{
-				if (string.IsNullOrEmpty(Info.ReplaceWithActor))
+				var replaceActor = Info.ReplaceWithActorName ?? Info.ReplaceWithActor?.ToLowerInvariant();
+				if (string.IsNullOrEmpty(replaceActor) || repairQueued)
 					return;
 
+				repairQueued = true;
+				var location = self.Location;
+				var owner = self.Owner;
 				self.World.AddFrameEndTask(w =>
 				{
-					if (self.Disposed)
+					if (w.Disposing || self.Disposed || self.WillDispose)
 						return;
 
 					self.Dispose();
-					w.CreateActor(Info.ReplaceWithActor,
+					w.CreateActor(replaceActor,
 					[
-						new LocationInit(self.Location),
-						new OwnerInit(self.Owner),
+						new LocationInit(location),
+						new OwnerInit(owner),
 					]);
 				});
 
@@ -149,9 +164,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (Info.IsDead)
 				return;
 
+			var protection = self.World.WorldActor.TraitOrDefault<DestroyableBridges>();
+			if (protection != null && !protection.Enabled)
+				return;
+
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed)
+				if (w.Disposing || self.IsDead || self.Disposed)
 					return;
 
 				var source = saboteur != null && !saboteur.Disposed ? saboteur : self;

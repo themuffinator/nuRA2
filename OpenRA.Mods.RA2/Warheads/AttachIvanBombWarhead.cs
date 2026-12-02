@@ -45,24 +45,29 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (firedBy == null || firedBy.Disposed || target.Type == TargetType.Invalid)
 				return;
 
-			var actors = target.Type == TargetType.Actor
-				? [target.Actor]
-				: firedBy.World.FindActorsInCircle(target.CenterPosition, Range);
-
-			foreach (var victim in actors)
+			if (target.Type == TargetType.Actor)
 			{
-				if (victim == firedBy || victim.IsDead || victim.Disposed)
-					continue;
-
-				if (!IsValidAgainst(victim, firedBy))
-					continue;
-
-				var bombable = victim.TraitsImplementing<IvanBombable>()
-					.FirstEnabledConditionalTraitOrDefault();
-
-				if (bombable != null && bombable.AttachBomb(firedBy, explosionWeaponInfo, FuseDelay))
-					return;
+				TryAttach(target.Actor, firedBy);
+				return;
 			}
+
+			foreach (var victim in firedBy.World.FindActorsInCircle(target.CenterPosition, Range))
+				if (TryAttach(victim, firedBy))
+					return;
+		}
+
+		bool TryAttach(Actor victim, Actor firedBy)
+		{
+			if (victim == null || victim == firedBy || victim.IsDead || victim.Disposed || !victim.IsInWorld)
+				return false;
+
+			if (!IsValidAgainst(victim, firedBy))
+				return false;
+
+			var bombable = victim.TraitsImplementing<IvanBombable>()
+				.FirstEnabledConditionalTraitOrDefault();
+
+			return bombable != null && bombable.AttachBomb(firedBy, explosionWeaponInfo, FuseDelay);
 		}
 	}
 }

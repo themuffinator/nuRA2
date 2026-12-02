@@ -156,7 +156,7 @@ namespace OpenRA.Mods.Common.Activities
 			if (lastVisibleMaximumRange == WDist.Zero || lastVisibleMaximumRange < minimumRange)
 				return true;
 
-			var delta = attackAircraft.GetTargetPosition(pos, target) - pos;
+			var delta = attackAircraft.GetTargetPosition(pos, checkTarget) - pos;
 			var desiredFacing = delta.HorizontalLengthSquared != 0 ? delta.Yaw : aircraft.Facing;
 
 			QueueChild(new TakeOff(self));
@@ -298,7 +298,8 @@ namespace OpenRA.Mods.Common.Activities
 				QueueChild(new FlyForward(self, exitRange));
 
 				// Exit the range and then fly enough to turn towards the target for another run
-				var distanceToTurn = new WDist(aircraft.Info.Speed * 256 / aircraft.Info.TurnSpeed.Angle);
+				var turnAngle = aircraft.Info.TurnSpeed.Angle;
+				var distanceToTurn = turnAngle > 0 ? new WDist(aircraft.Info.Speed * 256 / turnAngle) : WDist.Zero;
 				QueueChild(new Fly(self, target, exitRange + distanceToTurn, WDist.MaxValue, target.CenterPosition));
 			}
 			else

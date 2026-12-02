@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Linq;
 using Eluant;
 using OpenRA.Activities;
@@ -51,6 +52,9 @@ namespace OpenRA.Mods.Common.Scripting
 			"and the actor will wait for `wait` ticks at each waypoint.")]
 		public void Patrol(CPos[] waypoints, bool loop = true, int wait = 0)
 		{
+			if (waypoints == null || waypoints.Length == 0)
+				return;
+
 			foreach (var wpt in waypoints)
 			{
 				Self.QueueActivity(new AttackMoveActivity(Self, () => move.MoveTo(wpt, 2)));
@@ -67,12 +71,39 @@ namespace OpenRA.Mods.Common.Scripting
 			"The callback function will be called as func(self: actor):boolean.")]
 		public void PatrolUntil(CPos[] waypoints, [ScriptEmmyTypeOverride("fun(self: actor):boolean")] LuaFunction func, int wait = 0)
 		{
+			if (waypoints == null || waypoints.Length == 0)
+				return;
+
+			if (func == null)
+				throw new LuaException("PatrolUntil requires a callback function.");
+
 			Patrol(waypoints, false, wait);
 
-			var repeat = func.Call(Self.ToLuaValue(Context)).First().ToBoolean();
+			bool repeat;
+			try
+			{
+				using (var selfVal = Self.ToLuaValue(Context))
+				using (var ret = func.Call(selfVal))
+					repeat = ret.FirstOrDefault()?.ToBoolean() ?? false;
+			}
+			catch (Exception e)
+			{
+				Context.FatalError(e);
+				return;
+			}
+
 			if (repeat)
-				using (var f = func.CopyReference() as LuaFunction)
-					Self.QueueActivity(new CallFunc(() => PatrolUntil(waypoints, f, wait)));
+			{
+				var f = (LuaFunction)func.CopyReference();
+				Self.QueueActivity(new CallFunc(() =>
+				{
+					using (f)
+					{
+						if (!Self.IsDead && !Self.Disposed)
+							PatrolUntil(waypoints, f, wait);
+					}
+				}));
+			}
 		}
 	}
 
@@ -90,6 +121,9 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Attack the target actor. The target actor needs to be visible.")]
 		public void Attack(Actor targetActor, bool allowMove = true, bool forceAttack = false)
 		{
+			if (targetActor == null)
+				return;
+
 			var target = Target.FromActor(targetActor);
 			if (!target.IsValidFor(Self))
 				Log.Write("lua", $"{targetActor} is an invalid target for {Self}!");

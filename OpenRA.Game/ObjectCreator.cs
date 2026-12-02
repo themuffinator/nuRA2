@@ -10,9 +10,11 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using OpenRA.Primitives;
 
@@ -23,10 +25,14 @@ namespace OpenRA
 		// .NET does not support unloading assemblies, so mod libraries will leak across mod changes.
 		// This tracks the assemblies that have been loaded since game start so that we don't load multiple copies
 		static readonly Dictionary<string, Assembly> ResolvedAssemblies = [];
+		static readonly Dictionary<string, object> EmptyArgs = [];
+		static readonly ConcurrentDictionary<Type, Func<object>> BasicFactoryCache = new();
+		static readonly ConcurrentDictionary<ConstructorInfo, string[]> CtorParameterNamesCache = new();
 
 		readonly Cache<string, Type> typeCache;
 		readonly Cache<Type, ConstructorInfo> ctorCache;
 		readonly (Assembly Assembly, string Namespace)[] assemblies;
+		readonly Dictionary<string, Type> typesByShortName = [];
 
 		public ObjectCreator(Manifest manifest, InstalledMods mods)
 		{
@@ -41,6 +47,21 @@ namespace OpenRA
 
 			AppDomain.CurrentDomain.AssemblyResolve += ResolveAssembly;
 			assemblies = assemblyList.SelectMany(asm => asm.GetNamespaces().Select(ns => (asm, ns))).ToArray();
+
+			// Pre-index types by short name (preserving exact assembly/namespace search precedence).
+			foreach (var asm in assemblyList)
+			{
+				foreach (var t in asm.GetTypes())
+				{
+					if (string.IsNullOrEmpty(t.Namespace))
+						continue;
+
+					// Nested types use DeclaringType+NestedName relative to namespace
+					var prefixLen = t.Namespace.Length + 1;
+					if (t.FullName != null && t.FullName.Length > prefixLen)
+						typesByShortName.TryAdd(t.FullName[prefixLen..], t);
+				}
+			}
 		}
 
 		static void LoadAssembly(List<Assembly> assemblyList, string resolvedPath)
@@ -86,7 +107,7 @@ namespace OpenRA
 
 		public T CreateObject<T>(string className)
 		{
-			return CreateObject<T>(className, []);
+			return CreateObject<T>(className, EmptyArgs);
 		}
 
 		public T CreateObject<T>(string className, Dictionary<string, object> args)
@@ -112,9 +133,17 @@ namespace OpenRA
 
 		public Type FindType(string className)
 		{
-			return assemblies
-				.Select(pair => pair.Assembly.GetType(pair.Namespace + "." + className, false))
-				.FirstOrDefault(t => t != null);
+			if (typesByShortName.TryGetValue(className, out var cached))
+				return cached;
+
+			foreach (var pair in assemblies)
+			{
+				var t = pair.Assembly.GetType(pair.Namespace + "." + className, false);
+				if (t != null)
+					return t;
+			}
+
+			return null;
 		}
 
 		public ConstructorInfo GetCtor(Type type)
@@ -128,16 +157,33 @@ namespace OpenRA
 
 		public object CreateBasic(Type type)
 		{
-			return type.GetConstructor([]).Invoke([]);
+			var factory = BasicFactoryCache.GetOrAdd(type, static t =>
+			{
+				var ctor = t.GetConstructor(Type.EmptyTypes);
+				if (ctor == null)
+					return () => t.GetConstructor([]).Invoke([]);
+
+				return Expression.Lambda<Func<object>>(Expression.Convert(Expression.New(ctor), typeof(object))).Compile();
+			});
+
+			return factory();
 		}
 
 		public object CreateUsingArgs(ConstructorInfo ctor, Dictionary<string, object> args)
 		{
-			var p = ctor.GetParameters();
-			var a = new object[p.Length];
-			for (var i = 0; i < p.Length; i++)
+			var paramNames = CtorParameterNamesCache.GetOrAdd(ctor, static c =>
 			{
-				var key = p[i].Name;
+				var ps = c.GetParameters();
+				var names = new string[ps.Length];
+				for (var i = 0; i < ps.Length; i++)
+					names[i] = ps[i].Name;
+				return names;
+			});
+
+			var a = new object[paramNames.Length];
+			for (var i = 0; i < paramNames.Length; i++)
+			{
+				var key = paramNames[i];
 				if (!args.TryGetValue(key, out var arg)) throw new InvalidOperationException($"ObjectCreator: key `{key}' not found");
 				a[i] = arg;
 			}

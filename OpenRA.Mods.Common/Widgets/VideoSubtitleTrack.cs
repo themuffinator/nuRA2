@@ -26,17 +26,26 @@ namespace OpenRA.Mods.Common.Widgets
 		static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled);
 
 		readonly VideoSubtitleCue[] cues;
+		readonly double[] maxEndPrefix;
 
 		public IReadOnlyList<VideoSubtitleCue> Cues => cues;
 
 		public VideoSubtitleTrack(VideoSubtitleCue[] cues)
 		{
 			this.cues = cues ?? [];
+			maxEndPrefix = new double[this.cues.Length];
+			var runningMax = double.NegativeInfinity;
+			for (var i = 0; i < this.cues.Length; i++)
+			{
+				if (this.cues[i].EndSeconds > runningMax)
+					runningMax = this.cues[i].EndSeconds;
+				maxEndPrefix[i] = runningMax;
+			}
 		}
 
 		public string GetTextAt(double timeSeconds)
 		{
-			if (cues.Length == 0 || timeSeconds < 0)
+			if (cues.Length == 0 || !double.IsFinite(timeSeconds) || timeSeconds < 0)
 				return null;
 
 			// Binary search for the last cue whose start <= timeSeconds
@@ -60,14 +69,14 @@ namespace OpenRA.Mods.Common.Widgets
 			if (candidate < 0)
 				return null;
 
-			// Handle overlapping cues by scanning backwards slightly if needed
+			// Handle overlapping cues accurately using prefix-max end times so long overlapping cues are never dropped
 			for (var i = candidate; i >= 0; i--)
 			{
+				if (maxEndPrefix[i] < timeSeconds)
+					break;
+
 				if (timeSeconds <= cues[i].EndSeconds)
 					return cues[i].Text;
-
-				if (timeSeconds - cues[i].StartSeconds > 30.0)
-					break;
 			}
 
 			return null;
@@ -222,7 +231,7 @@ namespace OpenRA.Mods.Common.Widgets
 			if (!double.TryParse(secPart, NumberStyles.Float, CultureInfo.InvariantCulture, out var secs))
 				return false;
 
-			if (hours < 0 || minutes < 0 || secs < 0)
+			if (hours < 0 || minutes < 0 || !double.IsFinite(secs) || secs < 0)
 				return false;
 
 			seconds = hours * 3600.0 + minutes * 60.0 + secs;

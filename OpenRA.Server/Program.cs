@@ -103,10 +103,11 @@ namespace OpenRA.Server
 				while (true)
 				{
 					Thread.Sleep(1000);
-					if (server.State == ServerState.GameStarted && server.Conns.Count < 1)
+					if (server.State == ServerState.GameStarted && server.ConnectionCount < 1)
 					{
 						WriteLineWithTimeStamp("No one is playing, shutting down...");
 						server.Shutdown();
+						server.WaitForShutdown();
 						break;
 					}
 				}

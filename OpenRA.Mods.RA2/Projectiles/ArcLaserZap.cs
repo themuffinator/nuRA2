@@ -77,8 +77,12 @@ namespace OpenRA.Mods.RA2.Projectiles
 		[VerifySync]
 		readonly WPos source;
 
+		[VerifySync]
 		int ticks = 0;
+
+		[VerifySync]
 		bool doneDamage;
+
 		bool animationComplete;
 
 		[VerifySync]
@@ -99,7 +103,8 @@ namespace OpenRA.Mods.RA2.Projectiles
 				target += WVec.FromPDF(args.SourceActor.World.SharedRandom, 2) * maxOffset / 1024;
 			}
 
-			if (!string.IsNullOrEmpty(info.HitAnim))
+			if (!string.IsNullOrEmpty(info.HitAnim) && !string.IsNullOrEmpty(info.HitAnimSequence)
+				&& args.SourceActor.World.Map.Sequences.HasSequence(info.HitAnim, info.HitAnimSequence))
 				hitanim = new Animation(args.SourceActor.World, info.HitAnim);
 		}
 

@@ -45,6 +45,9 @@ namespace OpenRA.Mods.Common.Traits
 				if (IsTraitDisabled)
 					return WDist.Zero;
 
+				if (rangeModifiers == null || rangeModifiers.Length == 0)
+					return Info.Range;
+
 				var detectCloakedModifier = rangeModifiers.Select(x => x.GetDetectCloakedModifier());
 				var range = Util.ApplyPercentageModifiers(Info.Range.Length, detectCloakedModifier);
 				return new WDist(range);

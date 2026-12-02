@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -77,7 +76,17 @@ namespace OpenRA.Mods.RA2.Traits
 			periodicTicks = Info.PeriodicBonusInterval;
 
 			// Only grant periodic funds while the AI still holds at least one base structure
-			if (self.World.ActorsHavingTrait<BaseBuilding>().Any(a => a.Owner == self.Owner && !a.IsDead))
+			var hasBaseBuilding = false;
+			foreach (var a in self.World.ActorsHavingTrait<BaseBuilding>())
+			{
+				if (a.Owner == self.Owner && !a.IsDead && !a.Disposed && a.IsInWorld)
+				{
+					hasBaseBuilding = true;
+					break;
+				}
+			}
+
+			if (hasBaseBuilding)
 				playerResources.GiveCash(Info.PeriodicBonusCash);
 		}
 	}

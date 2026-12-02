@@ -108,6 +108,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		readonly HashSet<CPos> dirty = [];
 		readonly Queue<CPos> cleanDirty = [];
+		readonly Dictionary<string, ISpriteSequence[]> variantArrays = [];
+		readonly Dictionary<string, PaletteReference> resourcePalettes = [];
 		TerrainSpriteLayer shadowLayer;
 		TerrainSpriteLayer spriteLayer;
 		bool disposed;
@@ -124,9 +126,18 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var kv in Info.ResourceTypes)
 			{
 				var resourceInfo = kv.Value;
-				var resourceVariants = resourceInfo.Sequences
-					.ToDictionary(v => v, v => sequences.GetSequence(resourceInfo.Image, v));
+				var resourceVariants = new Dictionary<string, ISpriteSequence>(resourceInfo.Sequences.Length);
+				var array = new ISpriteSequence[resourceInfo.Sequences.Length];
+				for (var i = 0; i < resourceInfo.Sequences.Length; i++)
+				{
+					var v = resourceInfo.Sequences[i];
+					var seq = sequences.GetSequence(resourceInfo.Image, v);
+					resourceVariants.Add(v, seq);
+					array[i] = seq;
+				}
+
 				Variants.Add(kv.Key, resourceVariants);
+				variantArrays.Add(kv.Key, array);
 			}
 		}
 
@@ -138,33 +149,48 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void WorldLoaded(World w, WorldRenderer wr)
 		{
-			foreach (var kv in Variants)
+			foreach (var kv in Info.ResourceTypes)
+				resourcePalettes[kv.Key] = wr.Palette(kv.Value.Palette);
+
+			foreach (var kv in variantArrays)
 			{
-				var resourceVariants = kv.Value;
+				var sequences = kv.Value;
+				if (sequences.Length == 0)
+					continue;
+
 				if (spriteLayer == null)
 				{
-					var first = resourceVariants.First().Value.GetSprite(0);
+					var first = sequences[0].GetSprite(0);
 					var emptySprite = new Sprite(first.Sheet, Rectangle.Empty, TextureChannel.Alpha);
 					spriteLayer = new TerrainSpriteLayer(w, wr, emptySprite, first.BlendMode, wr.World.Type != WorldType.Editor);
 				}
 
 				if (shadowLayer == null)
 				{
-					var firstShadow = resourceVariants.Values
-						.Select(v => v.GetShadow(0, WAngle.Zero))
-						.FirstOrDefault(s => s != null);
-					if (firstShadow != null)
+					for (var s = 0; s < sequences.Length; s++)
 					{
-						var emptySprite = new Sprite(firstShadow.Sheet, Rectangle.Empty, TextureChannel.Alpha);
-						shadowLayer = new TerrainSpriteLayer(w, wr, emptySprite, firstShadow.BlendMode, wr.World.Type != WorldType.Editor);
+						var firstShadow = sequences[s].GetShadow(0, WAngle.Zero);
+						if (firstShadow != null)
+						{
+							var emptySprite = new Sprite(firstShadow.Sheet, Rectangle.Empty, TextureChannel.Alpha);
+							shadowLayer = new TerrainSpriteLayer(w, wr, emptySprite, firstShadow.BlendMode, wr.World.Type != WorldType.Editor);
+							break;
+						}
 					}
 				}
 
 				// All resources must share a blend mode
-				var sprites = resourceVariants.Values.SelectMany(v => Exts.MakeArray(v.Length, x => v.GetSprite(x)));
-				if (sprites.Any(s => s.BlendMode != spriteLayer.BlendMode))
-					throw new InvalidDataException("Resource sprites specify different blend modes. "
-						+ "Try using different ResourceRenderer traits for resource types that use different blend modes.");
+				var expectedBlend = spriteLayer.BlendMode;
+				for (var s = 0; s < sequences.Length; s++)
+				{
+					var seq = sequences[s];
+					for (var x = 0; x < seq.Length; x++)
+					{
+						if (seq.GetSprite(x).BlendMode != expectedBlend)
+							throw new InvalidDataException("Resource sprites specify different blend modes. "
+								+ "Try using different ResourceRenderer traits for resource types that use different blend modes.");
+					}
+				}
 			}
 
 			// Initialize the RenderContent with the initial map state so it is visible
@@ -172,6 +198,9 @@ namespace OpenRA.Mods.Common.Traits
 			foreach (var cell in w.Map.AllCells)
 			{
 				var resource = ResourceLayer.GetResource(cell);
+				if (resource.Type == null || resource.Density <= 0)
+					continue;
+
 				var rendererCellContents = CreateRenderCellContents(wr, resource, cell);
 				if (rendererCellContents.Type != null)
 				{
@@ -186,7 +215,12 @@ namespace OpenRA.Mods.Common.Traits
 		protected RendererCellContents CreateRenderCellContents(WorldRenderer wr, ResourceLayerContents contents, CPos cell)
 		{
 			if (contents.Type != null && contents.Density > 0 && Info.ResourceTypes.TryGetValue(contents.Type, out var resourceInfo))
-				return new RendererCellContents(contents.Type, contents.Density, resourceInfo, ChooseVariant(contents.Type, cell), wr.Palette(resourceInfo.Palette));
+			{
+				if (!resourcePalettes.TryGetValue(contents.Type, out var palette))
+					palette = wr.Palette(resourceInfo.Palette);
+
+				return new RendererCellContents(contents.Type, contents.Density, resourceInfo, ChooseVariant(contents.Type, cell), palette);
+			}
 
 			return RendererCellContents.Empty;
 		}
@@ -270,7 +304,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual ISpriteSequence ChooseVariant(string resourceType, CPos cell)
 		{
-			return Variants[resourceType].Values.Random(World.LocalRandom);
+			var sequences = variantArrays[resourceType];
+			return sequences[World.LocalRandom.Next(sequences.Length)];
 		}
 
 		protected virtual string GetRenderedResourceType(CPos cell) { return RenderContents[cell].Type; }

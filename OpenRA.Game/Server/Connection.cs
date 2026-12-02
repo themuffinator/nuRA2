@@ -10,10 +10,10 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -26,6 +26,8 @@ namespace OpenRA.Server
 
 		// Cap ping history at 15 seconds as a balance between expiring stale state and having enough data for decent statistics
 		const int MaxPingSamples = 15;
+		const int MaxSendQueueSize = 4096;
+		const int BlockingSendTimeoutMs = 10000;
 
 		public readonly int PlayerIndex;
 		public readonly string AuthToken;
@@ -41,31 +43,33 @@ namespace OpenRA.Server
 
 		long lastReceivedTime = 0;
 
-		readonly BlockingCollection<byte[]> sendQueue = [];
+		readonly Socket socket;
+		readonly BlockingCollection<byte[]> sendQueue = new(MaxSendQueueSize);
 		readonly Queue<int> pingHistory = [];
 
 		public Connection(Server server, Socket socket, string authToken)
 		{
 			PlayerIndex = server.ChooseFreePlayerIndex();
 			AuthToken = authToken;
+			this.socket = socket;
 			EndPoint = socket.RemoteEndPoint;
 
 			new Thread(SendReceiveLoop)
 			{
-				Name = $"Client communication ({EndPoint}",
+				Name = $"Client communication ({EndPoint})",
 				IsBackground = true
 			}.Start((server, socket));
 		}
 
 		static byte[] CreatePingFrame(long timestamp)
 		{
-			var ms = new MemoryStream(21);
-			ms.Write(13);
-			ms.Write(0);
-			ms.Write(0);
-			ms.WriteByte((byte)OrderType.Ping);
-			ms.Write(timestamp);
-			return ms.GetBuffer();
+			var frame = new byte[21];
+			BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(0, 4), 13);
+			BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(4, 4), 0);
+			BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(8, 4), 0);
+			frame[12] = (byte)OrderType.Ping;
+			BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(13, 8), timestamp);
+			return frame;
 		}
 
 		void SendReceiveLoop(object s)
@@ -73,6 +77,7 @@ namespace OpenRA.Server
 			var (server, socket) = ((Server, Socket))s;
 			socket.Blocking = false;
 			socket.NoDelay = true;
+			socket.SendTimeout = BlockingSendTimeoutMs;
 
 			var receiveBuffer = new byte[1024];
 			var readBuffer = new byte[4096];
@@ -253,8 +258,7 @@ namespace OpenRA.Server
 
 			try
 			{
-				sendQueue.Add(data);
-				return true;
+				return sendQueue.TryAdd(data);
 			}
 			catch (InvalidOperationException)
 			{
@@ -267,6 +271,13 @@ namespace OpenRA.Server
 		{
 			// Tell the sendReceiveThread that the socket should be closed
 			sendQueue.CompleteAdding();
+			try
+			{
+				socket.Shutdown(SocketShutdown.Both);
+			}
+			catch (Exception)
+			{
+			}
 		}
 	}
 

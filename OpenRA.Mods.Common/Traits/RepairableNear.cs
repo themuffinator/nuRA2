@@ -109,17 +109,18 @@ namespace OpenRA.Mods.Common.Traits
 			if (order.OrderString != "RepairNear" || order.Target.Type != TargetType.Actor)
 				return;
 
-			if (!CanRepairAt(order.Target.Actor) || !ShouldRepair())
+			var targetActor = order.Target.Actor;
+			if (targetActor.IsDead || !targetActor.IsInWorld || !targetActor.Owner.IsAlliedWith(self.Owner) || !CanRepairAt(targetActor) || !ShouldRepair())
 				return;
 
-			self.QueueActivity(order.Queued, new Resupply(self, order.Target.Actor, Info.CloseEnough));
+			self.QueueActivity(order.Queued, new Resupply(self, targetActor, Info.CloseEnough));
 			self.ShowTargetLines();
 		}
 
 		public Actor FindRepairBuilding(Actor self)
 		{
 			var repairBuilding = self.World.ActorsWithTrait<RepairsUnits>()
-				.Where(a => !a.Actor.IsDead && a.Actor.IsInWorld
+				.Where(a => !a.Actor.IsDead && a.Actor.IsInWorld && !a.Trait.IsTraitDisabled
 					&& a.Actor.Owner.IsAlliedWith(self.Owner) &&
 					Info.RepairActors.Contains(a.Actor.Info.Name))
 				.OrderBy(a => a.Actor.Owner == self.Owner ? 0 : 1)

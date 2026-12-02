@@ -10,11 +10,11 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
-using System.Numerics;
+using System.Text;
 using ICSharpCode.SharpZipLib.Zip;
 
 namespace OpenRA.Network
@@ -24,7 +24,7 @@ namespace OpenRA.Network
 		sealed class IP2LocationReader
 		{
 			public readonly DateTime Date;
-			readonly Stream stream;
+			readonly byte[] data;
 			readonly uint columnCount;
 			readonly uint v4Count;
 			readonly uint v4Offset;
@@ -33,78 +33,135 @@ namespace OpenRA.Network
 
 			public IP2LocationReader(Stream source)
 			{
-				// Copy stream data for reuse
-				stream = new MemoryStream();
-				source.CopyTo(stream);
-				stream.Position = 0;
+				// Copy stream data into an immutable byte buffer so concurrent lookups are thread-safe and allocation-free
+				using var ms = new MemoryStream();
+				source.CopyTo(ms);
+				data = ms.ToArray();
 
-				if (stream.ReadUInt8() != 1)
+				if (data.Length < 21)
+					throw new InvalidDataException("IP2Location database header is truncated.");
+
+				if (data[0] != 1)
 					throw new InvalidDataException("Only IP2Location type 1 databases are supported.");
 
-				columnCount = stream.ReadUInt8();
-				var year = stream.ReadUInt8();
-				var month = stream.ReadUInt8();
-				var day = stream.ReadUInt8();
+				columnCount = data[1];
+				var year = data[2];
+				var month = data[3];
+				var day = data[4];
 				Date = new DateTime(2000 + year, month, day);
 
-				v4Count = stream.ReadUInt32();
-				v4Offset = stream.ReadUInt32();
-				v6Count = stream.ReadUInt32();
-				v6Offset = stream.ReadUInt32();
+				v4Count = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(5, 4));
+				v4Offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(9, 4));
+				v6Count = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(13, 4));
+				v6Offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(17, 4));
 			}
 
-			BigInteger AddressForIndex(long index, bool isIPv6)
+			bool TryReadIPv4(long index, out uint address)
 			{
-				var start = isIPv6 ? v6Offset : v4Offset;
-				var offset = isIPv6 ? 12 : 0;
-				stream.Seek(start + index * (4 * columnCount + offset) - 1, SeekOrigin.Begin);
-				return new BigInteger(stream.ReadBytes(isIPv6 ? 16 : 4).Append((byte)0).ToArray());
+				var pos = v4Offset + index * 4L * columnCount - 1;
+				if (pos < 0 || pos + 4 > data.Length)
+				{
+					address = 0;
+					return false;
+				}
+
+				address = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan((int)pos, 4));
+				return true;
+			}
+
+			bool TryReadIPv6(long index, out UInt128 address)
+			{
+				var pos = v6Offset + index * (4L * columnCount + 12) - 1;
+				if (pos < 0 || pos + 16 > data.Length)
+				{
+					address = UInt128.Zero;
+					return false;
+				}
+
+				address = BinaryPrimitives.ReadUInt128LittleEndian(data.AsSpan((int)pos, 16));
+				return true;
 			}
 
 			string CountryForIndex(long index, bool isIPv6)
 			{
 				// Read file offset for country entry
 				var start = isIPv6 ? v6Offset : v4Offset;
-				var offset = isIPv6 ? 12 : 0;
-				stream.Seek(start + index * (4 * columnCount + offset) + offset + 3, SeekOrigin.Begin);
-				var countryOffset = stream.ReadUInt32();
+				var offset = isIPv6 ? 12L : 0L;
+				var entryPos = start + index * (4L * columnCount + offset) + offset + 3;
+				if (entryPos < 0 || entryPos + 4 > data.Length)
+					return null;
+
+				var countryOffset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan((int)entryPos, 4));
 
 				// Read length-prefixed country name
-				stream.Seek(countryOffset + 3, SeekOrigin.Begin);
-				var length = stream.ReadUInt8();
+				var nameLenPos = (long)countryOffset + 3;
+				if (nameLenPos < 0 || nameLenPos >= data.Length)
+					return null;
+
+				var length = data[nameLenPos];
+				if (nameLenPos + 1 + length > data.Length)
+					return null;
 
 				// "-" is used to represent an unknown country in the database
-				var country = stream.ReadASCII(length);
+				var country = Encoding.ASCII.GetString(data, (int)nameLenPos + 1, length);
 				return country != "-" ? country : null;
 			}
 
 			public string LookupCountry(IPAddress ip)
 			{
-				var isIPv6 = ip.AddressFamily == AddressFamily.InterNetworkV6;
-				if (!isIPv6 && ip.AddressFamily != AddressFamily.InterNetwork)
+				if (ip == null)
 					return null;
 
-				// Locate IP using a binary search
-				// The IP2Location python parser has an additional
-				// optimization that can jump directly to the row, but this adds
-				// extra complexity that isn't obviously needed for our limited database size
-				long low = 0;
-				long high = isIPv6 ? v6Count : v4Count;
-
-				// Append an empty byte to force the data to be treated as unsigned
-				var ipNumber = new BigInteger(ip.GetAddressBytes().Reverse().Append((byte)0).ToArray());
-				while (low <= high)
+				if (ip.AddressFamily == AddressFamily.InterNetwork)
 				{
-					var mid = (low + high) / 2;
-					var min = AddressForIndex(mid, isIPv6);
-					var max = AddressForIndex(mid + 1, isIPv6);
-					if (min <= ipNumber && ipNumber < max)
-						return CountryForIndex(mid, isIPv6);
+					Span<byte> addrBytes = stackalloc byte[4];
+					if (!ip.TryWriteBytes(addrBytes, out _))
+						return null;
 
-					if (ipNumber < min)
-						high = mid - 1;
-					else
-						low = mid + 1;
+					var ipNumber = BinaryPrimitives.ReadUInt32BigEndian(addrBytes);
+					long low = 0;
+					long high = v4Count;
+					while (low <= high)
+					{
+						var mid = (low + high) >> 1;
+						if (!TryReadIPv4(mid, out var min) || !TryReadIPv4(mid + 1, out var max))
+							return null;
+
+						if (min <= ipNumber && ipNumber < max)
+							return CountryForIndex(mid, false);
+
+						if (ipNumber < min)
+							high = mid - 1;
+						else
+							low = mid + 1;
+					}
+
+					return null;
+				}
+
+				if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+				{
+					Span<byte> addrBytes = stackalloc byte[16];
+					if (!ip.TryWriteBytes(addrBytes, out _))
+						return null;
+
+					var ipNumber = BinaryPrimitives.ReadUInt128BigEndian(addrBytes);
+					long low = 0;
+					long high = v6Count;
+					while (low <= high)
+					{
+						var mid = (low + high) >> 1;
+						if (!TryReadIPv6(mid, out var min) || !TryReadIPv6(mid + 1, out var max))
+							return null;
+
+						if (min <= ipNumber && ipNumber < max)
+							return CountryForIndex(mid, true);
+
+						if (ipNumber < min)
+							high = mid - 1;
+						else
+							low = mid + 1;
+					}
 				}
 
 				return null;
@@ -123,7 +180,11 @@ namespace OpenRA.Network
 				using (var z = new ZipFile(databasePath))
 				{
 					var entry = z.FindEntry("IP2LOCATION-LITE-DB1.IPV6.BIN", false);
-					database = new IP2LocationReader(z.GetInputStream(entry));
+					if (entry < 0)
+						return;
+
+					using var entryStream = z.GetInputStream(entry);
+					database = new IP2LocationReader(entryStream);
 				}
 			}
 			catch (Exception e)

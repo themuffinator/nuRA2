@@ -10,7 +10,7 @@
 #endregion
 
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Threading;
 using OpenRA.Network;
 
@@ -20,7 +20,7 @@ namespace OpenRA.Server
 
 	public class MapStatusCache
 	{
-		readonly Dictionary<MapPreview, Session.MapStatus> cache = [];
+		readonly ConcurrentDictionary<MapPreview, Session.MapStatus> cache = [];
 		readonly Action<string, Session.MapStatus> onStatusChanged;
 		readonly bool enableRemoteLinting;
 		readonly ModData modData;
@@ -34,7 +34,9 @@ namespace OpenRA.Server
 
 		void RunLintTests(MapPreview map, Ruleset rules)
 		{
-			var status = cache[map];
+			if (!cache.TryGetValue(map, out var status))
+				return;
+
 			var failed = false;
 
 			void OnLintFailure(string message)
@@ -88,7 +90,7 @@ namespace OpenRA.Server
 					status = Session.MapStatus.Incompatible;
 				}
 
-				if (map.Players.Players.Count > MapPlayers.MaximumPlayerCount)
+				if (map.Players?.Players != null && map.Players.Players.Count > MapPlayers.MaximumPlayerCount)
 				{
 					Log.Write("server", $"Failed to load `{map.Title}`: Player count exceeds maximum ({map.Players.Players.Count}/{MapPlayers.MaximumPlayerCount}).");
 					status = Session.MapStatus.Incompatible;

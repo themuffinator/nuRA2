@@ -93,6 +93,7 @@ namespace OpenRA.Mods.Common.Traits
 		int scanForIdleHarvestersTicks;
 		int respondToAttackCooldown = 40; // prevent too many responses to the same wave of attacks
 		bool firstTick = true;
+		bool resourceTypesInitialized;
 
 		public HarvesterBotModule(Actor self, HarvesterBotModuleInfo info)
 			: base(info)
@@ -113,17 +114,24 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void WorldLoaded(World w, WorldRenderer wr)
 		{
-			if (resourceLayer != null)
-			{
-				foreach (var cell in w.Map.AllCells)
-				{
-					var resource = resourceLayer.GetResource(cell);
-					if (resource.Type != null)
-						resourceTypesByCell.Add(cell, resource.Type);
-				}
+			if (!IsTraitDisabled)
+				InitializeResourceTypes();
+		}
 
-				resourceLayer.CellChanged += ResourceCellChanged;
+		void InitializeResourceTypes()
+		{
+			if (resourceTypesInitialized || resourceLayer == null)
+				return;
+
+			resourceTypesInitialized = true;
+			foreach (var cell in world.Map.AllCells)
+			{
+				var resource = resourceLayer.GetResource(cell);
+				if (resource.Type != null)
+					resourceTypesByCell[cell] = resource.Type;
 			}
+
+			resourceLayer.CellChanged += ResourceCellChanged;
 		}
 
 		void ResourceCellChanged(CPos cell, string resourceType)
@@ -147,6 +155,9 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (resourceLayer == null || resourceLayer.IsEmpty)
 				return;
+
+			if (!resourceTypesInitialized)
+				InitializeResourceTypes();
 
 			if (firstTick)
 			{
@@ -210,9 +221,10 @@ namespace OpenRA.Mods.Common.Traits
 				// Initial attraction is indiceSideLengthSquare >> 5
 				var attraction = indiceSideLengthSquare >> 5;
 
-				attraction += baseIndice.ResourceCellsCount - baseIndice.PlayerHarvetserCount * Info.ResourceCellsPerHarvester;
+				var cellsPerHarvester = Math.Max(1, Info.ResourceCellsPerHarvester);
+				attraction += baseIndice.ResourceCellsCount - baseIndice.PlayerHarvetserCount * cellsPerHarvester;
 
-				var lackHarvs = attraction > 0 ? attraction / Info.ResourceCellsPerHarvester : (attraction == 0 && baseIndice.ResourceCellsCount > 0 ? 1 : -1);
+				var lackHarvs = attraction > 0 ? attraction / cellsPerHarvester : (attraction == 0 && baseIndice.ResourceCellsCount > 0 ? 1 : -1);
 
 				// Reduce the attraction of resource cells count
 				attraction >>= 1;
@@ -255,8 +267,8 @@ namespace OpenRA.Mods.Common.Traits
 			var harvesters = world.FindActorsInCircle(world.Map.CenterOfCell(worstEffectIndice.Value), WDist.FromCells(searchRadius))
 				.Where(a => a.Owner == player && resourceMapModule.Info.HarvesterTypes.Contains(a.Info.Name)).ToList();
 
-			var pathDistanceSquareFactor = resourceMapModule.GetIndiceRowCount() * resourceMapModule.GetIndiceRowCount()
-					+ resourceMapModule.GetIndiceColumnCount() * resourceMapModule.GetIndiceColumnCount();
+			var pathDistanceSquareFactor = Math.Max(1, resourceMapModule.GetIndiceRowCount() * resourceMapModule.GetIndiceRowCount()
+					+ resourceMapModule.GetIndiceColumnCount() * resourceMapModule.GetIndiceColumnCount());
 
 			harvestersCanAssign = Math.Min(harvestersCanAssign, harvesters.Count - 1);
 			if (harvestersCanAssign > 0)
@@ -269,8 +281,12 @@ namespace OpenRA.Mods.Common.Traits
 
 					var needHarvs = lackHarvs;
 					var nearbyResources = world.Map.FindTilesInAnnulus(resourceCenter, 0, resourceMapModule.GetIndiceScanRadius())
-					.Where(c => resourceMapModule.Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type)
-					&& (harvesters[0].Location - resourceCenter).LengthSquared >= (c - harvesters[0].Location).LengthSquared).ToArray();
+					.Where(c =>
+					{
+						var rtype = resourceLayer.GetResource(c).Type;
+						return rtype != null && resourceMapModule.Info.ValuableResourceTypes.Contains(rtype)
+							&& (harvesters[0].Location - resourceCenter).LengthSquared >= (c - harvesters[0].Location).LengthSquared;
+					}).ToArray();
 
 					if (nearbyResources.Length <= 0 || needHarvs <= 0)
 						continue;
@@ -379,7 +395,7 @@ namespace OpenRA.Mods.Common.Traits
 			var targets = resourceTypesByCell
 				.Where(kvp =>
 					harv.Harvester.Info.Resources.Contains(kvp.Value) &&
-					claimLayer.CanClaimCell(actor, kvp.Key))
+					(claimLayer == null || claimLayer.CanClaimCell(actor, kvp.Key)))
 				.Select(kvp => kvp.Key);
 
 			var avoidanceCostForBin = new Dictionary<int2, int>();
@@ -438,7 +454,7 @@ namespace OpenRA.Mods.Common.Traits
 			refineries.Dispose();
 			harvestersIndex.Dispose();
 
-			if (resourceLayer != null)
+			if (resourceTypesInitialized && resourceLayer != null)
 				resourceLayer.CellChanged -= ResourceCellChanged;
 		}
 
@@ -452,8 +468,8 @@ namespace OpenRA.Mods.Common.Traits
 			if (parach != null && parach.IsInAir)
 				return;
 
-			var dockClientManager = self.Trait<DockClientManager>();
-			if (dockClientManager.ReservedHostActor != null)
+			var dockClientManager = self.TraitOrDefault<DockClientManager>();
+			if (dockClientManager == null || dockClientManager.ReservedHostActor != null)
 				return;
 
 			respondToAttackCooldown = 30;

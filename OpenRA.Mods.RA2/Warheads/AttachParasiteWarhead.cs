@@ -73,43 +73,46 @@ namespace OpenRA.Mods.RA2.Warheads
 			if (firedBy == null || firedBy.IsDead || firedBy.Disposed || !firedBy.IsInWorld || target.Type == TargetType.Invalid)
 				return;
 
-			var actors = target.Type == TargetType.Actor
-				? [target.Actor]
-				: firedBy.World.FindActorsInCircle(target.CenterPosition, Range);
-
 			var scaledDamage = Util.ApplyPercentageModifiers(DamagePerTick, args.DamageModifiers);
 
-			foreach (var victim in actors)
+			if (target.Type == TargetType.Actor)
 			{
-				if (victim == firedBy || victim.IsDead || victim.Disposed)
-					continue;
-
-				if (!IsValidAgainst(victim, firedBy))
-					continue;
-
-				var parasiteable = victim.TraitsImplementing<Parasiteable>()
-					.FirstEnabledConditionalTraitOrDefault();
-
-				if (parasiteable != null && parasiteable.AttachParasite(
-					firedBy,
-					ParasiteType,
-					scaledDamage,
-					DamageInterval,
-					SpeedModifier,
-					Paralyze,
-					SurviveExternalKill,
-					DamageTypes,
-					TickSound,
-					TickEffectImage,
-					TickEffectSequence,
-					TickEffectPalette,
-					OverlayImage,
-					OverlaySequence,
-					OverlayPalette))
-				{
-					return;
-				}
+				TryAttach(target.Actor, firedBy, scaledDamage);
+				return;
 			}
+
+			foreach (var victim in firedBy.World.FindActorsInCircle(target.CenterPosition, Range))
+				if (TryAttach(victim, firedBy, scaledDamage))
+					return;
+		}
+
+		bool TryAttach(Actor victim, Actor firedBy, int scaledDamage)
+		{
+			if (victim == null || victim == firedBy || victim.IsDead || victim.Disposed || !victim.IsInWorld)
+				return false;
+
+			if (!IsValidAgainst(victim, firedBy))
+				return false;
+
+			var parasiteable = victim.TraitsImplementing<Parasiteable>()
+				.FirstEnabledConditionalTraitOrDefault();
+
+			return parasiteable != null && parasiteable.AttachParasite(
+				firedBy,
+				ParasiteType,
+				scaledDamage,
+				DamageInterval,
+				SpeedModifier,
+				Paralyze,
+				SurviveExternalKill,
+				DamageTypes,
+				TickSound,
+				TickEffectImage,
+				TickEffectSequence,
+				TickEffectPalette,
+				OverlayImage,
+				OverlaySequence,
+				OverlayPalette);
 		}
 	}
 }

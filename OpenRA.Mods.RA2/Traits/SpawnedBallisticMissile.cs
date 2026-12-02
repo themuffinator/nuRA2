@@ -59,21 +59,29 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void Launch(Actor self, Actor parent, WPos startPos, WPos targetPos, WeaponInfo impactWeapon)
 		{
+			Launch(self, parent, startPos, targetPos, impactWeapon, null);
+		}
+
+		public void Launch(Actor self, Actor parent, WPos startPos, WPos targetPos, WeaponInfo impactWeapon, int[] launchModifiers)
+		{
 			Parent = parent;
-			self.QueueActivity(false, new BallisticMissileFlight(self, this, parent, startPos, targetPos, impactWeapon));
+			self.QueueActivity(false, new BallisticMissileFlight(self, this, parent, startPos, targetPos, impactWeapon, launchModifiers));
 		}
 
 		sealed class BallisticMissileFlight : Activity
 		{
 			readonly SpawnedBallisticMissile trait;
 			readonly Aircraft aircraft;
+			readonly TemporalErasable temporal;
 			readonly Actor parent;
 			readonly WPos startPos;
 			readonly WPos targetPos;
 			readonly WeaponInfo impactWeapon;
+			readonly int[] launchModifiers;
 			readonly int totalTicks;
 			readonly int peakZ;
 			readonly WAngle flightYaw;
+			readonly int trailInterval;
 
 			int elapsedTicks;
 			int trailTicks;
@@ -84,14 +92,17 @@ namespace OpenRA.Mods.RA2.Traits
 				Actor parent,
 				WPos startPos,
 				WPos targetPos,
-				WeaponInfo impactWeapon)
+				WeaponInfo impactWeapon,
+				int[] launchModifiers)
 			{
 				this.trait = trait;
 				aircraft = self.Trait<Aircraft>();
+				temporal = self.TraitOrDefault<TemporalErasable>();
 				this.parent = parent;
 				this.startPos = startPos;
 				this.targetPos = targetPos;
 				this.impactWeapon = impactWeapon;
+				this.launchModifiers = launchModifiers;
 				IsInterruptible = false;
 
 				var horizontalDist = (targetPos - startPos).HorizontalLength;
@@ -101,12 +112,16 @@ namespace OpenRA.Mods.RA2.Traits
 				flightYaw = (targetPos - startPos).HorizontalLengthSquared > 0
 					? (targetPos - startPos).Yaw
 					: WAngle.Zero;
+				trailInterval = Math.Max(1, trait.Info.TrailInterval);
 			}
 
 			public override bool Tick(Actor self)
 			{
 				if (self.IsDead || self.Disposed)
 					return true;
+
+				if (temporal != null && temporal.IsFrozen)
+					return false;
 
 				elapsedTicks++;
 
@@ -132,7 +147,7 @@ namespace OpenRA.Mods.RA2.Traits
 				aircraft.SetCenterPosition(self, nextPos);
 
 				if (!string.IsNullOrEmpty(trait.Info.TrailImage) && !string.IsNullOrEmpty(trait.Info.TrailSequence)
-					&& ++trailTicks >= trait.Info.TrailInterval)
+					&& ++trailTicks >= trailInterval)
 				{
 					trailTicks = 0;
 					var pos = nextPos;
@@ -146,10 +161,14 @@ namespace OpenRA.Mods.RA2.Traits
 
 			void Detonate(Actor self)
 			{
+				if (trait.Detonated || self.World.Disposing)
+					return;
+
 				trait.Detonated = true;
 
-				var source = parent != null && !parent.Disposed ? parent : self;
-				var modifiers = source.TraitsImplementing<IFirepowerModifier>()
+				// Only credit parent when it still belongs to the same owner (prevents mind-controlled launchers flipping AffectsRelationships)
+				var source = parent != null && !parent.Disposed && parent.Owner == self.Owner ? parent : self;
+				var modifiers = launchModifiers ?? source.TraitsImplementing<IFirepowerModifier>()
 					.Select(m => m.GetFirepowerModifier())
 					.ToArray();
 

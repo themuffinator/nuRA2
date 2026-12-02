@@ -103,7 +103,13 @@ namespace OpenRA.Mods.Common.Traits
 			var valued = self.Info.TraitInfoOrDefault<ValuedInfo>();
 			var requiredExperience = info.ExperienceModifier < 0 ? (valued != null ? valued.Cost : 1) : info.ExperienceModifier;
 			foreach (var kv in info.Conditions)
-				nextLevel.Add((kv.Key * requiredExperience, kv.Value));
+				nextLevel.Add(((int)Math.Min((long)kv.Key * requiredExperience, int.MaxValue), kv.Value));
+
+			nextLevel.Sort((a, b) =>
+			{
+				var cmp = a.RequiredExperience.CompareTo(b.RequiredExperience);
+				return cmp != 0 ? cmp : string.CompareOrdinal(a.Condition, b.Condition);
+			});
 
 			if (initialExperience > 0)
 				GiveExperience(initialExperience, info.SuppressLevelupAnimation);
@@ -113,11 +119,16 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void GiveLevels(int numLevels, bool silent = false)
 		{
-			if (MaxLevel == 0)
+			if (MaxLevel == 0 || numLevels <= 0)
 				return;
 
 			var newLevel = Math.Min(Level + numLevels, MaxLevel);
-			GiveExperience(nextLevel[newLevel - 1].RequiredExperience - Experience, silent);
+			if (newLevel <= Level)
+				return;
+
+			var delta = nextLevel[newLevel - 1].RequiredExperience - Experience;
+			if (delta > 0)
+				GiveExperience(delta, silent);
 		}
 
 		public void GiveExperience(int amount, bool silent = false)
@@ -128,7 +139,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (MaxLevel == 0)
 				return;
 
-			Experience = (Experience + amount).Clamp(0, nextLevel[MaxLevel - 1].RequiredExperience);
+			Experience = (int)Math.Clamp((long)Experience + amount, 0L, nextLevel[MaxLevel - 1].RequiredExperience);
 
 			if (amount > 0 && notifyExperienceGained != null)
 				foreach (var n in notifyExperienceGained)

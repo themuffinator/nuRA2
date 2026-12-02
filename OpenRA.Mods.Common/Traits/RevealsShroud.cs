@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Traits;
 
@@ -30,7 +29,7 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		readonly RevealsShroudInfo info;
 		readonly Shroud.SourceType type;
-		IEnumerable<int> rangeModifiers;
+		IRevealsShroudModifier[] rangeModifiers;
 
 		public RevealsShroud(RevealsShroudInfo info)
 			: base(info)
@@ -44,7 +43,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			base.Created(self);
 
-			rangeModifiers = self.TraitsImplementing<IRevealsShroudModifier>().ToArray().Select(x => x.GetRevealsShroudModifier());
+			rangeModifiers = self.TraitsImplementing<IRevealsShroudModifier>().ToArray();
 		}
 
 		protected override void AddCellsToPlayerShroud(Actor self, Player p, PPos[] uv)
@@ -64,7 +63,10 @@ namespace OpenRA.Mods.Common.Traits
 				if (CachedTraitDisabled)
 					return WDist.Zero;
 
-				var range = Util.ApplyPercentageModifiers(Info.Range.Length, rangeModifiers);
+				if (rangeModifiers == null || rangeModifiers.Length == 0)
+					return Info.Range;
+
+				var range = Util.ApplyPercentageModifiers(Info.Range.Length, rangeModifiers.Select(x => x.GetRevealsShroudModifier()));
 				return new WDist(range);
 			}
 		}

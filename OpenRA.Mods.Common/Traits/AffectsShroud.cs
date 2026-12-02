@@ -112,14 +112,14 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var traitDisabled = IsTraitDisabled;
+			var disabledChanged = traitDisabled != CachedTraitDisabled;
+			CachedTraitDisabled = traitDisabled;
 			var range = Range;
 
-			if (cachedRange == range && traitDisabled == CachedTraitDisabled)
+			if (!disabledChanged && cachedRange == range)
 				return;
 
 			cachedRange = range;
-			CachedTraitDisabled = traitDisabled;
-
 			UpdateShroudCells(self);
 		}
 
@@ -140,6 +140,7 @@ namespace OpenRA.Mods.Common.Traits
 			cachedLocation = self.World.Map.CellContaining(projectedPos);
 			cachedPos = centerPosition;
 			CachedTraitDisabled = IsTraitDisabled;
+			cachedRange = Range;
 			var cells = ProjectedCells(self);
 
 			foreach (var p in self.World.Players)

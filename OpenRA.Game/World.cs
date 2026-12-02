@@ -173,7 +173,8 @@ namespace OpenRA
 		public readonly ISelection Selection;
 		public readonly IControlGroups ControlGroups;
 
-		public void CancelInputMode() { OrderGenerator = (IOrderGenerator)defaultOrderGeneratorType.GetConstructor([typeof(World)])?.Invoke([this]); }
+		readonly Func<World, IOrderGenerator> createDefaultOrderGenerator;
+		public void CancelInputMode() { OrderGenerator = createDefaultOrderGenerator?.Invoke(this); }
 
 		public bool RulesContainTemporaryBlocker { get; }
 
@@ -193,7 +194,20 @@ namespace OpenRA
 			if (defaultOrderGeneratorType == null)
 				throw new InvalidDataException($"{modData.Manifest.DefaultOrderGenerator} is not a valid DefaultOrderGenerator");
 
-			orderGenerator = (IOrderGenerator)defaultOrderGeneratorType.GetConstructor([typeof(World)])?.Invoke([this]);
+			var defaultOrderGeneratorCtor = defaultOrderGeneratorType.GetConstructor([typeof(World)]);
+			if (defaultOrderGeneratorCtor != null)
+			{
+				var worldParam = System.Linq.Expressions.Expression.Parameter(typeof(World), "world");
+				createDefaultOrderGenerator = System.Linq.Expressions.Expression
+					.Lambda<Func<World, IOrderGenerator>>(
+						System.Linq.Expressions.Expression.Convert(
+							System.Linq.Expressions.Expression.New(defaultOrderGeneratorCtor, worldParam),
+							typeof(IOrderGenerator)),
+						worldParam)
+					.Compile();
+			}
+
+			orderGenerator = createDefaultOrderGenerator?.Invoke(this);
 
 			var gameSpeeds = modData.GetOrCreate<GameSpeeds>();
 			var gameSpeedName = orderManager.LobbyInfo.GlobalSettings.OptionOrDefault("gamespeed", gameSpeeds.DefaultSpeed);

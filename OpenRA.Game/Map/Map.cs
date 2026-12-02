@@ -10,13 +10,13 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using OpenRA.FileFormats;
 using OpenRA.FileSystem;
 using OpenRA.Graphics;
@@ -279,27 +279,42 @@ namespace OpenRA
 
 		public static string ComputeUID(IReadOnlyPackage package)
 		{
-			return ComputeUID(package, GetMapFormat(package));
+			return ComputeUID(package, out _);
 		}
 
-		static string ComputeUID(IReadOnlyPackage package, int format)
+		internal static string ComputeUID(IReadOnlyPackage package, out byte[] mapYamlBytes)
+		{
+			using var yamlStream = package.GetStream("map.yaml");
+			if (yamlStream == null)
+				throw new FileNotFoundException("Required file map.yaml not present in this map");
+
+			mapYamlBytes = yamlStream.ReadAllBytes();
+			var format = GetMapFormat(mapYamlBytes);
+			return ComputeUID(package, format, mapYamlBytes);
+		}
+
+		static string ComputeUID(IReadOnlyPackage package, int format, byte[] preloadedMapYaml = null)
 		{
 			// UID is calculated by taking an SHA1 of the yaml and binary data
-			var requiredFiles = new[] { "map.yaml", "map.bin" };
 			var contents = package.Contents.ToList();
-			foreach (var required in requiredFiles)
-				if (!contents.Contains(required))
-					throw new FileNotFoundException($"Required file {required} not present in this map");
+			if (!contents.Contains("map.yaml"))
+				throw new FileNotFoundException("Required file map.yaml not present in this map");
+			if (!contents.Contains("map.bin"))
+				throw new FileNotFoundException("Required file map.bin not present in this map");
 
 			var streams = new List<Stream>();
 			try
 			{
 				foreach (var filename in contents)
-					if (filename.EndsWith(".yaml", StringComparison.Ordinal) ||
+				{
+					if (filename == "map.yaml" && preloadedMapYaml != null)
+						streams.Add(new MemoryStream(preloadedMapYaml, writable: false));
+					else if (filename.EndsWith(".yaml", StringComparison.Ordinal) ||
 						filename.EndsWith(".bin", StringComparison.Ordinal) ||
 						filename.EndsWith(".lua", StringComparison.Ordinal) ||
 						(format >= 12 && filename == "map.png"))
 						streams.Add(package.GetStream(filename));
+				}
 
 				// Take the SHA1
 				if (streams.Count == 0)
@@ -318,20 +333,20 @@ namespace OpenRA
 			}
 		}
 
-		static int GetMapFormat(IReadOnlyPackage p)
+		static int GetMapFormat(byte[] mapYamlBytes)
 		{
-			using (var yamlStream = p.GetStream("map.yaml"))
+			using var yamlStream = new MemoryStream(mapYamlBytes, writable: false);
+			foreach (var line in yamlStream.ReadAllLines())
 			{
-				if (yamlStream == null)
-					throw new FileNotFoundException("Required file map.yaml not present in this map");
+				var span = line.AsSpan();
+				if (!span.StartsWith("MapFormat:", StringComparison.Ordinal))
+					continue;
 
-				foreach (var line in yamlStream.ReadAllLines())
-				{
-					// PERF This is a way to get MapFormat without expensive yaml parsing
-					var search = Regex.Match(line, "^MapFormat:\\s*(\\d*)\\s*$");
-					if (search.Success && search.Groups.Count > 0)
-						return FieldLoader.GetValue<int>("MapFormat", search.Groups[1].Value);
-				}
+				var numSpan = span["MapFormat:".Length..].Trim();
+				if (Exts.TryParseInt32Invariant(numSpan, out var format))
+					return format;
+
+				return FieldLoader.GetValue<int>("MapFormat", numSpan.ToString());
 			}
 
 			throw new InvalidDataException("MapFormat is not defined");
@@ -373,6 +388,9 @@ namespace OpenRA
 		}
 
 		public Map(ModData modData, IReadOnlyPackage package)
+			: this(modData, package, null) { }
+
+		internal Map(ModData modData, IReadOnlyPackage package, string knownUid)
 		{
 			this.modData = modData;
 			Package = package;
@@ -380,7 +398,9 @@ namespace OpenRA
 			if (!Package.Contains("map.yaml") || !Package.Contains("map.bin"))
 				throw new InvalidDataException($"Not a valid map\n File: {package.Name}");
 
-			var yaml = new MiniYaml(null, MiniYaml.FromStream(Package.GetStream("map.yaml"), $"{package.Name}:map.yaml"));
+			MiniYaml yaml;
+			using (var yamlStream = Package.GetStream("map.yaml"))
+				yaml = new MiniYaml(null, MiniYaml.FromStream(yamlStream, $"{package.Name}:map.yaml"));
 			foreach (var field in YamlFields)
 				field.Deserialize(this, yaml);
 
@@ -399,16 +419,27 @@ namespace OpenRA
 
 			using (var s = Package.GetStream("map.bin"))
 			{
-				var header = new BinaryDataHeader(s, MapSize);
+				var binData = s.ReadAllBytes();
+				using var ms = new MemoryStream(binData, writable: false);
+				var header = new BinaryDataHeader(ms, MapSize);
+				var width = MapSize.Width;
+				var height = MapSize.Height;
+				var cellCount = width * height;
+
 				if (header.TilesOffset > 0)
 				{
-					s.Position = header.TilesOffset;
-					for (var i = 0; i < MapSize.Width; i++)
+					var offset = (int)header.TilesOffset;
+					if (offset + cellCount * 3L > binData.Length)
+						throw new EndOfStreamException("Truncated map.bin tile data.");
+
+					var pos = offset;
+					for (var i = 0; i < width; i++)
 					{
-						for (var j = 0; j < MapSize.Height; j++)
+						for (var j = 0; j < height; j++)
 						{
-							var tile = s.ReadUInt16();
-							var index = s.ReadUInt8();
+							var tile = BinaryPrimitives.ReadUInt16LittleEndian(binData.AsSpan(pos, 2));
+							var index = binData[pos + 2];
+							pos += 3;
 
 							// TODO: Remember to remove this when rewriting tile variants / PickAny
 							if (index == byte.MaxValue)
@@ -421,13 +452,18 @@ namespace OpenRA
 
 				if (header.ResourcesOffset > 0)
 				{
-					s.Position = header.ResourcesOffset;
-					for (var i = 0; i < MapSize.Width; i++)
+					var offset = (int)header.ResourcesOffset;
+					if (offset + cellCount * 2L > binData.Length)
+						throw new EndOfStreamException("Truncated map.bin resource data.");
+
+					var pos = offset;
+					for (var i = 0; i < width; i++)
 					{
-						for (var j = 0; j < MapSize.Height; j++)
+						for (var j = 0; j < height; j++)
 						{
-							var type = s.ReadUInt8();
-							var density = s.ReadUInt8();
+							var type = binData[pos];
+							var density = binData[pos + 1];
+							pos += 2;
 							Resources[new MPos(i, j)] = new ResourceTile(type, density);
 						}
 					}
@@ -435,10 +471,15 @@ namespace OpenRA
 
 				if (header.HeightsOffset > 0)
 				{
-					s.Position = header.HeightsOffset;
-					for (var i = 0; i < MapSize.Width; i++)
-						for (var j = 0; j < MapSize.Height; j++)
-							Height[new MPos(i, j)] = s.ReadUInt8().Clamp((byte)0, Grid.MaximumTerrainHeight);
+					var offset = (int)header.HeightsOffset;
+					if ((long)offset + cellCount > binData.Length)
+						throw new EndOfStreamException("Truncated map.bin height data.");
+
+					var maxHeight = Grid.MaximumTerrainHeight;
+					var pos = offset;
+					for (var i = 0; i < width; i++)
+						for (var j = 0; j < height; j++)
+							Height[new MPos(i, j)] = binData[pos++].Clamp((byte)0, maxHeight);
 				}
 			}
 
@@ -451,7 +492,7 @@ namespace OpenRA
 				Height.CellEntryChanged += UpdateProjection;
 			}
 
-			Uid = ComputeUID(Package, MapFormat);
+			Uid = !string.IsNullOrEmpty(knownUid) ? knownUid : ComputeUID(Package, MapFormat);
 		}
 
 		void PostInit()
@@ -481,8 +522,7 @@ namespace OpenRA
 			SetBounds(btl, bbr);
 
 			CustomTerrain = new CellLayer<byte>(this);
-			foreach (var uv in AllCells.MapCoords)
-				CustomTerrain[uv] = byte.MaxValue;
+			CustomTerrain.Clear(byte.MaxValue);
 
 			// Replace invalid tiles and cache ramp state
 			var terrainInfo = Rules.TerrainInfo;
@@ -631,24 +671,45 @@ namespace OpenRA
 			if ((height & 1) == 1 && Ramp[uv] != 0)
 				height++;
 
-			var candidates = new List<PPos>();
+			Span<PPos> candidates = stackalloc PPos[4];
+			var count = 0;
 
 			// Odd-height level tiles are equally covered by four projected tiles
 			if ((height & 1) == 1)
 			{
-				if ((uv.V & 1) == 1)
-					candidates.Add(new PPos(uv.U + 1, uv.V - height));
-				else
-					candidates.Add(new PPos(uv.U - 1, uv.V - height));
+				var c0 = (uv.V & 1) == 1
+					? new PPos(uv.U + 1, uv.V - height)
+					: new PPos(uv.U - 1, uv.V - height);
+				if (mapHeight.Contains((MPos)c0))
+					candidates[count++] = c0;
 
-				candidates.Add(new PPos(uv.U, uv.V - height));
-				candidates.Add(new PPos(uv.U, uv.V - height + 1));
-				candidates.Add(new PPos(uv.U, uv.V - height - 1));
+				var c1 = new PPos(uv.U, uv.V - height);
+				if (mapHeight.Contains((MPos)c1))
+					candidates[count++] = c1;
+
+				var c2 = new PPos(uv.U, uv.V - height + 1);
+				if (mapHeight.Contains((MPos)c2))
+					candidates[count++] = c2;
+
+				var c3 = new PPos(uv.U, uv.V - height - 1);
+				if (mapHeight.Contains((MPos)c3))
+					candidates[count++] = c3;
 			}
 			else
-				candidates.Add(new PPos(uv.U, uv.V - height));
+			{
+				var c0 = new PPos(uv.U, uv.V - height);
+				if (mapHeight.Contains((MPos)c0))
+					candidates[count++] = c0;
+			}
 
-			return candidates.Where(c => mapHeight.Contains((MPos)c)).ToArray();
+			if (count == 0)
+				return NoProjectedCells;
+
+			var result = new PPos[count];
+			for (var i = 0; i < count; i++)
+				result[i] = candidates[i];
+
+			return result;
 		}
 
 		public void Save(IReadWritePackage toPackage)

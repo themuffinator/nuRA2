@@ -87,6 +87,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public const string EvacuateOrderID = "EvacuateGarrison";
 
 		readonly Actor self;
+		readonly IOrderTargeter[] orders;
 		readonly List<Actor> occupants = [];
 		IHealth health;
 		INotifyGarrisonChanged[] notifyGarrisonChanged;
@@ -107,6 +108,7 @@ namespace OpenRA.Mods.RA2.Traits
 			: base(info)
 		{
 			this.self = self;
+			orders = [new DeployOrderTargeter(EvacuateOrderID, 5, () => Info.EvacuateCursor)];
 		}
 
 		protected override void Created(Actor self)
@@ -284,10 +286,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 			ResetEmptyState();
 
-			if (!string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
+			if (!self.World.Disposing && !string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
 				Game.Sound.PlayNotification(self.World.Map.Rules, previousOwner, "Speech", Info.AbandonedNotification, previousOwner.Faction.InternalName);
 
-			if (!string.IsNullOrEmpty(Info.ExitSound))
+			if (!self.World.Disposing && !string.IsNullOrEmpty(Info.ExitSound))
 				Game.Sound.Play(SoundType.World, Info.ExitSound, self.CenterPosition);
 		}
 
@@ -296,7 +298,7 @@ namespace OpenRA.Mods.RA2.Traits
 			var pos = unit.TraitOrDefault<IPositionable>();
 			self.World.AddFrameEndTask(w =>
 			{
-				if (unit.Disposed || unit.IsDead)
+				if (w.Disposing || unit.Disposed || unit.IsDead || unit.IsInWorld)
 					return;
 
 				unit.CancelActivity();
@@ -352,7 +354,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.CancelActivity();
 
-			if (!self.IsDead && !self.Disposed && originalOwner != null && (pendingOwner ?? self.Owner) != originalOwner)
+			if (!self.World.Disposing && !self.IsDead && !self.Disposed && originalOwner != null && (pendingOwner ?? self.Owner) != originalOwner)
 			{
 				pendingOwner = originalOwner;
 				self.ChangeOwner(originalOwner);
@@ -379,19 +381,17 @@ namespace OpenRA.Mods.RA2.Traits
 					return (c, sub);
 			}
 
+			// Last-resort fallback: prefer a passable adjacent cell if available
+			for (var i = 0; i < adjacentCells.Count; i++)
+			{
+				if (pos.CanEnterCell(adjacentCells[i], null, BlockedByActor.None))
+					return (adjacentCells[i], SubCell.Any);
+			}
+
 			return adjacentCells.Count > 0 ? (adjacentCells[0], SubCell.Any) : (self.Location, SubCell.Any);
 		}
 
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders
-		{
-			get
-			{
-				if (IsTraitDisabled || occupants.Count == 0)
-					yield break;
-
-				yield return new DeployOrderTargeter(EvacuateOrderID, 5, () => Info.EvacuateCursor);
-			}
-		}
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled || occupants.Count == 0 ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -468,7 +468,10 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			foreach (var unit in occupants)
-				unit.Dispose();
+			{
+				if (!unit.Disposed)
+					unit.Dispose();
+			}
 
 			occupants.Clear();
 		}

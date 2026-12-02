@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using OpenRA.Primitives;
-using OpenRA.Support;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -50,6 +49,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Dictionary<int, LightSource> lightSources = [];
 		readonly SpatiallyPartitioned<LightSource> partitionedLightSources;
 		readonly Vector3 globalTint;
+		readonly Vector3 defaultTint;
 		int nextLightSourceToken = 1;
 
 		public event Action<MPos> CellChanged = null;
@@ -59,6 +59,7 @@ namespace OpenRA.Mods.Common.Traits
 			this.info = info;
 			map = world.Map;
 			globalTint = new Vector3(info.RedTint, info.GreenTint, info.BlueTint);
+			defaultTint = info.Intensity * globalTint;
 
 			var tileScale = map.Grid.TileScale;
 			partitionedLightSources = new SpatiallyPartitioned<LightSource>(
@@ -103,31 +104,34 @@ namespace OpenRA.Mods.Common.Traits
 
 		Vector3 ITerrainLighting.TintAt(WPos pos)
 		{
-			using (new PerfSample("terrain_lighting"))
+			if (lightSources.Count == 0 && info.HeightStep == 0f)
+				return defaultTint;
+
+			var uv = map.CellContaining(pos).ToMPos(map);
+			var tint = globalTint;
+			if (!map.Height.Contains(uv))
+				return tint;
+
+			var intensity = info.Intensity + info.HeightStep * map.Height[uv];
+			if (lightSources.Count > 0)
 			{
-				var uv = map.CellContaining(pos).ToMPos(map);
-				var tint = globalTint;
-				if (!map.Height.Contains(uv))
-					return tint;
-
-				var intensity = info.Intensity + info.HeightStep * map.Height[uv];
-				if (lightSources.Count > 0)
+				foreach (var source in partitionedLightSources.At(new int2(pos.X, pos.Y)))
 				{
-					foreach (var source in partitionedLightSources.At(new int2(pos.X, pos.Y)))
-					{
-						var range = source.Range.Length;
-						var distance = (source.Pos - pos).Length;
-						if (distance > range)
-							continue;
+					var range = source.Range.Length;
+					if (range <= 0)
+						continue;
 
-						var falloff = (range - distance) * 1f / range;
-						intensity += falloff * source.Intensity;
-						tint += falloff * source.Tint;
-					}
+					var distance = (source.Pos - pos).Length;
+					if (distance > range)
+						continue;
+
+					var falloff = (range - distance) * 1f / range;
+					intensity += falloff * source.Intensity;
+					tint += falloff * source.Tint;
 				}
-
-				return intensity * tint;
 			}
+
+			return intensity * tint;
 		}
 	}
 }

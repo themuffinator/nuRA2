@@ -25,7 +25,9 @@ using OpenRA.Mods.Cnc.FileSystem;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Widgets;
 using OpenRA.Mods.RA2.Traits;
+using OpenRA.Mods.RA2.Traits.SupportPowers;
 using OpenRA.Network;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -500,6 +502,320 @@ namespace OpenRA.Test
 					Assert.That(claimLayer.CanClaimCell(victim, cell), Is.True, "Allied harvester can claim after ally releases claim.");
 					claimLayer.RemoveClaim(attacker);
 				}
+			}
+			finally
+			{
+				gameOrderManagerField.SetValue(null, previousOrderManager);
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Platform.SetSupportDirForTests(previousSupportDir);
+				Platform.SetEngineDirForTests(previousEngineDir);
+
+				try
+				{
+					if (Directory.Exists(mapDir))
+						Directory.Delete(mapDir, true);
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[TestCase(TestName = "VideoSubtitleTrack finds long overlapping cues via prefix max and rejects non-finite timestamps")]
+		public void VideoSubtitleTrackOverlappingAndNonFiniteTimes()
+		{
+			var cues = new List<VideoSubtitleCue>
+			{
+				new(0.0, 120.0, "Long spanning cue")
+			};
+
+			for (var i = 0; i < 40; i++)
+				cues.Add(new VideoSubtitleCue(1.0 + i * 2.0, 1.5 + i * 2.0, $"Short cue {i}"));
+
+			var track = new VideoSubtitleTrack(cues.ToArray());
+
+			Assert.That(track.GetTextAt(double.NaN), Is.Null);
+			Assert.That(track.GetTextAt(double.PositiveInfinity), Is.Null);
+			Assert.That(track.GetTextAt(double.NegativeInfinity), Is.Null);
+			Assert.That(track.GetTextAt(-5.0), Is.Null);
+
+			// At t = 78.75s (well past 30s and after 39 short cues), the spanning cue must still be found
+			Assert.That(track.GetTextAt(78.75), Is.EqualTo("Long spanning cue"));
+			Assert.That(track.GetTextAt(125.0), Is.Null);
+		}
+
+		[TestCase(TestName = "BinkVideo rejects malformed headers, out-of-bounds frame tables, and zero audio sample rate")]
+		public void BinkVideoRejectsMalformedHeadersAndZeroSampleRate()
+		{
+			// Craft minimal 44-byte BIKi header with configurable dimensions/FPS/audio sample rate
+			static byte[] MakeBinkHeader(uint frameCount, uint width, uint height, uint fpsNum, uint fpsDen, uint audioTracks, ushort sampleRate = 22050)
+			{
+				using var ms = new MemoryStream();
+				using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+				bw.Write(Encoding.ASCII.GetBytes("BIKi"));
+				bw.Write(128u); // fileSize
+				bw.Write(frameCount);
+				bw.Write(64u); // largestFrameSize
+				bw.Write(frameCount); // numFrames2
+				bw.Write(width);
+				bw.Write(height);
+				bw.Write(fpsNum);
+				bw.Write(fpsDen);
+				bw.Write(0u); // videoFlags
+				bw.Write(audioTracks);
+				for (var i = 0; i < audioTracks; i++)
+					bw.Write(1024u); // maxInMem
+				for (var i = 0; i < audioTracks; i++)
+				{
+					bw.Write(sampleRate);
+					bw.Write((ushort)0); // flags
+				}
+
+				for (var i = 0; i < audioTracks; i++)
+					bw.Write(0u); // trackId
+
+				// Frame index table: frameCount + 1 offsets
+				var tableEnd = (uint)(ms.Position + (frameCount + 1) * 4);
+				for (var i = 0; i <= frameCount; i++)
+					bw.Write(tableEnd + (uint)i * 4);
+
+				// Dummy frame bytes
+				bw.Write(new byte[16]);
+				return ms.ToArray();
+			}
+
+			// Zero audio sample rate must be rejected with InvalidDataException
+			var badAudio = MakeBinkHeader(1, 16, 16, 15, 1, audioTracks: 1, sampleRate: 0);
+			Assert.That(BinkVideo.TryReadHeader(new MemoryStream(badAudio), out _), Is.False);
+			Assert.That(() => new BinkVideo(new MemoryStream(badAudio), false), Throws.InstanceOf<InvalidDataException>());
+
+			// Zero / absurd dimensions rejected cleanly
+			var zeroDim = MakeBinkHeader(1, 0, 16, 15, 1, audioTracks: 0);
+			Assert.That(() => new BinkVideo(new MemoryStream(zeroDim), false), Throws.InstanceOf<InvalidDataException>());
+
+			var hugeDim = MakeBinkHeader(1, 16384, 16384, 15, 1, audioTracks: 0);
+			Assert.That(() => new BinkVideo(new MemoryStream(hugeDim), false), Throws.InstanceOf<InvalidDataException>());
+
+			// Zero FPS denominator rejected cleanly
+			var badFps = MakeBinkHeader(1, 16, 16, 15, 0, audioTracks: 0);
+			Assert.That(() => new BinkVideo(new MemoryStream(badFps), false), Throws.InstanceOf<InvalidDataException>());
+
+			// Valid header succeeds TryReadHeader
+			var validHeader = MakeBinkHeader(1, 16, 16, 15, 1, audioTracks: 1, sampleRate: 22050);
+			Assert.That(BinkVideo.TryReadHeader(new MemoryStream(validHeader), out var header), Is.True);
+			Assert.That(header.AudioTracks.Length, Is.EqualTo(1));
+			Assert.That(header.AudioTracks[0].SampleRate, Is.EqualTo(22050));
+		}
+
+		[TestCase(TestName = "Server save path resolver blocks traversal while allowing clean save filenames")]
+		public void ServerSavePathTraversalGuard()
+		{
+			var tryResolve = typeof(Server.Server).GetMethod("TryResolveSafeSavePath", BindingFlags.Static | BindingFlags.NonPublic);
+			Assert.That(tryResolve, Is.Not.Null, "Expected Server.TryResolveSafeSavePath helper.");
+
+			var saveRoot = Path.Combine(Path.GetTempPath(), "nura2-save-root-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(saveRoot);
+			try
+			{
+				bool Invoke(string candidate, out string sanitized, out string resolved)
+				{
+					var args = new object[] { saveRoot, candidate, null, null };
+					var ok = (bool)tryResolve.Invoke(null, args);
+					sanitized = (string)args[2];
+					resolved = (string)args[3];
+					return ok;
+				}
+
+				var fullRoot = Path.GetFullPath(saveRoot);
+				Assert.That(Invoke("quicksave.orasav", out var cleanName, out var cleanPath), Is.True);
+				Assert.That(cleanName, Is.EqualTo("quicksave.orasav"));
+				Assert.That(Path.GetDirectoryName(cleanPath), Is.EqualTo(fullRoot));
+
+				// Traversal attempts either fail outright or are neutralized into direct children inside saveRoot
+				foreach (var attack in new[] { "../escape.orasav", "..\\escape.orasav", "sub/nested.orasav", Path.Combine(Path.GetTempPath(), "abs.orasav") })
+				{
+					if (Invoke(attack, out _, out var resolved))
+						Assert.That(Path.GetDirectoryName(resolved), Is.EqualTo(fullRoot), $"Resolved path escaped save root for '{attack}'.");
+				}
+
+				Assert.That(Invoke(".", out _, out _), Is.False);
+				Assert.That(Invoke("..", out _, out _), Is.False);
+				Assert.That(Invoke("", out _, out _), Is.False);
+				Assert.That(Invoke("   ", out _, out _), Is.False);
+			}
+			finally
+			{
+				if (Directory.Exists(saveRoot))
+					Directory.Delete(saveRoot, true);
+			}
+		}
+
+		[TestCase(TestName = "Round 2 RA2 invariants: Iron Curtain blocks temporal/parasite/MC, Engineer self-defuse blocked, Chronoshift batch keeps formation")]
+		public void Round2RA2GameplayInvariants()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-r2-support-" + Guid.NewGuid().ToString("N"));
+			var previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var mapDir = Path.Combine(Path.GetTempPath(), "nura2-r2-map-" + Guid.NewGuid().ToString("N"));
+			var gameOrderManagerField = typeof(Game).GetField("OrderManager", BindingFlags.Static | BindingFlags.NonPublic);
+			var previousOrderManager = (OrderManager)gameOrderManagerField.GetValue(null);
+
+			try
+			{
+				Log.AddChannel("perf", null);
+				Log.AddChannel("debug", null);
+				Log.AddChannel("sound", null);
+				Log.AddChannel("graphics", null);
+				Log.AddChannel("client", null);
+
+				Game.InitializeSettings(Arguments.Empty);
+				Game.Sound = new Sound(new HeadlessPlatform(), new SoundSettings());
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				using var modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				var terrainInfo = modData.DefaultTerrainInfo["TEMPERATE"];
+				var map = new Map(modData, terrainInfo, new Size(28, 28))
+				{
+					Title = "Round2InvariantsMap",
+					Author = "nuRA2 Tests",
+					Bounds = new Rectangle(1, 1, 26, 26),
+					RequiresMod = modData.Manifest.Id
+				};
+				var mapPlayers = new MapPlayers(map.Rules, 2);
+				map.PlayerDefinitions = mapPlayers.ToMiniYaml();
+				var spawn0 = new MPos(5, 5).ToCPos(map);
+				var spawn1 = new MPos(22, 22).ToCPos(map);
+				map.ActorDefinitions =
+				[
+					new MiniYamlNode("Actor0", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn0.X},{spawn0.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor1", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn1.X},{spawn1.Y}"), new MiniYamlNode("Owner", "Neutral")]))
+				];
+				map.RuleDefinitions = new MiniYaml("", BuildHeadlessRules(modData,
+					["world", "player", "mpspawn", "cleg", "yuri", "mtnk", "dron", "engineer", "gacsph", "nairon"]));
+				Directory.CreateDirectory(mapDir);
+				using (var folder = new Folder(mapDir))
+					map.Save(folder);
+
+				var reloaded = new Map(modData, new Folder(mapDir));
+				Assert.That(reloaded.InvalidCustomRules, Is.False,
+					$"Test map custom rules failed: {reloaded.InvalidCustomRulesException}");
+				using var orderManager = new OrderManager(new EchoConnection());
+				gameOrderManagerField.SetValue(null, orderManager);
+				var lobbyInfo = orderManager.LobbyInfo;
+				lobbyInfo.GlobalSettings.RandomSeed = 456;
+				lobbyInfo.Clients.Add(new Session.Client { Index = 1, Name = "Host", IsAdmin = true, Slot = null, Faction = "Random", Color = Color.White });
+				for (var i = 0; i < 2; i++)
+				{
+					var slotName = $"Multi{i}";
+					lobbyInfo.Slots[slotName] = new Session.Slot { PlayerReference = slotName };
+					lobbyInfo.Clients.Add(new Session.Client
+					{
+						Index = i + 2,
+						Name = $"P{i + 1}",
+						Slot = slotName,
+						Faction = i == 0 ? "america" : "russia",
+						Color = i == 0 ? Color.Blue : Color.Red
+					});
+				}
+
+				using var world = new World(reloaded, modData, orderManager, WorldType.Regular);
+				orderManager.World = world;
+				world.LoadComplete(null);
+
+				var p0 = world.Players.First(p => p.Playable);
+				var p1 = world.Players.Last(p => p.Playable);
+				p0.Shroud.ExploreAll();
+				p1.Shroud.ExploreAll();
+
+				// 1. Iron Curtained tank must reject TemporalErasable, Parasiteable, and MindController
+				var tankCell = new MPos(10, 10).ToCPos(world.Map);
+				var tank = world.CreateActor("mtnk", [new OwnerInit(p0), new LocationInit(tankCell), new FacingInit(WAngle.Zero)]);
+				var cleg = world.CreateActor("cleg", [new OwnerInit(p1), new LocationInit(new MPos(22, 10).ToCPos(world.Map)), new FacingInit(WAngle.Zero)]);
+				var drone = world.CreateActor("dron", [new OwnerInit(p1), new LocationInit(new MPos(22, 11).ToCPos(world.Map)), new FacingInit(WAngle.Zero)]);
+				var yuri = world.CreateActor("yuri", [new OwnerInit(p1), new LocationInit(new MPos(22, 12).ToCPos(world.Map)), new FacingInit(WAngle.Zero)]);
+				tank.TraitOrDefault<AutoTarget>()?.SetStance(tank, UnitStance.HoldFire);
+				cleg.TraitOrDefault<AutoTarget>()?.SetStance(cleg, UnitStance.HoldFire);
+				drone.TraitOrDefault<AutoTarget>()?.SetStance(drone, UnitStance.HoldFire);
+				yuri.TraitOrDefault<AutoTarget>()?.SetStance(yuri, UnitStance.HoldFire);
+				world.Tick();
+
+				var icToken = tank.GrantCondition("invulnerability");
+				world.Tick();
+
+				var temporal = tank.Trait<TemporalErasable>();
+				temporal.ApplyTemporalBeam(cleg, 10, 20);
+				Assert.That(temporal.IsFrozen, Is.False, "Iron Curtained tank must not be frozen by Chrono Legionnaire.");
+
+				var parasiteable = tank.Trait<Parasiteable>();
+				Assert.That(parasiteable.AttachParasite(drone, "TerrorDrone", 25, 25, 100, false, false, default, null, null, null, null, null, null, null),
+					Is.False, "Iron Curtained tank must reject Terror Drone.");
+				Assert.That(parasiteable.IsParasitized, Is.False);
+
+				var mc = yuri.Trait<MindController>();
+				var mcArmament = yuri.TraitsImplementing<Armament>().First(a => mc.Info.ArmamentNames.Contains(a.Info.Name));
+				((INotifyAttack)mc).Attacking(yuri, Target.FromActor(tank), mcArmament, null);
+				world.Tick();
+				Assert.That(mc.SlaveCount, Is.EqualTo(0), "Iron Curtained tank must not be mind-controlled.");
+				Assert.That(tank.Owner, Is.EqualTo(p0));
+
+				tank.RevokeCondition(icToken);
+				world.Tick();
+
+				// 2. Engineer cannot defuse a Crazy Ivan bomb attached to itself
+				var eng = world.CreateActor("engineer", [new OwnerInit(p0), new LocationInit(new MPos(15, 10).ToCPos(world.Map)), new FacingInit(WAngle.Zero)]);
+				world.Tick();
+				var bombable = eng.Trait<IvanBombable>();
+				var defuser = eng.Trait<DefusesIvanBomb>();
+				var bombWeapon = world.Map.Rules.Weapons.Values.First();
+				Assert.That(bombable.AttachBomb(cleg, bombWeapon, 100), Is.True);
+				Assert.That(bombable.HasBomb, Is.True);
+
+				var orderTargeter = ((IIssueOrder)defuser).Orders.First();
+				var modsFlags = TargetModifiers.None;
+				string cursor = null;
+				Assert.That(orderTargeter.CanTarget(eng, Target.FromActor(eng), ref modsFlags, ref cursor), Is.False,
+					"Engineer must not be able to target itself for Ivan bomb defusal.");
+
+				((IResolveOrder)defuser).ResolveOrder(eng, new Order(DefusesIvanBomb.DefuseOrderID, eng, Target.FromActor(eng), false));
+				world.Tick();
+				Assert.That(bombable.HasBomb, Is.True, "Forged self-defuse order must not disarm the Engineer's own bomb.");
+
+				// 3. Overlapping Chronosphere batch shift must preserve exact relative formation regardless of ActorID order
+				var sphere = world.CreateActor("gacsph", [new OwnerInit(p0), new LocationInit(new MPos(4, 18).ToCPos(world.Map))]);
+				var baseCell = new MPos(12, 16).ToCPos(world.Map);
+				var step = new CVec(1, 0);
+
+				// Spawn rear tank FIRST (lowest ActorID) and front tank LAST (highest ActorID) to trigger the classic ActorID-order collision bug
+				var rearTank = world.CreateActor("mtnk", [new OwnerInit(p0), new LocationInit(baseCell), new FacingInit(WAngle.Zero)]);
+				var midTank = world.CreateActor("mtnk", [new OwnerInit(p0), new LocationInit(baseCell + step), new FacingInit(WAngle.Zero)]);
+				var frontTank = world.CreateActor("mtnk", [new OwnerInit(p0), new LocationInit(baseCell + step + step), new FacingInit(WAngle.Zero)]);
+				rearTank.TraitOrDefault<AutoTarget>()?.SetStance(rearTank, UnitStance.HoldFire);
+				midTank.TraitOrDefault<AutoTarget>()?.SetStance(midTank, UnitStance.HoldFire);
+				frontTank.TraitOrDefault<AutoTarget>()?.SetStance(frontTank, UnitStance.HoldFire);
+				world.Tick();
+
+				var chronoPower = sphere.Trait<RA2ChronoshiftPower>();
+				var spm = p0.PlayerActor.Trait<SupportPowerManager>();
+				var srcCenter = baseCell + step;
+				var dstCenter = srcCenter + step; // Overlap by 2 cells!
+				chronoPower.Activate(sphere, new Order("Chronoshift", sphere, Target.FromCell(world, dstCenter), false) { ExtraLocation = srcCenter }, spm);
+				world.Tick();
+				world.Tick();
+
+				Assert.That(rearTank.Location, Is.EqualTo(baseCell + step), "Rear tank must shift cleanly into mid tank's vacated cell without scattering.");
+				Assert.That(midTank.Location, Is.EqualTo(baseCell + step + step), "Mid tank must shift cleanly into front tank's vacated cell.");
+				Assert.That(frontTank.Location, Is.EqualTo(baseCell + step + step + step), "Front tank must shift cleanly to the new front cell.");
 			}
 			finally
 			{

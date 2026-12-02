@@ -88,7 +88,10 @@ namespace OpenRA.Mods.RA2.Traits
 		IFacing facing;
 		GainsExperience experience;
 		IReloadModifier[] reloadModifiers;
+		IFirepowerModifier[] firepowerModifiers;
 		int loadedToken = Actor.InvalidConditionToken;
+
+		[VerifySync]
 		int nextOffsetIndex;
 
 		[VerifySync]
@@ -113,11 +116,48 @@ namespace OpenRA.Mods.RA2.Traits
 			facing = self.TraitOrDefault<IFacing>();
 			experience = self.TraitOrDefault<GainsExperience>();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
-
-			if (LoadedMissiles > 0 && loadedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.LoadedCondition))
-				loadedToken = self.GrantCondition(Info.LoadedCondition);
+			firepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
 
 			base.Created(self);
+
+			if (!IsTraitDisabled && LoadedMissiles > 0 && loadedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.LoadedCondition))
+				loadedToken = self.GrantCondition(Info.LoadedCondition);
+		}
+
+		protected override void TraitEnabled(Actor self)
+		{
+			if (LoadedMissiles > 0 && loadedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.LoadedCondition))
+				loadedToken = self.GrantCondition(Info.LoadedCondition);
+		}
+
+		protected override void TraitDisabled(Actor self)
+		{
+			if (loadedToken != Actor.InvalidConditionToken)
+				loadedToken = self.RevokeCondition(loadedToken);
+		}
+
+		int ComputeRegenDuration()
+		{
+			if (reloadModifiers == null || reloadModifiers.Length == 0)
+				return Math.Max(1, Info.RegenTicks);
+
+			var mods = new int[reloadModifiers.Length];
+			for (var i = 0; i < reloadModifiers.Length; i++)
+				mods[i] = reloadModifiers[i].GetReloadModifier();
+
+			return Math.Max(1, Util.ApplyPercentageModifiers(Info.RegenTicks, mods));
+		}
+
+		int[] SnapshotFirepowerModifiers()
+		{
+			if (firepowerModifiers == null || firepowerModifiers.Length == 0)
+				return [];
+
+			var mods = new int[firepowerModifiers.Length];
+			for (var i = 0; i < firepowerModifiers.Length; i++)
+				mods[i] = firepowerModifiers[i].GetFirepowerModifier();
+
+			return mods;
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
@@ -133,16 +173,22 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (regenCountdown <= 0)
 			{
-				currentRegenDuration = Math.Max(1, Util.ApplyPercentageModifiers(Info.RegenTicks, reloadModifiers.Select(m => m.GetReloadModifier())));
+				currentRegenDuration = ComputeRegenDuration();
 				regenCountdown = currentRegenDuration;
 			}
 
 			var launcherFacing = facing?.Facing ?? WAngle.Zero;
-			var offset = Info.LaunchOffsets.Length > 0
-				? Info.LaunchOffsets[nextOffsetIndex++ % Info.LaunchOffsets.Length].Rotate(WRot.FromYaw(launcherFacing))
-				: WVec.Zero;
+			var offset = WVec.Zero;
+			if (Info.LaunchOffsets.Length > 0)
+			{
+				offset = Info.LaunchOffsets[nextOffsetIndex].Rotate(WRot.FromYaw(launcherFacing));
+				nextOffsetIndex = (nextOffsetIndex + 1) % Info.LaunchOffsets.Length;
+			}
+
 			var spawnPos = self.CenterPosition + offset;
 			var targetPos = target.CenterPosition;
+			var launchOwner = self.Owner;
+			var launchModifiers = SnapshotFirepowerModifiers();
 			var isElite = experience != null && experience.Level >= 2;
 			var impactWeapon = isElite && Info.EliteImpactWeaponInfo != null
 				? Info.EliteImpactWeaponInfo
@@ -154,19 +200,19 @@ namespace OpenRA.Mods.RA2.Traits
 			var missileActorName = Info.MissileActor.ToLowerInvariant();
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.Disposed)
+				if (w.Disposing || self.IsDead || self.Disposed)
 					return;
 
 				var td = new TypeDictionary
 				{
-					new OwnerInit(self.Owner),
+					new OwnerInit(launchOwner),
 					new CenterPositionInit(spawnPos),
 					new FacingInit(launcherFacing)
 				};
 
 				var missile = w.CreateActor(missileActorName, td);
 				var ballistic = missile.TraitOrDefault<SpawnedBallisticMissile>();
-				ballistic?.Launch(missile, self, spawnPos, targetPos, impactWeapon);
+				ballistic?.Launch(missile, self, spawnPos, targetPos, impactWeapon, launchModifiers);
 			});
 		}
 
@@ -183,7 +229,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 				if (LoadedMissiles < Info.MaxMissiles)
 				{
-					currentRegenDuration = Math.Max(1, Util.ApplyPercentageModifiers(Info.RegenTicks, reloadModifiers.Select(m => m.GetReloadModifier())));
+					currentRegenDuration = ComputeRegenDuration();
 					regenCountdown = currentRegenDuration;
 				}
 				else

@@ -420,22 +420,25 @@ namespace OpenRA
 				.ToDictionary(n => n.Key, n => n.Value);
 
 			var resolved = new Dictionary<string, MiniYaml>(tree.Count);
+			var inherited = new Dictionary<string, MiniYamlNode.SourceLocation>();
 			foreach (var kv in tree)
 			{
 				// Inheritance is tracked from parent->child, but not from child->parentsiblings.
-				var inherited = ImmutableDictionary<string, MiniYamlNode.SourceLocation>.Empty.Add(kv.Key, default);
+				inherited.Clear();
+				inherited.Add(kv.Key, default);
 				var children = ResolveInherits(kv.Value, tree, inherited);
 				resolved.Add(kv.Key, new MiniYaml(kv.Value.Value, children));
 			}
 
 			// Resolve any top-level removals (e.g. removing whole actor blocks)
+			inherited.Clear();
 			var nodes = new MiniYaml("", resolved.Select(kv => new MiniYamlNode(kv.Key, kv.Value)));
-			var result = ResolveInherits(nodes, tree, []);
+			var result = ResolveInherits(nodes, tree, inherited);
 			return result as List<MiniYamlNode> ?? result.ToList();
 		}
 
 		static void MergeIntoResolved(MiniYamlNode overrideNode, List<MiniYamlNode> existingNodes, HashSet<string> existingNodeKeys,
-			Dictionary<string, MiniYaml> tree, ImmutableDictionary<string, MiniYamlNode.SourceLocation> inherited)
+			Dictionary<string, MiniYaml> tree, Dictionary<string, MiniYamlNode.SourceLocation> inherited)
 		{
 			var existingNodeIndex = -1;
 			MiniYamlNode existingNode = null;
@@ -457,44 +460,53 @@ namespace OpenRA
 		}
 
 		static IReadOnlyCollection<MiniYamlNode> ResolveInherits(
-			MiniYaml node, Dictionary<string, MiniYaml> tree, ImmutableDictionary<string, MiniYamlNode.SourceLocation> inherited)
+			MiniYaml node, Dictionary<string, MiniYaml> tree, Dictionary<string, MiniYamlNode.SourceLocation> inherited)
 		{
 			if (node.Nodes.Length == 0)
 				return node.Nodes;
 
 			var resolved = new List<MiniYamlNode>(node.Nodes.Length);
 			var resolvedKeys = new HashSet<string>(node.Nodes.Length);
+			List<string> addedInherits = null;
 
-			foreach (var n in node.Nodes)
+			try
 			{
-				if (n.Key == "Inherits" || n.Key.StartsWith("Inherits@", StringComparison.Ordinal))
+				foreach (var n in node.Nodes)
 				{
-					if (string.IsNullOrEmpty(n.Value.Value) || !tree.TryGetValue(n.Value.Value, out var parent))
-						throw new YamlException(
-							$"{n.Location}: Parent type `{n.Value.Value}` not found");
-
-					try
+					if (n.Key == "Inherits" || n.Key.StartsWith("Inherits@", StringComparison.Ordinal))
 					{
-						inherited = inherited.Add(n.Value.Value, n.Location);
-					}
-					catch (ArgumentException)
-					{
-						throw new YamlException(
-							$"{n.Location}: Parent type `{n.Value.Value}` was already inherited by this yaml tree at {inherited[n.Value.Value]} (note: may be from a derived tree)");
-					}
+						if (string.IsNullOrEmpty(n.Value.Value) || !tree.TryGetValue(n.Value.Value, out var parent))
+							throw new YamlException(
+								$"{n.Location}: Parent type `{n.Value.Value}` not found");
 
-					foreach (var r in ResolveInherits(parent, tree, inherited))
-						MergeIntoResolved(r, resolved, resolvedKeys, tree, inherited);
+						if (!inherited.TryAdd(n.Value.Value, n.Location))
+						{
+							throw new YamlException(
+								$"{n.Location}: Parent type `{n.Value.Value}` was already inherited by this yaml tree at {inherited[n.Value.Value]} (note: may be from a derived tree)");
+						}
+
+						addedInherits ??= [];
+						addedInherits.Add(n.Value.Value);
+
+						foreach (var r in ResolveInherits(parent, tree, inherited))
+							MergeIntoResolved(r, resolved, resolvedKeys, tree, inherited);
+					}
+					else if (n.Key.StartsWith('-'))
+					{
+						var removed = n.Key[1..];
+						if (resolved.RemoveAll(r => r.Key == removed) == 0)
+							throw new YamlException($"{n.Location}: There are no elements with key `{removed}` to remove");
+						resolvedKeys.Remove(removed);
+					}
+					else
+						MergeIntoResolved(n, resolved, resolvedKeys, tree, inherited);
 				}
-				else if (n.Key.StartsWith('-'))
-				{
-					var removed = n.Key[1..];
-					if (resolved.RemoveAll(r => r.Key == removed) == 0)
-						throw new YamlException($"{n.Location}: There are no elements with key `{removed}` to remove");
-					resolvedKeys.Remove(removed);
-				}
-				else
-					MergeIntoResolved(n, resolved, resolvedKeys, tree, inherited);
+			}
+			finally
+			{
+				if (addedInherits != null)
+					for (var i = 0; i < addedInherits.Count; i++)
+						inherited.Remove(addedInherits[i]);
 			}
 
 			return resolved;
@@ -563,19 +575,61 @@ namespace OpenRA
 			return ret ?? nodes;
 		}
 
-		static MiniYaml MergePartial(MiniYaml existingNodes, MiniYaml overrideNodes)
+		static void CheckDuplicateKeys(IReadOnlyList<MiniYamlNode> nodes)
 		{
-			var resolvedExistingNodes = WeakResolveRemovals(existingNodes?.Nodes);
-			var resolvedOverrideNodes = WeakResolveRemovals(overrideNodes?.Nodes);
+			if (nodes == null || nodes.Count <= 1)
+				return;
 
+			if (nodes.Count <= 6)
+			{
+				for (var i = 0; i < nodes.Count; i++)
+				{
+					var ki = nodes[i].Key;
+					if (ki == null)
+						continue;
+
+					for (var j = i + 1; j < nodes.Count; j++)
+					{
+						if (nodes[j].Key == ki)
+							ThrowDuplicateKeyException(nodes);
+					}
+				}
+
+				return;
+			}
+
+			lock (ConflictScratchLock)
+			{
+				var hasDuplicate = false;
+				try
+				{
+					for (var i = 0; i < nodes.Count; i++)
+					{
+						var n = nodes[i];
+						if (!ConflictScratch.TryAdd(n.Key, n))
+						{
+							hasDuplicate = true;
+							break;
+						}
+					}
+				}
+				finally
+				{
+					ConflictScratch.Clear();
+				}
+
+				if (hasDuplicate)
+					ThrowDuplicateKeyException(nodes);
+			}
+		}
+
+		static void ThrowDuplicateKeyException(IReadOnlyList<MiniYamlNode> nodes)
+		{
 			lock (ConflictScratchLock)
 			{
 				try
 				{
-					// PERF: Reuse ConflictScratch for all conflict checks to avoid allocations.
-					resolvedExistingNodes?.IntoDictionaryWithConflictLog(
-						n => n.Key, n => n, "MiniYaml.Merge", ConflictScratch, k => k, n => $"{n.Key} (at {n.Location})");
-					resolvedOverrideNodes?.IntoDictionaryWithConflictLog(
+					nodes.IntoDictionaryWithConflictLog(
 						n => n.Key, n => n, "MiniYaml.Merge", ConflictScratch, k => k, n => $"{n.Key} (at {n.Location})");
 				}
 				catch (ArgumentException ex)
@@ -587,6 +641,15 @@ namespace OpenRA
 					ConflictScratch.Clear();
 				}
 			}
+		}
+
+		static MiniYaml MergePartial(MiniYaml existingNodes, MiniYaml overrideNodes)
+		{
+			var resolvedExistingNodes = WeakResolveRemovals(existingNodes?.Nodes);
+			var resolvedOverrideNodes = WeakResolveRemovals(overrideNodes?.Nodes);
+
+			CheckDuplicateKeys(resolvedExistingNodes);
+			CheckDuplicateKeys(resolvedOverrideNodes);
 
 			if (existingNodes == null)
 				return overrideNodes;
@@ -698,6 +761,30 @@ namespace OpenRA
 			{
 				using var stream = fileSystem.Open(file);
 				yaml.Add(FromStream(stream, file, stringPool: stringPool).ToList());
+			}
+
+			if (mapRules != null && mapRules.Nodes.Length > 0)
+				yaml.Add(mapRules.Nodes);
+
+			return Merge(yaml);
+		}
+
+		internal static List<MiniYamlNode> LoadWithCachedBase(
+			MiniYamlNode[][] cachedBaseYaml, IReadOnlyFileSystem fileSystem, MiniYaml mapRules)
+		{
+			var yaml = new List<IEnumerable<MiniYamlNode>>(cachedBaseYaml.Length + 2);
+			for (var i = 0; i < cachedBaseYaml.Length; i++)
+				yaml.Add(cachedBaseYaml[i]);
+
+			if (mapRules != null && mapRules.Value != null)
+			{
+				var stringPool = new HashSet<string>();
+				var mapFiles = FieldLoader.GetValue<ImmutableArray<string>>("value", mapRules.Value);
+				foreach (var file in mapFiles)
+				{
+					using var stream = fileSystem.Open(file);
+					yaml.Add(FromStream(stream, file, stringPool: stringPool).ToList());
+				}
 			}
 
 			if (mapRules != null && mapRules.Nodes.Length > 0)

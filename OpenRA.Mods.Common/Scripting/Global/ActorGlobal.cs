@@ -32,13 +32,13 @@ namespace OpenRA.Mods.Common.Scripting
 			// Find the requested type
 			var initInstance = initName.Split(ActorInfo.TraitInstanceSeparator);
 			var initType = Game.ModData.ObjectCreator.FindType(initInstance[0] + "Init");
-			if (initType == null)
+			if (initType == null || !typeof(ActorInit).IsAssignableFrom(initType) || initType.IsAbstract)
 				throw new LuaException($"Unknown initializer type '{initInstance[0]}'");
 
 			// Construct the ActorInit.
 			var init = (ActorInit)RuntimeHelpers.GetUninitializedObject(initType);
 			if (initInstance.Length > 1)
-				initType.GetField(nameof(ActorInit.InstanceName)).SetValue(init, initInstance[1]);
+				initType.GetField(nameof(ActorInit.InstanceName))?.SetValue(init, initInstance[1]);
 
 			if (value is LuaTable tableValue && init is CompositeActorInit compositeInit)
 			{
@@ -96,6 +96,11 @@ namespace OpenRA.Mods.Common.Scripting
 		[Desc("Create a new actor. initTable specifies a list of key-value pairs that defines the initial parameters for the actor's traits.")]
 		public Actor Create(string type, bool addToWorld, [ScriptEmmyTypeOverride("initTable")] LuaTable initTable)
 		{
+			if (string.IsNullOrEmpty(type) || !Context.World.Map.Rules.Actors.ContainsKey(type))
+				throw new LuaException($"Unknown actor type '{type}'");
+			if (initTable == null)
+				throw new LuaException($"Tried to create actor '{type}' with a null initTable.");
+
 			var initDict = new TypeDictionary();
 
 			// Convert table entries into ActorInits
@@ -162,7 +167,7 @@ namespace OpenRA.Mods.Common.Scripting
 				pbi = pqueue.BuildDurationModifier;
 			}
 
-			time = time * bi.BuildDurationModifier * pbi / 10000;
+			time = (int)((long)time * bi.BuildDurationModifier * pbi / 10000);
 			return time;
 		}
 

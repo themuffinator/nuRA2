@@ -36,7 +36,18 @@ namespace OpenRA.Mods.RA2.Traits.Render
 			mirage = self.Trait<Mirage>();
 		}
 
+		protected override void TraitEnabled(Actor self)
+		{
+			base.TraitEnabled(self);
+			UpdateDisguise(self);
+		}
+
 		void ITick.Tick(Actor self)
+		{
+			UpdateDisguise(self);
+		}
+
+		void UpdateDisguise(Actor self)
 		{
 			if (IsTraitDisabled || IsTraitPaused || mirage.ActorType == null)
 				return;
@@ -47,15 +58,16 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				disguisePlayer = mirage.Owner;
 				disguiseImage = null;
 
-				if (disguisePlayer != null)
+				if (disguisePlayer?.Faction != null)
 				{
-					var renderSprites = disguiseActor.TraitInfoOrDefault<RenderSpritesInfo>();
-					if (renderSprites != null)
-						disguiseImage = renderSprites.GetImage(disguiseActor, disguisePlayer.Faction.InternalName);
+					var renderSpritesInfo = disguiseActor.TraitInfoOrDefault<RenderSpritesInfo>();
+					if (renderSpritesInfo != null)
+						disguiseImage = renderSpritesInfo.GetImage(disguiseActor, disguisePlayer.Faction.InternalName);
 				}
 
 				var withSpriteBody = disguiseActor.TraitInfoOrDefault<WithSpriteBodyInfo>();
-				if (withSpriteBody != null && disguiseImage != null)
+				if (withSpriteBody != null && !string.IsNullOrEmpty(disguiseImage)
+					&& self.World.Map.Sequences.HasSequence(disguiseImage, withSpriteBody.Sequence))
 				{
 					DefaultAnimation.ChangeImage(disguiseImage, withSpriteBody.Sequence);
 					DefaultAnimation.PlayRepeating(NormalizeSequence(self, withSpriteBody.Sequence));

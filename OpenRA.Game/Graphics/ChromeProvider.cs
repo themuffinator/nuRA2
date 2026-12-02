@@ -61,8 +61,11 @@ namespace OpenRA.Graphics
 		static Dictionary<string, Sprite[]> cachedPanelSprites;
 		static Dictionary<Collection, (Sheet Sheet, int)> cachedCollectionSheets;
 
+		static ModData initializedModData;
 		static IReadOnlyFileSystem fileSystem;
 		static float dpiScale = 1;
+
+		internal static bool IsInitializedFor(ModData modData) => initializedModData == modData && collections != null;
 
 		public static void Initialize(ModData modData)
 		{
@@ -80,16 +83,22 @@ namespace OpenRA.Graphics
 			cachedCollectionSheets = [];
 
 			var stringPool = new HashSet<string>(); // Reuse common strings in YAML
-			var chrome = MiniYaml.Merge(modData.Manifest.Chrome
-				.Select(s => MiniYaml.FromStream(fileSystem.Open(s), s, stringPool: stringPool)));
+			var chrome = MiniYaml.Merge(modData.Manifest.Chrome.Select(s =>
+			{
+				using var stream = fileSystem.Open(s);
+				return MiniYaml.FromStream(stream, s, stringPool: stringPool).ToList();
+			}));
 
 			foreach (var c in chrome)
 				if (!c.Key.StartsWith('^'))
 					LoadCollection(c.Key, c.Value);
+
+			initializedModData = modData;
 		}
 
 		public static void Deinitialize()
 		{
+			initializedModData = null;
 			if (cachedSheets != null)
 				foreach (var sheet in cachedSheets.Values)
 					sheet.Sheet.Dispose();
