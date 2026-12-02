@@ -93,6 +93,7 @@ Player:
 		CheckboxDisplayOrder: 5
 	GpsWatcher:
 	Shroud:
+		FogCheckboxEnabled: false
 		FogCheckboxDisplayOrder: 3
 	LobbyPrerequisiteCheckbox@GLOBALFACTUNDEPLOY:
 		ID: factundeploy

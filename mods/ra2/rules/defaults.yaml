@@ -427,6 +427,33 @@
 	MapEditorData:
 		Categories: Civilian building
 
+^GarrisonableCivBuilding:
+	Inherits: ^CivBuilding
+	Inherits@AUTOTARGET: ^AutoTargetGround
+	Garrisonable:
+		MaxOccupants: 10
+		GarrisonedCondition: garrisoned
+		ClearDamageTypes: RadiationDeath
+	AttackGarrison:
+		Armaments: garrison
+		Voice: Attack
+		RequiresCondition: garrisoned
+	AutoTarget:
+		RequiresCondition: garrisoned
+	Targetable@GARRISONED:
+		TargetTypes: Defense
+		RequiresCondition: garrisoned
+	WithGarrisonPipsDecoration:
+		Position: BottomLeft
+		RequiresSelection: true
+		RequiresCondition: garrisoned
+		Palette: pips
+		CustomPipSequences:
+			blue: pip-blue
+			yellow: pip-yellow
+			green: pip-green
+			red: pip-red
+
 ^Rubble:
 	Inherits@1: ^SpriteActor
 	Inherits@shape: ^1x1Shape
@@ -513,11 +540,14 @@
 		Footprint: x
 		BuildSounds: uplace.wav
 		TerrainTypes: Clear, Rough, Road, DirtRoad
-	FootprintPlaceBuildingPreview:
+	ActorPreviewPlaceBuildingPreview:
 		Palette: effect75alpha
+		PreviewAlpha: 0.75
 	BlocksProjectiles:
+	Crushable:
+		CrushClasses: wall
 	LineBuild:
-		Range: 8
+		Range: 6
 		NodeTypes: wall
 	LineBuildNode:
 		Types: wall
@@ -544,6 +574,8 @@
 
 ^Fence:
 	Inherits: ^Wall
+	-LineBuild:
+	-LineBuildNode:
 	Valued:
 		Cost: 25
 	Health:
@@ -907,7 +939,7 @@
 	Armor:
 		Type: Light
 	RevealsShroud:
-		Range: 5c0
+		Range: 8c0
 	Selectable:
 		Bounds: 1544, 2509, 0, -289
 	WithVoxelBody:

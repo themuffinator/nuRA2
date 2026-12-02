@@ -310,7 +310,7 @@ hornet:
 	Armor:
 		Type: Light
 	RevealsShroud:
-		Range: 1c512
+		Range: 2c0
 		Type: CenterPosition
 	Armament:
 		Weapon: HornetBomb

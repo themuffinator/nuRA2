@@ -116,14 +116,20 @@ namespace OpenRA.Mods.Common.Traits
 						segmentBuildingInfo = segmentInfo.TraitInfo<BuildingInfo>();
 					}
 
-					// Continue the search if the cell is empty or not visible
+					// Stop searching if the cell is unexplored; continue if it is buildable
 					var c = topLeft + i * vecs[d];
-					if (world.IsCellBuildable(c, segmentInfo, segmentBuildingInfo) || !owner.Shroud.IsExplored(c))
+					if (!owner.Shroud.IsExplored(c))
+					{
+						dirs[d] = -1;
+						continue;
+					}
+
+					if (world.IsCellBuildable(c, segmentInfo, segmentBuildingInfo))
 						continue;
 
-					// Cell contains an actor. Is it the type we want?
+					// Cell contains an actor. Is it the owner's matching LineBuildNode?
 					connectors[d] = world.ActorMap.GetActorsAt(c)
-						.FirstOrDefault(a => a.Info.TraitInfos<LineBuildNodeInfo>()
+						.FirstOrDefault(a => a.Owner == owner && a.Info.TraitInfos<LineBuildNodeInfo>()
 							.Any(info => info.Types.Overlaps(lbi.NodeTypes) && info.Connections.Contains(vecs[d])));
 
 					dirs[d] = connectors[d] != null ? i : -1;

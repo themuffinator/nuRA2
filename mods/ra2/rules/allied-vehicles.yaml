@@ -22,7 +22,7 @@ amcv:
 		TurnSpeed: 20
 		Locomotor: heavytracked
 	RevealsShroud:
-		Range: 4c0
+		Range: 6c0
 	MustBeDestroyed:
 		RequiredForShortGame: true
 	BaseBuilding:

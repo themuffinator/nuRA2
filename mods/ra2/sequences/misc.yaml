@@ -892,3 +892,9 @@ flameguy:
 		Start: 44
 		Facings: 1
 		Length: 104
+
+ucflash:
+	idle:
+		Filename: ucflash.shp
+		Length: *
+		Tick: 40

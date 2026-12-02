@@ -119,6 +119,10 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (os == "LineBuild")
 				{
+					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null)
+						|| !buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
+						return;
+
 					// Build the parent actor first
 					var placed = w.CreateActor(actorInfo.Name,
 					[
@@ -149,6 +153,11 @@ namespace OpenRA.Mods.Common.Traits
 							continue;
 
 						var segmentInfo = self.World.Map.Rules.Actors[segmentType];
+						var segmentBuildingInfo = segmentInfo.TraitInfo<BuildingInfo>();
+						if (!self.World.IsCellBuildable(t.Cell, segmentInfo, segmentBuildingInfo)
+							|| !segmentBuildingInfo.IsCloseEnoughToBase(self.World, order.Player, segmentInfo, t.Cell))
+							continue;
+
 						var replaceableSegments = segmentInfo.TraitInfos<ReplacementInfo>()
 							.SelectMany(r => r.ReplaceableTypes)
 							.ToHashSet();

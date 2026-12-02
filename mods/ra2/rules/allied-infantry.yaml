@@ -149,6 +149,13 @@ e1:
 		PauseOnCondition: chronodisable || !undeployed
 	Passenger:
 		CustomPipType: green
+	Garrisoner:
+		CustomPipType: green
+	Armament@garrison:
+		Name: garrison
+		Turret: garrison
+		Weapon: AlliedOccupyW
+		RequiresCondition: in-garrison
 	RevealsShroud:
 		Range: 5c0
 	AttackFrontal:
@@ -204,7 +211,7 @@ e1:
 		Armament: deployed-elite
 		RequiresCondition: !undeployed && rank-elite
 	RejectsOrders@deployment:
-		Reject: Move, EnterTransport, EnterTransports
+		Reject: Move, EnterTransport, EnterTransports, EnterGarrison
 		RequiresCondition: deployed
 	Voiced:
 		VoiceSet: GIVoice
@@ -288,7 +295,7 @@ spy:
 	Health:
 		HP: 25
 	RevealsShroud:
-		Range: 5c0
+		Range: 9c0
 	Passenger:
 		CustomPipType: yellow
 	TakeCover:
@@ -494,7 +501,7 @@ tany:
 		Speed: 75
 		Locomotor: swimsuit
 	RevealsShroud:
-		Range: 6c0
+		Range: 8c0
 	Demolition:
 		Voice: Attack
 	Armor:

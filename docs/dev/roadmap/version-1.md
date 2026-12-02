@@ -15,7 +15,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md). It defines what **nuRA2 
 
 ## The 1.0 gate
 
-**1 / 32 gate tasks closed.** A gate task closes 1.0 to the scope stated below; broader polish continues after 1.0.
+**2 / 32 gate tasks closed.** A gate task closes 1.0 to the scope stated below; broader polish continues after 1.0.
 
 | Task | Area | Scope for 1.0 |
 | --- | --- | --- |

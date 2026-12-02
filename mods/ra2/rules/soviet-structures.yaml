@@ -949,6 +949,14 @@ nawall:
 		Description: Light wall.\nCrushable by vehicles.
 	Tooltip:
 		Name: Soviet Wall
+	RevealsShroud:
+		Range: 1c0
+	LineBuild:
+		NodeTypes: nawall
+	LineBuildNode:
+		Types: nawall
+	WithWallSpriteBody:
+		Type: nawall
 
 naflak:
 	Inherits: ^VoxelLighting

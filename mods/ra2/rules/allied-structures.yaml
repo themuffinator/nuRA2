@@ -304,7 +304,7 @@ gaairc:
 	ProvidesRadar:
 		RequiresCondition: !lowpower
 	RevealsShroud:
-		Range: 10c0
+		Range: 5c0
 	WithIdleOverlay@top:
 		Sequence: idle-top
 		PauseOnCondition: lowpower
@@ -711,6 +711,14 @@ gawall:
 		Description: Light wall.\nCrushable by vehicles.
 	Tooltip:
 		Name: Allied Wall
+	RevealsShroud:
+		Range: 1c0
+	LineBuild:
+		NodeTypes: gawall
+	LineBuildNode:
+		Types: gawall
+	WithWallSpriteBody:
+		Type: gawall
 
 gapill:
 	Inherits: ^SupportBuilding
@@ -774,7 +782,7 @@ nasam:
 	Armor:
 		Type: Steel
 	RevealsShroud:
-		Range: 7c0
+		Range: 10c0
 	IsometricSelectable:
 		Height: 45
 	Turreted:

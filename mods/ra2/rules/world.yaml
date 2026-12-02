@@ -75,7 +75,7 @@
 			Gems: 70
 	Locomotor@TRACKED:
 		Name: tracked
-		Crushes: crate, infantry
+		Crushes: crate, fence, infantry
 		TerrainSpeeds:
 			Clear: 100
 			Rough: 100
@@ -88,7 +88,7 @@
 			Gems: 70
 	Locomotor@HEAVYTRACKED:
 		Name: heavytracked
-		Crushes: wall, crate, infantry
+		Crushes: wall, fence, crate, infantry
 		TerrainSpeeds:
 			Clear: 100
 			Rough: 100

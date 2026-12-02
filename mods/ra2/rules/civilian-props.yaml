@@ -377,7 +377,9 @@ camov01:
 		Height: 90
 
 camov02:
-	Inherits: ^CivBuilding
+	Inherits: ^GarrisonableCivBuilding
+	Garrisonable:
+		MaxOccupants: 5
 	Inherits@shape: ^2x2Shape
 	Tooltip:
 		Name: Drive In Movie Concession Stand
@@ -519,7 +521,7 @@ carus02f:
 		Categories: Wall
 
 carus07:
-	Inherits: ^CivBuilding
+	Inherits: ^GarrisonableCivBuilding
 	Armor:
 		Type: concrete
 	RevealsShroud:
@@ -531,10 +533,15 @@ carus07:
 
 cakrmw:
 	Inherits: ^Wall
+	-Crushable:
+	-LineBuild:
+	-LineBuildNode:
 	Tooltip:
 		Name: Kremlin Walls
 	Armor:
 		Type: Concrete
+	WithWallSpriteBody:
+		Type: cakrmw
 
 gagate_a:
 	Inherits: ^Building

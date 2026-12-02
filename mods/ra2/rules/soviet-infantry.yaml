@@ -24,6 +24,13 @@ e2:
 		HP: 125
 	Passenger:
 		CustomPipType: green
+	Garrisoner:
+		CustomPipType: red
+	Armament@garrison:
+		Name: garrison
+		Turret: garrison
+		Weapon: SovietOccupyW
+		RequiresCondition: in-garrison
 	RevealsShroud:
 		Range: 5c0
 	AttackFrontal:
@@ -196,7 +203,7 @@ terror:
 	Mobile:
 		Speed: 90
 	RevealsShroud:
-		Range: 6c0
+		Range: 9c0
 	Armor:
 		Type: Flak
 	Passenger:
@@ -367,6 +374,8 @@ civan:
 		PlayerExperience: 50
 	Health:
 		HP: 100
+	RevealsShroud:
+		Range: 8c0
 	PortableChrono:
 		ChronoshiftSound: ichrmova.wav
 		DeployCursor: chronosphere

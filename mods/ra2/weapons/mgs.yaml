@@ -142,3 +142,32 @@ BlackHawkCannon:
 	Report: vblhatta.wav, vblhattb.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 25
+
+AlliedOccupyW:
+	Inherits: ^MG
+	ReloadDelay: 15
+	Range: 7c0
+	Report: baocatta.wav, baocattb.wav, baocattc.wav
+	Projectile: InstantHit
+		Blockable: false
+	Warhead@1Dam: SpreadDamage
+		Spread: 64
+		Damage: 30
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 70
+			Light: 50
+			Medium: 25
+			Heavy: 25
+			Wood: 75
+			Steel: 30
+			Concrete: 20
+			Drone: 100
+			Rocket: 100
+
+SovietOccupyW:
+	Inherits: AlliedOccupyW
+	ReloadDelay: 20
+	Warhead@1Dam: SpreadDamage
+		Damage: 20
