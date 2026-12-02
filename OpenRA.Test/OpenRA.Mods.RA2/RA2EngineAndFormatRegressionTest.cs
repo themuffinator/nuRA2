@@ -44,13 +44,19 @@ namespace OpenRA.Test
 			return null;
 		}
 
-		[TestCase(TestName = "Voxel shader uses 3D light dot product and RA2 VoxelCache uses 4096 sheet")]
+		[TestCase(TestName = "Voxel shader uses wrapped 3D light dot product, shadow depth is behind body, and RA2 VoxelCache uses 4096 sheet")]
 		public void ModelFragUses3DLightDotProductAndVoxelCacheIs4096()
 		{
 			var repoRoot = FindRepoRoot();
 			var frag = File.ReadAllText(Path.Combine(repoRoot, "glsl", "model.frag"));
-			Assert.That(frag, Does.Contain("dot(normal.xyz, LightDirection.xyz)"));
+			Assert.That(frag, Does.Contain("dot(normal.xyz, LightDirection.xyz) + 1.0"));
 			Assert.That(frag, Does.Not.Contain("dot(normal, LightDirection)"));
+
+			var modelRenderable = File.ReadAllText(Path.Combine(repoRoot, "OpenRA.Mods.Cnc", "Graphics", "ModelRenderable.cs"));
+			Assert.That(
+				modelRenderable,
+				Does.Contain("var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0) - new Vector3(0, 0, 0.5f);"),
+				"Voxel shadows must be offset behind the model sprite in Z so translucent depth pass never darkens the vehicle body.");
 
 			var worldYaml = MiniYaml.FromFile(Path.Combine(repoRoot, "mods", "ra2", "rules", "world.yaml"));
 			var baseWorld = worldYaml.Single(n => n.Key == "^BaseWorld").Value.Nodes;

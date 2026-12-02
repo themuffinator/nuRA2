@@ -191,7 +191,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 				if (!replaceColor && renderProxy.ShadowSprite != null)
 				{
-					var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0);
+					// Offset the shadow slightly behind the model in depth so translucent-pass
+					// depth testing (GL_LEQUAL) never paints the shadow on top of the model itself.
+					var shadowOrigin = pxOrigin - groundZ * new Vector3(renderProxy.ShadowDirection, 1, 0) - new Vector3(0, 0, 0.5f);
 					var psb = renderProxy.ProjectedShadowBounds;
 					var sa = shadowOrigin + psb[0];
 					var sb = shadowOrigin + psb[2];

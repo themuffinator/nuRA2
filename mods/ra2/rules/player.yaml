@@ -20,6 +20,7 @@ Player:
 		QueuedAudio: Building
 		ReadyAudio: ConstructionComplete
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled
 		SpeedUp: true
@@ -30,6 +31,7 @@ Player:
 		QueuedAudio: Building
 		ReadyAudio: ConstructionComplete
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled
 		SpeedUp: true
@@ -39,6 +41,7 @@ Player:
 		LowPowerModifier: 300
 		ReadyAudio: UnitReady
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		QueuedAudio: Training
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled
@@ -49,6 +52,7 @@ Player:
 		LowPowerModifier: 300
 		ReadyAudio: UnitReady
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		QueuedAudio: Training
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled
@@ -59,6 +63,7 @@ Player:
 		LowPowerModifier: 300
 		ReadyAudio: UnitReady
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		QueuedAudio: Training
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled
@@ -69,6 +74,7 @@ Player:
 		LowPowerModifier: 300
 		ReadyAudio: UnitReady
 		BlockedAudio: NoBuild
+		LimitedAudio: NoBuild
 		QueuedAudio: Training
 		OnHoldAudio: OnHold
 		CancelledAudio: Cancelled

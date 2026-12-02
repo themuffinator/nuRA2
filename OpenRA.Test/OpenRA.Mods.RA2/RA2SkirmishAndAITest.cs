@@ -922,6 +922,170 @@ namespace OpenRA.Test
 			sim.Tick(2);
 		}
 
+		[TestCase(TestName = "Building queue handles serial progression, tail cancel, pause guards, exact refund, and placement safely")]
+		public void BuildingQueueSerialProgressionPauseCancelAndPlacement()
+		{
+			using var sim = new SkirmishSim(modData, mapTemplateDir, factions: ["america", "russia"], activateBots: false);
+			var p0 = sim.Players[0];
+			var p1 = sim.Players[1];
+			var origin = sim.Cell(10, 10);
+			var conyard = sim.Spawn("gacnst", p0, origin);
+			sim.Spawn("nacnst", p1, sim.Cell(36, 36));
+			sim.Tick(2);
+
+			var pr = p0.PlayerActor.Trait<PlayerResources>();
+			var startingCash = pr.Cash;
+			var buildingQueue = p0.PlayerActor.TraitsImplementing<ClassicProductionQueue>()
+				.Single(q => q.Info.Type == "Building");
+
+			Assert.That(buildingQueue.Enabled, Is.True);
+			Assert.That(buildingQueue.Info.LimitedAudio, Is.EqualTo("NoBuild"));
+
+			// Queue 2 Power Plants and advance partway through the first one.
+			sim.IssuePlayerOrder(p0, Order.StartProduction(p0.PlayerActor, "gapowr", 2, true));
+			sim.Tick(25);
+
+			var queued = buildingQueue.AllQueued().ToList();
+			Assert.That(queued, Has.Count.EqualTo(2));
+			Assert.That(queued[0].Started, Is.True);
+			Assert.That(queued[1].Started, Is.False);
+			var firstItem = queued[0];
+			var spentBeforeTailCancel = startingCash - pr.Cash;
+			Assert.That(spentBeforeTailCancel, Is.GreaterThan(0));
+
+			// Cancelling 1 removes the unstarted tail copy without disturbing the active first copy.
+			sim.IssuePlayerOrder(p0, Order.CancelProduction(p0.PlayerActor, "gapowr", 1));
+			sim.Tick(6);
+
+			queued = buildingQueue.AllQueued().ToList();
+			Assert.That(queued, Has.Count.EqualTo(1));
+			Assert.That(queued[0], Is.SameAs(firstItem));
+			Assert.That(queued[0].Paused, Is.False);
+
+			// Pausing the active item halts its progress; resuming lets it finish.
+			sim.IssuePlayerOrder(p0, Order.PauseProduction(p0.PlayerActor, "gapowr", true));
+			sim.Tick(6);
+			Assert.That(firstItem.Paused, Is.True);
+			var remainingWhilePaused = firstItem.RemainingTime;
+			sim.Tick(15);
+			Assert.That(firstItem.RemainingTime, Is.EqualTo(remainingWhilePaused));
+
+			sim.IssuePlayerOrder(p0, Order.PauseProduction(p0.PlayerActor, "gapowr", false));
+			sim.Tick(6);
+			Assert.That(firstItem.Paused, Is.False);
+
+			// Queue a second Power Plant behind it and finish the first one.
+			sim.IssuePlayerOrder(p0, Order.StartProduction(p0.PlayerActor, "gapowr", 1, true));
+			sim.Tick(firstItem.RemainingTime + 15);
+
+			Assert.That(firstItem.Done, Is.True);
+			Assert.That(buildingQueue.AllQueued().Count(), Is.EqualTo(2));
+			Assert.That(buildingQueue.AllQueued().Last().Started, Is.False);
+
+			// Completed buildings cannot be paused.
+			sim.IssuePlayerOrder(p0, Order.PauseProduction(p0.PlayerActor, "gapowr", true));
+			sim.Tick(6);
+			Assert.That(firstItem.Paused, Is.False);
+
+			// Cross-player PlaceBuilding spoofing using p0's PlayerActor ID must be rejected.
+			var placeCell = conyard.Location + new CVec(5, 0);
+			sim.IssuePlayerOrder(p1, new Order("PlaceBuilding", p1.PlayerActor, Target.FromCell(sim.World, placeCell), false)
+			{
+				TargetString = "gapowr",
+				ExtraData = p0.PlayerActor.ActorID,
+				ExtraLocation = CPos.Zero
+			});
+			sim.Tick(6);
+			Assert.That(buildingQueue.AllQueued().First(), Is.SameAs(firstItem));
+
+			// Legitimate placement creates the Power Plant and immediately starts the next queued Power Plant.
+			sim.IssuePlayerOrder(p0, new Order("PlaceBuilding", p0.PlayerActor, Target.FromCell(sim.World, placeCell), false)
+			{
+				TargetString = "gapowr",
+				ExtraData = p0.PlayerActor.ActorID,
+				ExtraLocation = CPos.Zero
+			});
+			sim.Tick(8);
+
+			Assert.That(sim.World.Actors.Count(a => a.Owner == p0 && a.Info.Name == "gapowr" && !a.IsDead), Is.EqualTo(1));
+			queued = buildingQueue.AllQueued().ToList();
+			Assert.That(queued, Has.Count.EqualTo(1));
+			Assert.That(queued[0].Started, Is.True);
+			Assert.That(queued[0].Done, Is.False);
+
+			// Queueing Barracks behind Power Plant: unstarted Barracks cannot be pre-paused.
+			sim.IssuePlayerOrder(p0, Order.StartProduction(p0.PlayerActor, "gapile", 1, true));
+			sim.Tick(6);
+			sim.IssuePlayerOrder(p0, Order.PauseProduction(p0.PlayerActor, "gapile", true));
+			sim.Tick(6);
+			Assert.That(buildingQueue.AllQueued().Single(i => i.Item == "gapile").Paused, Is.False);
+
+			// Cancelling all remaining queued buildings refunds 100% of spent cash for cancelled items.
+			var expectedCashAfterCancel = startingCash - sim.World.Map.Rules.Actors["gapowr"].TraitInfo<ValuedInfo>().Cost;
+			sim.IssuePlayerOrder(p0, Order.CancelProduction(p0.PlayerActor, "gapile", 1));
+			sim.IssuePlayerOrder(p0, Order.CancelProduction(p0.PlayerActor, "gapowr", 1));
+			sim.Tick(6);
+
+			Assert.That(buildingQueue.AllQueued(), Is.Empty);
+			Assert.That(pr.Cash, Is.EqualTo(expectedCashAfterCancel));
+		}
+
+		[TestCase(TestName = "Building queues enforce BuildLimit, multi-ConYard SpeedUp, LimitedAudio, and full refund on ConYard loss")]
+		public void BuildingQueueBuildLimitConYardLossAndSpeedUp()
+		{
+			using var sim = new SkirmishSim(modData, mapTemplateDir, factions: ["america", "russia"], activateBots: false);
+			var p0 = sim.Players[0];
+			GiveFullBase(sim, p0, isAllied: true);
+			var origin = sim.Cell(4, 4);
+
+			var pr = p0.PlayerActor.Trait<PlayerResources>();
+			pr.GiveCash(20000);
+			var cashBefore = pr.Cash;
+
+			var queues = p0.PlayerActor.TraitsImplementing<ClassicProductionQueue>().ToDictionary(q => q.Info.Type);
+			foreach (var q in queues.Values)
+				Assert.That(q.Info.LimitedAudio, Is.EqualTo("NoBuild"), $"Queue {q.Info.Type} must define LimitedAudio.");
+
+			var buildingQueue = queues["Building"];
+			var supportQueue = queues["Support"];
+
+			// BuildLimit: 1 on Weather Control Device (gaweat) caps Shift-queueing (5) to 1 and blocks further queuing.
+			var gaweatInfo = sim.World.Map.Rules.Actors["gaweat"];
+			Assert.That(supportQueue.CanQueue(gaweatInfo, out _, out _), Is.True);
+			sim.IssuePlayerOrder(p0, Order.StartProduction(p0.PlayerActor, "gaweat", 5, true));
+			sim.Tick(8);
+
+			Assert.That(supportQueue.AllQueued().Count(i => i.Item == "gaweat"), Is.EqualTo(1));
+			Assert.That(supportQueue.CanQueue(gaweatInfo, out var blockedAudio, out _), Is.False);
+			Assert.That(blockedAudio, Is.EqualTo("NoBuild"));
+
+			// Adding a second Construction Yard speeds up building time (86% per ClassicProductionQueue.SpeedUp).
+			var gapowrInfo = sim.World.Map.Rules.Actors["gapowr"];
+			var gapowrBi = gapowrInfo.TraitInfo<BuildableInfo>();
+			var singleConyardTime = buildingQueue.GetBuildTime(gapowrInfo, gapowrBi);
+			var secondConyard = sim.Spawn("gacnst", p0, origin + new CVec(14, 0));
+			sim.Tick(2);
+			var dualConyardTime = buildingQueue.GetBuildTime(gapowrInfo, gapowrBi);
+			Assert.That(dualConyardTime, Is.LessThan(singleConyardTime));
+			Assert.That(dualConyardTime, Is.EqualTo(singleConyardTime * 86 / 100));
+
+			// Queue a Power Plant too, then kill both Construction Yards: both queues disable and refund 100%.
+			sim.IssuePlayerOrder(p0, Order.StartProduction(p0.PlayerActor, "gapowr", 1, true));
+			sim.Tick(15);
+			Assert.That(pr.Cash, Is.LessThan(cashBefore));
+
+			var firstConyard = sim.World.Actors.First(a => a.Owner == p0 && a.Info.Name == "gacnst" && a != secondConyard);
+			firstConyard.Kill(firstConyard);
+			secondConyard.Kill(secondConyard);
+			sim.Tick(6);
+
+			Assert.That(buildingQueue.Enabled, Is.False);
+			Assert.That(supportQueue.Enabled, Is.False);
+			Assert.That(buildingQueue.AllQueued(), Is.Empty);
+			Assert.That(supportQueue.AllQueued(), Is.Empty);
+			Assert.That(pr.Cash, Is.EqualTo(cashBefore));
+		}
+
 		sealed class SkirmishSim : IDisposable
 		{
 			const string PlayersYaml = @"

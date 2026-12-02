@@ -407,12 +407,12 @@ namespace OpenRA.Mods.Common.Traits
 			notificationText = Info.BlockedTextNotification;
 
 			var bi = actor.TraitInfoOrDefault<BuildableInfo>();
-			if (bi == null)
+			if (bi == null || !Enabled || !bi.Queue.Contains(Info.Type) || !CanBuild(actor))
 				return false;
 
 			if (!developerMode.AllTech)
 			{
-				if (Info.PayUpFront && actor.TraitInfo<ValuedInfo>().Cost > playerResources.GetCashAndResources())
+				if (Info.PayUpFront && GetProductionCost(actor) > playerResources.GetCashAndResources())
 					return false;
 
 				if (Info.QueueLimit > 0 && Queue.Count >= Info.QueueLimit)
@@ -430,13 +430,8 @@ namespace OpenRA.Mods.Common.Traits
 					return false;
 				}
 
-				if (bi.BuildLimit > 0)
-				{
-					var owned = Actor.Owner.World.ActorsHavingTrait<Buildable>()
-						.Count(a => a.Info.Name == actor.Name && a.Owner == Actor.Owner);
-					if (queueCount + owned >= bi.BuildLimit)
-						return false;
-				}
+				if (bi.BuildLimit > 0 && CountOwnedAndQueued(Actor.Owner, actor.Name) >= bi.BuildLimit)
+					return false;
 
 				if (bi.LimitToRearmActorPads && RemainingRearmPadCapacity(Actor.Owner, actor) <= 0)
 				{
@@ -449,6 +444,18 @@ namespace OpenRA.Mods.Common.Traits
 			notificationAudio = Info.QueuedAudio;
 			notificationText = Info.QueuedTextNotification;
 			return true;
+		}
+
+		static int CountOwnedAndQueued(Player owner, string actorName)
+		{
+			var owned = owner.World.ActorsHavingTrait<Buildable>()
+				.Count(a => a.Owner == owner && a.IsInWorld && !a.IsDead && a.Info.Name == actorName);
+			var inQueue = owner.World.ActorsWithTrait<ProductionQueue>()
+				.Where(q => q.Actor.Owner == owner && q.Trait.Enabled)
+				.SelectMany(q => q.Trait.AllQueued())
+				.Count(pi => pi.Item == actorName);
+
+			return owned + inQueue;
 		}
 
 		static int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
@@ -487,8 +494,12 @@ namespace OpenRA.Mods.Common.Traits
 			switch (order.OrderString)
 			{
 				case "StartProduction":
-					var unit = rules.Actors[order.TargetString];
-					var bi = unit.TraitInfo<BuildableInfo>();
+					if (order.ExtraData == 0 || string.IsNullOrEmpty(order.TargetString) || !rules.Actors.TryGetValue(order.TargetString, out var unit))
+						return;
+
+					var bi = unit.TraitInfoOrDefault<BuildableInfo>();
+					if (bi == null)
+						return;
 
 					// Not built by this queue
 					if (!bi.Queue.Contains(Info.Type))
@@ -509,11 +520,7 @@ namespace OpenRA.Mods.Common.Traits
 							fromLimit = Math.Min(fromLimit, Info.ItemLimit - Queue.Count(i => i.Item == order.TargetString));
 
 						if (bi.BuildLimit > 0)
-						{
-							var inQueue = Queue.Count(pi => pi.Item == order.TargetString);
-							var owned = self.Owner.World.ActorsHavingTrait<Buildable>().Count(a => a.Info.Name == order.TargetString && a.Owner == self.Owner);
-							fromLimit = Math.Min(fromLimit, bi.BuildLimit - (inQueue + owned));
-						}
+							fromLimit = Math.Min(fromLimit, bi.BuildLimit - CountOwnedAndQueued(self.Owner, order.TargetString));
 
 						if (bi.LimitToRearmActorPads)
 							fromLimit = Math.Min(fromLimit, RemainingRearmPadCapacity(self.Owner, unit));
@@ -524,44 +531,50 @@ namespace OpenRA.Mods.Common.Traits
 
 					var cost = GetProductionCost(unit);
 					var time = GetBuildTime(unit, bi);
-					var amountToBuild = Math.Min(fromLimit, order.ExtraData);
+					var isBuilding = unit.HasTraitInfo<BuildingInfo>();
+					var amountToBuild = (int)Math.Min(fromLimit, order.ExtraData);
 					for (var n = 0; n < amountToBuild; n++)
 					{
 						if (Info.PayUpFront && cost > playerResources.GetCashAndResources())
 							return;
 
 						var notified = false;
-						BeginProduction(new ProductionItem(this, order.TargetString, cost, playerPower, () => self.World.AddFrameEndTask(_ =>
+						BeginProduction(new ProductionItem(this, order.TargetString, cost, playerPower, () =>
 						{
-							// Make sure the item hasn't been invalidated between the ProductionItem ticking and this FrameEndTask running
-							if (!Queue.Any(i => i.Done && i.Item == unit.Name))
-							{
-								notified = false;
+							if (isBuilding && notified)
 								return;
-							}
 
-							var isBuilding = unit.HasTraitInfo<BuildingInfo>();
-							if (isBuilding && !notified)
+							self.World.AddFrameEndTask(_ =>
 							{
-								Game.Sound.PlayNotification(rules, self.Owner, "Speech", Info.ReadyAudio, self.Owner.Faction.InternalName);
-								TextNotificationsManager.AddTransientLine(self.Owner, Info.ReadyTextNotification);
-								notified = true;
-							}
-							else if (!isBuilding)
-							{
-								if (BuildUnit(unit))
+								// Make sure the item hasn't been invalidated between the ProductionItem ticking and this FrameEndTask running
+								if (!Queue.Any(i => i.Done && i.Item == unit.Name))
+								{
+									notified = false;
+									return;
+								}
+
+								if (isBuilding && !notified)
 								{
 									Game.Sound.PlayNotification(rules, self.Owner, "Speech", Info.ReadyAudio, self.Owner.Faction.InternalName);
 									TextNotificationsManager.AddTransientLine(self.Owner, Info.ReadyTextNotification);
-								}
-								else if (!notified && time > 0)
-								{
-									Game.Sound.PlayNotification(rules, self.Owner, "Speech", Info.BlockedAudio, self.Owner.Faction.InternalName);
-									TextNotificationsManager.AddTransientLine(self.Owner, Info.BlockedTextNotification);
 									notified = true;
 								}
-							}
-						})), !order.Queued);
+								else if (!isBuilding)
+								{
+									if (BuildUnit(unit))
+									{
+										Game.Sound.PlayNotification(rules, self.Owner, "Speech", Info.ReadyAudio, self.Owner.Faction.InternalName);
+										TextNotificationsManager.AddTransientLine(self.Owner, Info.ReadyTextNotification);
+									}
+									else if (!notified && time > 0)
+									{
+										Game.Sound.PlayNotification(rules, self.Owner, "Speech", Info.BlockedAudio, self.Owner.Faction.InternalName);
+										TextNotificationsManager.AddTransientLine(self.Owner, Info.BlockedTextNotification);
+										notified = true;
+									}
+								}
+							});
+						}), !order.Queued);
 					}
 
 					break;
@@ -606,7 +619,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void PauseProduction(string itemName, bool paused)
 		{
-			Queue.FirstOrDefault(a => a.Item == itemName)?.Pause(paused);
+			var item = Queue.FirstOrDefault(a => a.Item == itemName);
+			if (item == null || item.Done || (paused && (!item.Started || Info.DisallowPaused)))
+				return;
+
+			item.Pause(paused);
 		}
 
 		protected virtual void CancelProduction(string itemName, uint numberToCancel)
@@ -823,7 +840,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (!Queue.Info.PayUpFront)
 			{
-				var expectedRemainingCost = RemainingTime == 1 ? 0 : TotalCost * RemainingTime / Math.Max(1, TotalTime);
+				var expectedRemainingCost = RemainingTime == 1 ? 0 : (int)((long)TotalCost * RemainingTime / Math.Max(1, TotalTime));
 				var costThisFrame = RemainingCost - expectedRemainingCost;
 				if (pr.Resources > 0 && pr.Resources <= costThisFrame)
 					ResourcesPaid += pr.Resources;

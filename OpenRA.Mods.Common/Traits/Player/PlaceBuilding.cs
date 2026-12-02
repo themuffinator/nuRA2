@@ -71,10 +71,12 @@ namespace OpenRA.Mods.Common.Traits
 				var targetActor = w.GetActorById(order.ExtraData);
 				var targetLocation = w.Map.CellContaining(order.Target.CenterPosition);
 
-				if (targetActor == null || targetActor.IsDead)
+				if (targetActor == null || targetActor.IsDead || targetActor.Owner != self.Owner)
 					return;
 
-				var actorInfo = self.World.Map.Rules.Actors[order.TargetString];
+				if (string.IsNullOrEmpty(order.TargetString) || !self.World.Map.Rules.Actors.TryGetValue(order.TargetString, out var actorInfo))
+					return;
+
 				var queue = targetActor.TraitsImplementing<ProductionQueue>()
 					.FirstOrDefault(q => q.CanBuild(actorInfo) && q.AllQueued().Any(i => i.Done && i.Item == order.TargetString));
 
@@ -111,17 +113,39 @@ namespace OpenRA.Mods.Common.Traits
 					.SelectMany(r => r.ReplaceableTypes)
 					.ToHashSet();
 
-				if (replaceableTypes.Count > 0)
+				void RemoveReplaceablesIfInRange()
+				{
+					if (replaceableTypes.Count == 0)
+						return;
+
 					foreach (var t in buildingInfo.Tiles(targetLocation))
 						foreach (var a in self.World.ActorMap.GetActorsAt(t))
 							if (a.TraitsImplementing<Replaceable>().Any(r => !r.IsTraitDisabled && r.Info.Types.Overlaps(replaceableTypes)))
 								self.World.Remove(a);
+				}
+
+				void NotifyCannotPlace()
+				{
+					var notification = queue.Info.CannotPlaceAudio ?? info.CannotPlaceNotification;
+					Game.Sound.PlayNotification(self.World.Map.Rules, order.Player, "Speech", notification, order.Player.Faction.InternalName);
+					TextNotificationsManager.AddTransientLine(order.Player, info.CannotPlaceTextNotification);
+				}
 
 				if (os == "LineBuild")
 				{
-					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null)
-						|| !buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
+					if (!buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
+					{
+						NotifyCannotPlace();
 						return;
+					}
+
+					RemoveReplaceablesIfInRange();
+
+					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null))
+					{
+						NotifyCannotPlace();
+						return;
+					}
 
 					// Build the parent actor first
 					var placed = w.CreateActor(actorInfo.Name,
@@ -191,6 +215,7 @@ namespace OpenRA.Mods.Common.Traits
 					if (plugInfo == null)
 						return;
 
+					var plugged = false;
 					foreach (var a in self.World.ActorMap.GetActorsAt(targetLocation))
 					{
 						var pluggables = a.TraitsImplementing<Pluggable>()
@@ -201,18 +226,37 @@ namespace OpenRA.Mods.Common.Traits
 							?? pluggables.FirstOrDefault();
 
 						if (pluggable == null)
-							return;
+							continue;
 
 						pluggable.EnablePlug(a, plugInfo.Type);
+						plugged = true;
 						foreach (var s in buildingInfo.BuildSounds)
 							Game.Sound.PlayToPlayer(SoundType.World, order.Player, s, a.CenterPosition);
+
+						break;
+					}
+
+					if (!plugged)
+					{
+						NotifyCannotPlace();
+						return;
 					}
 				}
 				else
 				{
-					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null)
-						|| !buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
+					if (!buildingInfo.IsCloseEnoughToBase(self.World, order.Player, actorInfo, targetLocation))
+					{
+						NotifyCannotPlace();
 						return;
+					}
+
+					RemoveReplaceablesIfInRange();
+
+					if (!self.World.CanPlaceBuilding(targetLocation, actorInfo, buildingInfo, null))
+					{
+						NotifyCannotPlace();
+						return;
+					}
 
 					var building = w.CreateActor(actorInfo.Name,
 					[

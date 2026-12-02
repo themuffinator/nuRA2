@@ -226,7 +226,8 @@ namespace OpenRA.Mods.Common.Orders
 
 		void IOrderGenerator.Tick(World world)
 		{
-			if (Queue.AllQueued().All(i => !i.Done || i.Item != variants[0].ActorInfo.Name))
+			if (!Queue.Enabled || Queue.Actor.IsDead
+				|| Queue.AllQueued().All(i => !i.Done || i.Item != variants[0].ActorInfo.Name))
 				world.CancelInputMode();
 
 			foreach (var v in variants)
@@ -284,18 +285,18 @@ namespace OpenRA.Mods.Common.Orders
 					foreach (var t in BuildingUtils.GetLineBuildCells(world, topLeft, actorInfo, buildingInfo, owner))
 					{
 						var lineBuildable = world.IsCellBuildable(t.Cell, segmentInfo, segmentBuildingInfo);
-						var lineCloseEnough = segmentBuildingInfo.IsCloseEnoughToBase(world, world.LocalPlayer, segmentInfo, t.Cell);
+						var lineCloseEnough = segmentBuildingInfo.IsCloseEnoughToBase(world, owner, segmentInfo, t.Cell);
 						footprint.Add(t.Cell, MakeCellType(lineBuildable && lineCloseEnough, true));
 					}
 				}
 
 				var buildable = world.IsCellBuildable(topLeft, actorInfo, buildingInfo);
-				var closeEnough = buildingInfo.IsCloseEnoughToBase(world, world.LocalPlayer, actorInfo, topLeft);
+				var closeEnough = buildingInfo.IsCloseEnoughToBase(world, owner, actorInfo, topLeft);
 				footprint[topLeft] = MakeCellType(buildable && closeEnough);
 			}
 			else
 			{
-				var isCloseEnough = buildingInfo.IsCloseEnoughToBase(world, world.LocalPlayer, actorInfo, topLeft);
+				var isCloseEnough = buildingInfo.IsCloseEnoughToBase(world, owner, actorInfo, topLeft);
 				foreach (var t in buildingInfo.Tiles(topLeft))
 					footprint.Add(t, MakeCellType(isCloseEnough && world.IsCellBuildable(t, actorInfo, buildingInfo)));
 			}

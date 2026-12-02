@@ -111,6 +111,9 @@ namespace OpenRA.Mods.Common.Widgets
 			get => currentQueue;
 			set
 			{
+				if (currentQueue != value)
+					IconRowOffset = 0;
+
 				currentQueue = value;
 				if (currentQueue != null)
 					UpdateCachedProductionIconOverlays();
@@ -236,6 +239,11 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			TotalIconCount = AllBuildables.Count();
 
+			var totalRows = (TotalIconCount + Columns - 1) / Columns;
+			var maxOffset = Math.Max(0, totalRows - MaxIconRowOffset);
+			if (IconRowOffset > maxOffset)
+				IconRowOffset = maxOffset;
+
 			if (CurrentQueue != null && !CurrentQueue.Actor.IsInWorld)
 				CurrentQueue = null;
 
@@ -313,7 +321,8 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public void PickUpCompletedBuilding()
 		{
-			PickUpCompletedBuildingIcon(CurrentQueue.CurrentItem());
+			if (CurrentQueue != null)
+				PickUpCompletedBuildingIcon(CurrentQueue.CurrentItem());
 		}
 
 		bool HandleLeftClick(ProductionItem item, ProductionIcon icon, int handleCount, Modifiers modifiers)
@@ -342,29 +351,33 @@ namespace OpenRA.Mods.Common.Widgets
 				if (CurrentQueue.Info.PayUpFront &&
 					currentQueue.GetProductionCost(buildable) > CurrentQueue.Actor.Owner.PlayerActor.Trait<PlayerResources>().GetCashAndResources())
 					return false;
-				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Sounds", ClickSound, null);
 
 				// Queue a new item
 				var canQueue = CurrentQueue.CanQueue(buildable, out var notification, out var textNotification);
 
-				if (!CurrentQueue.AllQueued().Any())
-				{
-					Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", notification, World.LocalPlayer.Faction.InternalName);
-					TextNotificationsManager.AddTransientLine(World.LocalPlayer, textNotification);
-				}
-
 				if (canQueue)
 				{
+					Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Sounds", ClickSound, null);
+
+					if (!CurrentQueue.AllQueued().Any())
+					{
+						Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", notification, World.LocalPlayer.Faction.InternalName);
+						TextNotificationsManager.AddTransientLine(World.LocalPlayer, textNotification);
+					}
+
 					var queued = !modifiers.HasModifier(Modifiers.Ctrl);
 					World.IssueOrder(Order.StartProduction(CurrentQueue.Actor, icon.Name, handleCount, queued));
 					return true;
 				}
+
+				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", notification, World.LocalPlayer.Faction.InternalName);
+				TextNotificationsManager.AddTransientLine(World.LocalPlayer, textNotification);
 			}
 
 			return false;
 		}
 
-		bool HandleRightClick(ProductionItem item, ProductionIcon icon, int handleCount)
+		bool HandleRightClick(ProductionItem item, ProductionIcon icon, int handleCount, Modifiers modifiers)
 		{
 			if (CurrentQueue is BulkProductionQueue bulkProductionQueue && !bulkProductionQueue.HasDeliveryStarted())
 			{
@@ -384,14 +397,18 @@ namespace OpenRA.Mods.Common.Widgets
 					return false;
 			}
 
-			if (item == null)
+			var targetItem = icon.Queued.LastOrDefault() ?? item;
+			if (targetItem == null)
 				return false;
 
 			Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Sounds", ClickSound, null);
 
-			if (CurrentQueue.Info.DisallowPaused || item.Paused || item.Done || item.TotalCost == item.RemainingCost || !item.Started)
+			var forceCancel = modifiers.HasModifier(Modifiers.Ctrl) || modifiers.HasModifier(Modifiers.Shift);
+			if (CurrentQueue.Info.DisallowPaused || forceCancel || targetItem.Paused || targetItem.Done
+				|| targetItem.TotalCost == targetItem.RemainingCost || !targetItem.Started)
 			{
-				// Instantly cancel items that haven't started, have finished, or if the queue doesn't support pausing
+				// Instantly cancel queued items from the back of the queue, finished/paused items,
+				// batch/all cancels, or queues that don't support pausing
 				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", CurrentQueue.Info.CancelledAudio, World.LocalPlayer.Faction.InternalName);
 				TextNotificationsManager.AddTransientLine(World.LocalPlayer, CurrentQueue.Info.CancelledTextNotification);
 
@@ -399,7 +416,7 @@ namespace OpenRA.Mods.Common.Widgets
 			}
 			else
 			{
-				// Pause an existing item
+				// Pause an active in-progress item
 				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", CurrentQueue.Info.OnHoldAudio, World.LocalPlayer.Faction.InternalName);
 				TextNotificationsManager.AddTransientLine(World.LocalPlayer, CurrentQueue.Info.OnHoldTextNotification);
 
@@ -428,12 +445,10 @@ namespace OpenRA.Mods.Common.Widgets
 		bool HandleEvent(ProductionIcon icon, MouseButton btn, Modifiers modifiers)
 		{
 			var startCount = modifiers.HasModifier(Modifiers.Shift) ? 5 : 1;
-
-			// PERF: avoid an unnecessary enumeration by casting back to its known type
-			var cancelCount = modifiers.HasModifier(Modifiers.Ctrl) ? ((List<ProductionItem>)CurrentQueue.AllQueued()).Count : startCount;
+			var cancelCount = modifiers.HasModifier(Modifiers.Ctrl) ? icon.Queued.Count : startCount;
 			var item = icon.Queued.FirstOrDefault();
 			var handled = btn == MouseButton.Left ? HandleLeftClick(item, icon, startCount, modifiers)
-				: btn == MouseButton.Right ? HandleRightClick(item, icon, cancelCount)
+				: btn == MouseButton.Right ? HandleRightClick(item, icon, cancelCount, modifiers)
 				: btn == MouseButton.Middle && HandleMiddleClick(item, icon, cancelCount);
 
 			if (!handled)
@@ -591,7 +606,7 @@ namespace OpenRA.Mods.Common.Widgets
 					var first = icon.Queued[0];
 					clock.PlayFetchIndex(ClockSequence,
 						() => (first.TotalTime - first.RemainingTime)
-							* (clock.CurrentSequence.Length - 1) / first.TotalTime);
+							* (clock.CurrentSequence.Length - 1) / Math.Max(1, first.TotalTime));
 					clock.Tick();
 
 					WidgetUtils.DrawSpriteCentered(clock.Image, icon.IconClockPalette, icon.Pos + iconOffset);

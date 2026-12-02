@@ -33,7 +33,11 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			void SelectTab(bool reverse)
 			{
-				palette.CurrentQueue = queues.FirstOrDefault(q => q.Enabled);
+				var nextQueue = queues.FirstOrDefault(q => q.Enabled);
+				if (nextQueue == null)
+					return;
+
+				palette.CurrentQueue = nextQueue;
 
 				// When a tab is selected, scroll to the top because the current row position may be invalid for the new tab
 				palette.ScrollToTop();
@@ -180,7 +184,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var maxItemsHeight = screenHeight - sidebarProductionHeight;
 
 			var maxIconRowOffest = maxItemsHeight / productionPalette.IconSize.Y - 1;
-			productionPalette.MaxIconRowOffset = Math.Min(maxIconRowOffest, productionPalette.MaximumRows);
+			productionPalette.MaxIconRowOffset = Math.Clamp(maxIconRowOffest, 1, productionPalette.MaximumRows);
 		}
 	}
 }
