@@ -277,6 +277,9 @@ namespace OpenRA
 			"Automatic: Use the first supported profile.")]
 		public GLProfile GLProfile = GLProfile.Automatic;
 
+		[Desc("Preferred display controller (GPU) to use. Leave empty for Auto (high-performance device).")]
+		public string DisplayController = null;
+
 		public GraphicSettings Clone()
 		{
 			return (GraphicSettings)MemberwiseClone();

@@ -359,6 +359,9 @@ options-display-mode =
 
 label-video-display-index = Display { $number }
 
+options-display-controller =
+    .automatic = Auto (High Performance)
+
 options-status-bars =
     .standard = Standard
     .show-on-damage = Show On Damage

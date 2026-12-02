@@ -18,6 +18,7 @@ namespace OpenRA.Platforms.Default
 	sealed class Sdl2GraphicsContext : ThreadAffine, IGraphicsContext
 	{
 		readonly Sdl2PlatformWindow window;
+		AngleEglContext angleContext;
 		IntPtr context;
 		BlendMode? currentBlendMode;
 
@@ -26,6 +27,12 @@ namespace OpenRA.Platforms.Default
 		public Sdl2GraphicsContext(Sdl2PlatformWindow window)
 		{
 			this.window = window;
+
+			if (window.UseAngleEgl)
+			{
+				angleContext = new AngleEglContext(window.Window, window.SelectedDisplayController.Candidate);
+				return;
+			}
 
 			// SDL requires us to create the GL context on the main thread to avoid various platform-specific issues.
 			// We must then release it from the main thread before we rebind it to the render thread (in InitializeOpenGL below).
@@ -38,10 +45,19 @@ namespace OpenRA.Platforms.Default
 		{
 			SetThreadAffinity();
 
-			if (SDL.SDL_GL_MakeCurrent(window.Window, context) < 0)
-				throw new InvalidOperationException($"Can not bind OpenGL context. (Error: {SDL.SDL_GetError()})");
+			if (angleContext != null)
+			{
+				angleContext.MakeCurrent();
+				OpenGL.Initialize(angleContext.GetProcAddress, OpenGL.IsExtensionSupportedInCurrentContext);
+			}
+			else
+			{
+				if (SDL.SDL_GL_MakeCurrent(window.Window, context) < 0)
+					throw new InvalidOperationException($"Can not bind OpenGL context. (Error: {SDL.SDL_GetError()})");
 
-			OpenGL.Initialize();
+				OpenGL.Initialize();
+			}
+
 			OpenGL.CheckGLError();
 
 			OpenGL.glGenVertexArrays(1, out var vao);
@@ -143,7 +159,10 @@ namespace OpenRA.Platforms.Default
 		{
 			VerifyThreadAffinity();
 			OpenGL.CheckGLErrorAlways();
-			SDL.SDL_GL_SwapWindow(window.Window);
+			if (angleContext != null)
+				angleContext.SwapBuffers();
+			else
+				SDL.SDL_GL_SwapWindow(window.Window);
 		}
 
 		static int ModeFromPrimitiveType(PrimitiveType pt)
@@ -290,7 +309,10 @@ namespace OpenRA.Platforms.Default
 		public void SetVSyncEnabled(bool enabled)
 		{
 			VerifyThreadAffinity();
-			SDL.SDL_GL_SetSwapInterval(enabled ? 1 : 0);
+			if (angleContext != null)
+				angleContext.SetSwapInterval(enabled ? 1 : 0);
+			else
+				SDL.SDL_GL_SetSwapInterval(enabled ? 1 : 0);
 		}
 
 		public void Dispose()
@@ -301,7 +323,13 @@ namespace OpenRA.Platforms.Default
 
 		void Dispose(bool disposing)
 		{
-			if (disposing && context != IntPtr.Zero)
+			if (!disposing)
+				return;
+
+			angleContext?.Dispose();
+			angleContext = null;
+
+			if (context != IntPtr.Zero)
 			{
 				SDL.SDL_GL_DeleteContext(context);
 				context = IntPtr.Zero;

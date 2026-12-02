@@ -39,6 +39,10 @@ namespace OpenRA.Platforms.Default
 		float scaleModifier;
 		readonly GLProfile profile;
 		readonly GLProfile[] supportedProfiles;
+		readonly DisplayController[] availableDisplayControllers;
+
+		internal readonly DisplayControllerInfo SelectedDisplayController;
+		internal readonly bool UseAngleEgl;
 
 		internal IntPtr Window
 		{
@@ -120,6 +124,17 @@ namespace OpenRA.Platforms.Default
 			}
 		}
 
+		public DisplayController[] AvailableDisplayControllers
+		{
+			get
+			{
+				lock (syncObject)
+					return availableDisplayControllers;
+			}
+		}
+
+		public string ActiveDisplayController => SelectedDisplayController?.Descriptor.Id;
+
 		public event Action<float, float, float, float> OnWindowScaleChanged = (oldNative, oldEffective, newNative, newEffective) => { };
 
 		[DllImport("user32.dll")]
@@ -135,7 +150,8 @@ namespace OpenRA.Platforms.Default
 		static extern IntPtr XFlush(IntPtr display);
 
 		public Sdl2PlatformWindow(Size requestEffectiveWindowSize, WindowMode windowMode,
-			float scaleModifier, int vertexBatchSize, int indexBatchSize, int videoDisplay, GLProfile requestProfile)
+			float scaleModifier, int vertexBatchSize, int indexBatchSize, int videoDisplay, GLProfile requestProfile,
+			string requestDisplayController = null)
 		{
 			// Lock the Window/Surface properties until initialization is complete
 			lock (syncObject)
@@ -146,12 +162,26 @@ namespace OpenRA.Platforms.Default
 				if (Platform.CurrentPlatform == PlatformType.Windows)
 					SetProcessDPIAware();
 
+				var discoveredControllers = DisplayControllerManager.EnumerateControllers();
+				availableDisplayControllers = discoveredControllers.Select(c => c.Descriptor).ToArray();
+				SelectedDisplayController = DisplayControllerManager.ResolveSelection(discoveredControllers, requestDisplayController);
+				if (SelectedDisplayController != null)
+				{
+					Console.WriteLine($"Using display controller: {SelectedDisplayController.Descriptor.Name}");
+					DisplayControllerManager.ApplyLinuxEnvironmentSelection(SelectedDisplayController);
+				}
+
+				var canUseDirectAngleEgl = Platform.CurrentPlatform == PlatformType.Windows &&
+					SelectedDisplayController?.Candidate.HasLuid == true;
+
 				// Decide which OpenGL profile to use.
 				// Prefer standard GL over GLES provided by the native driver
 				var testProfiles = new List<GLProfile> { GLProfile.ANGLE, GLProfile.Modern, GLProfile.Embedded };
 				var errorLog = new List<string>();
 				supportedProfiles = testProfiles
-					.Where(profile => CanCreateGLWindow(profile, errorLog))
+					.Where(p => p == GLProfile.ANGLE && canUseDirectAngleEgl
+						? AngleEglContext.CanInitialize(SelectedDisplayController.Candidate, errorLog)
+						: CanCreateGLWindow(p, errorLog))
 					.ToArray();
 
 				if (supportedProfiles.Length == 0)
@@ -163,13 +193,16 @@ namespace OpenRA.Platforms.Default
 				}
 
 				profile = supportedProfiles.Contains(requestProfile) ? requestProfile : supportedProfiles[0];
+				UseAngleEgl = profile == GLProfile.ANGLE && canUseDirectAngleEgl;
 
 				// Note: This must be called after the CanCreateGLWindow checks above,
 				// which needs to create and destroy its own SDL contexts as a workaround for specific buggy drivers
 				if (SDL.SDL_Init(SDL.SDL_INIT_VIDEO) != 0)
 					Log.Write("graphics", $"SDL initialisation failed: {SDL.SDL_GetError()}");
 
-				SetSDLAttributes(profile);
+				if (!UseAngleEgl)
+					SetSDLAttributes(profile);
+
 				Console.WriteLine($"Using SDL {GetSDLVersion()} with OpenGL ({profile}) renderer");
 				if (videoDisplay < 0 || videoDisplay >= DisplayCount)
 					videoDisplay = 0;
@@ -239,14 +272,16 @@ namespace OpenRA.Platforms.Default
 
 				Console.WriteLine($"Using resolution: {windowSize.Width}x{windowSize.Height}");
 
-				const SDL.SDL_WindowFlags WindowFlags = SDL.SDL_WindowFlags.SDL_WINDOW_OPENGL | SDL.SDL_WindowFlags.SDL_WINDOW_ALLOW_HIGHDPI;
+				var windowFlags = SDL.SDL_WindowFlags.SDL_WINDOW_ALLOW_HIGHDPI;
+				if (!UseAngleEgl)
+					windowFlags |= SDL.SDL_WindowFlags.SDL_WINDOW_OPENGL;
 
 				// HiDPI doesn't work properly on OSX with (legacy) fullscreen mode
 				if (Platform.CurrentPlatform == PlatformType.OSX && windowMode == WindowMode.Fullscreen)
 					SDL.SDL_SetHint(SDL.SDL_HINT_VIDEO_HIGHDPI_DISABLED, "1");
 
 				window = SDL.SDL_CreateWindow("OpenRA", SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay), SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay),
-					windowSize.Width, windowSize.Height, WindowFlags);
+					windowSize.Width, windowSize.Height, windowFlags);
 				if (window == IntPtr.Zero)
 					throw new InvalidOperationException($"Failed to create SDL window: {SDL.SDL_GetError()}");
 
@@ -506,7 +541,12 @@ namespace OpenRA.Platforms.Default
 			}
 			else if (Platform.CurrentPlatform == PlatformType.Windows)
 			{
-				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
+				int width;
+				int height;
+				if (UseAngleEgl)
+					SDL.SDL_GetWindowSize(Window, out width, out height);
+				else
+					SDL.SDL_GL_GetDrawableSize(Window, out width, out height);
 				var newScale = windowScale;
 				if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE")))
 				{

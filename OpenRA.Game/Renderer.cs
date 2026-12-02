@@ -97,7 +97,7 @@ namespace OpenRA
 
 			Window = platform.CreateWindow(new Size(resolution.Width, resolution.Height),
 				graphicSettings.Mode, graphicSettings.UIScale, TempVertexBufferSize, TempIndexBufferSize,
-				graphicSettings.VideoDisplay, graphicSettings.GLProfile);
+				graphicSettings.VideoDisplay, graphicSettings.GLProfile, graphicSettings.DisplayController);
 
 			Context = Window.Context;
 
@@ -417,6 +417,8 @@ namespace OpenRA
 		public float NativeWindowScale => Window.NativeWindowScale;
 		public GLProfile GLProfile => Window.GLProfile;
 		public GLProfile[] SupportedGLProfiles => Window.SupportedGLProfiles;
+		public DisplayController[] AvailableDisplayControllers => Window.AvailableDisplayControllers;
+		public string ActiveDisplayController => Window.ActiveDisplayController;
 
 		public interface IBatchRenderer { void Flush(); }
 

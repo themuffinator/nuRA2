@@ -558,8 +558,14 @@ namespace OpenRA.Platforms.Default
 
 		#endregion
 
-		public static void Initialize()
+		static Func<string, IntPtr> procAddressResolver;
+		static Func<string, bool> extensionChecker;
+
+		public static void Initialize(Func<string, IntPtr> getProcAddress = null, Func<string, bool> isExtensionSupported = null)
 		{
+			procAddressResolver = getProcAddress ?? SDL.SDL_GL_GetProcAddress;
+			extensionChecker = isExtensionSupported ?? (ext => SDL.SDL_GL_ExtensionSupported(ext) == SDL.SDL_bool.SDL_TRUE);
+
 			try
 			{
 				// First set up the bindings we need for error handling
@@ -731,7 +737,18 @@ namespace OpenRA.Platforms.Default
 
 		static T Bind<T>(string name)
 		{
-			return (T)(object)Marshal.GetDelegateForFunctionPointer(SDL.SDL_GL_GetProcAddress(name), typeof(T));
+			var resolver = procAddressResolver ?? SDL.SDL_GL_GetProcAddress;
+			return (T)(object)Marshal.GetDelegateForFunctionPointer(resolver(name), typeof(T));
+		}
+
+		public static bool IsExtensionSupportedInCurrentContext(string extension)
+		{
+			glGetIntegerv(GL_NUM_EXTENSIONS, out var extensionCount);
+			for (var i = 0; i < extensionCount; i++)
+				if (string.Equals(glGetStringi(GL_EXTENSIONS, (uint)i), extension, StringComparison.Ordinal))
+					return true;
+
+			return false;
 		}
 
 		public static bool DetectGLFeatures()
@@ -752,14 +769,16 @@ namespace OpenRA.Platforms.Default
 						break;
 				}
 
+				var checkExtension = extensionChecker ?? (ext => SDL.SDL_GL_ExtensionSupported(ext) == SDL.SDL_bool.SDL_TRUE);
+
 				// Core features are defined as the shared feature set of GL 3.2 and (GLES 3 + derivatives, BGRA extensions)
-				var hasBGRA = SDL.SDL_GL_ExtensionSupported("GL_EXT_texture_format_BGRA8888") == SDL.SDL_bool.SDL_TRUE;
-				var hasDerivatives = SDL.SDL_GL_ExtensionSupported("GL_OES_standard_derivatives") == SDL.SDL_bool.SDL_TRUE;
+				var hasBGRA = checkExtension("GL_EXT_texture_format_BGRA8888");
+				var hasDerivatives = checkExtension("GL_OES_standard_derivatives");
 				if (Version.Contains(" ES") && hasBGRA && hasDerivatives && major >= 3)
 				{
 					hasValidConfiguration = true;
 					Profile = GLProfile.Embedded;
-					if (SDL.SDL_GL_ExtensionSupported("GL_EXT_read_format_bgra") == SDL.SDL_bool.SDL_TRUE)
+					if (checkExtension("GL_EXT_read_format_bgra"))
 						Features |= GLFeatures.ESReadFormatBGRA;
 				}
 				else if (major > 3 || (major == 3 && minor >= 2))
@@ -769,7 +788,7 @@ namespace OpenRA.Platforms.Default
 				}
 
 				// Debug callbacks were introduced in GL 4.3
-				var hasDebugMessagesCallback = SDL.SDL_GL_ExtensionSupported("GL_KHR_debug") == SDL.SDL_bool.SDL_TRUE;
+				var hasDebugMessagesCallback = checkExtension("GL_KHR_debug");
 				if (hasDebugMessagesCallback)
 					Features |= GLFeatures.DebugMessagesCallback;
 			}

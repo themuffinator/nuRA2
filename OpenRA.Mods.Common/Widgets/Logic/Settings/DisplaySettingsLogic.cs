@@ -48,6 +48,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		const string Display = "label-video-display-index";
 
 		[FluentReference]
+		const string DisplayControllerAuto = "options-display-controller.automatic";
+
+		[FluentReference]
 		const string SelectPreset = "dropdownbutton-resolution-select-preset";
 
 		[FluentReference]
@@ -185,6 +188,24 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			glProfileDropdown.GetText = () => glProfileLabel.Update(graphicSettings.GLProfile);
 			glProfileDropdown.IsDisabled = () => disableProfile;
 
+			var displayControllerDropdown = panel.GetOrNull<DropDownButtonWidget>("DISPLAY_CONTROLLER_DROPDOWN");
+			if (displayControllerDropdown != null)
+			{
+				var controllers = Game.Renderer.AvailableDisplayControllers;
+				var autoLabel = FluentProvider.GetMessage(DisplayControllerAuto);
+				var controllerFont = Game.Renderer.Fonts[displayControllerDropdown.Font];
+				var controllerLabel = new CachedTransform<string, string>(
+					id => WidgetUtils.TruncateText(
+						string.IsNullOrEmpty(id)
+							? autoLabel
+							: controllers.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id,
+						displayControllerDropdown.UsableWidth,
+						controllerFont));
+				displayControllerDropdown.OnMouseDown = _ => ShowDisplayControllerDropdown(displayControllerDropdown, controllers, autoLabel, graphicSettings);
+				displayControllerDropdown.GetText = () => controllerLabel.Update(graphicSettings.DisplayController);
+				displayControllerDropdown.IsDisabled = () => controllers.Length == 0 && string.IsNullOrEmpty(graphicSettings.DisplayController);
+			}
+
 			var statusBarsDropDown = panel.Get<DropDownButtonWidget>("STATUS_BAR_DROPDOWN");
 			statusBarsDropDown.OnMouseDown = _ => ShowStatusBarsDropdown(statusBarsDropDown, gameSettings);
 			statusBarsDropDown.GetText = () => gameSettings.StatusBars == StatusBarsType.Standard
@@ -259,6 +280,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			restartDesc.IsVisible = () => graphicSettings.Mode != originalGraphicSettings.Mode ||
 				graphicSettings.VideoDisplay != originalGraphicSettings.VideoDisplay ||
 				graphicSettings.GLProfile != originalGraphicSettings.GLProfile ||
+				!string.Equals(graphicSettings.DisplayController, originalGraphicSettings.DisplayController, StringComparison.OrdinalIgnoreCase) ||
 				(graphicSettings.Mode == WindowMode.Windowed && (origWidthText != windowWidth.Text || origHeightText != windowHeight.Text));
 
 			var frameLimitGamespeedCheckbox = panel.Get<CheckboxWidget>("FRAME_LIMIT_GAMESPEED_CHECKBOX");
@@ -281,7 +303,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					graphicSettings.VideoDisplay != originalGraphicSettings.VideoDisplay ||
 					graphicSettings.WindowedSize != originalGraphicSettings.WindowedSize ||
 					graphicSettings.FullscreenSize != originalGraphicSettings.FullscreenSize ||
-					graphicSettings.GLProfile != originalGraphicSettings.GLProfile;
+					graphicSettings.GLProfile != originalGraphicSettings.GLProfile ||
+					!string.Equals(graphicSettings.DisplayController, originalGraphicSettings.DisplayController, StringComparison.OrdinalIgnoreCase);
 			};
 		}
 
@@ -295,6 +318,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				graphicSettings.MaxFramerate = defaultGraphicSettings.MaxFramerate;
 				graphicSettings.CapFramerateToGameFps = defaultGraphicSettings.CapFramerateToGameFps;
 				graphicSettings.GLProfile = defaultGraphicSettings.GLProfile;
+				graphicSettings.DisplayController = defaultGraphicSettings.DisplayController;
 				graphicSettings.Mode = defaultGraphicSettings.Mode;
 				graphicSettings.VideoDisplay = defaultGraphicSettings.VideoDisplay;
 				graphicSettings.WindowedSize = defaultGraphicSettings.WindowedSize;
@@ -444,6 +468,34 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 			var profiles = new[] { GLProfile.Automatic }.Concat(Game.Renderer.SupportedGLProfiles);
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, profiles, SetupItem);
+		}
+
+		static void ShowDisplayControllerDropdown(
+			DropDownButtonWidget dropdown,
+			DisplayController[] controllers,
+			string autoLabel,
+			GraphicSettings graphicSettings)
+		{
+			var options = new List<(string Id, string Label)> { (null, autoLabel) };
+			foreach (var controller in controllers)
+				options.Add((controller.Id, controller.Name));
+
+			ScrollItemWidget SetupItem((string Id, string Label) o, ScrollItemWidget itemTemplate)
+			{
+				var item = ScrollItemWidget.Setup(itemTemplate,
+					() => string.IsNullOrEmpty(o.Id)
+						? string.IsNullOrEmpty(graphicSettings.DisplayController)
+						: string.Equals(graphicSettings.DisplayController, o.Id, StringComparison.OrdinalIgnoreCase),
+					() => graphicSettings.DisplayController = o.Id);
+
+				var labelWidget = item.Get<LabelWidget>("LABEL");
+				var font = Game.Renderer.Fonts[labelWidget.Font];
+				var label = WidgetUtils.TruncateText(o.Label, labelWidget.Bounds.Width, font);
+				labelWidget.GetText = () => label;
+				return item;
+			}
+
+			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, options, SetupItem);
 		}
 
 		static void ShowTargetLinesDropdown(DropDownButtonWidget dropdown, GameSettings gameSettings)

@@ -23,10 +23,25 @@ namespace OpenRA
 		Embedded
 	}
 
+	public sealed class DisplayController
+	{
+		public readonly string Id;
+		public readonly string Name;
+		public readonly bool IsHighPerformance;
+
+		public DisplayController(string id, string name, bool isHighPerformance = false)
+		{
+			Id = id;
+			Name = name;
+			IsHighPerformance = isHighPerformance;
+		}
+	}
+
 	public interface IPlatform
 	{
 		IPlatformWindow CreateWindow(
-			Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize, int videoDisplay, GLProfile profile);
+			Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+			int videoDisplay, GLProfile profile, string displayController = null);
 		ISoundEngine CreateSound(string device);
 		IFont CreateFont(byte[] data);
 	}
@@ -80,6 +95,10 @@ namespace OpenRA
 		GLProfile GLProfile { get; }
 
 		GLProfile[] SupportedGLProfiles { get; }
+
+		DisplayController[] AvailableDisplayControllers { get; }
+
+		string ActiveDisplayController { get; }
 	}
 
 	public interface IGraphicsContext : IDisposable

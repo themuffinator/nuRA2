@@ -1657,7 +1657,8 @@ demobomb:
 		sealed class HeadlessPlatform : IPlatform
 		{
 			public IPlatformWindow CreateWindow(
-				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize, int videoDisplay, GLProfile profile)
+				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+				int videoDisplay, GLProfile profile, string displayController = null)
 				=> throw new NotSupportedException();
 
 			public ISoundEngine CreateSound(string device) => new HeadlessSoundEngine();
