@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Traits;
@@ -67,7 +66,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			screenPos -= pipSize / 2;
 
-			var slaveCount = mindController.Slaves.Count();
+			var slaveCount = mindController.SlaveCount;
 			for (var i = 0; i < pipCount; i++)
 			{
 				var sequence = i < slaveCount ? Info.FullSequence : Info.EmptySequence;

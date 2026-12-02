@@ -59,15 +59,16 @@ namespace OpenRA.Graphics
 		public readonly float SecondaryTop, SecondaryLeft, SecondaryBottom, SecondaryRight;
 
 		public SpriteWithSecondaryData(Sprite s, Sheet secondarySheet, Rectangle secondaryBounds, TextureChannel secondaryChannel)
-			: base(s.Sheet, s.Bounds, s.ZRamp, s.Offset, s.Channel, s.BlendMode)
+			: base(s.Sheet, s.Bounds, s.ZRamp, s.Offset, s.Channel, s.BlendMode, s.Bounds.Size.Width > 0 ? s.Size.X / s.Bounds.Size.Width : 1f)
 		{
+			const float Inset = 1 / 128f;
 			SecondarySheet = secondarySheet;
 			SecondaryBounds = secondaryBounds;
 			SecondaryChannel = secondaryChannel;
-			SecondaryLeft = (float)Math.Min(secondaryBounds.Left, secondaryBounds.Right) / s.Sheet.Size.Width;
-			SecondaryTop = (float)Math.Min(secondaryBounds.Top, secondaryBounds.Bottom) / s.Sheet.Size.Height;
-			SecondaryRight = (float)Math.Max(secondaryBounds.Left, secondaryBounds.Right) / s.Sheet.Size.Width;
-			SecondaryBottom = (float)Math.Max(secondaryBounds.Top, secondaryBounds.Bottom) / s.Sheet.Size.Height;
+			SecondaryLeft = (Math.Min(secondaryBounds.Left, secondaryBounds.Right) + Inset) / secondarySheet.Size.Width;
+			SecondaryTop = (Math.Min(secondaryBounds.Top, secondaryBounds.Bottom) + Inset) / secondarySheet.Size.Height;
+			SecondaryRight = (Math.Max(secondaryBounds.Left, secondaryBounds.Right) - Inset) / secondarySheet.Size.Width;
+			SecondaryBottom = (Math.Max(secondaryBounds.Top, secondaryBounds.Bottom) - Inset) / secondarySheet.Size.Height;
 		}
 	}
 

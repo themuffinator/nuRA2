@@ -92,10 +92,10 @@ namespace OpenRA.Mods.RA2.Projectiles
 			target = args.PassiveTarget;
 			source = args.Source;
 
-			if (info.Inaccuracy.Length > 0)
+			if (info.Inaccuracy.Length > 0 && args.Weapon.Range.Length > 0)
 			{
 				var inaccuracy = Common.Util.ApplyPercentageModifiers(info.Inaccuracy.Length, args.InaccuracyModifiers);
-				var maxOffset = inaccuracy * (target - source).Length / args.Weapon.Range.Length;
+				var maxOffset = (int)((long)inaccuracy * (target - source).Length / args.Weapon.Range.Length);
 				target += WVec.FromPDF(args.SourceActor.World.SharedRandom, 2) * maxOffset / 1024;
 			}
 
@@ -137,7 +137,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 				wr.World.FogObscures(args.Source))
 				yield break;
 
-			if (ticks < info.Duration)
+			if (info.Duration > 0 && ticks < info.Duration && info.QuantizedSegments > 0)
 			{
 				var rc = Color.FromArgb((info.Duration - ticks) * color.A / info.Duration, color);
 				yield return new ArcRenderable(args.Source, target, info.ZOffset, info.Angle, rc, info.Width, info.QuantizedSegments);

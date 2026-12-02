@@ -214,20 +214,23 @@ namespace OpenRA.Mods.Common.Traits
 
 		int AddResource(string resourceType, CPos cell, byte amount = 1)
 		{
-			if (!Content.Contains(cell))
+			if (amount == 0 || !Content.Contains(cell))
 				return 0;
 
 			if (resourceType == null || !info.ResourceTypes.TryGetValue(resourceType, out var resourceInfo))
 				return 0;
 
 			var content = Content[cell];
+			var oldDensity = content.Density;
 			if (content.Type == null)
+			{
 				content = CreateResourceCell(resourceType, cell, 0);
+				oldDensity = 0;
+			}
 
 			if (content.Type != resourceType)
 				return 0;
 
-			var oldDensity = content.Density;
 			var density = (byte)Math.Min(resourceInfo.MaxDensity, oldDensity + amount);
 			Content[cell] = new ResourceLayerContents(content.Type, density);
 

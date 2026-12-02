@@ -27,7 +27,7 @@ namespace OpenRA.Mods.Common.Traits
 		public IReadOnlyCollection<Actor> Actors => actors;
 
 		readonly HashSet<Actor> actors = [];
-		readonly List<Actor> rolloverActors = [];
+		readonly HashSet<Actor> rolloverActors = [];
 		World world;
 
 		INotifySelection[] worldNotifySelection;
@@ -156,7 +156,7 @@ namespace OpenRA.Mods.Common.Traits
 		public void SetRollover(IEnumerable<Actor> rollover)
 		{
 			rolloverActors.Clear();
-			rolloverActors.AddRange(rollover);
+			rolloverActors.UnionWith(rollover);
 		}
 
 		public bool RolloverContains(Actor a)

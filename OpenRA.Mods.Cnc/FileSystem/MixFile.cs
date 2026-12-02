@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Text;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.FileFormats;
 using OpenRA.Primitives;
@@ -23,8 +24,72 @@ namespace OpenRA.Mods.Cnc.FileSystem
 {
 	public class MixLoader : IPackageLoader
 	{
+		internal sealed class GlobalFilenameLookup
+		{
+			public static readonly GlobalFilenameLookup Empty = new([]);
+
+			readonly Dictionary<uint, object> classicLookup;
+			readonly Dictionary<uint, object> crcLookup;
+			readonly HashSet<string> allNames;
+
+			public GlobalFilenameLookup(string[] globalFilenames)
+			{
+				allNames = new HashSet<string>(globalFilenames.Length, StringComparer.OrdinalIgnoreCase);
+				classicLookup = new Dictionary<uint, object>(globalFilenames.Length);
+				crcLookup = new Dictionary<uint, object>(globalFilenames.Length);
+
+				foreach (var filename in globalFilenames)
+				{
+					if (!allNames.Add(filename))
+						continue;
+
+					AddHash(classicLookup, PackageEntry.HashFilename(filename, PackageHashType.Classic), filename);
+					AddHash(crcLookup, PackageEntry.HashFilename(filename, PackageHashType.CRC32), filename);
+				}
+			}
+
+			static void AddHash(Dictionary<uint, object> map, uint hash, string filename)
+			{
+				if (!map.TryGetValue(hash, out var existing))
+					map[hash] = filename;
+				else if (existing is string first)
+					map[hash] = new List<string> { first, filename };
+				else
+					((List<string>)existing).Add(filename);
+			}
+
+			public bool ContainsName(string filename) => allNames.Contains(filename);
+
+			public void ResolveMatches(Dictionary<uint, PackageEntry> entries, Dictionary<string, PackageEntry> classicIndex, Dictionary<string, PackageEntry> crcIndex)
+			{
+				foreach (var kv in entries)
+				{
+					if (classicLookup.TryGetValue(kv.Key, out var classicMatch))
+						AddMatches(classicIndex, classicMatch, kv.Value);
+
+					if (crcLookup.TryGetValue(kv.Key, out var crcMatch))
+						AddMatches(crcIndex, crcMatch, kv.Value);
+				}
+			}
+
+			static void AddMatches(Dictionary<string, PackageEntry> target, object match, PackageEntry entry)
+			{
+				if (match is string name)
+					target.TryAdd(name, entry);
+				else
+				{
+					var list = (List<string>)match;
+					for (var i = 0; i < list.Count; i++)
+						target.TryAdd(list[i], entry);
+				}
+			}
+		}
+
 		public sealed class MixFile : IReadOnlyPackage
 		{
+			static readonly uint LocalDbHashClassic = PackageEntry.HashFilename("local mix database.dat", PackageHashType.Classic);
+			static readonly uint LocalDbHashCRC = PackageEntry.HashFilename("local mix database.dat", PackageHashType.CRC32);
+
 			public string Name { get; }
 			public IEnumerable<string> Contents => index.Keys;
 
@@ -33,12 +98,19 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			readonly Stream s;
 
 			public MixFile(Stream s, string filename, string[] globalFilenames)
+				: this(s, filename, globalFilenames.Length == 0 ? GlobalFilenameLookup.Empty : new GlobalFilenameLookup(globalFilenames))
+			{ }
+
+			internal MixFile(Stream s, string filename, GlobalFilenameLookup globalLookup)
 			{
 				Name = filename;
 				this.s = s;
 
 				try
 				{
+					if (s.Length < 4)
+						throw new InvalidDataException($"Mix archive `{filename}` is truncated ({s.Length} bytes).");
+
 					// Detect format type
 					var isCncMix = s.ReadUInt16() != 0;
 
@@ -49,13 +121,16 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 					List<PackageEntry> entries;
 					if (isEncrypted)
-						entries = ParseHeader(DecryptHeader(s, 4, out dataStart), 0, out _);
+					{
+						using (var decryptedHeader = DecryptHeader(s, 4, out dataStart))
+							entries = ParseHeader(decryptedHeader, 0, out _);
+					}
 					else
 						entries = ParseHeader(s, isCncMix ? 0 : 4, out dataStart);
 
 					index = ParseIndex(entries.ToDictionaryWithConflictLog(x => x.Hash,
 						$"{filename} ({(isCncMix ? "C&C" : "RA/TS/RA2")} format, Encrypted: {isEncrypted}, DataStart: {dataStart})",
-						null, x => $"(offs={x.Offset}, len={x.Length})"), globalFilenames);
+						null, x => $"(offs={x.Offset}, len={x.Length})"), globalLookup);
 				}
 				catch (Exception)
 				{
@@ -64,41 +139,35 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				}
 			}
 
-			Dictionary<string, PackageEntry> ParseIndex(Dictionary<uint, PackageEntry> entries, string[] globalFilenames)
+			Dictionary<string, PackageEntry> ParseIndex(Dictionary<uint, PackageEntry> entries, GlobalFilenameLookup globalLookup)
 			{
-				var allPossibleFilenames = new HashSet<string>(globalFilenames, StringComparer.OrdinalIgnoreCase);
-
-				// Try and find a local mix database
-				var dbNameClassic = PackageEntry.HashFilename("local mix database.dat", PackageHashType.Classic);
-				var dbNameCRC = PackageEntry.HashFilename("local mix database.dat", PackageHashType.CRC32);
-				foreach (var kv in entries)
-				{
-					if (kv.Key == dbNameClassic || kv.Key == dbNameCRC)
-					{
-						using (var content = GetContent(kv.Value))
-						{
-							var db = new XccLocalDatabase(content);
-							allPossibleFilenames.EnsureCapacity(allPossibleFilenames.Count + db.Entries.Length);
-							allPossibleFilenames.UnionWith(db.Entries);
-						}
-
-						break;
-					}
-				}
-
 				var classicIndex = new Dictionary<string, PackageEntry>(entries.Count);
 				var crcIndex = new Dictionary<string, PackageEntry>(entries.Count);
 
-				foreach (var filename in allPossibleFilenames)
+				globalLookup.ResolveMatches(entries, classicIndex, crcIndex);
+
+				// Try and find a local mix database
+				if (entries.TryGetValue(LocalDbHashClassic, out var dbEntry) || entries.TryGetValue(LocalDbHashCRC, out dbEntry))
 				{
-					var classicHash = PackageEntry.HashFilename(filename, PackageHashType.Classic);
-					var crcHash = PackageEntry.HashFilename(filename, PackageHashType.CRC32);
+					using (var content = GetContent(dbEntry))
+					{
+						var db = new XccLocalDatabase(content);
+						var seenLocal = new HashSet<string>(db.Entries.Length, StringComparer.OrdinalIgnoreCase);
+						foreach (var filename in db.Entries)
+						{
+							if (globalLookup.ContainsName(filename) || !seenLocal.Add(filename))
+								continue;
 
-					if (entries.TryGetValue(classicHash, out var e))
-						classicIndex.Add(filename, e);
+							var classicHash = PackageEntry.HashFilename(filename, PackageHashType.Classic);
+							var crcHash = PackageEntry.HashFilename(filename, PackageHashType.CRC32);
 
-					if (entries.TryGetValue(crcHash, out e))
-						crcIndex.Add(filename, e);
+							if (entries.TryGetValue(classicHash, out var e))
+								classicIndex.TryAdd(filename, e);
+
+							if (entries.TryGetValue(crcHash, out e))
+								crcIndex.TryAdd(filename, e);
+						}
+					}
 				}
 
 				var bestIndex = crcIndex.Count > classicIndex.Count ? crcIndex : classicIndex;
@@ -117,7 +186,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				var numFiles = s.ReadUInt16();
 				s.ReadUInt32(); // dataSize
 
-				var items = new List<PackageEntry>();
+				var items = new List<PackageEntry>(numFiles);
 				for (var i = 0; i < numFiles; i++)
 					items.Add(new PackageEntry(s));
 
@@ -135,8 +204,9 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				var fish = new Blowfish(blowfishKey);
 
 				// Decrypt first block to work out the header length
-				var ms = Decrypt(ReadBlocks(s, offset + 80, 1), fish);
-				var numFiles = ms.ReadUInt16();
+				ushort numFiles;
+				using (var ms = Decrypt(ReadBlocks(s, offset + 80, 1), fish))
+					numFiles = ms.ReadUInt16();
 
 				// Decrypt the full header - round bytes up to a full block
 				var blockCount = (13 + numFiles * PackageEntry.Size) / 8;
@@ -150,10 +220,12 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				var decrypted = fish.Decrypt(h);
 
 				var ms = new MemoryStream(decrypted.Length * 4);
-				var writer = new BinaryWriter(ms);
-				foreach (var t in decrypted)
-					writer.Write(t);
-				writer.Flush();
+				using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+				{
+					foreach (var t in decrypted)
+						writer.Write(t);
+					writer.Flush();
+				}
 
 				ms.Seek(0, SeekOrigin.Begin);
 				return ms;
@@ -161,11 +233,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			static uint[] ReadBlocks(Stream s, long offset, int count)
 			{
-				if (offset < 0)
-					throw new ArgumentOutOfRangeException(nameof(offset), "Non-negative number required.");
-
-				if (count < 0)
-					throw new ArgumentOutOfRangeException(nameof(count), "Non-negative number required.");
+				ArgumentOutOfRangeException.ThrowIfNegative(offset);
+				ArgumentOutOfRangeException.ThrowIfNegative(count);
 
 				if (offset + count * 8L > s.Length)
 					throw new ArgumentException($"Bytes to read {count * 8L} and offset {offset} greater than stream length {s.Length}.");
@@ -182,6 +251,9 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			public Stream GetContent(PackageEntry entry)
 			{
+				if (entry.Length > int.MaxValue || dataStart + entry.Offset + entry.Length > s.Length)
+					throw new InvalidDataException($"Mix entry in `{Name}` (offset={entry.Offset}, length={entry.Length}) exceeds stream length {s.Length}.");
+
 				return SegmentStream.CreateWithoutOwningStream(s, dataStart + entry.Offset, (int)entry.Length);
 			}
 
@@ -226,7 +298,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			}
 		}
 
-		string[] globalFilenames;
+		GlobalFilenameLookup globalLookup;
 
 		bool IPackageLoader.TryParsePackage(Stream s, string filename, FS context, out IReadOnlyPackage package)
 		{
@@ -236,12 +308,14 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				return false;
 			}
 
-			// Load the global mix database
-			if (globalFilenames == null && context.TryOpen("global mix database.dat", out var mixDatabase))
+			// Load and pre-hash the global mix database once
+			if (globalLookup == null && context.TryOpen("global mix database.dat", out var mixDatabase))
+			{
 				using (var db = new XccGlobalDatabase(mixDatabase))
-					globalFilenames = db.Entries.ToHashSet().ToArray();
+					globalLookup = new GlobalFilenameLookup(db.Entries);
+			}
 
-			package = new MixFile(s, filename, globalFilenames ?? []);
+			package = new MixFile(s, filename, globalLookup ?? GlobalFilenameLookup.Empty);
 			return true;
 		}
 	}

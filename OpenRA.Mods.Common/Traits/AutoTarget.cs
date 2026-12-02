@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
@@ -150,9 +149,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		// NOT SYNCED: do not refer to this anywhere other than UI code
 		public UnitStance PredictedStance;
+		readonly AttackBase[] allAttackBases;
 		IOverrideAutoTarget[] overrideAutoTarget;
 		INotifyStanceChanged[] notifyStanceChanged;
-		IEnumerable<AutoTargetPriorityInfo> activeTargetPriorities;
+		AutoTargetPriority[] sortedTargetPriorities;
 		int conditionToken = Actor.InvalidConditionToken;
 
 		public void SetStance(Actor self, UnitStance value)
@@ -185,7 +185,8 @@ namespace OpenRA.Mods.Common.Traits
 			: base(info)
 		{
 			var self = init.Self;
-			ActiveAttackBases = self.TraitsImplementing<AttackBase>().ToArray().Where(t => !t.IsTraitDisabled);
+			allAttackBases = self.TraitsImplementing<AttackBase>().ToArray();
+			ActiveAttackBases = allAttackBases.Where(t => !t.IsTraitDisabled);
 
 			Stance = init.GetValue<StanceInit, UnitStance>(self.Owner.IsBot || !self.Owner.Playable ? info.InitialStanceAI : info.InitialStance);
 
@@ -196,12 +197,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void Created(Actor self)
 		{
-			// AutoTargetPriority and their Priorities are fixed - so we can safely cache them with ToArray.
-			// IsTraitEnabled can change over time, and so must appear after the ToArray so it gets re-evaluated each time.
-			activeTargetPriorities =
-				self.TraitsImplementing<AutoTargetPriority>()
-					.OrderByDescending(ati => ati.Info.Priority).ToArray()
-					.Where(t => !t.IsTraitDisabled).Select(atp => atp.Info);
+			// AutoTargetPriority and their Priorities are fixed - so we can safely cache them sorted descending by Priority.
+			sortedTargetPriorities = self.TraitsImplementing<AutoTargetPriority>()
+				.OrderByDescending(ati => ati.Info.Priority)
+				.ToArray();
 
 			overrideAutoTarget = self.TraitsImplementing<IOverrideAutoTarget>().ToArray();
 			notifyStanceChanged = self.TraitsImplementing<INotifyStanceChanged>().ToArray();
@@ -253,7 +252,18 @@ namespace OpenRA.Mods.Common.Traits
 
 			// Not a lot we can do about things we can't hurt... although maybe we should automatically run away?
 			var attackerAsTarget = Target.FromActor(attacker);
-			if (!ActiveAttackBases.Any(a => a.HasAnyValidWeapons(attackerAsTarget)))
+			var hasValidWeapons = false;
+			for (var i = 0; i < allAttackBases.Length; i++)
+			{
+				var ab = allAttackBases[i];
+				if (!ab.IsTraitDisabled && ab.HasAnyValidWeapons(attackerAsTarget))
+				{
+					hasValidWeapons = true;
+					break;
+				}
+			}
+
+			if (!hasValidWeapons)
 				return;
 
 			// Don't retaliate against own units force-firing on us. It's usually not what the player wanted.
@@ -261,17 +271,24 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			// Respect AutoAttack priorities.
+			var target = attackerAsTarget;
 			if (Stance > UnitStance.ReturnFire)
 			{
 				var autoTarget = ScanForTarget(self, AllowMove, true);
 
 				if (autoTarget.Type != TargetType.Invalid)
-					attacker = autoTarget.Actor;
+				{
+					target = autoTarget;
+					if (autoTarget.Type == TargetType.Actor)
+						attacker = autoTarget.Actor;
+					else if (autoTarget.Type == TargetType.FrozenActor && autoTarget.FrozenActor.Actor != null)
+						attacker = autoTarget.FrozenActor.Actor;
+				}
 			}
 
 			Aggressor = attacker;
 
-			Attack(Target.FromActor(Aggressor), AllowMove);
+			Attack(target, AllowMove);
 		}
 
 		void INotifyIdle.TickIdle(Actor self)
@@ -292,31 +309,78 @@ namespace OpenRA.Mods.Common.Traits
 				--nextScanTime;
 		}
 
+		static bool HasActiveArmament(AttackBase ab)
+		{
+			var armaments = ab.Armaments;
+			if (armaments is Armament[] array)
+			{
+				for (var i = 0; i < array.Length; i++)
+					if (!array[i].IsTraitDisabled && !array[i].IsTraitPaused)
+						return true;
+
+				return false;
+			}
+
+			foreach (var a in armaments)
+				if (!a.IsTraitDisabled && !a.IsTraitPaused)
+					return true;
+
+			return false;
+		}
+
 		public Target ScanForTarget(Actor self, bool allowMove, bool allowTurn, bool ignoreScanInterval = false)
 		{
-			if ((ignoreScanInterval || nextScanTime <= 0) && ActiveAttackBases.Any())
+			if (!ignoreScanInterval && nextScanTime > 0)
+				return Target.Invalid;
+
+			var hasActiveAttackBase = false;
+			for (var i = 0; i < allAttackBases.Length; i++)
 			{
-				if (!ignoreScanInterval)
-					nextScanTime = self.World.SharedRandom.Next(Info.MinimumScanTimeInterval, Info.MaximumScanTimeInterval);
-
-				if (!ActiveAttackBases.Any(ab => ab.Armaments.Any(a => !a.IsTraitDisabled && !a.IsTraitPaused)))
-					return Target.Invalid;
-
-				foreach (var oat in overrideAutoTarget)
-					if (oat.TryGetAutoTargetOverride(self, out var existingTarget))
-						return existingTarget;
-
-				foreach (var ab in ActiveAttackBases)
+				if (!allAttackBases[i].IsTraitDisabled)
 				{
-					// If we can't attack right now, there's no need to try and find a target.
-					var attackStances = ab.UnforcedAttackTargetStances();
-					if (attackStances != PlayerRelationship.None && ab.Armaments.Any(a => !a.IsTraitDisabled && !a.IsTraitPaused))
-					{
-						var range = Info.ScanRadius > 0 ? WDist.FromCells(Info.ScanRadius) : ab.GetMaximumRange();
-						var target = ChooseTarget(self, ab, attackStances, range, allowMove, allowTurn);
-						if (target.Type != TargetType.Invalid)
-							return target;
-					}
+					hasActiveAttackBase = true;
+					break;
+				}
+			}
+
+			if (!hasActiveAttackBase)
+				return Target.Invalid;
+
+			if (!ignoreScanInterval)
+				nextScanTime = self.World.SharedRandom.Next(Info.MinimumScanTimeInterval, Info.MaximumScanTimeInterval);
+
+			var anyUsableArmament = false;
+			for (var i = 0; i < allAttackBases.Length; i++)
+			{
+				var ab = allAttackBases[i];
+				if (!ab.IsTraitDisabled && HasActiveArmament(ab))
+				{
+					anyUsableArmament = true;
+					break;
+				}
+			}
+
+			if (!anyUsableArmament)
+				return Target.Invalid;
+
+			for (var i = 0; i < overrideAutoTarget.Length; i++)
+				if (overrideAutoTarget[i].TryGetAutoTargetOverride(self, out var existingTarget))
+					return existingTarget;
+
+			for (var i = 0; i < allAttackBases.Length; i++)
+			{
+				var ab = allAttackBases[i];
+				if (ab.IsTraitDisabled)
+					continue;
+
+				// If we can't attack right now, there's no need to try and find a target.
+				var attackStances = ab.UnforcedAttackTargetStances();
+				if (attackStances != PlayerRelationship.None && HasActiveArmament(ab))
+				{
+					var range = Info.ScanRadius > 0 ? WDist.FromCells(Info.ScanRadius) : ab.GetMaximumRange();
+					var target = ChooseTarget(self, ab, attackStances, range, allowMove, allowTurn);
+					if (target.Type != TargetType.Invalid)
+						return target;
 				}
 			}
 
@@ -332,8 +396,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		void Attack(in Target target, bool allowMove)
 		{
-			foreach (var ab in ActiveAttackBases)
-				ab.AttackTarget(target, AttackSource.AutoTarget, false, allowMove);
+			for (var i = 0; i < allAttackBases.Length; i++)
+			{
+				var ab = allAttackBases[i];
+				if (!ab.IsTraitDisabled)
+					ab.AttackTarget(target, AttackSource.AutoTarget, false, allowMove);
+			}
 		}
 
 		public bool HasValidTargetPriority(Actor self, Player owner, BitSet<TargetableType> targetTypes)
@@ -341,18 +409,24 @@ namespace OpenRA.Mods.Common.Traits
 			if (owner == null || Stance <= UnitStance.ReturnFire)
 				return false;
 
-			return activeTargetPriorities.Any(ati =>
+			var relationship = self.Owner.RelationshipWith(owner);
+			for (var i = 0; i < sortedTargetPriorities.Length; i++)
 			{
-				// Incompatible relationship
-				if (!ati.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(owner)))
-					return false;
+				var atp = sortedTargetPriorities[i];
+				if (atp.IsTraitDisabled)
+					continue;
 
-				// Incompatible target types
+				var ati = atp.Info;
+				if (!ati.ValidRelationships.HasRelationship(relationship))
+					continue;
+
 				if (!ati.ValidTargets.Overlaps(targetTypes) || ati.InvalidTargets.Overlaps(targetTypes))
-					return false;
+					continue;
 
 				return true;
-			});
+			}
+
+			return false;
 		}
 
 		Target ChooseTarget(Actor self, AttackBase ab, PlayerRelationship attackStances, WDist scanRange, bool allowMove, bool allowTurn)
@@ -361,111 +435,101 @@ namespace OpenRA.Mods.Common.Traits
 			var chosenTargetPriority = int.MinValue;
 			var chosenTargetRange = 0;
 
-			var activePriorities = activeTargetPriorities.ToList();
-			if (activePriorities.Count == 0)
+			var hasEnabledPriority = false;
+			for (var i = 0; i < sortedTargetPriorities.Length; i++)
+			{
+				if (!sortedTargetPriorities[i].IsTraitDisabled)
+				{
+					hasEnabledPriority = true;
+					break;
+				}
+			}
+
+			if (!hasEnabledPriority)
 				return chosenTarget;
 
-			var targetsInRange = self.World.FindActorsInCircle(self.CenterPosition, scanRange)
-				.Select(Target.FromActor);
+			var selfPos = self.CenterPosition;
+			var selfOwner = self.Owner;
+
+			void ConsiderCandidate(in Target target, Player owner, BitSet<TargetableType> targetTypes)
+			{
+				var relationship = selfOwner.RelationshipWith(owner);
+				var bestPriority = int.MinValue;
+				var foundPriority = false;
+
+				// sortedTargetPriorities is sorted descending by Priority, so we can stop as soon as we match or drop below chosenTargetPriority.
+				for (var i = 0; i < sortedTargetPriorities.Length; i++)
+				{
+					var atp = sortedTargetPriorities[i];
+					if (atp.IsTraitDisabled)
+						continue;
+
+					var ati = atp.Info;
+					if (ati.Priority < chosenTargetPriority)
+						break;
+
+					if (!ati.ValidRelationships.HasRelationship(relationship))
+						continue;
+
+					if (!ati.ValidTargets.Overlaps(targetTypes) || ati.InvalidTargets.Overlaps(targetTypes))
+						continue;
+
+					bestPriority = ati.Priority;
+					foundPriority = true;
+					break;
+				}
+
+				if (!foundPriority)
+					return;
+
+				// Make sure that we can actually fire on the actor
+				if (!ab.HasValidArmamentForTarget(target, false, !allowMove))
+					return;
+
+				if (!allowTurn && !ab.TargetInFiringArc(self, target, ab.Info.FacingTolerance))
+					return;
+
+				// Evaluate whether we want to target this actor
+				var targetRange = (target.CenterPosition - selfPos).Length;
+				if (chosenTarget.Type == TargetType.Invalid || chosenTargetPriority < bestPriority
+					|| (chosenTargetPriority == bestPriority && targetRange < chosenTargetRange))
+				{
+					chosenTarget = target;
+					chosenTargetPriority = bestPriority;
+					chosenTargetRange = targetRange;
+				}
+			}
+
+			foreach (var actor in self.World.FindActorsInCircle(selfPos, scanRange))
+			{
+				// PERF: Most units can only attack enemy units. If this is the case but the target is not an enemy, we
+				// can bail early and avoid the more expensive targeting checks and armament selection.
+				if (attackStances == PlayerRelationship.Enemy && !actor.AppearsHostileTo(self))
+					continue;
+
+				var targetTypes = actor.GetEnabledTargetTypes();
+				if (PreventsAutoTarget(self, actor) || !actor.CanBeViewedByPlayer(selfOwner))
+					continue;
+
+				var target = Target.FromActor(actor);
+				ConsiderCandidate(target, actor.Owner, targetTypes);
+			}
 
 			if (allowMove || ab.Info.TargetFrozenActors)
-				targetsInRange = targetsInRange
-					.Concat(self.Owner.FrozenActorLayer.FrozenActorsInCircle(self.World, self.CenterPosition, scanRange)
-					.Select(Target.FromFrozenActor));
-
-			// PERF: Avoid allocating a new list for each target.
-			List<AutoTargetPriorityInfo> validPriorities = [];
-
-			foreach (var target in targetsInRange)
 			{
-				BitSet<TargetableType> targetTypes;
-				Player owner;
-				if (target.Type == TargetType.Actor)
+				var isBot = selfOwner.IsBot;
+				foreach (var frozen in selfOwner.FrozenActorLayer.FrozenActorsInCircle(self.World, selfPos, scanRange))
 				{
-					// PERF: Most units can only attack enemy units. If this is the case but the target is not an enemy, we
-					// can bail early and avoid the more expensive targeting checks and armament selection. For groups of
-					// allied units, this helps significantly reduce the cost of auto target scans. This is important as
-					// these groups will continuously rescan their allies until an enemy finally comes into range.
-					if (attackStances == PlayerRelationship.Enemy && !target.Actor.AppearsHostileTo(self))
-						continue;
-
-					// Check whether we can auto-target this actor
-					targetTypes = target.Actor.GetEnabledTargetTypes();
-
-					if (PreventsAutoTarget(self, target.Actor) || !target.Actor.CanBeViewedByPlayer(self.Owner))
-						continue;
-
-					owner = target.Actor.Owner;
-				}
-				else if (target.Type == TargetType.FrozenActor)
-				{
-					if (attackStances == PlayerRelationship.Enemy && self.Owner.RelationshipWith(target.FrozenActor.Owner) == PlayerRelationship.Ally)
+					if (attackStances == PlayerRelationship.Enemy && selfOwner.RelationshipWith(frozen.Owner) == PlayerRelationship.Ally)
 						continue;
 
 					// Bot-controlled units aren't yet capable of understanding visibility changes
 					// Prevent that bot-controlled units endlessly fire at frozen actors.
-					// TODO: Teach the AI to support long range artillery units with units that provide line of sight
-					if (self.Owner.IsBot && target.FrozenActor.Actor == null)
+					if (isBot && frozen.Actor == null)
 						continue;
 
-					targetTypes = target.FrozenActor.TargetTypes;
-					owner = target.FrozenActor.Owner;
-				}
-				else
-					continue;
-
-				validPriorities.Clear();
-				foreach (var ati in activePriorities)
-				{
-					// Already have a higher priority target
-					if (ati.Priority < chosenTargetPriority)
-						continue;
-
-					// Incompatible relationship
-					if (!ati.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(owner)))
-						continue;
-
-					// Incompatible target types
-					if (!ati.ValidTargets.Overlaps(targetTypes) || ati.InvalidTargets.Overlaps(targetTypes))
-						continue;
-
-					validPriorities.Add(ati);
-				}
-
-				if (validPriorities.Count == 0)
-					continue;
-
-				// Make sure that we can actually fire on the actor
-				var armaments = ab.ChooseArmamentsForTarget(target, false);
-				if (!allowMove)
-				{
-					// PERF: This lambda captures, contain it within a local function to prevent
-					// the compiler allocating the helper class at the top of the loop.
-					static Func<Armament, bool> IsInRange(Actor self, Target target) =>
-						arm =>
-							target.IsInRange(self.CenterPosition, arm.MaxRange()) &&
-							!target.IsInRange(self.CenterPosition, arm.Weapon.MinRange);
-
-					armaments = armaments.Where(IsInRange(self, target));
-				}
-
-				if (!armaments.Any())
-					continue;
-
-				if (!allowTurn && !ab.TargetInFiringArc(self, target, ab.Info.FacingTolerance))
-					continue;
-
-				// Evaluate whether we want to target this actor
-				var targetRange = (target.CenterPosition - self.CenterPosition).Length;
-				foreach (var ati in validPriorities)
-				{
-					if (chosenTarget.Type == TargetType.Invalid || chosenTargetPriority < ati.Priority
-						|| (chosenTargetPriority == ati.Priority && targetRange < chosenTargetRange))
-					{
-						chosenTarget = target;
-						chosenTargetPriority = ati.Priority;
-						chosenTargetRange = targetRange;
-					}
+					var target = Target.FromFrozenActor(frozen);
+					ConsiderCandidate(target, frozen.Owner, frozen.TargetTypes);
 				}
 			}
 

@@ -82,6 +82,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			blockWidth = stream.ReadUInt8();
 			blockHeight = stream.ReadUInt8();
+			if (blockWidth == 0 || blockHeight == 0)
+				throw new InvalidDataException($"Invalid vqa block dimensions ({blockWidth}x{blockHeight}).");
+
 			Framerate = stream.ReadUInt8();
 			chunkBufferParts = stream.ReadUInt8();
 			blocks = new int2(Width / blockWidth, Height / blockHeight);
@@ -169,8 +172,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		void CollectAudioData()
 		{
-			var audio1 = new MemoryStream(); // left channel / mono
-			var audio2 = new MemoryStream(); // right channel
+			using var audio1 = new MemoryStream(); // left channel / mono
+			using var audio2 = new MemoryStream(); // right channel
 			var adpcmIndex = 0;
 			var compressed = false;
 			for (var i = 0; i < FrameCount; i++)
@@ -208,7 +211,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 								rawAudio = stream.ReadBytes((int)length / 2);
 								audio2.Write(rawAudio);
 								if (length % 2 != 0)
-									stream.Position += 2;
+									stream.Position++;
 							}
 
 							compressed = type == "SND2";
@@ -345,11 +348,16 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				if (s.Peek() == 0) s.ReadUInt8();
 				var type = s.ReadASCII(4);
 				var subchunkLength = (int)int2.Swap(s.ReadUInt32());
+				if (subchunkLength < 0 || s.Position + subchunkLength > s.Length)
+					throw new InvalidDataException($"Invalid VQA sub-chunk `{type}` length {subchunkLength}.");
 
 				switch (type)
 				{
 					// Full frame-modifier
 					case "CBFZ":
+						if (subchunkLength > fileBuffer.Length)
+							throw new InvalidDataException($"VQA CBFZ sub-chunk length {subchunkLength} exceeds buffer size {fileBuffer.Length}.");
+
 						var decodeMode = s.Peek() == 0;
 						s.ReadBytes(fileBuffer, 0, subchunkLength);
 						Array.Clear(cbf, 0, cbf.Length);
@@ -358,7 +366,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 						if ((videoFlags & 0x10) == 16)
 						{
 							var p = 0;
-							for (var i = 0; i < decodeCount; i += 2)
+							for (var i = 0; i + 1 < decodeCount; i += 2)
 							{
 								var packed = cbfBuffer[i + 1] << 8 | cbfBuffer[i];
 								/* 15      bit      0
@@ -384,6 +392,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					// frame-modifier chunk
 					case "CBP0":
 					case "CBPZ":
+						if (cbp == null || chunkBufferOffset + subchunkLength > cbp.Length)
+							throw new InvalidDataException($"VQA {type} sub-chunk overflows CBP buffer.");
+
 						s.ReadBytes(cbp, chunkBufferOffset, subchunkLength);
 						chunkBufferOffset += subchunkLength;
 						currentChunkBuffer++;
@@ -412,14 +423,20 @@ namespace OpenRA.Mods.Cnc.FileFormats
 						// This is the last subchunk
 						return;
 					case "VPRZ":
+						if (subchunkLength == 0 || subchunkLength > fileBuffer.Length)
+							throw new InvalidDataException($"VQA VPRZ sub-chunk length {subchunkLength} is out of bounds.");
+
 						Array.Clear(origData, 0, origData.Length);
 						s.ReadBytes(fileBuffer, 0, subchunkLength);
 						if (fileBuffer[0] != 0)
 							vtprSize = LCWCompression.DecodeInto(fileBuffer, origData);
 						else
-							LCWCompression.DecodeInto(fileBuffer, origData, 1, true);
+							vtprSize = LCWCompression.DecodeInto(fileBuffer, origData, 1, true);
 						return;
 					case "VPTR":
+						if (subchunkLength > origData.Length)
+							throw new InvalidDataException($"VQA VPTR sub-chunk length {subchunkLength} exceeds buffer size {origData.Length}.");
+
 						Array.Clear(origData, 0, origData.Length);
 						s.ReadBytes(origData, 0, subchunkLength);
 						vtprSize = subchunkLength;

@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.IO;
 
 namespace OpenRA.Mods.Common.FileFormats
 {
@@ -18,19 +19,37 @@ namespace OpenRA.Mods.Common.FileFormats
 	{
 		public static void DecodeInto(byte[] src, byte[] dest, int destIndex)
 		{
-			var r = new FastByteReader(src);
+			DecodeInto(src.AsSpan(), dest.AsSpan(), destIndex);
+		}
 
-			while (!r.Done())
+		public static void DecodeInto(ReadOnlySpan<byte> src, Span<byte> dest, int destIndex)
+		{
+			if (destIndex < 0 || destIndex > dest.Length)
+				throw new InvalidDataException($"RLE destination offset {destIndex} is out of bounds for length {dest.Length}.");
+
+			var i = 0;
+			while (i < src.Length)
 			{
-				var cmd = r.ReadByte();
+				var cmd = src[i++];
 				if (cmd == 0)
 				{
-					var count = r.ReadByte();
-					Array.Clear(dest, destIndex, count);
+					if (i >= src.Length)
+						throw new InvalidDataException("Truncated RLE-zeros stream.");
+
+					var count = src[i++];
+					if (destIndex + count > dest.Length)
+						throw new InvalidDataException($"RLE-zeros run ({destIndex} + {count}) exceeds destination length {dest.Length}.");
+
+					dest.Slice(destIndex, count).Clear();
 					destIndex += count;
 				}
 				else
+				{
+					if (destIndex >= dest.Length)
+						throw new InvalidDataException($"RLE-zeros output exceeds destination length {dest.Length}.");
+
 					dest[destIndex++] = cmd;
+				}
 			}
 		}
 	}

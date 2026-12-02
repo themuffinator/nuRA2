@@ -174,7 +174,7 @@ namespace OpenRA.Mods.Common.Traits
 		IFacing, IDeathActorInitModifier, INotifyAddedToWorld, INotifyRemovedFromWorld, INotifyBlockingMove, IActorPreviewInitModifier, INotifyBecomingIdle, ISync
 	{
 		readonly Actor self;
-		readonly Lazy<IEnumerable<int>> speedModifiers;
+		ISpeedModifier[] speedModifiers;
 
 		readonly bool returnToCellOnCreation;
 		readonly bool returnToCellOnCreationRecalculateSubCell = true;
@@ -271,8 +271,6 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			self = init.Self;
 
-			speedModifiers = Exts.Lazy(() => self.TraitsImplementing<ISpeedModifier>().ToArray().Select(x => x.GetSpeedModifier()));
-
 			ToSubCell = FromSubCell = info.LocomotorInfo.SharesCell ? init.World.Map.Grid.DefaultSubCell : SubCell.FullCell;
 
 			var subCellInit = init.GetOrDefault<SubCellInit>();
@@ -307,6 +305,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void Created(Actor self)
 		{
+			speedModifiers = self.TraitsImplementing<ISpeedModifier>().ToArray();
 			notifyCustomLayerChanged = self.TraitsImplementing<INotifyCustomLayerChanged>().ToArray();
 			notifyCenterPositionChanged = self.TraitsImplementing<INotifyCenterPositionChanged>().ToArray();
 			notifyMoving = self.TraitsImplementing<INotifyMoving>().ToArray();
@@ -508,7 +507,8 @@ namespace OpenRA.Mods.Common.Traits
 			self.World.UpdateMaps(self, this);
 
 			var map = self.World.Map;
-			SetTerrainRampOrientation(map.TerrainOrientation(map.CellContaining(pos)));
+			if (Info.TerrainOrientationAdjustmentMargin.Length >= 0)
+				SetTerrainRampOrientation(map.TerrainOrientation(map.CellContaining(pos)));
 
 			// The first time SetCenterPosition is called is in the constructor before creation, so we need a null check here as well
 			if (notifyCenterPositionChanged == null)
@@ -542,12 +542,15 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool CanEnterCell(CPos cell, Actor ignoreActor = null, BlockedByActor check = BlockedByActor.All)
 		{
-			return Info.CanEnterCell(self.World, self, cell, ToSubCell, ignoreActor, check);
+			return Locomotor.MovementCostToEnterCell(self, cell, check, ignoreActor, false, ToSubCell) != PathGraph.MovementCostForUnreachableCell;
 		}
 
 		public bool CanStayInCell(CPos cell)
 		{
-			return Info.CanStayInCell(self.World, cell);
+			if (cell.Layer == CustomMovementLayerType.Tunnel)
+				return false;
+
+			return Locomotor.CanStayInCell(cell);
 		}
 
 		#endregion
@@ -582,7 +585,7 @@ namespace OpenRA.Mods.Common.Traits
 					n.FinishedMoving(self, FromCell.Layer, ToCell.Layer);
 
 			// Only crush actors on having landed
-			if (!self.IsAtGroundLevel())
+			if (Info.LocomotorInfo.Crushes.IsEmpty || !self.IsAtGroundLevel())
 				return;
 
 			CrushAction(self, (notifyCrushed) => notifyCrushed.OnCrush);
@@ -590,14 +593,21 @@ namespace OpenRA.Mods.Common.Traits
 
 		void CrushAction(Actor self, Func<INotifyCrushed, Action<Actor, Actor, BitSet<CrushClass>>> action)
 		{
-			var crushables = self.World.ActorMap.GetActorsAt(ToCell, ToSubCell).Where(a => a != self)
-				.SelectMany(a => a.Crushables.Select(t => new TraitPair<ICrushable>(a, t)));
+			var crushes = Info.LocomotorInfo.Crushes;
 
 			// Only crush actors that are on the ground level
-			foreach (var crushable in crushables)
-				if (crushable.Trait.CrushableBy(crushable.Actor, self, Info.LocomotorInfo.Crushes) && crushable.Actor.IsAtGroundLevel())
-					foreach (var notifyCrushed in crushable.Actor.TraitsImplementing<INotifyCrushed>())
-						action(notifyCrushed)(crushable.Actor, self, Info.LocomotorInfo.Crushes);
+			foreach (var actor in self.World.ActorMap.GetActorsAt(ToCell, ToSubCell))
+			{
+				if (actor == self || !actor.IsAtGroundLevel())
+					continue;
+
+				foreach (var crushable in actor.Crushables)
+				{
+					if (crushable.CrushableBy(actor, self, crushes))
+						foreach (var notifyCrushed in actor.TraitsImplementing<INotifyCrushed>())
+							action(notifyCrushed)(actor, self, crushes);
+				}
+			}
 		}
 
 		public void AddInfluence()
@@ -759,10 +769,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		public int MovementSpeedForCell(CPos cell)
 		{
-			var terrainSpeed = Locomotor.MovementSpeedForCell(cell);
-			var modifiers = speedModifiers.Value.Append(terrainSpeed);
+			var speed = (decimal)Info.Speed;
+			if (speedModifiers != null)
+				for (var i = 0; i < speedModifiers.Length; i++)
+					speed = speed * speedModifiers[i].GetSpeedModifier() / 100M;
 
-			return Util.ApplyPercentageModifiers(Info.Speed, modifiers);
+			return (int)(speed * Locomotor.MovementSpeedForCell(cell) / 100M);
 		}
 
 		public CPos NearestMoveableCell(CPos target, int minRange, int maxRange)

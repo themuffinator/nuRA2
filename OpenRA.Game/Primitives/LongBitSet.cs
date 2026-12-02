@@ -26,11 +26,11 @@ namespace OpenRA.Primitives
 		{
 			lock (SyncObject)
 			{
-				var bits = nextBits;
-				nextBits <<= 1;
-
 				if (nextBits == 0)
 					throw new OverflowException("Trying to allocate bit index outside of index 64.");
+
+				var bits = nextBits;
+				nextBits <<= 1;
 
 				return bits;
 			}

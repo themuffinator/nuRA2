@@ -62,11 +62,11 @@ namespace OpenRA.Graphics
 				var cursorSprites = frameCache[kv.Value.Src];
 				var length = kv.Value.Length ?? cursorSprites.Length - kv.Value.Start;
 
-				if (kv.Value.Start > cursorSprites.Length)
-					throw new YamlException($"Cursor {kv.Value.Name}: {nameof(kv.Value.Start)} is greater than the length of the sprite sequence.");
+				if (kv.Value.Start < 0 || kv.Value.Start > cursorSprites.Length)
+					throw new YamlException($"Cursor {kv.Value.Name}: {nameof(kv.Value.Start)} is out of range for the sprite sequence.");
 
-				if (kv.Value.Length > cursorSprites.Length)
-					throw new YamlException($"Cursor {kv.Value.Name}: {nameof(kv.Value.Length)} is greater than the length of the sprite sequence.");
+				if (length < 0 || kv.Value.Start + length > cursorSprites.Length)
+					throw new YamlException($"Cursor {kv.Value.Name}: {nameof(kv.Value.Start)} + {nameof(kv.Value.Length)} exceeds the length of the sprite sequence.");
 
 				var frames = cursorSprites.Skip(kv.Value.Start).Take(length).ToArray();
 				var palette = !string.IsNullOrEmpty(kv.Value.Palette) ? paletteCache[kv.Value.Palette] : null;
@@ -179,7 +179,7 @@ namespace OpenRA.Graphics
 				Update();
 			}
 
-			if (cursor == null || cursor.Cursors.Length == 1)
+			if (cursor == null || cursor.Cursors.Length <= 1)
 				return;
 
 			if (++ticks > 2)
@@ -193,10 +193,16 @@ namespace OpenRA.Graphics
 
 		void Update()
 		{
-			if (cursor != null && frame >= cursor.Cursors.Length)
+			if (cursor == null || cursor.Cursors.Length == 0)
+			{
+				Game.Renderer.Window.SetHardwareCursor(null);
+				return;
+			}
+
+			if (frame >= cursor.Cursors.Length)
 				frame %= cursor.Cursors.Length;
 
-			var hardwareCursor = cursor?.Cursors[frame];
+			var hardwareCursor = cursor.Cursors[frame];
 			if (hardwareCursor == null || isLocked)
 				Game.Renderer.Window.SetHardwareCursor(null);
 			else
@@ -206,7 +212,7 @@ namespace OpenRA.Graphics
 		public void Render(Renderer renderer)
 		{
 			// Cursor is hidden
-			if (cursor == null)
+			if (cursor == null || cursor.Length == 0)
 				return;
 
 			// Hardware cursor is enabled

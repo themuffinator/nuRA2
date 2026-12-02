@@ -14,5 +14,7 @@ void main()
     if (dot(vTexCoord, vTexCoord) >= 1.0)
 	    discard;
 
-	fragColor = texelFetch(SourceTexture, ivec2(gl_FragCoord.xy + Scale * vTexCoord), 0);
+	ivec2 maxCoord = max(textureSize(SourceTexture, 0) - ivec2(1), ivec2(0));
+	ivec2 sampleCoord = clamp(ivec2(gl_FragCoord.xy + Scale * vTexCoord), ivec2(0), maxCoord);
+	fragColor = texelFetch(SourceTexture, sampleCoord, 0);
 }

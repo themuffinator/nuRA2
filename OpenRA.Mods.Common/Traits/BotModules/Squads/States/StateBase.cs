@@ -131,7 +131,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return true;
 
 			foreach (var ap in ammoPools)
-				if (!rearmable.Info.AmmoPools.Contains(ap.Info.Name))
+				if (rearmable.Info.AmmoPools.Contains(ap.Info.Name))
 					return false;
 
 			return true;

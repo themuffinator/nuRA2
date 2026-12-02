@@ -67,10 +67,9 @@ namespace OpenRA.Primitives
 		{
 			ArgumentNullException.ThrowIfNull(array);
 
-			if (arrayIndex < 0)
-				throw new ArgumentNullException(nameof(arrayIndex));
+			ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
 
-			if (arrayIndex + Count >= array.Length)
+			if (arrayIndex + Count > array.Length)
 				throw new ArgumentException("Invalid array capacity");
 
 			var destinationIndex = arrayIndex;
@@ -92,6 +91,7 @@ namespace OpenRA.Primitives
 					for (var j = i; j < end; ++j)
 						values[j % capacity] = values[(j + 1) % capacity];
 
+					values[end % capacity] = default;
 					Count--;
 					return true;
 				}
@@ -102,12 +102,18 @@ namespace OpenRA.Primitives
 
 		public T this[int pos]
 		{
-			get => values[(start + pos) % values.Length];
+			get
+			{
+				if (pos < 0 || pos >= Count)
+					throw new ArgumentOutOfRangeException(nameof(pos), $"Index out of bounds: {pos}");
+
+				return values[(start + pos) % values.Length];
+			}
 
 			set
 			{
-				if (pos >= Count)
-					throw new ArgumentException($"Index out of bounds: {pos}");
+				if (pos < 0 || pos >= Count)
+					throw new ArgumentOutOfRangeException(nameof(pos), $"Index out of bounds: {pos}");
 
 				values[(start + pos) % values.Length] = value;
 			}

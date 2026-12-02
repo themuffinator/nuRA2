@@ -20,7 +20,7 @@ namespace OpenRA.Graphics
 	{
 		public int TopOffset { get; }
 		readonly int size;
-		readonly SheetBuilder builder;
+		SheetBuilder builder;
 		readonly IFont font;
 		readonly Cache<char, GlyphInfo> glyphs;
 		readonly Cache<(char C, int Radius), Sprite> contrastGlyphs;
@@ -52,8 +52,15 @@ namespace OpenRA.Graphics
 			TopOffset = size - ascender;
 		}
 
-		public void SetScale(float scale)
+		public void SetScale(float scale, SheetBuilder newBuilder = null)
 		{
+			if (newBuilder != null)
+			{
+				if (newBuilder.Type != SheetType.BGRA)
+					throw new ArgumentException("The sheet builder must create BGRA sheets.", nameof(newBuilder));
+				builder = newBuilder;
+			}
+
 			deviceScale = scale;
 			glyphs.Clear();
 			contrastGlyphs.Clear();
@@ -252,12 +259,12 @@ namespace OpenRA.Graphics
 		GlyphInfo CreateGlyph(char c)
 		{
 			var glyph = font.CreateGlyph(c, size, deviceScale);
-			if (glyph.Data == null)
+			if (glyph.Data == null || glyph.Size.Width <= 0 || glyph.Size.Height <= 0)
 			{
 				return new GlyphInfo
 				{
 					Sprite = null,
-					Advance = 0,
+					Advance = glyph.Data != null ? glyph.Advance : 0,
 					Offset = int2.Zero
 				};
 			}

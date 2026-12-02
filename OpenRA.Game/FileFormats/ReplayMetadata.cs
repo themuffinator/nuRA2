@@ -80,7 +80,7 @@ namespace OpenRA.FileFormats
 		{
 			try
 			{
-				using (var fs = new FileStream(path, FileMode.Open))
+				using (var fs = File.OpenRead(path))
 				{
 					if (!fs.CanSeek)
 						return null;
@@ -92,8 +92,11 @@ namespace OpenRA.FileFormats
 					var dataLength = fs.ReadInt32();
 					if (fs.ReadInt32() == MetaEndMarker)
 					{
+						if (dataLength < 0 || dataLength > fs.Length - 20)
+							return null;
+
 						// Go back by (end marker + length storage + data + version + start marker) bytes
-						fs.Seek(-(4 + 4 + dataLength + 4 + 4), SeekOrigin.Current);
+						fs.Seek(-(16L + dataLength), SeekOrigin.Current);
 						return new ReplayMetadata(fs, path);
 					}
 				}

@@ -269,7 +269,7 @@ namespace OpenRA.Graphics
 
 			var halfX = size.X * 0.5f;
 			var halfY = size.Y * 0.5f;
-			var zScale = size.Z / size.Y;
+			var zScale = size.Y != 0f ? size.Z / size.Y : 0f;
 
 			var ra2D = Vector2.Transform(new Vector2(halfX, halfY), rotMatrix);
 			var rb2D = Vector2.Transform(new Vector2(halfX, -halfY), rotMatrix);
@@ -356,8 +356,8 @@ namespace OpenRA.Graphics
 		public static Color PremultipliedColorLerp(float t, Color c1, Color c2)
 		{
 			// Colors must be lerped in a non-multiplied color space
-			var a1 = 255f / c1.A;
-			var a2 = 255f / c2.A;
+			var a1 = c1.A > 0 ? 255f / c1.A : 0f;
+			var a2 = c2.A > 0 ? 255f / c2.A : 0f;
 			return PremultiplyAlpha(Color.FromArgb(
 				(int)(t * c2.A + (1 - t) * c1.A),
 				(int)((byte)(t * a2 * c2.R + 0.5f) + (1 - t) * (byte)(a1 * c1.R + 0.5f)),

@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -140,20 +139,37 @@ namespace OpenRA.Mods.Cnc.Graphics
 		sealed class FinalizedModelRenderable : IFinalizedRenderable
 		{
 			readonly ModelRenderable model;
+			readonly ModelAnimation[] visibleModels;
 			readonly ModelRenderProxy renderProxy;
 			(Rectangle Bounds, Vector2 Z)? cachedScreen3DBounds;
+			bool renderStateCached;
+			Vector3 cachedPxOrigin;
+			Vector3 cachedTint;
+			float cachedGroundZ;
+			float cachedAlpha;
+			bool cachedReplaceColor;
 
 			public FinalizedModelRenderable(WorldRenderer wr, ModelRenderable model)
 			{
 				this.model = model;
-				var draw = model.models.Where(v => v.IsVisible).ToArray();
-				if (draw.Length == 0)
+				List<ModelAnimation> draw = null;
+				foreach (var v in model.models)
+				{
+					if (!v.IsVisible)
+						continue;
+
+					draw ??= [];
+					draw.Add(v);
+				}
+
+				if (draw == null)
 					return;
 
+				visibleModels = draw.ToArray();
 				var map = wr.World.Map;
 				var groundOrientation = map.TerrainOrientation(map.CellContaining(model.Pos));
 				renderProxy = model.renderer.RenderAsync(
-					wr, draw, model.camera, model.scale, groundOrientation, model.lightSource,
+					wr, visibleModels, model.camera, model.scale, groundOrientation, model.lightSource,
 					model.lightAmbientColor, model.lightDiffuseColor,
 					model.Palette, model.normalsPalette, model.shadowPalette);
 			}
@@ -163,33 +179,44 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (renderProxy == null)
 					return;
 
-				var map = wr.World.Map;
-				var groundPos = model.Pos - new WVec(0, 0, map.DistanceAboveTerrain(model.Pos).Length);
-				var groundZ = (float)map.Rules.TerrainInfo.TileSize.Height * (groundPos.Z - model.Pos.Z) / map.Grid.TileScale;
-				var pxOrigin = wr.Screen3DPosition(model.Pos);
+				var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+				if (depthPass == SpriteRenderer.DepthPass.Opaque && model.Alpha < 0.99f)
+					return;
 
-				// HACK: We don't have enough texture channels to pass the depth data to the shader
-				// so for now just offset everything forward so that the back corner is rendered at pos.
-				pxOrigin -= new Vector3(0, 0, Screen3DBounds(wr).Z.X);
+				if (!renderStateCached)
+				{
+					var map = wr.World.Map;
+					var groundPos = model.Pos - new WVec(0, 0, map.DistanceAboveTerrain(model.Pos).Length);
+					cachedGroundZ = (float)map.Rules.TerrainInfo.TileSize.Height * (groundPos.Z - model.Pos.Z) / map.Grid.TileScale;
+					var origin = wr.Screen3DPosition(model.Pos);
 
-				// HACK: The previous hack isn't sufficient for the ramp type that is half flat and half
-				// sloped towards the camera. Offset it by another half cell to avoid clipping.
-				var cell = map.CellContaining(model.Pos);
-				if (map.Ramp.Contains(cell) && map.Ramp[cell] == 7)
-					pxOrigin += new Vector3(0, 0, 0.5f * map.Rules.TerrainInfo.TileSize.Height);
+					// HACK: We don't have enough texture channels to pass the depth data to the shader
+					// so for now just offset everything forward so that the back corner is rendered at pos.
+					origin -= new Vector3(0, 0, Screen3DBounds(wr).Z.X);
+
+					// HACK: The previous hack isn't sufficient for the ramp type that is half flat and half
+					// sloped towards the camera. Offset it by another half cell to avoid clipping.
+					var cell = map.CellContaining(model.Pos);
+					if (map.Ramp.Contains(cell) && map.Ramp[cell] == 7)
+						origin += new Vector3(0, 0, 0.5f * map.Rules.TerrainInfo.TileSize.Height);
+
+					cachedPxOrigin = origin;
+
+					var t = model.Tint;
+					if (wr.TerrainLighting != null && (model.TintModifiers & TintModifiers.IgnoreWorldTint) == 0)
+						t *= wr.TerrainLighting.TintAt(model.Pos);
+					cachedTint = t;
+
+					// Shader interprets negative alpha as a flag to use the tint colour directly instead of multiplying the sprite colour
+					cachedReplaceColor = (model.TintModifiers & TintModifiers.ReplaceColor) != 0;
+					cachedAlpha = cachedReplaceColor ? -model.Alpha : model.Alpha;
+					renderStateCached = true;
+				}
 
 				var wrsr = Game.Renderer.WorldRgbaSpriteRenderer;
-				var t = model.Tint;
-				if (wr.TerrainLighting != null && (model.TintModifiers & TintModifiers.IgnoreWorldTint) == 0)
-					t *= wr.TerrainLighting.TintAt(model.Pos);
-
-				// Shader interprets negative alpha as a flag to use the tint colour directly instead of multiplying the sprite colour
-				var a = model.Alpha;
-				var replaceColor = (model.TintModifiers & TintModifiers.ReplaceColor) != 0;
-				if (replaceColor)
-					a *= -1;
-
-				if (!replaceColor && renderProxy.ShadowSprite != null)
+				var pxOrigin = cachedPxOrigin;
+				var groundZ = cachedGroundZ;
+				if (!cachedReplaceColor && renderProxy.ShadowSprite != null && depthPass != SpriteRenderer.DepthPass.Opaque)
 				{
 					// Offset the shadow slightly behind the model in depth so translucent-pass
 					// depth testing (GL_LEQUAL) never paints the shadow on top of the model itself.
@@ -199,10 +226,10 @@ namespace OpenRA.Mods.Cnc.Graphics
 					var sb = shadowOrigin + psb[2];
 					var sc = shadowOrigin + psb[1];
 					var sd = shadowOrigin + psb[3];
-					wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, t, a);
+					wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, cachedTint, cachedAlpha);
 				}
 
-				wrsr.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size, 1f, t, a);
+				wrsr.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size, 1f, cachedTint, cachedAlpha);
 			}
 
 			public void RenderDebugGeometry(WorldRenderer wr)
@@ -290,45 +317,36 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (cachedScreen3DBounds.HasValue)
 					return cachedScreen3DBounds.Value;
 
-				var pxOrigin = wr.ScreenPosition(model.Pos).AsVector3();
-				var draw = model.models.Where(v => v.IsVisible);
-				var scaleTransform = Util.ScaleMatrix(model.scale, model.scale, model.scale);
-				var cameraTransform = Util.MakeFloatMatrix(model.camera.AsMatrix());
-
-				var minX = float.MaxValue;
-				var minY = float.MaxValue;
-				var minZ = float.MaxValue;
-				var maxX = float.MinValue;
-				var maxY = float.MinValue;
-				var maxZ = float.MinValue;
-				var hasBounds = false;
-
-				foreach (var v in draw)
+				if (visibleModels == null || visibleModels.Length == 0)
 				{
-					hasBounds = true;
-					var bounds = v.Model.Bounds(v.FrameFunc());
-					var rotation = Util.MakeFloatMatrix(v.RotationFunc().AsMatrix());
-					var worldTransform = Util.MatrixMultiply(scaleTransform, rotation);
-
-					var pxPos = pxOrigin + wr.ScreenVectorComponents(v.OffsetFunc());
-					var screenTransform = Util.MatrixMultiply(cameraTransform, worldTransform);
-
-					for (var i = 0; i < 8; i++)
-					{
-						var vec = new float[] { bounds[CornerXIndex[i]], bounds[CornerYIndex[i]], bounds[CornerZIndex[i]], 1 };
-						var screen = Util.MatrixVectorMultiply(screenTransform, vec);
-						minX = Math.Min(minX, pxPos.X + screen[0]);
-						minY = Math.Min(minY, pxPos.Y + screen[1]);
-						minZ = Math.Min(minZ, pxPos.Z + screen[2]);
-						maxX = Math.Max(maxX, pxPos.X + screen[0]);
-						maxY = Math.Max(maxY, pxPos.Y + screen[1]);
-						maxZ = Math.Max(maxZ, pxPos.Z + screen[2]);
-					}
+					cachedScreen3DBounds = (Rectangle.Empty, Vector2.Zero);
+					return cachedScreen3DBounds.Value;
 				}
 
-				cachedScreen3DBounds = hasBounds
-					? (Rectangle.FromLTRB((int)minX, (int)minY, (int)maxX, (int)maxY), new Vector2(minZ, maxZ))
-					: (Rectangle.Empty, Vector2.Zero);
+				var pxOrigin = wr.ScreenPosition(model.Pos).AsVector3();
+				var scaleTransform = Matrix4x4.CreateScale(model.scale, model.scale, model.scale);
+				var cameraTransform = Util.MakeMatrix4x4(model.camera.AsMatrix());
+				var scaleCameraTransform = scaleTransform * cameraTransform;
+
+				var min = new Vector3(float.MaxValue);
+				var max = new Vector3(float.MinValue);
+
+				for (var m = 0; m < visibleModels.Length; m++)
+				{
+					var v = visibleModels[m];
+					var bounds = v.Model.Bounds(v.FrameFunc());
+					var rotation = Util.MakeMatrix4x4(v.RotationFunc().AsMatrix());
+
+					// Column-major: cameraTransform * (scaleTransform * rotation) == Row-major: rotation * scaleTransform * cameraTransform
+					var screenTransform = rotation * scaleCameraTransform;
+					var pxPos = pxOrigin + wr.ScreenVectorComponents(v.OffsetFunc());
+
+					Util.TransformAABB(screenTransform, bounds, out var bMin, out var bMax);
+					min = Vector3.Min(min, pxPos + bMin);
+					max = Vector3.Max(max, pxPos + bMax);
+				}
+
+				cachedScreen3DBounds = (Rectangle.FromLTRB((int)min.X, (int)min.Y, (int)max.X, (int)max.Y), new Vector2(min.Z, max.Z));
 				return cachedScreen3DBounds.Value;
 			}
 		}

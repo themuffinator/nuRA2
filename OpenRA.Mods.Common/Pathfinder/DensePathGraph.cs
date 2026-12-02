@@ -26,7 +26,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 		const int LaneBiasCost = 1;
 
 		protected readonly ICustomMovementLayer[] CustomMovementLayers;
-		readonly int customMovementLayersEnabledForLocomotor;
+		readonly ICustomMovementLayer[] enabledCustomMovementLayers;
+		readonly List<GraphConnection> connectionsBuffer;
 		readonly Locomotor locomotor;
 		readonly Actor actor;
 		readonly World world;
@@ -41,7 +42,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias, bool inReverse)
 		{
 			CustomMovementLayers = world.GetCustomMovementLayers();
-			customMovementLayersEnabledForLocomotor = CustomMovementLayers.Count(cml => cml != null && cml.EnabledForLocomotor(locomotor.Info));
+			enabledCustomMovementLayers = locomotor.EnabledCustomMovementLayers;
+			connectionsBuffer = new List<GraphConnection>(8 + enabledCustomMovementLayers.Length);
 			this.locomotor = locomotor;
 			this.world = world;
 			this.actor = actor;
@@ -120,7 +122,8 @@ namespace OpenRA.Mods.Common.Pathfinder
 				? DirectedNeighborsConservative
 				: DirectedNeighbors)[index];
 
-			var validNeighbors = new List<GraphConnection>(directions.Length + (layer == 0 ? customMovementLayersEnabledForLocomotor : 1));
+			var validNeighbors = connectionsBuffer;
+			validNeighbors.Clear();
 			for (var i = 0; i < directions.Length; i++)
 			{
 				var dir = directions[i];
@@ -136,23 +139,18 @@ namespace OpenRA.Mods.Common.Pathfinder
 
 			if (layer == 0)
 			{
-				if (customMovementLayersEnabledForLocomotor > 0)
+				for (var i = 0; i < enabledCustomMovementLayers.Length; i++)
 				{
-					foreach (var cml in CustomMovementLayers)
-					{
-						if (cml == null || !cml.EnabledForLocomotor(locomotor.Info))
-							continue;
+					var cml = enabledCustomMovementLayers[i];
+					var layerPosition = new CPos(position.X, position.Y, cml.Index);
+					if (!IsValidNeighbor(layerPosition))
+						continue;
 
-						var layerPosition = new CPos(position.X, position.Y, cml.Index);
-						if (!IsValidNeighbor(layerPosition))
-							continue;
-
-						var entryCost = cml.EntryMovementCost(locomotor.Info, layerPosition);
-						if (entryCost != PathGraph.MovementCostForUnreachableCell &&
-							CanEnterNode(position, layerPosition, targetPredicate) &&
-							this[layerPosition].Status != CellStatus.Closed)
-							validNeighbors.Add(new GraphConnection(layerPosition, entryCost));
-					}
+					var entryCost = cml.EntryMovementCost(locomotor.Info, layerPosition);
+					if (entryCost != PathGraph.MovementCostForUnreachableCell &&
+						CanEnterNode(position, layerPosition, targetPredicate) &&
+						this[layerPosition].Status != CellStatus.Closed)
+						validNeighbors.Add(new GraphConnection(layerPosition, entryCost));
 				}
 			}
 			else

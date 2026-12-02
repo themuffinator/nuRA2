@@ -10,10 +10,10 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
-using OpenRA.Primitives;
 using OpenRA.Support;
 
 namespace OpenRA
@@ -45,7 +45,24 @@ namespace OpenRA
 		static readonly Func<Type, ITraitContainer> CreateTraitContainer = t =>
 			(ITraitContainer)typeof(TraitContainer<>).MakeGenericType(t).GetConstructor(Type.EmptyTypes).Invoke(null);
 
+		static readonly ConcurrentDictionary<Type, Type[]> TraitTypesCache = new();
+
 		readonly Dictionary<Type, ITraitContainer> traits = [];
+		readonly Dictionary<ActorInfo, HashSet<ITraitContainer>> containersByActorInfo = [];
+		readonly Dictionary<uint, HashSet<ITraitContainer>> containersByActorId = [];
+
+		static Type[] GetTraitTypes(Type t)
+		{
+			return TraitTypesCache.GetOrAdd(t, static type =>
+			{
+				var interfaces = type.GetInterfaces();
+				var list = new List<Type>(interfaces.Length + 4);
+				list.AddRange(interfaces);
+				for (var bt = type; bt != null && bt != typeof(object); bt = bt.BaseType)
+					list.Add(bt);
+				return list.ToArray();
+			});
+		}
 
 		ITraitContainer InnerGet(Type t)
 		{
@@ -66,17 +83,17 @@ namespace OpenRA
 
 		public void AddTrait(Actor actor, object val)
 		{
-			var t = val.GetType();
+			var types = GetTraitTypes(val.GetType());
+			var actorContainers = actor.Info != null
+				? containersByActorInfo.GetOrAdd(actor.Info)
+				: containersByActorId.GetOrAdd(actor.ActorID);
 
-			foreach (var i in t.GetInterfaces())
-				InnerAdd(actor, i, val);
-			foreach (var tt in t.BaseTypes())
-				InnerAdd(actor, tt, val);
-		}
-
-		void InnerAdd(Actor actor, Type t, object val)
-		{
-			InnerGet(t).Add(actor, val);
+			foreach (var tt in types)
+			{
+				var container = InnerGet(tt);
+				container.Add(actor, val);
+				actorContainers.Add(container);
+			}
 		}
 
 		static void CheckDestroyed(Actor actor)
@@ -120,8 +137,17 @@ namespace OpenRA
 
 		public void RemoveActor(Actor a)
 		{
-			foreach (var t in traits)
-				t.Value.RemoveActor(a.ActorID);
+			if (a.Info != null)
+			{
+				if (containersByActorInfo.TryGetValue(a.Info, out var containers))
+					foreach (var container in containers)
+						container.RemoveActor(a.ActorID);
+			}
+			else if (containersByActorId.Remove(a.ActorID, out var containers))
+			{
+				foreach (var container in containers)
+					container.RemoveActor(a.ActorID);
+			}
 		}
 
 		public void ApplyToActorsWithTrait<T>(Action<Actor, T> action)
@@ -132,6 +158,16 @@ namespace OpenRA
 		public void ApplyToActorsWithTraitTimed<T>(Action<Actor, T> action, string text)
 		{
 			InnerGet<T>().ApplyToAllTimed(action, text);
+		}
+
+		public void ApplyToActorsWithTraitTimed<T, TState>(TState state, Action<Actor, T, TState> action, string text)
+		{
+			InnerGet<T>().ApplyToAllTimed(state, action, text);
+		}
+
+		public void HashSyncedActors(ref int n, ref int ret)
+		{
+			InnerGet<ISync>().HashSyncedActors(ref n, ref ret);
 		}
 
 		interface ITraitContainer
@@ -146,11 +182,25 @@ namespace OpenRA
 		{
 			readonly List<Actor> actors = [];
 			readonly List<T> traits = [];
+			readonly AllEnumerable allEnumerable;
+
+			public TraitContainer()
+			{
+				allEnumerable = new AllEnumerable(this);
+			}
 
 			public int Queries { get; private set; }
 
 			public void Add(Actor actor, object trait)
 			{
+				var count = actors.Count;
+				if (count == 0 || actors[count - 1].ActorID <= actor.ActorID)
+				{
+					actors.Add(actor);
+					traits.Add((T)trait);
+					return;
+				}
+
 				var actorsSpan = CollectionsMarshal.AsSpan(actors);
 				var insertIndex = actorsSpan.BinarySearchMany(actor.ActorID + 1);
 				actors.Insert(insertIndex, actor);
@@ -222,7 +272,7 @@ namespace OpenRA
 			{
 				// PERF: Custom enumerator for efficiency - using `yield` is slower.
 				++Queries;
-				return new AllEnumerable(this);
+				return allEnumerable;
 			}
 
 			public IEnumerable<Actor> Actors()
@@ -256,7 +306,7 @@ namespace OpenRA
 				}
 			}
 
-			readonly struct AllEnumerable : IEnumerable<TraitPair<T>>
+			sealed class AllEnumerable : IEnumerable<TraitPair<T>>
 			{
 				readonly TraitContainer<T> container;
 				public AllEnumerable(TraitContainer<T> container) { this.container = container; }
@@ -322,6 +372,41 @@ namespace OpenRA
 					action(actor, trait);
 
 					start = PerfTickLogger.LogLongTick(start, text, trait);
+				}
+			}
+
+			public void ApplyToAllTimed<TState>(TState state, Action<Actor, T, TState> action, string text)
+			{
+				var start = PerfTickLogger.GetTimestamp();
+				var actorsSpan = CollectionsMarshal.AsSpan(actors);
+				var traitsSpan = CollectionsMarshal.AsSpan(traits);
+
+				for (var i = 0; i < actorsSpan.Length; i++)
+				{
+					var actor = actorsSpan[i];
+					var trait = traitsSpan[i];
+					action(actor, trait, state);
+
+					start = PerfTickLogger.LogLongTick(start, text, trait);
+				}
+			}
+
+			public void HashSyncedActors(ref int n, ref int ret)
+			{
+				++Queries;
+				Actor last = null;
+				var actorsSpan = CollectionsMarshal.AsSpan(actors);
+				for (var i = 0; i < actorsSpan.Length; i++)
+				{
+					var actor = actorsSpan[i];
+					if (actor == last)
+						continue;
+
+					last = actor;
+					var syncHashes = actor.SyncHashes;
+					var idFactor = (int)(1 + actor.ActorID);
+					for (var j = 0; j < syncHashes.Length; j++)
+						ret += n++ * idFactor * syncHashes[j].Hash();
 				}
 			}
 		}

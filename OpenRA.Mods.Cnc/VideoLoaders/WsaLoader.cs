@@ -34,37 +34,44 @@ namespace OpenRA.Mods.Cnc.VideoLoaders
 		static bool IsWsa(Stream s)
 		{
 			var start = s.Position;
-
-			var frames = s.ReadUInt16();
-			if (frames <= 1) // TODO: find a better way to differentiate .shp icons
-				return false;
-
-			s.ReadUInt16(); // x
-			s.ReadUInt16(); // y
-			var width = s.ReadUInt16();
-			var height = s.ReadUInt16();
-
-			if (width <= 0 || height <= 0)
-				return false;
-
-			s.ReadUInt16(); // delta (+37)
-
-			var flags = s.ReadUInt16();
-
-			var offsets = new uint[frames + 2];
-			for (var i = 0; i < offsets.Length; i++)
-				offsets[i] = s.ReadUInt32();
-
-			if (flags == 1)
+			try
 			{
-				s.ReadBytes(768); // palette
-				for (var i = 0; i < offsets.Length; i++)
-					offsets[i] += 768;
+				if (s.Length - start < 14)
+					return false;
+
+				var frames = s.ReadUInt16();
+				if (frames <= 1) // TODO: find a better way to differentiate .shp icons
+					return false;
+
+				s.ReadUInt16(); // x
+				s.ReadUInt16(); // y
+				var width = s.ReadUInt16();
+				var height = s.ReadUInt16();
+
+				if (width <= 0 || height <= 0)
+					return false;
+
+				s.ReadUInt16(); // delta (+37)
+
+				var flags = s.ReadUInt16();
+
+				var tableBytes = (frames + 2L) * 4L + (flags == 1 ? 768L : 0L);
+				if (s.Length - s.Position < tableBytes)
+					return false;
+
+				uint lastOffset = 0;
+				for (var i = 0; i < frames + 2; i++)
+					lastOffset = s.ReadUInt32();
+
+				if (flags == 1)
+					lastOffset += 768;
+
+				return s.Length == lastOffset;
 			}
-
-			s.Position = start;
-
-			return s.Length == offsets[^1];
+			finally
+			{
+				s.Position = start;
+			}
 		}
 	}
 }

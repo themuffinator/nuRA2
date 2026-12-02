@@ -67,33 +67,37 @@ namespace OpenRA.Mods.RA2.Traits
 
 		IEnumerable<IRenderable> IRenderAboveShroudWhenSelected.RenderAboveShroud(Actor self, WorldRenderer wr)
 		{
-			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
-
 			if (mindController != null)
-			{
-				foreach (var s in mindController.Slaves)
-				{
-					if (s.IsDead || s.Disposed || !s.IsInWorld || wr.World.FogObscures(s))
-						continue;
-
-					yield return new ArcRenderable(
-						self.CenterPosition + info.Offset,
-						s.CenterPosition + info.Offset,
-						info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
-				}
-
-				yield break;
-			}
+				return mindController.SlaveCount == 0 ? [] : RenderControllerArcs(self, wr);
 
 			if (mindControllable == null || mindControllable.Master == null || mindControllable.Master.IsDead
 				|| mindControllable.Master.Disposed || !mindControllable.Master.IsInWorld
 				|| wr.World.FogObscures(mindControllable.Master))
-				yield break;
+				return [];
 
-			yield return new ArcRenderable(
-				mindControllable.Master.CenterPosition + info.Offset,
-				self.CenterPosition + info.Offset,
-				info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
+			return
+			[
+				new ArcRenderable(
+					mindControllable.Master.CenterPosition + info.Offset,
+					self.CenterPosition + info.Offset,
+					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments)
+			];
+		}
+
+		IEnumerable<IRenderable> RenderControllerArcs(Actor self, WorldRenderer wr)
+		{
+			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
+			foreach (var s in mindController.Slaves)
+			{
+				if (s.IsDead || s.Disposed || !s.IsInWorld || wr.World.FogObscures(s))
+					continue;
+
+				yield return new ArcRenderable(
+					self.CenterPosition + info.Offset,
+					s.CenterPosition + info.Offset,
+					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+			}
 		}
 
 		bool IRenderAboveShroudWhenSelected.SpatiallyPartitionable => false;

@@ -11,12 +11,12 @@
 
 using System;
 using System.Collections.Immutable;
-using System.Linq;
 
 namespace OpenRA.Primitives
 {
 	public readonly struct Polygon
 	{
+		static readonly ImmutableArray<int2> EmptyVertices = [int2.Zero, int2.Zero, int2.Zero, int2.Zero];
 		public static readonly Polygon Empty = new(Rectangle.Empty);
 
 		public readonly Rectangle BoundingRect;
@@ -32,7 +32,7 @@ namespace OpenRA.Primitives
 
 		public Polygon(ImmutableArray<int2> vertices)
 		{
-			if (vertices != null && vertices.Length > 0)
+			if (!vertices.IsDefaultOrEmpty)
 			{
 				Vertices = vertices;
 				var left = int.MaxValue;
@@ -54,7 +54,7 @@ namespace OpenRA.Primitives
 			{
 				isRectangle = true;
 				BoundingRect = Rectangle.Empty;
-				Vertices = Exts.MakeArray(4, _ => int2.Zero).ToImmutableArray();
+				Vertices = EmptyVertices;
 			}
 		}
 
@@ -88,17 +88,18 @@ namespace OpenRA.Primitives
 				return true;
 
 			// Easy case 4: Polygon vertex is inside rect
-			if (Vertices.Any(rect.Contains))
-				return true;
+			for (var i = 0; i < Vertices.Length; i++)
+				if (rect.Contains(Vertices[i]))
+					return true;
 
 			// Hard case: check intersection of every line segment pair
-			var rectVertices = new[]
-			{
+			Span<int2> rectVertices =
+			[
 				rect.TopLeft,
 				rect.BottomLeft,
 				rect.BottomRight,
 				rect.TopRight
-			};
+			];
 
 			for (var i = 0; i < Vertices.Length; i++)
 				for (var j = 0; j < 4; j++)

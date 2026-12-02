@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.IO;
 using System.Numerics;
 using OpenRA.Graphics;
@@ -45,9 +46,9 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 			public byte[] DepthData { get; set; }
 			public bool DisableExportPadding => false;
 
-			public TmpTSFrame(Stream s, Size size, int u, int v)
+			public TmpTSFrame(Stream s, bool hasData, Size size, int u, int v, ref byte[] scratch)
 			{
-				if (s.Position != 0)
+				if (hasData)
 				{
 					Size = size;
 
@@ -64,6 +65,9 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 					var bounds = new Rectangle(0, 0, size.Width, size.Height);
 					if ((flags & 0x01) != 0)
 					{
+						if (extraWidth < 0 || extraHeight < 0)
+							throw new InvalidDataException($"Invalid TMP TS extra bounds ({extraWidth}x{extraHeight}).");
+
 						var extraBounds = new Rectangle(extraX, extraY, extraWidth, extraHeight);
 						bounds = Rectangle.Union(bounds, extraBounds);
 
@@ -74,34 +78,43 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 					// Skip unnecessary header data
 					s.Position += 12;
 
-					Data = new byte[bounds.Width * bounds.Height];
-					DepthData = new byte[bounds.Width * bounds.Height];
+					var pixelCount = checked(bounds.Width * bounds.Height);
+					Data = new byte[pixelCount];
+					DepthData = new byte[pixelCount];
 
 					UnpackTileData(s, Data, size, bounds);
 					UnpackTileData(s, DepthData, size, bounds);
 
-					if ((flags & 0x01) == 0)
+					if ((flags & 0x01) == 0 || extraWidth == 0 || extraHeight == 0)
 						return;
 
-					// Load extra data (cliff faces, etc)
+					var extraCount = checked(extraWidth * extraHeight);
+					if (scratch.Length < extraCount)
+						scratch = new byte[extraCount];
+
+					// Load extra data (cliff faces, etc) in bulk
+					s.ReadBytes(scratch, 0, extraCount);
+					var srcIdx = 0;
 					for (var j = 0; j < extraHeight; j++)
 					{
 						var start = (j + extraY - bounds.Y) * bounds.Width + extraX - bounds.X;
 						for (var i = 0; i < extraWidth; i++)
 						{
-							var extra = s.ReadUInt8();
+							var extra = scratch[srcIdx++];
 							if (extra != 0)
 								Data[start + i] = extra;
 						}
 					}
 
-					// Extra data depth
+					// Extra data depth in bulk
+					s.ReadBytes(scratch, 0, extraCount);
+					srcIdx = 0;
 					for (var j = 0; j < extraHeight; j++)
 					{
 						var start = (j + extraY - bounds.Y) * bounds.Width + extraX - bounds.X;
 						for (var i = 0; i < extraWidth; i++)
 						{
-							var extra = s.ReadUInt8();
+							var extra = scratch[srcIdx++];
 
 							// XCC source indicates that there are only 32 valid values
 							if (extra < 32)
@@ -110,7 +123,10 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 					}
 				}
 				else
+				{
 					Data = [];
+					DepthData = [];
+				}
 			}
 		}
 
@@ -129,37 +145,39 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 		static bool IsTmpTS(Stream s)
 		{
 			var start = s.Position;
-			if (s.Length - start < 20)
-				return false;
+			try
+			{
+				if (s.Length - start < 20)
+					return false;
 
-			var templateWidth = s.ReadUInt32();
-			var templateHeight = s.ReadUInt32();
-			var sx = s.ReadUInt32();
-			var sy = s.ReadUInt32();
+				var templateWidth = s.ReadUInt32();
+				var templateHeight = s.ReadUInt32();
+				var sx = s.ReadUInt32();
+				var sy = s.ReadUInt32();
+				if (sx == 0 || sy == 0 || sx > 4096 || sy > 4096)
+					return false;
 
-			var tileCount = (long)templateWidth * templateHeight;
-			if (tileCount <= 0 || tileCount > 1024 || start + 16 + tileCount * 4 > s.Length)
+				var tileCount = (long)templateWidth * templateHeight;
+				if (tileCount <= 0 || tileCount > 1024 || start + 16 + tileCount * 4 > s.Length)
+					return false;
+
+				// Find the first non-empty frame
+				uint offset = 0;
+				for (var i = 0; i < tileCount && offset == 0; i++)
+					offset = s.ReadUInt32();
+
+				if (offset == 0 || start + offset > s.Length - 52)
+					return false;
+
+				s.Position = start + offset + 12;
+				var test = s.ReadUInt32();
+
+				return test == sx * sy / 2 + 52;
+			}
+			finally
 			{
 				s.Position = start;
-				return false;
 			}
-
-			// Find the first non-empty frame
-			uint offset = 0;
-			for (var i = 0; i < tileCount && offset == 0; i++)
-				offset = s.ReadUInt32();
-
-			if (offset == 0 || offset > s.Length - 52)
-			{
-				s.Position = start;
-				return false;
-			}
-
-			s.Position = offset + 12;
-			var test = s.ReadUInt32();
-
-			s.Position = start;
-			return test == sx * sy / 2 + 52;
 		}
 
 		static ISpriteFrame[] ParseFrames(Stream s)
@@ -177,15 +195,24 @@ namespace OpenRA.Mods.Cnc.SpriteLoaders
 			// Depth information are stored as a second set of frames (like split shadows)
 			var stride = offsets.Length;
 			var tiles = new ISpriteFrame[stride * 2];
+			var scratch = Array.Empty<byte>();
 
 			for (var j = 0; j < templateHeight; j++)
 			{
 				for (var i = 0; i < templateWidth; i++)
 				{
 					var k = j * templateWidth + i;
-					s.Position = offsets[k];
+					var hasData = offsets[k] != 0;
+					if (hasData)
+					{
+						var tilePos = start + offsets[k];
+						if (tilePos > s.Length - 52)
+							throw new InvalidDataException($"Invalid TMP TS tile offset {offsets[k]}.");
 
-					var frame = new TmpTSFrame(s, size, i, j);
+						s.Position = tilePos;
+					}
+
+					var frame = new TmpTSFrame(s, hasData, size, i, j, ref scratch);
 					tiles[k] = frame;
 					tiles[k + stride] = new TmpTSDepthFrame(frame);
 				}

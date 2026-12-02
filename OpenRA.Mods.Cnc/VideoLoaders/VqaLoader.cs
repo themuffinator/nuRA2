@@ -34,28 +34,24 @@ namespace OpenRA.Mods.Cnc.VideoLoaders
 		static bool IsWestwoodVqa(Stream s)
 		{
 			var start = s.Position;
+			try
+			{
+				if (s.Length - start < 12)
+					return false;
 
-			if (s.ReadASCII(4) != "FORM")
+				if (s.ReadASCII(4) != "FORM")
+					return false;
+
+				var length = s.ReadUInt32();
+				if (length == 0)
+					return false;
+
+				return s.ReadASCII(4) == "WVQA";
+			}
+			finally
 			{
 				s.Position = start;
-				return false;
 			}
-
-			var length = s.ReadUInt32();
-			if (length == 0)
-			{
-				s.Position = start;
-				return false;
-			}
-
-			if (s.ReadASCII(4) != "WVQA")
-			{
-				s.Position = start;
-				return false;
-			}
-
-			s.Position = start;
-			return true;
 		}
 	}
 }

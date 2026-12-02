@@ -151,11 +151,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead)
+				if (self.IsDead || self.Disposed)
 					return;
 
-				Info.DemolishWeaponInfo?.Impact(Target.FromPos(self.CenterPosition), saboteur);
-				self.Kill(saboteur, damageTypes);
+				var source = saboteur != null && !saboteur.Disposed ? saboteur : self;
+				Info.DemolishWeaponInfo?.Impact(Target.FromPos(self.CenterPosition), source);
+				self.Kill(source, damageTypes);
 			});
 		}
 

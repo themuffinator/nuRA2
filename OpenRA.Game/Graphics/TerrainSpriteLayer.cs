@@ -39,12 +39,14 @@ namespace OpenRA.Graphics
 		readonly bool restrictToBounds;
 
 		readonly WorldRenderer worldRenderer;
+		readonly World world;
 		readonly Map map;
 
 		readonly PaletteReference[] palettes;
 
 		public TerrainSpriteLayer(World world, WorldRenderer wr, Sprite emptySprite, BlendMode blendMode, bool restrictToBounds)
 		{
+			this.world = world;
 			worldRenderer = wr;
 			this.restrictToBounds = restrictToBounds;
 			this.emptySprite = emptySprite;
@@ -68,7 +70,7 @@ namespace OpenRA.Graphics
 
 			if (wr.TerrainLighting != null)
 			{
-				ignoreTint = new bool[vertexRowStride * map.MapSize.Height];
+				ignoreTint = new bool[map.MapSize.Width * map.MapSize.Height];
 				wr.TerrainLighting.CellChanged += UpdateTint;
 			}
 		}
@@ -111,8 +113,9 @@ namespace OpenRA.Graphics
 
 		void UpdateTint(MPos uv)
 		{
-			var offset = vertexRowStride * uv.V + 4 * uv.U;
-			if (ignoreTint[offset])
+			var cellIndex = uv.V * map.MapSize.Width + uv.U;
+			var offset = 4 * cellIndex;
+			if (ignoreTint[cellIndex])
 			{
 				for (var i = 0; i < 4; i++)
 				{
@@ -129,21 +132,21 @@ namespace OpenRA.Graphics
 			var tl = worldRenderer.TerrainLighting;
 			var pos = map.CenterOfCell(uv.ToCPos(map));
 			var step = map.Grid.TileScale / 2;
-			var weights = new[]
-			{
-				tl.TintAt(pos + new WVec(-step, -step, 0)),
-				tl.TintAt(pos + new WVec(step, -step, 0)),
-				tl.TintAt(pos + new WVec(step, step, 0)),
-				tl.TintAt(pos + new WVec(-step, step, 0))
-			};
+			var w0 = tl.TintAt(pos + new WVec(-step, -step, 0));
+			var w1 = tl.TintAt(pos + new WVec(step, -step, 0));
+			var w2 = tl.TintAt(pos + new WVec(step, step, 0));
+			var w3 = tl.TintAt(pos + new WVec(-step, step, 0));
 
 			// Apply tint directly to the underlying vertices
 			// This saves us from having to re-query the sprite information, which has not changed
-			for (var i = 0; i < 4; i++)
-			{
-				var v = vertices[offset + i];
-				vertices[offset + i] = new Vertex(v.X, v.Y, v.Z, v.S, v.T, v.U, v.V, v.C, v.A * weights[i], v.A);
-			}
+			var v0 = vertices[offset];
+			vertices[offset] = new Vertex(v0.X, v0.Y, v0.Z, v0.S, v0.T, v0.U, v0.V, v0.C, v0.A * w0, v0.A);
+			var v1 = vertices[offset + 1];
+			vertices[offset + 1] = new Vertex(v1.X, v1.Y, v1.Z, v1.S, v1.T, v1.U, v1.V, v1.C, v1.A * w1, v1.A);
+			var v2 = vertices[offset + 2];
+			vertices[offset + 2] = new Vertex(v2.X, v2.Y, v2.Z, v2.S, v2.T, v2.U, v2.V, v2.C, v2.A * w2, v2.A);
+			var v3 = vertices[offset + 3];
+			vertices[offset + 3] = new Vertex(v3.X, v3.Y, v3.Z, v3.S, v3.T, v3.U, v3.V, v3.C, v3.A * w3, v3.A);
 
 			dirtyRows.Add(uv.V);
 		}
@@ -194,13 +197,14 @@ namespace OpenRA.Graphics
 			if (!map.Tiles.Contains(uv))
 				return;
 
-			var offset = vertexRowStride * uv.V + 4 * uv.U;
+			var cellIndex = uv.V * map.MapSize.Width + uv.U;
+			var offset = 4 * cellIndex;
 			Util.FastCreateQuad(vertices, pos, sprite, samplers, palette?.TextureIndex ?? 0, offset, scale * sprite.Size, alpha * Vector3.One, alpha);
-			palettes[uv.V * map.MapSize.Width + uv.U] = palette;
+			palettes[cellIndex] = palette;
 
 			if (worldRenderer.TerrainLighting != null)
 			{
-				this.ignoreTint[offset] = ignoreTint;
+				this.ignoreTint[cellIndex] = ignoreTint;
 				UpdateTint(uv);
 			}
 
@@ -214,17 +218,30 @@ namespace OpenRA.Graphics
 			// Only draw the rows that are visible.
 			var firstRow = cells.CandidateMapCoords.TopLeft.V.Clamp(0, map.MapSize.Height);
 			var lastRow = (cells.CandidateMapCoords.BottomRight.V + 1).Clamp(firstRow, map.MapSize.Height);
+			if (firstRow >= lastRow)
+				return;
 
 			Game.Renderer.Flush();
 
-			// Flush any visible changes to the GPU
-			for (var row = firstRow; row <= lastRow; row++)
+			// Flush any visible changes to the GPU, coalescing contiguous dirty rows into a single upload.
+			if (dirtyRows.Count > 0)
 			{
-				if (!dirtyRows.Remove(row))
-					continue;
+				var row = firstRow;
+				while (row < lastRow)
+				{
+					if (!dirtyRows.Remove(row))
+					{
+						row++;
+						continue;
+					}
 
-				var rowOffset = vertexRowStride * row;
-				vertexBuffer.SetData(vertices, rowOffset, rowOffset, vertexRowStride);
+					var runStart = row++;
+					while (row < lastRow && dirtyRows.Remove(row))
+						row++;
+
+					var rowOffset = vertexRowStride * runStart;
+					vertexBuffer.SetData(vertices, rowOffset, rowOffset, vertexRowStride * (row - runStart));
+				}
 			}
 
 			Game.Renderer.WorldSpriteRenderer.DrawVertexBuffer(
@@ -243,10 +260,13 @@ namespace OpenRA.Graphics
 			vertexBuffer.Dispose();
 
 			lock (IndexBuffersLock)
-				indexBufferWrapper.Dispose();
+			{
+				if (indexBufferWrapper.Release())
+					IndexBuffers.Remove(world);
+			}
 		}
 
-		sealed class IndexBufferRc : IDisposable
+		sealed class IndexBufferRc
 		{
 			public IIndexBuffer Buffer;
 			int count;
@@ -259,11 +279,16 @@ namespace OpenRA.Graphics
 
 			public void AddRef() { count++; }
 
-			public void Dispose()
+			public bool Release()
 			{
 				count--;
 				if (count == 0)
+				{
 					Buffer.Dispose();
+					return true;
+				}
+
+				return false;
 			}
 		}
 	}

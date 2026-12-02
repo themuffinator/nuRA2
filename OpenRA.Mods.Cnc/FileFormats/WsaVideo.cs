@@ -58,9 +58,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			for (var i = 0; i < frameOffsets.Length; i++)
 				frameOffsets[i] = stream.ReadUInt32();
 
+			paletteBytes = new byte[1024];
 			if (flags == 1)
 			{
-				paletteBytes = new byte[1024];
 				for (var i = 0; i < paletteBytes.Length;)
 				{
 					var r = (byte)(stream.ReadUInt8() << 2);
@@ -116,9 +116,14 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			if (CurrentFrameIndex >= FrameCount)
 				return;
 
-			stream.Seek(frameOffsets[CurrentFrameIndex], SeekOrigin.Begin);
+			var startOffset = frameOffsets[CurrentFrameIndex];
+			var endOffset = frameOffsets[CurrentFrameIndex + 1];
+			if (endOffset < startOffset || endOffset > stream.Length)
+				throw new InvalidDataException($"Invalid WSA frame {CurrentFrameIndex} offset range ({startOffset}..{endOffset}).");
 
-			var dataLength = frameOffsets[CurrentFrameIndex + 1] - frameOffsets[CurrentFrameIndex];
+			stream.Seek(startOffset, SeekOrigin.Begin);
+
+			var dataLength = endOffset - startOffset;
 
 			var rawData = stream.ReadBytes((int)dataLength);
 			var intermediateData = new byte[Width * Height];

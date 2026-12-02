@@ -93,6 +93,9 @@ namespace OpenRA
 
 			public bool MoveNext()
 			{
+				if (r.TopLeft.U > r.BottomRight.U || r.TopLeft.V > r.BottomRight.V)
+					return false;
+
 				u++;
 
 				// Check for column overflow

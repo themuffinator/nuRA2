@@ -77,11 +77,11 @@ namespace OpenRA.Mods.Common.Traits
 				return ret;
 
 			// Add all actors that provide prerequisites
-			var prerequisites = player.World.ActorsWithTrait<ITechTreePrerequisite>()
-				.Where(a => a.Actor.Owner == player && a.Actor.IsInWorld && !a.Actor.IsDead);
-
-			foreach (var b in prerequisites)
+			foreach (var b in player.World.ActorsWithTrait<ITechTreePrerequisite>())
 			{
+				if (b.Actor.Owner != player || !b.Actor.IsInWorld || b.Actor.IsDead)
+					continue;
+
 				foreach (var p in b.Trait.ProvidesPrerequisites)
 				{
 					// Ignore bogus prerequisites
@@ -93,21 +93,30 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			// Add buildables that have a build limit set and are not already in the list
-			var buildables = player.World.ActorsWithTrait<Buildable>()
-				.Where(a =>
-					a.Actor.Owner == player &&
-					a.Actor.IsInWorld &&
-					!a.Actor.IsDead &&
-					!ret.ContainsKey(a.Actor.Info.Name) &&
-					a.Actor.Info.TraitInfo<BuildableInfo>().BuildLimit > 0);
-
-			foreach (var buildable in buildables)
+			// Add buildables that have a build limit set and are not already provided by ITechTreePrerequisite.
+			// Track separately first so multiple instances of the same BuildLimit > 1 actor are all counted.
+			Dictionary<string, int> buildableCounts = null;
+			foreach (var buildable in player.World.ActorsWithTrait<Buildable>())
 			{
-				var name = buildable.Actor.Info.Name;
-				ret.TryGetValue(name, out var count);
-				ret[name] = count + 1;
+				var actor = buildable.Actor;
+				if (actor.Owner != player || !actor.IsInWorld || actor.IsDead)
+					continue;
+
+				var name = actor.Info.Name;
+				if (ret.ContainsKey(name))
+					continue;
+
+				if (actor.Info.TraitInfo<BuildableInfo>().BuildLimit <= 0)
+					continue;
+
+				buildableCounts ??= [];
+				buildableCounts.TryGetValue(name, out var count);
+				buildableCounts[name] = count + 1;
 			}
+
+			if (buildableCounts != null)
+				foreach (var kv in buildableCounts)
+					ret[kv.Key] = kv.Value;
 
 			return ret;
 		}
@@ -116,11 +125,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		sealed class Watcher
 		{
+			readonly record struct ParsedPrerequisite(string Name, bool Negated, bool Hidden);
+
 			public readonly string Key;
 			public ITechTreeElement RegisteredBy { get; }
 
-			// Strings may be either actor type, or "alternate name" key
-			readonly ImmutableArray<string> prerequisites;
+			// Pre-parsed prerequisites to avoid repeated string allocations on every tech tree update.
+			readonly ParsedPrerequisite[] prerequisites;
 			bool hasPrerequisites;
 			readonly int limit;
 			bool hidden;
@@ -129,7 +140,17 @@ namespace OpenRA.Mods.Common.Traits
 			public Watcher(string key, ImmutableArray<string> prerequisites, int limit, ITechTreeElement watcher)
 			{
 				Key = key;
-				this.prerequisites = prerequisites;
+				this.prerequisites = new ParsedPrerequisite[prerequisites.Length];
+				for (var i = 0; i < prerequisites.Length; i++)
+				{
+					var prereq = prerequisites[i];
+					var isHidden = prereq.StartsWith('~');
+					var withoutTilde = prereq.Replace("~", "");
+					var isNegated = withoutTilde.StartsWith('!');
+					var name = withoutTilde.Replace("!", "");
+					this.prerequisites[i] = new ParsedPrerequisite(name, isNegated, isHidden);
+				}
+
 				RegisteredBy = watcher;
 				hasPrerequisites = false;
 				this.limit = limit;
@@ -138,11 +159,10 @@ namespace OpenRA.Mods.Common.Traits
 
 			bool HasPrerequisites(Dictionary<string, int> ownedPrerequisites)
 			{
-				// PERF: Avoid LINQ.
-				foreach (var prereq in prerequisites)
+				for (var i = 0; i < prerequisites.Length; i++)
 				{
-					var withoutTilde = prereq.Replace("~", "");
-					if (withoutTilde.StartsWith('!') ^ !ownedPrerequisites.ContainsKey(withoutTilde.Replace("!", "")))
+					var prereq = prerequisites[i];
+					if (prereq.Negated ^ !ownedPrerequisites.ContainsKey(prereq.Name))
 						return false;
 				}
 
@@ -151,13 +171,13 @@ namespace OpenRA.Mods.Common.Traits
 
 			bool IsHidden(Dictionary<string, int> ownedPrerequisites)
 			{
-				// PERF: Avoid LINQ.
-				foreach (var prereq in prerequisites)
+				for (var i = 0; i < prerequisites.Length; i++)
 				{
-					if (!prereq.StartsWith('~'))
+					var prereq = prerequisites[i];
+					if (!prereq.Hidden)
 						continue;
-					var withoutTilde = prereq.Replace("~", "");
-					if (withoutTilde.StartsWith('!') ^ !ownedPrerequisites.ContainsKey(withoutTilde.Replace("!", "")))
+
+					if (prereq.Negated ^ !ownedPrerequisites.ContainsKey(prereq.Name))
 						return true;
 				}
 

@@ -154,31 +154,39 @@ namespace OpenRA.Mods.RA2.Traits
 			if (darkRatio <= 0f && flashRatio <= 0f)
 				return;
 
+			var opaqueDarkTarget = Color.FromArgb(255, Info.Color.R, Info.Color.G, Info.Color.B);
+			var opaqueFlashTarget = Color.FromArgb(255, Info.FlashColor.R, Info.FlashColor.G, Info.FlashColor.B);
+
 			foreach (var palette in palettes)
 			{
 				if (excludedPalettes.Contains(palette.Key))
 					continue;
 
+				var mutable = palette.Value;
 				for (var x = 0; x < Palette.Size; x++)
 				{
-					var orig = palette.Value.GetColor(x);
+					var orig = mutable.GetColor(x);
 					if (orig.A == 0)
 						continue;
 
 					var adjusted = orig;
 					if (darkRatio > 0f)
 					{
-						var tintTarget = Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.Color.R, Info.Color.G, Info.Color.B));
+						var tintTarget = orig.A == 255
+							? opaqueDarkTarget
+							: Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.Color.R, Info.Color.G, Info.Color.B));
 						adjusted = Util.PremultipliedColorLerp(darkRatio, adjusted, tintTarget);
 					}
 
 					if (flashRatio > 0f)
 					{
-						var flashTarget = Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.FlashColor.R, Info.FlashColor.G, Info.FlashColor.B));
+						var flashTarget = orig.A == 255
+							? opaqueFlashTarget
+							: Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.FlashColor.R, Info.FlashColor.G, Info.FlashColor.B));
 						adjusted = Util.PremultipliedColorLerp(flashRatio, adjusted, flashTarget);
 					}
 
-					palette.Value.SetColor(x, adjusted);
+					mutable.SetColor(x, adjusted);
 				}
 			}
 		}

@@ -43,7 +43,8 @@ namespace OpenRA.FileSystem
 
 				using (var z = pkg.GetInputStream(entry))
 				{
-					var ms = new MemoryStream((int)entry.Size);
+					var capacity = entry.Size >= 0 && entry.Size <= int.MaxValue ? (int)entry.Size : 0;
+					var ms = new MemoryStream(capacity);
 					z.CopyTo(ms);
 					ms.Seek(0, SeekOrigin.Begin);
 					return ms;
@@ -184,11 +185,12 @@ namespace OpenRA.FileSystem
 			{
 				get
 				{
+					var prefix = Name + '/';
 					foreach (var entry in Parent.Contents)
 					{
-						if (entry.StartsWith(Name, StringComparison.Ordinal) && entry != Name)
+						if (entry.StartsWith(prefix, StringComparison.Ordinal))
 						{
-							var filename = entry[(Name.Length + 1)..];
+							var filename = entry[prefix.Length..];
 							var dirLevels = filename.Split('/').Count(c => !string.IsNullOrEmpty(c));
 							if (dirLevels == 1)
 								yield return filename;
@@ -226,6 +228,12 @@ namespace OpenRA.FileSystem
 
 		public bool TryParsePackage(Stream s, string filename, FileSystem context, out IReadOnlyPackage package)
 		{
+			if (s.Length - s.Position < 4)
+			{
+				package = null;
+				return false;
+			}
+
 			var readSignature = s.ReadUInt32();
 			s.Position -= 4;
 
@@ -241,9 +249,15 @@ namespace OpenRA.FileSystem
 
 		public static bool TryParseReadWritePackage(string filename, out IReadWritePackage package)
 		{
+			if (!File.Exists(filename))
+			{
+				package = null;
+				return false;
+			}
+
 			using (var s = File.OpenRead(filename))
 			{
-				if (s.ReadUInt32() != ZipSignature)
+				if (s.Length < 4 || s.ReadUInt32() != ZipSignature)
 				{
 					package = null;
 					return false;

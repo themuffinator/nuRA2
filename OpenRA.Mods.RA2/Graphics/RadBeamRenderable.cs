@@ -51,17 +51,22 @@ namespace OpenRA.Mods.RA2.Graphics
 
 		public void Render(WorldRenderer wr)
 		{
-			if (sourceToTarget == WVec.Zero)
+			var totalLength = sourceToTarget.Length;
+			if (totalLength <= 0 || wavelength.Length <= 0 || quantizationCount <= 0)
 				return;
 
 			// WAngle.Sin(x) = 1024 * Math.Sin(2pi/1024 * x)
 
 			// forward step, pointing from src to target.
-			// QuantizationCont * forwardStep == One cycle of beam in src2target direction.
-			var forwardStep = wavelength.Length * sourceToTarget / (quantizationCount * sourceToTarget.Length);
+			// QuantizationCount * forwardStep == One cycle of beam in src2target direction.
+			var denom = (long)quantizationCount * totalLength;
+			var forwardStep = new WVec(
+				(int)((long)wavelength.Length * sourceToTarget.X / denom),
+				(int)((long)wavelength.Length * sourceToTarget.Y / denom),
+				(int)((long)wavelength.Length * sourceToTarget.Z / denom));
 
-			var cycleCount = sourceToTarget.Length / wavelength.Length;
-			if (sourceToTarget.Length % wavelength.Length != 0)
+			var cycleCount = totalLength / wavelength.Length;
+			if (totalLength % wavelength.Length != 0)
 				cycleCount++; // I'm emulating Math.Ceil
 
 			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
@@ -72,11 +77,13 @@ namespace OpenRA.Mods.RA2.Graphics
 			// last point the rad beam "reached"
 			var pos = Pos; // where we are
 			var last = wr.Screen3DPosition(pos); // we start from the shooter
-			for (var i = 0; i < cycleCount * quantizationCount; i++)
+			var steps = cycleCount * quantizationCount;
+			var renderer = Game.Renderer.WorldRgbaColorRenderer;
+			for (var i = 0; i < steps; i++)
 			{
 				var y = new WVec(0, 0, amplitude.Length * angle.Sin() / 1024);
 				var end = wr.Screen3DPosition(pos + y);
-				Game.Renderer.WorldRgbaColorRenderer.DrawLine(last, end, screenWidth, color);
+				renderer.DrawLine(last, end, screenWidth, color);
 
 				pos += forwardStep; // keep moving along x axis
 				last = end;

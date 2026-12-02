@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Linq;
 using Eluant;
 using Eluant.ObjectBinding;
 using OpenRA.Scripting;
@@ -55,8 +54,11 @@ namespace OpenRA
 		// N samples approximates a true Gaussian
 		public static WDist FromPDF(MersenneTwister r, int samples)
 		{
-			return new WDist(Exts.MakeArray(samples, _ => r.Next(-1024, 1024))
-				.Sum() / samples);
+			var sum = 0;
+			for (var i = 0; i < samples; i++)
+				sum += r.Next(-1024, 1024);
+
+			return new WDist(sum / samples);
 		}
 
 		public static bool TryParse(ReadOnlySpan<char> s, out WDist result)

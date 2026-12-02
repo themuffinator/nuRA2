@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Numerics;
 
 namespace OpenRA.Mods.Cnc
 {
@@ -245,71 +246,136 @@ namespace OpenRA.Mods.Cnc
 				m[8] * m[2] * m[5];
 
 			var det = m[0] * mtx[0] + m[1] * mtx[4] + m[2] * mtx[8] + m[3] * mtx[12];
-			if (det == 0)
+			if (det == 0 || !float.IsFinite(det))
 				return null;
 
+			var invDet = 1f / det;
 			for (var i = 0; i < 16; i++)
-				mtx[i] *= 1 / det;
+				mtx[i] *= invDet;
 
 			return mtx;
 		}
 
 		public static float[] MakeFloatMatrix(Int32Matrix4x4 imtx)
 		{
-			var multipler = 1f / imtx.M44;
+			var multiplier = imtx.M44 != 0 ? 1f / imtx.M44 : 1f;
 			return
 			[
-				imtx.M11 * multipler,
-				imtx.M12 * multipler,
-				imtx.M13 * multipler,
-				imtx.M14 * multipler,
+				imtx.M11 * multiplier,
+				imtx.M12 * multiplier,
+				imtx.M13 * multiplier,
+				imtx.M14 * multiplier,
 
-				imtx.M21 * multipler,
-				imtx.M22 * multipler,
-				imtx.M23 * multipler,
-				imtx.M24 * multipler,
+				imtx.M21 * multiplier,
+				imtx.M22 * multiplier,
+				imtx.M23 * multiplier,
+				imtx.M24 * multiplier,
 
-				imtx.M31 * multipler,
-				imtx.M32 * multipler,
-				imtx.M33 * multipler,
-				imtx.M34 * multipler,
+				imtx.M31 * multiplier,
+				imtx.M32 * multiplier,
+				imtx.M33 * multiplier,
+				imtx.M34 * multiplier,
 
-				imtx.M41 * multipler,
-				imtx.M42 * multipler,
-				imtx.M43 * multipler,
-				imtx.M44 * multipler,
+				imtx.M41 * multiplier,
+				imtx.M42 * multiplier,
+				imtx.M43 * multiplier,
+				imtx.M44 * multiplier,
 			];
+		}
+
+		internal static Matrix4x4 MakeMatrix4x4(in Int32Matrix4x4 imtx)
+		{
+			var multiplier = imtx.M44 != 0 ? 1f / imtx.M44 : 1f;
+			return new Matrix4x4(
+				imtx.M11 * multiplier, imtx.M12 * multiplier, imtx.M13 * multiplier, imtx.M14 * multiplier,
+				imtx.M21 * multiplier, imtx.M22 * multiplier, imtx.M23 * multiplier, imtx.M24 * multiplier,
+				imtx.M31 * multiplier, imtx.M32 * multiplier, imtx.M33 * multiplier, imtx.M34 * multiplier,
+				imtx.M41 * multiplier, imtx.M42 * multiplier, imtx.M43 * multiplier, imtx.M44 * multiplier);
+		}
+
+		internal static Matrix4x4 FromFloatArray(ReadOnlySpan<float> m)
+		{
+			return new Matrix4x4(
+				m[0], m[1], m[2], m[3],
+				m[4], m[5], m[6], m[7],
+				m[8], m[9], m[10], m[11],
+				m[12], m[13], m[14], m[15]);
+		}
+
+		internal static float[] ToFloatArray(in Matrix4x4 m)
+		{
+			return
+			[
+				m.M11, m.M12, m.M13, m.M14,
+				m.M21, m.M22, m.M23, m.M24,
+				m.M31, m.M32, m.M33, m.M34,
+				m.M41, m.M42, m.M43, m.M44,
+			];
+		}
+
+		internal static void TransformAABB(in Matrix4x4 mtx, ReadOnlySpan<float> bounds, out Vector3 min, out Vector3 max)
+		{
+			var bx0 = bounds[0];
+			var by0 = bounds[1];
+			var bz0 = bounds[2];
+			var bx1 = bounds[3];
+			var by1 = bounds[4];
+			var bz1 = bounds[5];
+
+			// Fast exact 6-term affine AABB transform when the matrix has no projective component.
+			if (mtx.M14 == 0f && mtx.M24 == 0f && mtx.M34 == 0f && mtx.M44 == 1f)
+			{
+				var xa = bx0 * mtx.M11;
+				var xb = bx1 * mtx.M11;
+				var ya = by0 * mtx.M21;
+				var yb = by1 * mtx.M21;
+				var za = bz0 * mtx.M31;
+				var zb = bz1 * mtx.M31;
+				var minX = mtx.M41 + MathF.Min(xa, xb) + MathF.Min(ya, yb) + MathF.Min(za, zb);
+				var maxX = mtx.M41 + MathF.Max(xa, xb) + MathF.Max(ya, yb) + MathF.Max(za, zb);
+
+				xa = bx0 * mtx.M12;
+				xb = bx1 * mtx.M12;
+				ya = by0 * mtx.M22;
+				yb = by1 * mtx.M22;
+				za = bz0 * mtx.M32;
+				zb = bz1 * mtx.M32;
+				var minY = mtx.M42 + MathF.Min(xa, xb) + MathF.Min(ya, yb) + MathF.Min(za, zb);
+				var maxY = mtx.M42 + MathF.Max(xa, xb) + MathF.Max(ya, yb) + MathF.Max(za, zb);
+
+				xa = bx0 * mtx.M13;
+				xb = bx1 * mtx.M13;
+				ya = by0 * mtx.M23;
+				yb = by1 * mtx.M23;
+				za = bz0 * mtx.M33;
+				zb = bz1 * mtx.M33;
+				var minZ = mtx.M43 + MathF.Min(xa, xb) + MathF.Min(ya, yb) + MathF.Min(za, zb);
+				var maxZ = mtx.M43 + MathF.Max(xa, xb) + MathF.Max(ya, yb) + MathF.Max(za, zb);
+
+				min = new Vector3(minX, minY, minZ);
+				max = new Vector3(maxX, maxY, maxZ);
+				return;
+			}
+
+			min = new Vector3(float.MaxValue);
+			max = new Vector3(float.MinValue);
+			for (var i = 0; i < 8; i++)
+			{
+				var vx = (i & 4) == 0 ? bx0 : bx1;
+				var vy = (i & 2) == 0 ? by0 : by1;
+				var vz = (i & 1) == 0 ? bz0 : bz1;
+				var tvec = Vector4.Transform(new Vector4(vx, vy, vz, 1f), mtx);
+				var invW = tvec.W != 0f ? 1f / tvec.W : 1f;
+				var pt = new Vector3(tvec.X * invW, tvec.Y * invW, tvec.Z * invW);
+				min = Vector3.Min(min, pt);
+				max = Vector3.Max(max, pt);
+			}
 		}
 
 		public static float[] MatrixAABBMultiply(float[] mtx, float[] bounds)
 		{
-			// Corner offsets.
-			var ix = new uint[] { 0, 0, 0, 0, 3, 3, 3, 3 };
-			var iy = new uint[] { 1, 1, 4, 4, 1, 1, 4, 4 };
-			var iz = new uint[] { 2, 5, 2, 5, 2, 5, 2, 5 };
-
-			// Vectors to opposing corner.
-			var ret = new[]
-			{
-				float.MaxValue, float.MaxValue, float.MaxValue,
-				float.MinValue, float.MinValue, float.MinValue
-			};
-
-			// Transform vectors and find new bounding box.
-			for (var i = 0; i < 8; i++)
-			{
-				var vec = new[] { bounds[ix[i]], bounds[iy[i]], bounds[iz[i]], 1 };
-				var tvec = MatrixVectorMultiply(mtx, vec);
-
-				ret[0] = Math.Min(ret[0], tvec[0] / tvec[3]);
-				ret[1] = Math.Min(ret[1], tvec[1] / tvec[3]);
-				ret[2] = Math.Min(ret[2], tvec[2] / tvec[3]);
-				ret[3] = Math.Max(ret[3], tvec[0] / tvec[3]);
-				ret[4] = Math.Max(ret[4], tvec[1] / tvec[3]);
-				ret[5] = Math.Max(ret[5], tvec[2] / tvec[3]);
-			}
-
-			return ret;
+			TransformAABB(FromFloatArray(mtx), bounds, out var min, out var max);
+			return [min.X, min.Y, min.Z, max.X, max.Y, max.Z];
 		}
 	}
 }

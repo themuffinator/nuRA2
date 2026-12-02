@@ -308,6 +308,10 @@ namespace OpenRA.Mods.Common.Traits
 			 *     We have to take only 1/4 of it, wich is (0 to +indiceSideLengthSquare/8),
 			 *     and apply some additional method to filter the indice for acceptable resource (not too low).
 			 */
+			var indicesLength = resourceMapModule?.GetIndicesLength() ?? 0;
+			if (indicesLength == 0)
+				return (null, int.MinValue, null);
+
 			var indiceSideLengthSquare = resourceMapModule.GetIndiceSideLength() * resourceMapModule.GetIndiceSideLength();
 			switch (mcvExpansionMode)
 			{
@@ -318,13 +322,13 @@ namespace OpenRA.Mods.Common.Traits
 				case BotMcvExpansionMode.CheckBase:
 					var cb_conyardlocs = world.ActorsHavingTrait<Building>()
 						.Where(a => a.Owner.IsAlliedWith(player) && Info.ConstructionYardTypes.Contains(a.Info.Name))
-						.Select(a => (a.Location, a.Owner == player))
+						.Select(a => (a.Location, a.Owner != player))
 						.ToArray();
 					CPos? cb_suitablespot = null;
 					CPos? cb_checkspot = null;
 					var cb_best = int.MinValue;
 
-					for (var i = 0; i < resourceMapModule.GetIndicesLength(); i++)
+					for (var i = 0; i < indicesLength; i++)
 					{
 						var indiceCenter = resourceMapModule.GetIndice(i).IndiceCenter;
 
@@ -393,19 +397,19 @@ namespace OpenRA.Mods.Common.Traits
 					// We only take indice has more than the half of average indice value (in weight calculation), to skip the indice with very poor resource
 					// when failedAttempts is acceptable.
 					var thresholdRes = 0;
-					for (var i = 0; i < resourceMapModule.GetIndicesLength(); i++)
+					for (var i = 0; i < indicesLength; i++)
 					{
 						var resourceCellCounts = resourceMapModule.GetIndice(i).ResourceCellsCount;
 						thresholdRes += (indiceSideLengthSquare >> 1) - Math.Abs(resourceCellCounts - (indiceSideLengthSquare >> 1));
 					}
 
-					thresholdRes = (thresholdRes / resourceMapModule.GetIndicesLength()) >> 1;
+					thresholdRes = (thresholdRes / indicesLength) >> 1;
 
 					CPos? cr_suitablespot = null;
 					CPos? cr_checkspot = null;
 					var cr_best = int.MinValue;
 
-					for (var i = 0; i < resourceMapModule.GetIndicesLength(); i++)
+					for (var i = 0; i < indicesLength; i++)
 					{
 						var indice = resourceMapModule.GetIndice(i);
 						var indiceCenter = indice.IndiceCenter;
@@ -413,7 +417,7 @@ namespace OpenRA.Mods.Common.Traits
 						var resourceCellsCenter = indice.ResourceCellsCenter;
 						var resourceCreatorLocs = indice.ResourceCreatorLocs;
 
-						if ((failedAttempts > maxFailedAttempts >> 1 && resourceCellsCount <= thresholdRes) || lastFailedCheckSpot == indiceCenter)
+						if (resourceCellsCount == 0 || (failedAttempts > maxFailedAttempts >> 1 && resourceCellsCount <= thresholdRes) || lastFailedCheckSpot == indiceCenter)
 							continue;
 
 						var attraction = 0;
@@ -526,8 +530,9 @@ namespace OpenRA.Mods.Common.Traits
 				resourceMapModule = bot.Player.PlayerActor.TraitsImplementing<ResourceMapBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
 				SwitchExpansionMode(Info.InitialExpansionMode);
 
-				pathDistanceSquareFactor = resourceMapModule.GetIndiceRowCount() * resourceMapModule.GetIndiceRowCount()
-					+ resourceMapModule.GetIndiceColumnCount() * resourceMapModule.GetIndiceColumnCount();
+				var rowCount = resourceMapModule?.GetIndiceRowCount() ?? 0;
+				var colCount = resourceMapModule?.GetIndiceColumnCount() ?? 0;
+				pathDistanceSquareFactor = Math.Max(1, rowCount * rowCount + colCount * colCount);
 
 				DeployMcvs(bot, false);
 				firstTick = false;

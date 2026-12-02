@@ -127,7 +127,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				});
 			}
 
-			var batch = UnitsInRange(order.ExtraLocation).Where(t => !t.IsDead && !t.Disposed).ToList();
+			// Order batch topologically opposite targetDelta so frontmost units vacate overlapping destination cells first,
+			// with ActorID tie-breaking for deterministic lockstep order.
+			var batch = UnitsInRange(order.ExtraLocation)
+				.Where(t => !t.IsDead && !t.Disposed)
+				.OrderByDescending(t => (long)t.Location.X * targetDelta.X + (long)t.Location.Y * targetDelta.Y)
+				.ThenBy(t => t.ActorID)
+				.ToList();
 			var batchSet = batch.ToHashSet();
 
 			foreach (var target in batch)
@@ -200,7 +206,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			var tiles = CellsMatching(xy, footprint, dimensions);
 			var units = new HashSet<Actor>();
 			foreach (var t in tiles)
-				units.UnionWith(Self.World.ActorMap.GetActorsAt(t));
+			{
+				if (Self.World.Map.Contains(t))
+					units.UnionWith(Self.World.ActorMap.GetActorsAt(t));
+			}
 
 			return units.Where(a => a.TraitsImplementing<Chronoshiftable>().Any(cs => !cs.IsTraitDisabled));
 		}

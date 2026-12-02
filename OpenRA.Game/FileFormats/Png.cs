@@ -52,13 +52,17 @@ namespace OpenRA.FileFormats
 				if (remainingInChunk == 0)
 				{
 					// Skip CRC and read next chunk header.
-					var r = baseStream.Seek(4, SeekOrigin.Current) + baseStream.Read(header);
-					if (r < 12)
+					baseStream.Seek(4, SeekOrigin.Current);
+					if (baseStream.ReadAtLeast(header, 8, throwOnEndOfStream: false) < 8)
 						throw new EndOfStreamException("Invalid PNG file - no end chunk found.");
 
 					// The PNG spec states that IDAT chunks must be chained together.
 					if (BinaryPrimitives.ReadUInt32BigEndian(header[4..]) == Png.ChunkIDAT)
+					{
 						remainingInChunk = BinaryPrimitives.ReadInt32BigEndian(header[..4]);
+						if (remainingInChunk < 0)
+							throw new InvalidDataException("Invalid PNG file - negative IDAT chunk length.");
+					}
 					else
 					{
 						// This is not an IDAT chunk. Discontinue reading.
@@ -110,7 +114,8 @@ namespace OpenRA.FileFormats
 		public SpriteFrameType Type { get; }
 		public Dictionary<string, string> EmbeddedData = [];
 
-		public int PixelStride => Type == SpriteFrameType.Indexed8 ? 1 : Type == SpriteFrameType.Rgb24 ? 3 : 4;
+		public int PixelStride => Type == SpriteFrameType.Indexed8 ? 1 :
+			Type is SpriteFrameType.Rgb24 or SpriteFrameType.Bgr24 ? 3 : 4;
 
 		public Png(Stream s)
 		{
@@ -128,10 +133,13 @@ namespace OpenRA.FileFormats
 
 			while (true)
 			{
-				if (s.Read(chunkHeader) < 8)
+				if (s.ReadAtLeast(chunkHeader, 8, throwOnEndOfStream: false) < 8)
 					throw new EndOfStreamException("Invalid PNG file - no end chunk found.");
 
 				var length = BinaryPrimitives.ReadInt32BigEndian(chunkHeader[..4]);
+				if (length < 0 || (s.CanSeek && length > s.Length - s.Position))
+					throw new InvalidDataException($"Invalid PNG chunk length {length}.");
+
 				var type = BinaryPrimitives.ReadUInt32BigEndian(chunkHeader[4..]);
 
 				if (!headerParsed && type != ChunkIHDR)
@@ -170,7 +178,14 @@ namespace OpenRA.FileFormats
 						if (interlace != 0)
 							throw new InvalidDataException("Interlacing not supported");
 
-						Data = new byte[Width * Height * PixelStride];
+						if (Width <= 0 || Height <= 0)
+							throw new InvalidDataException($"Invalid PNG dimensions {Width}x{Height}.");
+
+						var dataLength = (long)Width * Height * PixelStride;
+						if (dataLength > int.MaxValue)
+							throw new InvalidDataException($"PNG dimensions {Width}x{Height} exceed maximum supported buffer size.");
+
+						Data = new byte[(int)dataLength];
 
 						// Skip CRC.
 						s.Seek(4, SeekOrigin.Current);
@@ -247,13 +262,13 @@ namespace OpenRA.FileFormats
 
 							// Find Null Terminator for ASCIIZ (Keyword).
 							var nullIndex = span.IndexOf((byte)0);
-							if (nullIndex == -1)
-								return;
+							if (nullIndex != -1)
+							{
+								var key = Encoding.ASCII.GetString(span[..nullIndex]);
+								var value = Encoding.ASCII.GetString(span[(nullIndex + 1)..]);
 
-							var key = Encoding.ASCII.GetString(span[..nullIndex]);
-							var value = Encoding.ASCII.GetString(span[(nullIndex + 1)..]);
-
-							EmbeddedData[key] = value;
+								EmbeddedData[key] = value;
+							}
 						}
 						finally
 						{
@@ -389,14 +404,14 @@ namespace OpenRA.FileFormats
 		public Png(byte[] data, SpriteFrameType type, int width, int height, Color[] palette = null,
 			Dictionary<string, string> embeddedData = null)
 		{
-			var expectLength = width * height;
-			if (palette == null)
-				expectLength *= 4;
+			if (width < 0 || height < 0)
+				throw new InvalidDataException($"Invalid PNG dimensions {width}x{height}.");
 
+			Type = type;
+			var expectLength = (long)width * height * PixelStride;
 			if (data.Length != expectLength)
 				throw new InvalidDataException("Input data does not match expected length");
 
-			Type = type;
 			Width = width;
 			Height = height;
 
@@ -409,7 +424,12 @@ namespace OpenRA.FileFormats
 					// Data is already in a compatible format
 					Data = data;
 					if (type == SpriteFrameType.Indexed8)
+					{
+						if (palette == null)
+							throw new InvalidDataException("A palette must be specified for Indexed8 PNGs.");
+
 						Palette = palette;
+					}
 
 					break;
 				}
@@ -469,7 +489,7 @@ namespace OpenRA.FileFormats
 
 		static bool IsPaletted(byte bitDepth, PngColorType colorType)
 		{
-			if (bitDepth <= 8 && colorType == (PngColorType.Indexed | PngColorType.Color))
+			if ((bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8) && colorType == (PngColorType.Indexed | PngColorType.Color))
 				return true;
 
 			if (bitDepth == 8 && colorType == (PngColorType.Color | PngColorType.Alpha))
@@ -515,7 +535,7 @@ namespace OpenRA.FileFormats
 					header.WriteByte(8); // Bit depth
 
 					var colorType = Type == SpriteFrameType.Indexed8 ? PngColorType.Indexed | PngColorType.Color :
-						Type == SpriteFrameType.Rgb24 ? PngColorType.Color : PngColorType.Color | PngColorType.Alpha;
+						Type is SpriteFrameType.Rgb24 or SpriteFrameType.Bgr24 ? PngColorType.Color : PngColorType.Color | PngColorType.Alpha;
 					header.WriteByte((byte)colorType);
 
 					header.WriteByte(0); // Compression

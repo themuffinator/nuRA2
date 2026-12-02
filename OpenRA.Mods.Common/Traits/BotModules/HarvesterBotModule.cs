@@ -383,8 +383,8 @@ namespace OpenRA.Mods.Common.Traits
 				.Select(kvp => kvp.Key);
 
 			var avoidanceCostForBin = new Dictionary<int2, int>();
-			var cellRadius = Info.HarvesterEnemyAvoidanceRadius.Length / 1024;
-			var minCellCost = harv.Mobile.Locomotor.Info.TerrainSpeeds.Values.Min(ti => ti.Cost);
+			var cellRadius = Math.Max(1, Info.HarvesterEnemyAvoidanceRadius.Length / 1024);
+			var minCellCost = harv.Mobile.Locomotor.MinTerrainCost;
 			var cellCostMultiplier = Info.HarvesterEnemyAvoidanceCostMultipler;
 
 			static int2 CellToBin(CPos cell, int cellRadius)

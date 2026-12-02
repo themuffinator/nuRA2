@@ -31,7 +31,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public Actor Actor = null;
 		public BaseSpawnerChild SpawnerChild = null;
 
-		public bool IsValid => Actor != null && !Actor.IsDead;
+		public bool IsValid => Actor != null && !Actor.IsDead && !Actor.Disposed;
 	}
 
 	[Desc("This actor can spawn actors.")]
@@ -184,6 +184,9 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			self.World.AddFrameEndTask(w =>
 			{
+				if (self.IsDead || self.Disposed || self.Owner != newOwner)
+					return;
+
 				foreach (var childEntry in ChildEntries)
 					if (childEntry.IsValid)
 						childEntry.SpawnerChild.OnParentOwnerChanged(childEntry.Actor, oldOwner, newOwner, Info.ChildDisposalOnOwnerChange);
@@ -210,7 +213,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead)
+				if (self.IsDead || self.Disposed || child == null || child.IsDead || child.Disposed || child.IsInWorld)
 					return;
 
 				var localOffset = exit == null ? WVec.Zero : exit.Info.SpawnOffset;

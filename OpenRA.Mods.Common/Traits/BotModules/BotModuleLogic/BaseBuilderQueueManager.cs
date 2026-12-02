@@ -63,7 +63,8 @@ namespace OpenRA.Mods.Common.Traits
 			// If we can't place any structures, give a nudge to BaseExpansionModules and hope it gets fixed.
 			if (failCount >= baseBuilder.Info.MaximumFailedPlacementAttempts)
 			{
-				if (baseBuilder.BaseExpansionModules != null && baseCenterKeepsFailing != null)
+				var hasExpansionModules = baseBuilder.BaseExpansionModules != null && baseBuilder.BaseExpansionModules.Length > 0;
+				if (hasExpansionModules && baseCenterKeepsFailing != null)
 				{
 					// we should not give a nudge for defence
 					if (!baseBuilder.Info.DefenseTypes.Contains(lastFailedBuilding))
@@ -86,7 +87,7 @@ namespace OpenRA.Mods.Common.Traits
 				// a) the number of buildings has decreased since last failure M ticks ago,
 				// or b) number of BaseProviders (construction yard or similar) has increased since then.
 				// Otherwise reset failRetryTicks instead to wait again.
-				else if (baseBuilder.BaseExpansionModules == null && --failRetryTicks <= 0)
+				else if (!hasExpansionModules && --failRetryTicks <= 0)
 				{
 					var currentBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
 					var baseProviders = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
@@ -120,6 +121,11 @@ namespace OpenRA.Mods.Common.Traits
 				{
 					cachedBases = currentBases;
 					waterState = WaterCheck.NotChecked;
+				}
+				else
+				{
+					cachedBases = currentBases;
+					checkForBasesTicks = baseBuilder.Info.CheckForNewBasesDelay;
 				}
 			}
 
@@ -215,7 +221,7 @@ namespace OpenRA.Mods.Common.Traits
 						AIUtils.BotDebug($"{player} has nowhere to place {currentBuilding.Item}");
 						bot.QueueOrder(Order.CancelProduction(queue.Actor, currentBuilding.Item, 1));
 						lastFailedBuilding = currentBuilding.Item;
-						if (baseBuilder.BaseExpansionModules == null)
+						if (baseBuilder.BaseExpansionModules == null || baseBuilder.BaseExpansionModules.Length == 0)
 						{
 							cachedBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
 							cachedBases = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);

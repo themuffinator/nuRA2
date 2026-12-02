@@ -155,7 +155,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (!hasNeutralTech)
 				return;
 
-			var currentEngineers = world.Actors
+			var currentEngineers = world.ActorsHavingTrait<Captures>()
 				.Count(a => a.Owner == player && !a.IsDead && a.Info.Name == Info.EngineerType);
 
 			var requested = unitBuilder.RequestedProductionCount(bot, Info.EngineerType);
@@ -174,17 +174,36 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				.Where(tp => tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld && tp.Actor.Info.Name == "deso")
 				.ToList();
 
+			var enemyRange = WDist.FromCells(6);
+			var friendlySafeRangeSq = WDist.FromCells(4).LengthSquared;
 			foreach (var tp in desolators)
 			{
 				var actor = tp.Actor;
 				var deploy = tp.Trait;
-				var enemyGroundNearby = world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(6))
-					.Any(a => !a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
-						&& a.Info.HasTraitInfo<MobileInfo>() && !a.Info.HasTraitInfo<AircraftInfo>());
+				var enemyGroundNearby = false;
+				var friendlyInfantryTooClose = false;
+				var actorPos = actor.CenterPosition;
 
-				var friendlyInfantryTooClose = world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(4))
-					.Any(a => a != actor && !a.IsDead && a.Owner.IsAlliedWith(player)
-						&& a.GetEnabledTargetTypes().Contains("Infantry"));
+				foreach (var a in world.FindActorsInCircle(actorPos, enemyRange))
+				{
+					if (a == actor || a.IsDead)
+						continue;
+
+					if (!enemyGroundNearby && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+						&& a.Info.HasTraitInfo<MobileInfo>() && !a.Info.HasTraitInfo<AircraftInfo>())
+					{
+						enemyGroundNearby = true;
+					}
+					else if (!friendlyInfantryTooClose && a.Owner.IsAlliedWith(player)
+						&& (a.CenterPosition - actorPos).HorizontalLengthSquared <= friendlySafeRangeSq
+						&& a.GetEnabledTargetTypes().Contains("Infantry"))
+					{
+						friendlyInfantryTooClose = true;
+					}
+
+					if (enemyGroundNearby && friendlyInfantryTooClose)
+						break;
+				}
 
 				if (deploy.DeployState == DeployState.Undeployed && enemyGroundNearby && !friendlyInfantryTooClose)
 					bot.QueueOrder(new Order("GrantConditionOnDeploy", actor, false) { SuppressVisualFeedback = true });

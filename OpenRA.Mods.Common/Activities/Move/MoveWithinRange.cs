@@ -23,6 +23,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly Map map;
 		readonly int maxCells;
 		readonly int minCells;
+		BlockedByActor searchCellsCheck;
 
 		public MoveWithinRange(Actor self, in Target target, WDist minRange, WDist maxRange,
 			WPos? initialTargetPosition = null, Color? targetLineColor = null)
@@ -53,14 +54,15 @@ namespace OpenRA.Mods.Common.Activities
 			if (lastVisibleTargetLocation == self.Location)
 				return (true, PathFinder.NoPath);
 
-			// PERF: Assume that candidate cells don't change within a tick to avoid repeated queries
-			// when Move enumerates different BlockedByActor values.
-			if (searchCellsTick != self.World.WorldTick)
+			// PERF: Assume that candidate cells don't change within a tick for the same blocking mode
+			// to avoid repeated queries when Move reuses the same check.
+			if (searchCellsTick != self.World.WorldTick || searchCellsCheck != check)
 			{
 				SearchCells.Clear();
 				searchCellsTick = self.World.WorldTick;
+				searchCellsCheck = check;
 				foreach (var cell in map.FindTilesInAnnulus(lastVisibleTargetLocation, minCells, maxCells))
-					if (Mobile.CanStayInCell(cell) && Mobile.CanEnterCell(cell) && AtCorrectRange(map.CenterOfSubCell(cell, Mobile.FromSubCell)))
+					if (Mobile.CanStayInCell(cell) && Mobile.CanEnterCell(cell, check: check) && AtCorrectRange(map.CenterOfSubCell(cell, Mobile.FromSubCell)))
 						SearchCells.Add(cell);
 			}
 

@@ -499,10 +499,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (!IsPreferredEnemyUnit(attacker))
 				return;
 
+			var protectRadiusSq = Info.ProtectUnitScanRadius * Info.ProtectUnitScanRadius;
 			foreach (var s in Squads)
 			{
-				if (s.IsValid && s.Units.Any(u => FindEnemies([attacker], u).Any())
-					&& (s.CenterUnit().Location - attacker.Location).LengthSquared <= Info.ProtectUnitScanRadius * Info.ProtectUnitScanRadius)
+				if (s.IsValid
+					&& (s.CenterUnit().Location - attacker.Location).LengthSquared <= protectRadiusSq
+					&& s.Units.Any(u => FindEnemies([attacker], u).Any()))
 					s.SetActorToTarget((attacker, WVec.Zero));
 			}
 

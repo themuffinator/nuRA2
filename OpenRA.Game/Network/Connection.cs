@@ -106,10 +106,11 @@ namespace OpenRA.Network
 		readonly Queue<(int Frame, OrderPacket Orders)> sentOrders = [];
 		readonly Queue<OrderPacket> sentImmediateOrders = [];
 		readonly ConcurrentQueue<(int FromClient, byte[] Data)> receivedPackets = [];
+		readonly Lock tcpLock = new();
 		TcpClient tcp;
 		volatile ConnectionState connectionState = ConnectionState.Connecting;
 		volatile int clientId;
-		bool disposed;
+		volatile bool disposed;
 
 		public NetworkConnection(ConnectionTarget target)
 		{
@@ -129,33 +130,63 @@ namespace OpenRA.Network
 
 		void NetworkConnectionConnect()
 		{
-			var queue = new BlockingCollection<TcpClient>();
-
-			var atLeastOneEndpoint = false;
-			foreach (var endpoint in Target.GetConnectEndPoints())
+			var endpoints = Target.GetConnectEndPoints().ToList();
+			if (endpoints.Count == 0 || disposed)
 			{
-				atLeastOneEndpoint = true;
+				if (!disposed)
+					ErrorMessage = "Failed to resolve address";
+				connectionState = ConnectionState.NotConnected;
+				return;
+			}
+
+			var queue = new BlockingCollection<TcpClient>();
+			var remainingAttempts = endpoints.Count;
+
+			foreach (var endpoint in endpoints)
+			{
 				new Thread(() =>
 				{
+					TcpClient client = null;
 					try
 					{
-						var client = new TcpClient(endpoint.AddressFamily) { NoDelay = true };
+						client = new TcpClient(endpoint.AddressFamily) { NoDelay = true };
 						client.Connect(endpoint.Address, endpoint.Port);
+
+						if (disposed)
+						{
+							client.Close();
+							return;
+						}
 
 						try
 						{
 							queue.Add(client);
+							client = null;
 						}
-						catch (InvalidOperationException)
+						catch (Exception)
 						{
-							// Another connection was faster, close this one.
-							client.Close();
+							// Another connection was faster or the connection was disposed.
+							client?.Close();
 						}
 					}
 					catch (Exception ex)
 					{
+						client?.Close();
 						ErrorMessage = "Failed to connect";
 						Log.Write("client", $"Failed to connect to {endpoint}: {ex.Message}");
+					}
+					finally
+					{
+						if (Interlocked.Decrement(ref remainingAttempts) == 0)
+						{
+							try
+							{
+								queue.CompleteAdding();
+							}
+							catch (ObjectDisposedException)
+							{
+							}
+						}
 					}
 				})
 				{
@@ -164,33 +195,50 @@ namespace OpenRA.Network
 				}.Start();
 			}
 
-			if (!atLeastOneEndpoint)
+			// Wait up to 5s for a successful connection. This should hopefully be enough because such high latency makes the game unplayable anyway.
+			TcpClient connected = null;
+			try
 			{
-				ErrorMessage = "Failed to resolve address";
-				connectionState = ConnectionState.NotConnected;
+				queue.TryTake(out connected, 5000);
+			}
+			catch (InvalidOperationException)
+			{
 			}
 
-			// Wait up to 5s for a successful connection. This should hopefully be enough because such high latency makes the game unplayable anyway.
-			else if (queue.TryTake(out tcp, 5000))
+			var startReceive = false;
+			if (connected != null)
 			{
-				// Copy endpoint here to have it even after getting disconnected.
-				EndPoint = (IPEndPoint)tcp.Client.RemoteEndPoint;
+				lock (tcpLock)
+				{
+					if (disposed)
+						connected.Close();
+					else
+					{
+						tcp = connected;
+						EndPoint = (IPEndPoint)tcp.Client.RemoteEndPoint;
+						startReceive = true;
+					}
+				}
+			}
 
+			if (startReceive)
+			{
 				new Thread(NetworkConnectionReceive)
 				{
-					Name = $"{GetType().Name} (receive from {tcp.Client.RemoteEndPoint})",
+					Name = $"{GetType().Name} (receive from {EndPoint})",
 					IsBackground = true
 				}.Start();
 			}
 			else
-			{
 				connectionState = ConnectionState.NotConnected;
-			}
 
 			// Close all unneeded connections in the queue and make sure new ones are closed on the connect thread.
 			queue.CompleteAdding();
 			foreach (var client in queue)
 				client.Close();
+
+			if (Volatile.Read(ref remainingAttempts) == 0)
+				queue.Dispose();
 		}
 
 		void NetworkConnectionReceive()
@@ -206,20 +254,24 @@ namespace OpenRA.Network
 				clientId = stream.ReadInt32();
 				connectionState = ConnectionState.Connected;
 
-				while (true)
+				while (!disposed)
 				{
 					var len = stream.ReadInt32();
 					var client = stream.ReadInt32();
+					if (len <= 0 || len > Server.Connection.MaxOrderLength)
+						throw new InvalidDataException($"Received invalid packet length {len} from client {client}.");
+
 					var buf = stream.ReadBytes(len);
-					if (len == 0)
-						throw new NotImplementedException();
 					receivedPackets.Enqueue((client, buf));
 				}
 			}
 			catch (Exception ex)
 			{
-				ErrorMessage = "Connection failed";
-				Log.Write("client", $"Connection to {EndPoint} failed: {ex.Message}");
+				if (!disposed)
+				{
+					ErrorMessage = "Connection failed";
+					Log.Write("client", $"Connection to {EndPoint} failed: {ex.Message}");
+				}
 			}
 			finally
 			{
@@ -233,14 +285,14 @@ namespace OpenRA.Network
 
 		void IConnection.Send(int frame, IEnumerable<Order> orders)
 		{
-			var o = new OrderPacket(orders);
+			var o = OrderPacket.Create(orders);
 			sentOrders.Enqueue((frame, o));
 			Send(o.Serialize(frame));
 		}
 
 		void IConnection.SendImmediate(IEnumerable<Order> orders)
 		{
-			var o = new OrderPacket(orders);
+			var o = OrderPacket.Create(orders);
 			sentImmediateOrders.Enqueue(o);
 			Send(o.Serialize(0));
 		}
@@ -321,7 +373,8 @@ namespace OpenRA.Network
 				{
 					// Note that processing this here, rather than in NetworkConnectionReceive,
 					// so that poor world tick performance can be reflected in the latency measurement
-					Send(OrderIO.SerializePingResponse(timestamp, (byte)orderManager.OrderQueueLength));
+					var queueLength = (byte)Math.Min(orderManager.OrderQueueLength, byte.MaxValue);
+					Send(OrderIO.SerializePingResponse(timestamp, queueLength));
 				}
 				else if (OrderIO.TryParseAck(p, out var ackFrame, out var ackCount))
 				{
@@ -372,14 +425,19 @@ namespace OpenRA.Network
 
 		void IDisposable.Dispose()
 		{
-			if (disposed)
-				return;
+			TcpClient clientToClose;
+			lock (tcpLock)
+			{
+				if (disposed)
+					return;
 
-			disposed = true;
+				disposed = true;
+				clientToClose = tcp;
+			}
 
 			// Closing the stream will cause any reads on the receiving thread to throw.
 			// This will mark the connection as no longer connected and the thread will terminate cleanly.
-			tcp?.Close();
+			clientToClose?.Close();
 
 			Recorder?.Dispose();
 		}

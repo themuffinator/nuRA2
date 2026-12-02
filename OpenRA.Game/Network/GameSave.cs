@@ -109,10 +109,16 @@ namespace OpenRA.Network
 		{
 			using (var rs = File.OpenRead(filepath))
 			{
+				if (rs.Length < 12)
+					throw new InvalidDataException("Invalid orasav file");
+
 				rs.Seek(-12, SeekOrigin.End);
 				var metadataOffset = rs.ReadInt32();
 				var traitDataOffset = rs.ReadInt32();
 				if (rs.ReadInt32() != EOFMarker)
+					throw new InvalidDataException("Invalid orasav file");
+
+				if (metadataOffset < 0 || metadataOffset > rs.Length - 12 || traitDataOffset < metadataOffset || traitDataOffset > rs.Length - 12)
 					throw new InvalidDataException("Invalid orasav file");
 
 				rs.Seek(metadataOffset, SeekOrigin.Begin);
@@ -123,15 +129,18 @@ namespace OpenRA.Network
 				LastSyncFrame = rs.ReadInt32();
 				lastSyncPacket = rs.ReadBytes(Order.SyncHashOrderLength);
 
-				var globalSettings = MiniYaml.FromString(rs.ReadLengthPrefixedString(Encoding.UTF8, Connection.MaxOrderLength), $"{filepath}:globalSettings");
-				GlobalSettings = Session.Global.Deserialize(globalSettings.First().Value);
+				var globalSettings = MiniYaml.FromString(rs.ReadLengthPrefixedString(Encoding.UTF8, Connection.MaxOrderLength), $"{filepath}:globalSettings").ToList();
+				if (globalSettings.Count == 0)
+					throw new InvalidDataException("Invalid orasav file");
+
+				GlobalSettings = Session.Global.Deserialize(globalSettings[0].Value);
 
 				var slots = MiniYaml.FromString(rs.ReadLengthPrefixedString(Encoding.UTF8, Connection.MaxOrderLength), $"{filepath}:slots");
 				Slots = [];
 				foreach (var s in slots)
 				{
 					var slot = Session.Slot.Deserialize(s.Value);
-					Slots.Add(slot.PlayerReference, slot);
+					Slots[slot.PlayerReference] = slot;
 				}
 
 				var slotClients = MiniYaml.FromString(rs.ReadLengthPrefixedString(Encoding.UTF8, Connection.MaxOrderLength), $"{filepath}:slotClients");
@@ -139,7 +148,7 @@ namespace OpenRA.Network
 				foreach (var s in slotClients)
 				{
 					var slotClient = SlotClient.Deserialize(s.Value);
-					SlotClients.Add(slotClient.Slot, slotClient);
+					SlotClients[slotClient.Slot] = slotClient;
 				}
 
 				var mapGenerationArgs = rs.ReadLengthPrefixedString(Encoding.UTF8, Connection.MaxOrderLength);
@@ -152,7 +161,7 @@ namespace OpenRA.Network
 				var maxTraitDataLength = (int)System.Math.Min(rs.Length - rs.Position, int.MaxValue);
 				var traitData = MiniYaml.FromString(rs.ReadLengthPrefixedString(Encoding.UTF8, maxTraitDataLength), $"{filepath}:traitData");
 				foreach (var td in traitData)
-					TraitData.Add(Exts.ParseInt32Invariant(td.Key), td.Value);
+					TraitData[Exts.ParseInt32Invariant(td.Key)] = td.Value;
 
 				rs.Seek(0, SeekOrigin.Begin);
 				ordersStream.Write(rs.ReadBytes(metadataOffset), 0, metadataOffset);
@@ -257,9 +266,15 @@ namespace OpenRA.Network
 			ordersStream.Seek(0, SeekOrigin.Begin);
 			while (ordersStream.Position < ordersStream.Length)
 			{
+				if (ordersStream.Length - ordersStream.Position < 12)
+					throw new InvalidDataException("Truncated order record in orasav file.");
+
 				var dataLength = ordersStream.ReadInt32() - 8;
 				var frame = ordersStream.ReadInt32();
 				var slot = ordersStream.ReadInt32();
+				if (dataLength < 0 || dataLength > ordersStream.Length - ordersStream.Position)
+					throw new InvalidDataException($"Invalid order record length {dataLength} in orasav file.");
+
 				var data = ordersStream.ReadBytes(dataLength);
 
 				if (slot < 0 || slot >= clientsBySlotIndex.Length)

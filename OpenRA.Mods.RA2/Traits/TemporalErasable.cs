@@ -115,7 +115,16 @@ namespace OpenRA.Mods.RA2.Traits
 			if (powerPerTick <= 0 || holdTicks <= 0)
 				return;
 
-			var existing = activeBeams.FirstOrDefault(b => b.Attacker == attacker);
+			BeamSource existing = null;
+			for (var i = 0; i < activeBeams.Count; i++)
+			{
+				if (activeBeams[i].Attacker == attacker)
+				{
+					existing = activeBeams[i];
+					break;
+				}
+			}
+
 			if (existing != null)
 			{
 				existing.PowerPerTick = Math.Max(existing.PowerPerTick, powerPerTick);

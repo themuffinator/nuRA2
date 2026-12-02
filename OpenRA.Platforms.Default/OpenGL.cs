@@ -239,9 +239,50 @@ namespace OpenRA.Platforms.Default
 
 		#region GL Delegates
 
-		public delegate void DebugProc(int source, int type, uint id, int severity, int length, StringBuilder message,
+		public delegate void DebugProc(int source, int type, uint id, int severity, int length, IntPtr message,
 			IntPtr userParam);
 		static DebugProc DebugMessageHandle { get; set; }
+		static volatile string pendingDebugError;
+
+		// Lightweight GL state caches (valid on the single OpenGL context thread; reset in Initialize).
+		internal static uint ActiveProgram { get; set; }
+		internal static int ActiveTextureUnit { get; set; }
+		internal static uint[] BoundTextures { get; } = new uint[32];
+		internal static int EnabledVertexAttribCount { get; set; }
+
+		internal static void BindProgram(uint program)
+		{
+			if (ActiveProgram == program)
+				return;
+
+			ActiveProgram = program;
+			glUseProgram(program);
+			CheckGLError();
+		}
+
+		internal static void BindTexture2D(int unit, uint textureId)
+		{
+			if (unit >= 0 && unit < BoundTextures.Length && BoundTextures[unit] == textureId)
+				return;
+
+			if (ActiveTextureUnit != unit)
+			{
+				ActiveTextureUnit = unit;
+				glActiveTexture(GL_TEXTURE0 + unit);
+			}
+
+			if (unit >= 0 && unit < BoundTextures.Length)
+				BoundTextures[unit] = textureId;
+
+			glBindTexture(GL_TEXTURE_2D, textureId);
+		}
+
+		internal static void InvalidateTextureBinding(uint textureId)
+		{
+			for (var i = 0; i < BoundTextures.Length; i++)
+				if (BoundTextures[i] == textureId)
+					BoundTextures[i] = 0;
+		}
 
 		public delegate void DebugMessageCallback(DebugProc callback, IntPtr userParam);
 		public static DebugMessageCallback glDebugMessageCallback { get; private set; }
@@ -318,6 +359,15 @@ namespace OpenRA.Platforms.Default
 
 		public delegate void AttachShader(uint program, uint shader);
 		public static AttachShader glAttachShader { get; private set; }
+
+		public delegate void DetachShader(uint program, uint shader);
+		public static DetachShader glDetachShader { get; private set; }
+
+		public delegate void DeleteShader(uint shader);
+		public static DeleteShader glDeleteShader { get; private set; }
+
+		public delegate void DeleteProgram(uint program);
+		public static DeleteProgram glDeleteProgram { get; private set; }
 
 		public delegate void GetShaderInfoLog(uint shader, int maxLength, out int length, StringBuilder infoLog);
 		public static GetShaderInfoLog glGetShaderInfoLog { get; private set; }
@@ -552,7 +602,13 @@ namespace OpenRA.Platforms.Default
 					Features ^= GLFeatures.DebugMessagesCallback;
 			}
 
-			// Setup the debug message callback handler
+			// Setup the debug message callback handler (Debug builds only so Release builds keep full driver multithreading)
+			ActiveProgram = 0;
+			ActiveTextureUnit = 0;
+			Array.Clear(BoundTextures);
+			EnabledVertexAttribCount = 0;
+			pendingDebugError = null;
+#if DEBUG
 			if (Features.HasFlag(GLFeatures.DebugMessagesCallback))
 			{
 				try
@@ -573,6 +629,9 @@ namespace OpenRA.Platforms.Default
 					throw new InvalidProgramException("Failed to initialize an OpenGL debug message callback.", e);
 				}
 			}
+#else
+			Features &= ~GLFeatures.DebugMessagesCallback;
+#endif
 
 			Console.WriteLine("OpenGL renderer: " + glGetString(GL_RENDERER));
 			Console.WriteLine("OpenGL version: " + glGetString(GL_VERSION));
@@ -592,6 +651,9 @@ namespace OpenRA.Platforms.Default
 				glCompileShader = Bind<CompileShader>("glCompileShader");
 				glGetShaderiv = Bind<GetShaderiv>("glGetShaderiv");
 				glAttachShader = Bind<AttachShader>("glAttachShader");
+				glDetachShader = Bind<DetachShader>("glDetachShader");
+				glDeleteShader = Bind<DeleteShader>("glDeleteShader");
+				glDeleteProgram = Bind<DeleteProgram>("glDeleteProgram");
 				glGetShaderInfoLog = Bind<GetShaderInfoLog>("glGetShaderInfoLog");
 				glLinkProgram = Bind<LinkProgram>("glLinkProgram");
 				glGetProgramInfoLog = Bind<GetProgramInfoLog>("glGetProgramInfoLog");
@@ -743,9 +805,28 @@ namespace OpenRA.Platforms.Default
 
 		public static void CheckGLError()
 		{
+			if (pendingDebugError != null)
+			{
+				pendingDebugError = null;
+				throw new InvalidOperationException("OpenGL Error: See graphics.log for details.");
+			}
+
+#if DEBUG
 			// Let the debug message handler log the errors instead.
 			if ((Features & GLFeatures.DebugMessagesCallback) == GLFeatures.DebugMessagesCallback)
 				return;
+
+			CheckGLErrorAlways();
+#endif
+		}
+
+		public static void CheckGLErrorAlways()
+		{
+			if (pendingDebugError != null)
+			{
+				pendingDebugError = null;
+				throw new InvalidOperationException("OpenGL Error: See graphics.log for details.");
+			}
 
 			var type = glGetError();
 			if (type == GL_NO_ERROR)
@@ -770,34 +851,36 @@ namespace OpenRA.Platforms.Default
 			throw new InvalidOperationException(exceptionMessage);
 		}
 
-		static void DebugMessageHandler(int source, int type, uint id, int severity, int length, StringBuilder message, IntPtr userparam)
+		static void DebugMessageHandler(int source, int type, uint id, int severity, int length, IntPtr message, IntPtr userparam)
 		{
-			string error;
-
+			// Never throw managed exceptions across native OpenGL driver callback frames.
 			switch (severity)
 			{
 				case GL_DEBUG_SEVERITY_HIGH:
-					error = BuildErrorText(source, type, severity, message);
+				{
+					var error = BuildErrorText(source, type, severity, message, length);
 					WriteGraphicsLog(error);
-					throw new InvalidOperationException("OpenGL Error: See graphics.log for details.");
+					pendingDebugError = error;
+					break;
+				}
 
 				case GL_DEBUG_SEVERITY_MEDIUM:
-					error = BuildErrorText(source, type, severity, message);
+				{
+					var error = BuildErrorText(source, type, severity, message, length);
 					Console.WriteLine(error);
 					break;
+				}
 			}
 		}
 
-		static string BuildErrorText(int source, int type, int severity, StringBuilder message)
+		static string BuildErrorText(int source, int type, int severity, IntPtr message, int length)
 		{
-			string sourceText;
-			string typeText;
-			string severityText;
-
-			sourceText = DebugSourceToText.TryGetValue(source, out sourceText) ? sourceText : source.ToStringInvariant("X");
-			typeText = DebugTypeToText.TryGetValue(type, out typeText) ? typeText : type.ToStringInvariant("X");
-			severityText = DebugSeverityToText.TryGetValue(severity, out severityText) ? severityText : severity.ToStringInvariant("X");
-			var messageText = message.ToString();
+			var sourceText = DebugSourceToText.TryGetValue(source, out var sText) ? sText : source.ToStringInvariant("X");
+			var typeText = DebugTypeToText.TryGetValue(type, out var tText) ? tText : type.ToStringInvariant("X");
+			var severityText = DebugSeverityToText.TryGetValue(severity, out var sevText) ? sevText : severity.ToStringInvariant("X");
+			var messageText = message == IntPtr.Zero
+				? string.Empty
+				: (length > 0 ? Marshal.PtrToStringUTF8(message, length) : Marshal.PtrToStringUTF8(message)) ?? string.Empty;
 
 			return $"{severityText} - GL Debug {sourceText} Output: {typeText} - {messageText}\n{new StackTrace()}";
 		}

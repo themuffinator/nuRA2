@@ -156,7 +156,8 @@ namespace OpenRA.Mods.RA2.FileSystem
 					return false;
 
 				Span<byte> header = stackalloc byte[16];
-				var read = stream.Read(header);
+				var toRead = (int)Math.Min(header.Length, stream.Length);
+				var read = stream.ReadAtLeast(header[..toRead], 10, throwOnEndOfStream: false);
 				if (read < 10)
 					return false;
 

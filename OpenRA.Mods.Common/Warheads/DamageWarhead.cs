@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Frozen;
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -51,13 +50,20 @@ namespace OpenRA.Mods.Common.Warheads
 					return;
 
 				// PERF: Avoid using TraitsImplementing<HitShape> that needs to find the actor in the trait dictionary.
-				var closestActiveShape = (HitShape)victim.EnabledTargetablePositions.MinByOrDefault(t =>
+				HitShape closestActiveShape = null;
+				var closestDistance = WDist.MaxValue;
+				foreach (var t in victim.EnabledTargetablePositions)
 				{
 					if (t is HitShape h)
-						return h.DistanceFromEdge(victim, victim.CenterPosition);
-					else
-						return WDist.MaxValue;
-				});
+					{
+						var dist = h.DistanceFromEdge(victim, victim.CenterPosition);
+						if (closestActiveShape == null || dist < closestDistance)
+						{
+							closestDistance = dist;
+							closestActiveShape = h;
+						}
+					}
+				}
 
 				// Cannot be damaged without an active HitShape
 				if (closestActiveShape == null)
@@ -75,18 +81,32 @@ namespace OpenRA.Mods.Common.Warheads
 			if (Versus.Count == 0)
 				return 100;
 
-			var armor = victim.TraitsImplementing<Armor>()
-				.Where(a => !a.IsTraitDisabled && a.Info.Type != null && Versus.ContainsKey(a.Info.Type) &&
-					(shape.Info.ArmorTypes.IsEmpty || shape.Info.ArmorTypes.Contains(a.Info.Type)))
-				.Select(a => Versus[a.Info.Type]);
+			var modifier = 100M;
+			foreach (var a in victim.TraitsImplementing<Armor>())
+			{
+				if (a.IsTraitDisabled || a.Info.Type == null)
+					continue;
 
-			return Util.ApplyPercentageModifiers(100, armor);
+				if (!shape.Info.ArmorTypes.IsEmpty && !shape.Info.ArmorTypes.Contains(a.Info.Type))
+					continue;
+
+				if (Versus.TryGetValue(a.Info.Type, out var versus))
+					modifier = modifier * versus / 100M;
+			}
+
+			return (int)modifier;
 		}
 
 		protected virtual void InflictDamage(Actor victim, Actor firedBy, HitShape shape, WarheadArgs args)
 		{
-			var damage = Util.ApplyPercentageModifiers(Damage, args.DamageModifiers.Append(DamageVersus(victim, shape, args)));
-			victim.InflictDamage(firedBy, new Damage(damage, DamageTypes));
+			var damage = (decimal)Damage;
+			var modifiers = args.DamageModifiers;
+			if (modifiers != null)
+				for (var i = 0; i < modifiers.Length; i++)
+					damage = damage * modifiers[i] / 100M;
+
+			damage = damage * DamageVersus(victim, shape, args) / 100M;
+			victim.InflictDamage(firedBy, new Damage((int)damage, DamageTypes));
 		}
 
 		protected abstract void DoImpact(WPos pos, Actor firedBy, WarheadArgs args);

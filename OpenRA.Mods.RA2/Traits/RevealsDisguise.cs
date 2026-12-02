@@ -45,13 +45,19 @@ namespace OpenRA.Mods.RA2.Traits
 
 			scanTicks = Info.ScanInterval;
 
-			foreach (var actor in self.World.FindActorsInCircle(self.CenterPosition, Info.Range))
+			var selfPos = self.CenterPosition;
+			var rangeSq = Info.Range.LengthSquared;
+			foreach (var tp in self.World.ActorsWithTrait<Disguise>())
 			{
-				if (actor.IsDead || actor.Disposed || self.Owner.RelationshipWith(actor.Owner) != PlayerRelationship.Enemy)
+				var disguise = tp.Trait;
+				if (!disguise.Disguised)
 					continue;
 
-				var disguise = actor.TraitOrDefault<Disguise>();
-				if (disguise != null && disguise.Disguised)
+				var actor = tp.Actor;
+				if (actor.IsDead || actor.Disposed || !actor.IsInWorld || self.Owner.RelationshipWith(actor.Owner) != PlayerRelationship.Enemy)
+					continue;
+
+				if ((actor.CenterPosition - selfPos).HorizontalLengthSquared <= rangeSq)
 					disguise.DisguiseAs(null);
 			}
 		}

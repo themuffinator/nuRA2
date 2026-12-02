@@ -123,10 +123,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		int conditionToken = Actor.InvalidConditionToken;
 
-		IEnumerable<int> rangeModifiers;
-		IEnumerable<int> reloadModifiers;
-		IEnumerable<int> damageModifiers;
-		IEnumerable<int> inaccuracyModifiers;
+		IRangeModifier[] rangeModifiers;
+		IReloadModifier[] reloadModifiers;
+		IFirepowerModifier[] damageModifiers;
+		IInaccuracyModifier[] inaccuracyModifiers;
 
 		int ticksSinceLastShot;
 		int currentBarrel;
@@ -166,7 +166,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual WDist MaxRange()
 		{
-			return new WDist(Util.ApplyPercentageModifiers(Weapon.Range.Length, rangeModifiers.ToArray()));
+			if (rangeModifiers == null || rangeModifiers.Length == 0)
+				return Weapon.Range;
+
+			var range = (decimal)Weapon.Range.Length;
+			for (var i = 0; i < rangeModifiers.Length; i++)
+				range = range * rangeModifiers[i].GetRangeModifier() / 100M;
+
+			return new WDist((int)range);
 		}
 
 		protected override void Created(Actor self)
@@ -177,10 +184,10 @@ namespace OpenRA.Mods.Common.Traits
 			notifyBurstComplete = self.TraitsImplementing<INotifyBurstComplete>().ToArray();
 			notifyAttacks = self.TraitsImplementing<INotifyAttack>().Select(a => (self, a)).ToList();
 
-			rangeModifiers = self.TraitsImplementing<IRangeModifier>().ToArray().Select(m => m.GetRangeModifier());
-			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray().Select(m => m.GetReloadModifier());
-			damageModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray().Select(m => m.GetFirepowerModifier());
-			inaccuracyModifiers = self.TraitsImplementing<IInaccuracyModifier>().ToArray().Select(m => m.GetInaccuracyModifier());
+			rangeModifiers = self.TraitsImplementing<IRangeModifier>().ToArray();
+			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
+			damageModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
+			inaccuracyModifiers = self.TraitsImplementing<IInaccuracyModifier>().ToArray();
 
 			base.Created(self);
 		}
@@ -325,11 +332,11 @@ namespace OpenRA.Mods.Common.Traits
 				Facing = MuzzleFacing(),
 				CurrentMuzzleFacing = MuzzleFacing,
 
-				DamageModifiers = damageModifiers.ToArray(),
+				DamageModifiers = EvaluateFirepowerModifiers(),
 
-				InaccuracyModifiers = inaccuracyModifiers.ToArray(),
+				InaccuracyModifiers = EvaluateInaccuracyModifiers(),
 
-				RangeModifiers = rangeModifiers.ToArray(),
+				RangeModifiers = EvaluateRangeModifiers(),
 
 				Source = MuzzlePosition(),
 				CurrentSource = MuzzlePosition,
@@ -362,6 +369,39 @@ namespace OpenRA.Mods.Common.Traits
 			});
 		}
 
+		int[] EvaluateFirepowerModifiers()
+		{
+			if (damageModifiers == null || damageModifiers.Length == 0)
+				return [];
+
+			var result = new int[damageModifiers.Length];
+			for (var i = 0; i < damageModifiers.Length; i++)
+				result[i] = damageModifiers[i].GetFirepowerModifier();
+			return result;
+		}
+
+		int[] EvaluateInaccuracyModifiers()
+		{
+			if (inaccuracyModifiers == null || inaccuracyModifiers.Length == 0)
+				return [];
+
+			var result = new int[inaccuracyModifiers.Length];
+			for (var i = 0; i < inaccuracyModifiers.Length; i++)
+				result[i] = inaccuracyModifiers[i].GetInaccuracyModifier();
+			return result;
+		}
+
+		int[] EvaluateRangeModifiers()
+		{
+			if (rangeModifiers == null || rangeModifiers.Length == 0)
+				return [];
+
+			var result = new int[rangeModifiers.Length];
+			for (var i = 0; i < rangeModifiers.Length; i++)
+				result[i] = rangeModifiers[i].GetRangeModifier();
+			return result;
+		}
+
 		protected virtual void UpdateBurst(Actor self, in Target target)
 		{
 			if (--Burst > 0)
@@ -373,8 +413,12 @@ namespace OpenRA.Mods.Common.Traits
 			}
 			else
 			{
-				var modifiers = reloadModifiers.ToArray();
-				FireDelay = Util.ApplyPercentageModifiers(Weapon.ReloadDelay, modifiers);
+				var delay = (decimal)Weapon.ReloadDelay;
+				if (reloadModifiers != null)
+					for (var i = 0; i < reloadModifiers.Length; i++)
+						delay = delay * reloadModifiers[i].GetReloadModifier() / 100M;
+
+				FireDelay = (int)delay;
 				if (FireDelay <= 0)
 					FireDelay = 1;
 

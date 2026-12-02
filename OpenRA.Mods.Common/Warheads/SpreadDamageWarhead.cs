@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Immutable;
-using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -92,7 +91,14 @@ namespace OpenRA.Mods.Common.Warheads
 						falloffDistance = closestDistance;
 						break;
 					case DamageCalculationType.ClosestTargetablePosition:
-						falloffDistance = victim.GetTargetablePositions().Min(x => (x - pos).Length);
+						falloffDistance = int.MaxValue;
+						foreach (var targetPos in victim.GetTargetablePositions())
+						{
+							var dist = (targetPos - pos).Length;
+							if (dist < falloffDistance)
+								falloffDistance = dist;
+						}
+
 						break;
 					case DamageCalculationType.CenterPosition:
 						falloffDistance = (victim.CenterPosition - pos).Length;
@@ -103,7 +109,18 @@ namespace OpenRA.Mods.Common.Warheads
 				if (falloffDistance > effectiveRange[^1].Length)
 					continue;
 
-				var localModifiers = args.DamageModifiers.Append(GetDamageFalloff(falloffDistance));
+				var falloff = GetDamageFalloff(falloffDistance);
+				var origModifiers = args.DamageModifiers;
+				int[] localModifiers;
+				if (origModifiers == null || origModifiers.Length == 0)
+					localModifiers = [falloff];
+				else
+				{
+					localModifiers = new int[origModifiers.Length + 1];
+					System.Array.Copy(origModifiers, localModifiers, origModifiers.Length);
+					localModifiers[origModifiers.Length] = falloff;
+				}
+
 				var impactOrientation = args.ImpactOrientation;
 
 				// If a warhead lands outside the victim's HitShape, we need to calculate the vertical and horizontal impact angles
@@ -117,7 +134,7 @@ namespace OpenRA.Mods.Common.Warheads
 
 				var updatedWarheadArgs = new WarheadArgs(args)
 				{
-					DamageModifiers = localModifiers.ToArray(),
+					DamageModifiers = localModifiers,
 					ImpactOrientation = impactOrientation,
 				};
 

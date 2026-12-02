@@ -161,7 +161,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		bool IsCursorBlocked()
 		{
-			return deployState != TimedDeployState.Ready;
+			return IsTraitDisabled || IsTraitPaused || deployState != TimedDeployState.Ready;
 		}
 
 		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)
@@ -172,7 +172,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void Deploy()
 		{
 			// Something went wrong, most likely due to deploy order spam and the fact that this is a delayed action.
-			if (deployState != TimedDeployState.Ready)
+			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || deployState != TimedDeployState.Ready)
 				return;
 
 			deployState = TimedDeployState.Deploying;
@@ -196,6 +196,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void OnDeployCompleted()
 		{
+			if (IsTraitDisabled || self.IsDead || self.Disposed || deployState != TimedDeployState.Deploying)
+				return;
+
 			if (!string.IsNullOrEmpty(Info.DeployedCondition) && deployedToken == Actor.InvalidConditionToken)
 				deployedToken = self.GrantCondition(Info.DeployedCondition);
 
@@ -226,6 +229,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void OnUndeployCompleted()
 		{
+			if (self.IsDead || self.Disposed || deployState != TimedDeployState.Undeploying)
+				return;
+
 			if (deployedToken != Actor.InvalidConditionToken)
 				deployedToken = self.RevokeCondition(deployedToken);
 

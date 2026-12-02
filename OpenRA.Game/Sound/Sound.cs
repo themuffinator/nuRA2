@@ -73,9 +73,8 @@ namespace OpenRA
 					stream.Position = 0;
 					if (loader.TryParseSound(stream, out var soundFormat))
 					{
-						var source = loadFormat(soundFormat);
-						soundFormat.Dispose();
-						return source;
+						using (soundFormat)
+							return loadFormat(soundFormat);
 					}
 				}
 			}
@@ -86,6 +85,7 @@ namespace OpenRA
 		public void Initialize(ISoundLoader[] loaders, IReadOnlyFileSystem fileSystem)
 		{
 			StopMusic();
+			StopVideo();
 			soundEngine.StopAllSounds();
 
 			if (sounds != null)
@@ -94,12 +94,16 @@ namespace OpenRA
 
 			this.loaders = loaders;
 			this.fileSystem = fileSystem;
-			ISoundSource LoadIntoMemory(ISoundFormat soundFormat) => soundEngine.AddSoundSourceFromMemory(
-				soundFormat.GetPCMInputStream().ReadAllBytes(), soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate);
+			ISoundSource LoadIntoMemory(ISoundFormat soundFormat)
+			{
+				using var pcmStream = soundFormat.GetPCMInputStream();
+				return soundEngine.AddSoundSourceFromMemory(
+					pcmStream.ReadAllBytes(), soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate);
+			}
+
 			sounds = new Cache<string, ISoundSource>(filename => LoadSound(filename, LoadIntoMemory));
 			currentSounds.Clear();
 			currentNotifications.Clear();
-			video = null;
 		}
 
 		public SoundDevice[] AvailableDevices()
@@ -181,8 +185,12 @@ namespace OpenRA
 
 		public ISound Play(ISoundFormat soundFormat, float volume)
 		{
-			return soundEngine.Play2DStream(soundFormat.GetPCMInputStream(), soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate,
+			var pcmStream = soundFormat.GetPCMInputStream();
+			var sound = soundEngine.Play2DStream(pcmStream, soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate,
 				false, true, WPos.Zero, volume);
+			if (sound == null)
+				pcmStream?.Dispose();
+			return sound;
 		}
 
 		public void PlayVideo(byte[] raw, int channels, int sampleBits, int sampleRate)
@@ -190,6 +198,11 @@ namespace OpenRA
 			StopVideo();
 			videoSource = soundEngine.AddSoundSourceFromMemory(raw, channels, sampleBits, sampleRate);
 			video = soundEngine.Play2D(videoSource, false, true, WPos.Zero, VideoVolume, false);
+			if (video == null)
+			{
+				videoSource?.Dispose();
+				videoSource = null;
+			}
 		}
 
 		public void PlayVideo()
@@ -209,10 +222,11 @@ namespace OpenRA
 			if (video != null)
 			{
 				soundEngine.StopSound(video);
-				videoSource.Dispose();
-				videoSource = null;
 				video = null;
 			}
+
+			videoSource?.Dispose();
+			videoSource = null;
 		}
 
 		public void Tick()
@@ -221,7 +235,7 @@ namespace OpenRA
 			if (MusicPlaying && music.Complete)
 			{
 				StopMusic();
-				onMusicComplete();
+				onMusicComplete?.Invoke();
 			}
 		}
 
@@ -253,9 +267,16 @@ namespace OpenRA
 
 			StopMusic();
 
-			ISound Stream(ISoundFormat soundFormat) => soundEngine.Play2DStream(
-				soundFormat.GetPCMInputStream(), soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate,
-				looped, true, WPos.Zero, MusicVolume * m.VolumeModifier);
+			ISound Stream(ISoundFormat soundFormat)
+			{
+				var pcmStream = soundFormat.GetPCMInputStream();
+				var sound = soundEngine.Play2DStream(
+					pcmStream, soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate,
+					looped, true, WPos.Zero, MusicVolume * m.VolumeModifier);
+				if (sound == null)
+					pcmStream?.Dispose();
+				return sound;
+			}
 
 			music = LoadSound(m.Filename, Stream);
 			if (music == null)
@@ -477,6 +498,7 @@ namespace OpenRA
 
 		public void Dispose()
 		{
+			StopVideo();
 			StopAudio();
 			if (sounds != null)
 				foreach (var soundSource in sounds.Values)

@@ -20,28 +20,39 @@ namespace OpenRA.Mods.Cnc.FileFormats
 	{
 		static void ReplicatePrevious(byte[] dest, int destIndex, int srcIndex, int count)
 		{
-			if (srcIndex > destIndex)
-				throw new NotImplementedException($"srcIndex > destIndex {srcIndex} {destIndex}");
+			if (srcIndex < 0 || srcIndex > destIndex)
+				throw new InvalidDataException($"LCW lookbehind out of bounds: srcIndex={srcIndex}, destIndex={destIndex}.");
 
-			for (var i = 0; i < count; i++)
+			if (destIndex - srcIndex == 1)
+				dest.AsSpan(destIndex, count).Fill(dest[destIndex - 1]);
+			else if (destIndex - srcIndex >= count)
+				Buffer.BlockCopy(dest, srcIndex, dest, destIndex, count);
+			else
 			{
-				if (destIndex - srcIndex == 1)
-					dest[destIndex + i] = dest[destIndex - 1];
-				else
+				for (var i = 0; i < count; i++)
 					dest[destIndex + i] = dest[srcIndex + i];
 			}
 		}
 
 		public static int DecodeInto(byte[] src, byte[] dest, int srcOffset = 0, bool reverse = false)
 		{
+			if (srcOffset < 0 || srcOffset > src.Length)
+				throw new InvalidDataException($"LCW source offset {srcOffset} is out of bounds for length {src.Length}.");
+
 			var ctx = new FastByteReader(src, srcOffset);
 			var destIndex = 0;
 			while (true)
 			{
+				if (ctx.Remaining() < 1)
+					throw new InvalidDataException("Truncated LCW stream.");
+
 				var i = ctx.ReadByte();
 				if ((i & 0x80) == 0)
 				{
 					// case 2
+					if (ctx.Remaining() < 1)
+						throw new InvalidDataException("Truncated LCW stream.");
+
 					var secondByte = ctx.ReadByte();
 					var count = ((i & 0x70) >> 4) + 3;
 					var rpos = ((i & 0xf) << 8) + secondByte;
@@ -59,6 +70,11 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					if (count == 0)
 						return destIndex;
 
+					if (ctx.Remaining() < count)
+						throw new InvalidDataException("Truncated LCW literal copy.");
+					if (destIndex + count > dest.Length)
+						throw new InvalidDataException("LCW literal copy exceeds destination buffer.");
+
 					ctx.CopyTo(dest, destIndex, count);
 					destIndex += count;
 				}
@@ -68,19 +84,30 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					if (count3 == 0x3E)
 					{
 						// case 4
+						if (ctx.Remaining() < 3)
+							throw new InvalidDataException("Truncated LCW RLE command.");
+
 						var count = ctx.ReadWord();
 						var color = ctx.ReadByte();
+						if (destIndex + count > dest.Length)
+							throw new InvalidDataException("LCW RLE fill exceeds destination buffer.");
 
-						for (var end = destIndex + count; destIndex < end; destIndex++)
-							dest[destIndex] = color;
+						dest.AsSpan(destIndex, count).Fill(color);
+						destIndex += count;
 					}
 					else
 					{
 						// If count3 == 0x3F it's case 5, else case 3
+						var needed = count3 == 0x3F ? 4 : 2;
+						if (ctx.Remaining() < needed)
+							throw new InvalidDataException("Truncated LCW copy command.");
+
 						var count = count3 == 0x3F ? ctx.ReadWord() : count3 + 3;
 						var srcIndex = reverse ? destIndex - ctx.ReadWord() : ctx.ReadWord();
-						if (srcIndex >= destIndex)
-							throw new NotImplementedException($"srcIndex >= destIndex {srcIndex} {destIndex}");
+						if (srcIndex < 0 || srcIndex >= destIndex)
+							throw new InvalidDataException($"LCW copy source out of bounds: srcIndex={srcIndex}, destIndex={destIndex}.");
+						if (destIndex + count > dest.Length)
+							throw new InvalidDataException("LCW copy exceeds destination buffer.");
 
 						for (var end = destIndex + count; destIndex < end; destIndex++)
 							dest[destIndex] = dest[srcIndex++];

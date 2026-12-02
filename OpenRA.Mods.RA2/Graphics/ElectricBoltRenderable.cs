@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
 
@@ -29,7 +28,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			this.color = color;
 		}
 
-		public WPos Pos => new(offsets[0].X, offsets[0].Y, 0);
+		public WPos Pos => offsets != null && offsets.Length > 0 ? new WPos(offsets[0].X, offsets[0].Y, 0) : WPos.Zero;
 		public int ZOffset { get; }
 		public bool IsDecoration => true;
 
@@ -37,8 +36,14 @@ namespace OpenRA.Mods.RA2.Graphics
 
 		public IRenderable OffsetBy(in WVec vec)
 		{
-			var vec2 = vec;
-			return new ElectricBoltRenderable(offsets.Select(offset => offset + vec2).ToArray(), ZOffset, width, color);
+			if (offsets == null || offsets.Length == 0)
+				return this;
+
+			var shifted = new WPos[offsets.Length];
+			for (var i = 0; i < offsets.Length; i++)
+				shifted[i] = offsets[i] + vec;
+
+			return new ElectricBoltRenderable(shifted, ZOffset, width, color);
 		}
 
 		public IRenderable AsDecoration() { return this; }
@@ -46,9 +51,18 @@ namespace OpenRA.Mods.RA2.Graphics
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr) { return this; }
 		public void Render(WorldRenderer wr)
 		{
-			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
+			if (offsets == null || offsets.Length < 2)
+				return;
 
-			Game.Renderer.WorldRgbaColorRenderer.DrawLine(offsets.Select(wr.Screen3DPosition), screenWidth, color, false);
+			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
+			var renderer = Game.Renderer.WorldRgbaColorRenderer;
+			var prev = wr.Screen3DPosition(offsets[0]);
+			for (var i = 1; i < offsets.Length; i++)
+			{
+				var next = wr.Screen3DPosition(offsets[i]);
+				renderer.DrawLine(prev, next, screenWidth, color);
+				prev = next;
+			}
 		}
 
 		public void RenderDebugGeometry(WorldRenderer wr) { }

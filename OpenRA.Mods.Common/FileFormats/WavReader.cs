@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using OpenRA.Primitives;
@@ -29,6 +28,9 @@ namespace OpenRA.Mods.Common.FileFormats
 			sampleRate = -1;
 			lengthInSeconds = -1;
 
+			if (s.Length - s.Position < 12)
+				return false;
+
 			var type = s.ReadASCII(4);
 			if (type != "RIFF")
 				return false;
@@ -39,6 +41,7 @@ namespace OpenRA.Mods.Common.FileFormats
 				return false;
 
 			WaveType audioType = 0;
+			var hasFmt = false;
 			var dataOffset = -1L;
 			var dataSize = -1;
 			var uncompressedSize = -1;
@@ -48,8 +51,8 @@ namespace OpenRA.Mods.Common.FileFormats
 				if ((s.Position & 1) == 1)
 					s.ReadUInt8(); // Alignment
 
-				if (s.Position == s.Length)
-					break; // Break if we aligned with end of stream
+				if (s.Length - s.Position < 8)
+					break; // Break if remaining trailing bytes cannot form a chunk header
 
 				var blockType = s.ReadASCII(4);
 				var chunkSize = s.ReadUInt32();
@@ -57,6 +60,9 @@ namespace OpenRA.Mods.Common.FileFormats
 				switch (blockType)
 				{
 					case "fmt ":
+						if (chunkSize < 16 || s.Position + chunkSize > s.Length)
+							return false;
+
 						var audioFormat = s.ReadInt16();
 						audioType = (WaveType)audioFormat;
 
@@ -68,16 +74,26 @@ namespace OpenRA.Mods.Common.FileFormats
 						s.ReadInt32(); // Byte Rate
 						blockAlign = s.ReadInt16();
 						sampleBits = s.ReadInt16();
-						lengthInSeconds = (float)(s.Length * 8) / (channels * sampleRate * sampleBits);
+						if (channels <= 0 || sampleRate <= 0 || sampleBits <= 0)
+							return false;
+
+						hasFmt = true;
+						lengthInSeconds = (float)(s.Length * 8L) / ((long)channels * sampleRate * sampleBits);
 						s.Position += chunkSize - 16; // Ignoring any optional extra params
 						break;
 					case "fact":
+						if (chunkSize < 4 || s.Position + chunkSize > s.Length)
+							return false;
+
 						uncompressedSize = s.ReadInt32();
 						s.Position += chunkSize - 4; // Ignoring other formats than ADPCM, fact chunk not in standard PCM files
 						break;
 					case "data":
 						if (s.Position + chunkSize > s.Length)
 							chunkSize = (uint)(s.Length - s.Position); // Handle defective data chunk size by assuming it's the remainder of the file
+
+						if (chunkSize > int.MaxValue)
+							return false;
 
 						dataOffset = s.Position;
 						dataSize = (int)chunkSize;
@@ -86,10 +102,16 @@ namespace OpenRA.Mods.Common.FileFormats
 					case "LIST":
 					case "cue ":
 					default:
-						s.Position += chunkSize; // Ignoring chunks we don't want to/know how to handle
+						if (s.Position + chunkSize > s.Length)
+							s.Position = s.Length;
+						else
+							s.Position += chunkSize; // Ignoring chunks we don't want to/know how to handle
 						break;
 				}
 			}
+
+			if (!hasFmt || dataOffset < 0 || dataSize < 0)
+				return false;
 
 			// sampleBits refers to the output bitrate, which is always 16 for adpcm.
 			if (audioType != WaveType.Pcm)
@@ -97,6 +119,12 @@ namespace OpenRA.Mods.Common.FileFormats
 
 			if (channels != 1 && channels != 2)
 				throw new NotSupportedException($"Expected 1 or 2 channels only for WAV file, received: {channels}");
+
+			if (audioType == WaveType.MsAdpcm && (blockAlign <= 0 || blockAlign < channels * 7))
+				return false;
+
+			if (audioType == WaveType.ImaAdpcm && (blockAlign <= 0 || blockAlign < channels * 4))
+				return false;
 
 			var chan = channels;
 			result = () =>
@@ -139,7 +167,7 @@ namespace OpenRA.Mods.Common.FileFormats
 				blockData = new byte[blockDataSize];
 			}
 
-			protected override bool BufferData(Stream baseStream, Queue<byte> data)
+			protected override bool BufferData(Stream baseStream)
 			{
 				if (currentBlock >= numBlocks)
 					return true;
@@ -164,8 +192,7 @@ namespace OpenRA.Mods.Common.FileFormats
 					cd++; // Unknown/Reserved
 
 					// Output first sample from input
-					data.Enqueue((byte)predictor[c]);
-					data.Enqueue((byte)(predictor[c] >> 8));
+					WriteBufferedInt16((short)predictor[c]);
 					outOffset += 2;
 
 					if (outOffset >= outputSize)
@@ -204,8 +231,7 @@ namespace OpenRA.Mods.Common.FileFormats
 
 						var outputRemaining = outputSize - outOffset;
 						var toCopy = Math.Min(outputRemaining, interleaveBuffer.Length);
-						for (var i = 0; i < toCopy; i++)
-							data.Enqueue(interleaveBuffer[i]);
+						WriteBufferedBytes(interleaveBuffer[..toCopy]);
 
 						outOffset += 16 * channels;
 
@@ -222,8 +248,7 @@ namespace OpenRA.Mods.Common.FileFormats
 
 						var outputRemaining = outputSize - outOffset;
 						var toCopy = Math.Min(outputRemaining, tailDecoded.Length);
-						for (var i = 0; i < toCopy; i++)
-							data.Enqueue(tailDecoded[i]);
+						WriteBufferedBytes(tailDecoded[..toCopy]);
 
 						outOffset += tailDecoded.Length;
 
@@ -259,6 +284,12 @@ namespace OpenRA.Mods.Common.FileFormats
 			public WavStreamMsAdpcm(Stream stream, int dataSize, short blockAlign, short channels)
 				: base(stream)
 			{
+				if (channels != 1 && channels != 2)
+					throw new InvalidDataException($"Unsupported MS-ADPCM channel count: {channels}.");
+
+				if (blockAlign <= 0 || blockAlign < channels * 7)
+					throw new InvalidDataException($"Invalid MS-ADPCM blockAlign {blockAlign} for {channels} channels.");
+
 				this.channels = channels;
 				blockDataSize = blockAlign - channels * 7;
 				numBlocks = dataSize / blockAlign;
@@ -266,8 +297,11 @@ namespace OpenRA.Mods.Common.FileFormats
 				blockData = new byte[blockDataSize];
 			}
 
-			protected override bool BufferData(Stream baseStream, Queue<byte> data)
+			protected override bool BufferData(Stream baseStream)
 			{
+				if (currentBlock >= numBlocks)
+					return true;
+
 				Span<byte> bpred = stackalloc byte[channels];
 				Span<short> chanIdelta = stackalloc short[channels];
 
@@ -275,15 +309,23 @@ namespace OpenRA.Mods.Common.FileFormats
 				Span<short> s2 = stackalloc short[channels];
 
 				baseStream.ReadBytes(bpred);
+				for (var c = 0; c < channels; c++)
+				{
+					if (bpred[c] >= AdaptCoeff1.Length)
+						throw new InvalidDataException($"Invalid MS-ADPCM predictor index {bpred[c]}.");
+				}
+
 				baseStream.ReadBytes(MemoryMarshal.Cast<short, byte>(chanIdelta));
 				baseStream.ReadBytes(MemoryMarshal.Cast<short, byte>(s1));
 				baseStream.ReadBytes(MemoryMarshal.Cast<short, byte>(s2));
 
-				for (var c = 0; c < channels; c++)
-					s2[c] = WriteSample(s2[c], data);
+				EnsureWriteCapacity((channels * 2 + blockDataSize * 2) * 2);
 
 				for (var c = 0; c < channels; c++)
-					WriteSample(s1[c], data);
+					WriteBufferedInt16(s2[c]);
+
+				for (var c = 0; c < channels; c++)
+					WriteBufferedInt16(s1[c]);
 
 				var channelNumber = channels > 1 ? 1 : 0;
 
@@ -293,27 +335,19 @@ namespace OpenRA.Mods.Common.FileFormats
 					var bytecode = blockData[blockindx];
 
 					// Decode the first nibble, this is always left channel
-					WriteSample(DecodeNibble((short)((bytecode >> 4) & 0x0F), bpred[0], ref chanIdelta[0], ref s1[0], ref s2[0]), data);
+					WriteBufferedInt16(DecodeNibble((short)((bytecode >> 4) & 0x0F), bpred[0], ref chanIdelta[0], ref s1[0], ref s2[0]));
 
 					// Decode the second nibble, for stereo this will be the right channel
-					WriteSample(
+					WriteBufferedInt16(
 						DecodeNibble(
 							(short)(bytecode & 0x0F),
 							bpred[channelNumber],
 							ref chanIdelta[channelNumber],
 							ref s1[channelNumber],
-							ref s2[channelNumber]),
-						data);
+							ref s2[channelNumber]));
 				}
 
 				return ++currentBlock >= numBlocks;
-			}
-
-			static short WriteSample(short t, Queue<byte> data)
-			{
-				data.Enqueue((byte)t);
-				data.Enqueue((byte)(t >> 8));
-				return t;
 			}
 
 			// This code contains elements from libsndfile

@@ -45,6 +45,9 @@ namespace OpenRA.Mods.RA2.Warheads
 
 		public void RulesetLoaded(Ruleset rules, WeaponInfo info)
 		{
+			if (Falloff == null || Falloff.Length == 0)
+				throw new YamlException("Falloff values cannot be empty.");
+
 			if (Range == null)
 				Range = Exts.MakeArray(Falloff.Length, i => i * Spread);
 			else
@@ -56,10 +59,21 @@ namespace OpenRA.Mods.RA2.Warheads
 					if (Range[i] > Range[i + 1])
 						throw new YamlException("Range values must be specified in an increasing order.");
 			}
+
+			if (rules != null && rules.Actors.TryGetValue("world", out var worldInfo))
+			{
+				var layerCount = worldInfo.TraitInfos<TintedCellsLayerInfo>()
+					.Count(l => l.Name == LayerName);
+				if (layerCount == 0)
+					throw new YamlException($"There is no TintedCellsLayer named \"{LayerName}\" to match CreateTintedCellsWarhead.");
+			}
 		}
 
 		protected override void DoImpact(WPos pos, Actor firedBy, WarheadArgs args)
 		{
+			if (firedBy == null || Range == null || Range.Length == 0)
+				return;
+
 			var world = firedBy.World;
 
 			if (world.LocalPlayer != null)
@@ -72,11 +86,15 @@ namespace OpenRA.Mods.RA2.Warheads
 				}
 			}
 
+			var raLayer = world.WorldActor.TraitsImplementing<TintedCellsLayer>()
+				.FirstOrDefault(l => l.Info.Name == LayerName);
+			if (raLayer == null)
+				return;
+
 			var targetTile = world.Map.CellContaining(pos);
 			var maxRange = Range[^1];
-			var affectedCells = world.Map.FindTilesInCircle(targetTile, (int)Math.Ceiling((decimal)maxRange.Length / 1024));
-			var raLayer = world.WorldActor.TraitsImplementing<TintedCellsLayer>()
-				.First(l => l.Info.Name == LayerName);
+			var cellRadius = Math.Max(0, (maxRange.Length + 1023) / 1024);
+			var affectedCells = world.Map.FindTilesInCircle(targetTile, cellRadius);
 
 			foreach (var cell in affectedCells)
 			{

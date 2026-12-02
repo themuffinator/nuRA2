@@ -46,6 +46,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			public readonly CPos[] Footprint;
 			public bool Dirty;
+			public bool Disposed;
 
 			readonly Action<Actor> onActorEntered;
 			readonly Action<Actor> onActorExited;
@@ -65,7 +66,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			public void Tick(ActorMap actorMap)
 			{
-				if (!Dirty)
+				if (Disposed || !Dirty)
 					return;
 
 				// PERF: Reuse collection to avoid allocations.
@@ -73,7 +74,17 @@ namespace OpenRA.Mods.Common.Traits
 				oldActors.UnionWith(currentActors);
 
 				currentActors.Clear();
-				currentActors.UnionWith(Footprint.SelectMany(actorMap.GetActorsAt));
+				for (var i = 0; i < Footprint.Length; i++)
+				{
+					var cell = Footprint[i];
+					var uv = cell.ToMPos(actorMap.map);
+					var layer = actorMap.influence[cell.Layer];
+					if (!layer.Contains(uv))
+						continue;
+
+					for (var node = layer[uv]; node != null; node = node.Next)
+						currentActors.Add(node.Actor);
+				}
 
 				if (onActorEntered != null)
 					foreach (var a in currentActors)
@@ -95,6 +106,7 @@ namespace OpenRA.Mods.Common.Traits
 			public WPos BottomRight { get; private set; }
 
 			public bool Dirty;
+			public bool Disposed;
 
 			readonly Action<Actor> onActorEntered;
 			readonly Action<Actor> onActorExited;
@@ -129,7 +141,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			public void Tick(ActorMap am)
 			{
-				if (!Dirty)
+				if (Disposed || !Dirty)
 					return;
 
 				// PERF: Reuse collection to avoid allocations.
@@ -137,11 +149,16 @@ namespace OpenRA.Mods.Common.Traits
 				oldActors.UnionWith(currentActors);
 
 				var delta = new WVec(range, range, WDist.Zero);
+				var rangeSq = range.LengthSquared;
+				var vRangeSq = vRange.LengthSquared;
+				var checkVRange = vRange.Length != 0;
 				currentActors.Clear();
-				currentActors.UnionWith(
-					am.ActorsInBox(position - delta, position + delta)
-					.Where(a => (a.CenterPosition - position).HorizontalLengthSquared < range.LengthSquared
-						&& (vRange.Length == 0 || (a.World.Map.DistanceAboveTerrain(a.CenterPosition).LengthSquared <= vRange.LengthSquared))));
+				foreach (var a in am.ActorsInBox(position - delta, position + delta))
+				{
+					if ((a.CenterPosition - position).HorizontalLengthSquared < rangeSq
+						&& (!checkVRange || a.World.Map.DistanceAboveTerrain(a.CenterPosition).LengthSquared <= vRangeSq))
+						currentActors.Add(a);
+				}
 
 				if (onActorEntered != null)
 					foreach (var a in currentActors)
@@ -158,9 +175,15 @@ namespace OpenRA.Mods.Common.Traits
 
 			public void Dispose()
 			{
+				if (Disposed)
+					return;
+
+				Disposed = true;
 				if (onActorExited != null)
 					foreach (var a in currentActors)
 						onActorExited(a);
+				currentActors.Clear();
+				oldActors.Clear();
 			}
 		}
 
@@ -169,6 +192,8 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Dictionary<int, CellTrigger> cellTriggers = [];
 		readonly Dictionary<CPos, List<CellTrigger>> cellTriggerInfluence = [];
 		readonly Dictionary<int, ProximityTrigger> proximityTriggers = [];
+		readonly List<CellTrigger> cellTriggerTickBuffer = [];
+		readonly List<ProximityTrigger> proximityTriggerTickBuffer = [];
 		int nextTriggerId;
 
 		CellLayer<InfluenceNode>[] influence;
@@ -177,13 +202,13 @@ namespace OpenRA.Mods.Common.Traits
 		public ICustomMovementLayer[] CustomMovementLayers = [null];
 		public event Action<CPos> CellUpdated;
 		readonly Bin[] bins;
+		readonly Dictionary<Actor, Bin> actorBin = [];
 		readonly int rows, cols;
 
 		// Position updates are done in one pass
 		// to ensure consistency during a tick
 		readonly HashSet<Actor> addActorPosition = [];
 		readonly HashSet<Actor> removeActorPosition = [];
-		readonly Predicate<Actor> actorShouldBeRemoved;
 
 		public WDist LargestActorRadius { get; }
 		public WDist LargestBlockingActorRadius { get; }
@@ -201,12 +226,23 @@ namespace OpenRA.Mods.Common.Traits
 				for (var col = 0; col < cols; col++)
 					bins[row * cols + col] = new Bin();
 
-			// PERF: Cache this delegate so it does not have to be allocated repeatedly.
-			actorShouldBeRemoved = removeActorPosition.Contains;
+			var largestActorRadius = WDist.Zero;
+			var largestBlockingRadius = WDist.Zero;
+			foreach (var actorInfo in map.Rules.Actors.Values)
+			{
+				var isBlocker = actorInfo.HasTraitInfo<IBlocksProjectilesInfo>();
+				foreach (var hitShape in actorInfo.TraitInfos<HitShapeInfo>())
+				{
+					var r = hitShape.Type.OuterRadius;
+					if (r > largestActorRadius)
+						largestActorRadius = r;
+					if (isBlocker && r > largestBlockingRadius)
+						largestBlockingRadius = r;
+				}
+			}
 
-			LargestActorRadius = map.Rules.Actors.SelectMany(a => a.Value.TraitInfos<HitShapeInfo>()).Max(h => h.Type.OuterRadius);
-			var blockers = map.Rules.Actors.Where(a => a.Value.HasTraitInfo<IBlocksProjectilesInfo>()).ToList();
-			LargestBlockingActorRadius = blockers.Count != 0 ? blockers.SelectMany(a => a.Value.TraitInfos<HitShapeInfo>()).Max(h => h.Type.OuterRadius) : WDist.Zero;
+			LargestActorRadius = largestActorRadius;
+			LargestBlockingActorRadius = largestBlockingRadius;
 		}
 
 		void INotifyCreated.Created(Actor self)
@@ -476,10 +512,9 @@ namespace OpenRA.Mods.Common.Traits
 			// to ensure consistency during a tick
 			if (removeActorPosition.Count > 0)
 			{
-				foreach (var bin in bins)
+				foreach (var a in removeActorPosition)
 				{
-					var removed = bin.Actors.RemoveAll(actorShouldBeRemoved);
-					if (removed > 0)
+					if (actorBin.Remove(a, out var bin) && bin.Actors.Remove(a))
 						foreach (var t in bin.ProximityTriggers)
 							t.Dirty = true;
 				}
@@ -487,25 +522,48 @@ namespace OpenRA.Mods.Common.Traits
 				removeActorPosition.Clear();
 			}
 
-			foreach (var a in addActorPosition)
+			if (addActorPosition.Count > 0)
 			{
-				var pos = a.CenterPosition;
-				var col = WorldCoordToBinIndex(pos.X).Clamp(0, cols - 1);
-				var row = WorldCoordToBinIndex(pos.Y).Clamp(0, rows - 1);
-				var bin = BinAt(row, col);
+				foreach (var a in addActorPosition)
+				{
+					var pos = a.CenterPosition;
+					var col = WorldCoordToBinIndex(pos.X).Clamp(0, cols - 1);
+					var row = WorldCoordToBinIndex(pos.Y).Clamp(0, rows - 1);
+					var bin = BinAt(row, col);
 
-				bin.Actors.Add(a);
-				foreach (var t in bin.ProximityTriggers)
-					t.Dirty = true;
+					if (actorBin.TryGetValue(a, out var existingBin))
+					{
+						if (existingBin.Actors.Remove(a))
+							foreach (var t in existingBin.ProximityTriggers)
+								t.Dirty = true;
+					}
+
+					actorBin[a] = bin;
+					bin.Actors.Add(a);
+					foreach (var t in bin.ProximityTriggers)
+						t.Dirty = true;
+				}
+
+				addActorPosition.Clear();
 			}
 
-			addActorPosition.Clear();
+			if (cellTriggers.Count > 0)
+			{
+				cellTriggerTickBuffer.Clear();
+				cellTriggerTickBuffer.AddRange(cellTriggers.Values);
+				for (var i = 0; i < cellTriggerTickBuffer.Count; i++)
+					cellTriggerTickBuffer[i].Tick(this);
+				cellTriggerTickBuffer.Clear();
+			}
 
-			foreach (var t in cellTriggers)
-				t.Value.Tick(this);
-
-			foreach (var t in proximityTriggers)
-				t.Value.Tick(this);
+			if (proximityTriggers.Count > 0)
+			{
+				proximityTriggerTickBuffer.Clear();
+				proximityTriggerTickBuffer.AddRange(proximityTriggers.Values);
+				for (var i = 0; i < proximityTriggerTickBuffer.Count; i++)
+					proximityTriggerTickBuffer[i].Tick(this);
+				proximityTriggerTickBuffer.Clear();
+			}
 		}
 
 		public int AddCellTrigger(CPos[] cells, Action<Actor> onEntry, Action<Actor> onExit)
@@ -520,10 +578,13 @@ namespace OpenRA.Mods.Common.Traits
 				if (!layer.Contains(c))
 					continue;
 
-				if (!cellTriggerInfluence.ContainsKey(c))
-					cellTriggerInfluence.Add(c, []);
+				if (!cellTriggerInfluence.TryGetValue(c, out var list))
+				{
+					list = [];
+					cellTriggerInfluence.Add(c, list);
+				}
 
-				cellTriggerInfluence[c].Add(t);
+				list.Add(t);
 			}
 
 			return id;
@@ -536,15 +597,18 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void RemoveCellTrigger(int id)
 		{
-			if (!cellTriggers.TryGetValue(id, out var trigger))
+			if (!cellTriggers.Remove(id, out var trigger))
 				return;
 
+			trigger.Disposed = true;
 			foreach (var c in trigger.Footprint)
 			{
-				if (!cellTriggerInfluence.ContainsKey(c))
+				if (!cellTriggerInfluence.TryGetValue(c, out var list))
 					continue;
 
-				cellTriggerInfluence[c].RemoveAll(t => t == trigger);
+				list.Remove(trigger);
+				if (list.Count == 0)
+					cellTriggerInfluence.Remove(c);
 			}
 		}
 
@@ -562,7 +626,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void RemoveProximityTrigger(int id)
 		{
-			if (!proximityTriggers.TryGetValue(id, out var t))
+			if (!proximityTriggers.Remove(id, out var t))
 				return;
 
 			foreach (var bin in BinsInBox(t.TopLeft, t.BottomRight))

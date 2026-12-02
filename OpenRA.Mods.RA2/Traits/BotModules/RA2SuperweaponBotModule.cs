@@ -56,11 +56,15 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Allow activating Chronosphere to drop enemy armor into water or enemy ships onto land.")]
 		public readonly bool EnableLethalChronoshift = true;
 
-		[Desc("Order names treated as offensive area superweapons (Nuke, Lightning Storm).")]
+		[Desc("Order names treated as offensive area superweapons (Nuke, Lightning Storm, Psychic Dominator, Genetic Mutator, Spy Plane, Psychic Reveal).")]
 		public readonly FrozenSet<string> OffensiveOrderNames = new HashSet<string>
 		{
 			"NukePowerInfoOrder",
-			"WeatherControlDevice"
+			"WeatherControlDevice",
+			"PsychicDominator",
+			"GeneticMutator",
+			"SpyPlane",
+			"PsychicReveal"
 		}.ToFrozenSet();
 
 		[Desc("Order names treated as paratrooper drops.")]
@@ -68,7 +72,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		{
 			"AmericanParatroopers",
 			"AlliedParatroopers",
-			"SovietParatroopers"
+			"SovietParatroopers",
+			"YuriParatroopers"
 		}.ToFrozenSet();
 
 		[Desc("Order name for Iron Curtain support power.")]
@@ -80,7 +85,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Actor types never selected as friendly Chronoshift assault units.")]
 		public readonly FrozenSet<string> ExcludedChronoshiftActors = new HashSet<string>
 		{
-			"amcv", "smcv", "cmin", "harv"
+			"amcv", "smcv", "pcv", "cmin", "harv", "smin"
 		}.ToFrozenSet();
 
 		[Desc("Target types that must NEVER be inside a friendly Iron Curtain or Chronoshift footprint.")]
@@ -94,6 +99,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly World world;
 		readonly Player player;
 		readonly Dictionary<string, int> powerCooldowns = [];
+		readonly HashSet<Actor> seenActors = [];
+		readonly HashSet<CPos> evaluatedCells = [];
 
 		SupportPowerManager supportPowerManager;
 		int scanTicks;
@@ -223,9 +230,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			CPos? bestCell = null;
 			var bestScore = 0;
+			evaluatedCells.Clear();
 
 			foreach (var unit in candidates)
 			{
+				var cell = unit.Location;
+				if (!evaluatedCells.Add(cell))
+					continue;
+
 				// Prefer armored squads actively engaged or close to enemy threats
 				var nearbyEnemy = world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12))
 					.Any(a => !a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy && a.Info.HasTraitInfo<ITargetableInfo>());
@@ -233,10 +245,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (!nearbyEnemy)
 					continue;
 
-				var cell = unit.Location;
 				var score = 0;
 				var wouldFryFriendlyOrganic = false;
-				var seen = new HashSet<Actor>();
+				seenActors.Clear();
 
 				for (var dx = -1; dx <= 1 && !wouldFryFriendlyOrganic; dx++)
 				{
@@ -248,7 +259,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 						foreach (var a in world.ActorMap.GetActorsAt(c))
 						{
-							if (a.IsDead || a.Disposed || !seen.Add(a))
+							if (a.IsDead || a.Disposed || !seenActors.Add(a))
 								continue;
 
 							if (a.Owner.IsAlliedWith(player))
@@ -259,8 +270,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 									break;
 								}
 
-								if (a.TraitsImplementing<ExternalCondition>().Any(e => e.Info.Condition == "invulnerability"))
-									score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+								foreach (var ec in a.TraitsImplementing<ExternalCondition>())
+								{
+									if (ec.Info.Condition == "invulnerability")
+									{
+										score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+										break;
+									}
+								}
 							}
 						}
 					}
@@ -323,11 +340,15 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			CPos? sourceCell = null;
 			List<Actor> bestCluster = null;
 			var bestScore = 0;
+			evaluatedCells.Clear();
 
 			foreach (var anchor in ownArmor)
 			{
+				if (!evaluatedCells.Add(anchor.Location))
+					continue;
+
 				var cluster = new List<Actor>();
-				var seen = new HashSet<Actor>();
+				seenActors.Clear();
 				var score = 0;
 				var hasUnsafeUnit = false;
 
@@ -341,7 +362,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 						foreach (var a in world.ActorMap.GetActorsAt(c))
 						{
-							if (a.IsDead || a.Disposed || !seen.Add(a))
+							if (a.IsDead || a.Disposed || !seenActors.Add(a))
 								continue;
 
 							var cs = a.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
@@ -537,9 +558,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			CPos? bestCell = null;
 			var bestScore = minValue - 1;
+			evaluatedCells.Clear();
 
 			foreach (var anchor in enemies)
 			{
+				if (!evaluatedCells.Add(anchor.Location))
+					continue;
+
 				var score = 0;
 				foreach (var nearby in world.FindActorsInCircle(anchor.CenterPosition, radius))
 				{

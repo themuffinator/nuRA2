@@ -25,14 +25,33 @@ namespace OpenRA.Mods.Common
 	{
 		public static bool IsAreaAvailable<T>(World world, Player player, Map map, int radius, FrozenSet<string> terrainTypes)
 		{
-			var cells = world.ActorsHavingTrait<T>().Where(a => a.Owner == player);
-
 			// TODO: Properly check building foundation rather than 3x3 area.
-			return cells.Select(a => map.FindTilesInCircle(a.Location, radius)
-				.Count(c => map.Contains(c) && terrainTypes.Contains(map.GetTerrainInfo(c).Type) &&
-					Util.AdjacentCells(world, Target.FromCell(world, c))
-						.All(ac => map.Contains(ac) && terrainTypes.Contains(map.GetTerrainInfo(ac).Type))))
-							.Any(availableCells => availableCells > 0);
+			foreach (var actor in world.ActorsHavingTrait<T>())
+			{
+				if (actor.Owner != player)
+					continue;
+
+				foreach (var cell in map.FindTilesInCircle(actor.Location, radius))
+				{
+					if (!map.Contains(cell) || !terrainTypes.Contains(map.GetTerrainInfo(cell).Type))
+						continue;
+
+					var allAdjacentMatch = true;
+					foreach (var adjacent in Util.AdjacentCells(world, Target.FromCell(world, cell)))
+					{
+						if (!map.Contains(adjacent) || !terrainTypes.Contains(map.GetTerrainInfo(adjacent).Type))
+						{
+							allAdjacentMatch = false;
+							break;
+						}
+					}
+
+					if (allAdjacentMatch)
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		public static ILookup<string, ProductionQueue> FindQueuesByCategory(Player player)

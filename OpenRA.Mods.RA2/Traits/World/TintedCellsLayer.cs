@@ -70,12 +70,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		// Dirty, as in cache dirty bits.
 		readonly HashSet<CPos> dirty = [];
+		readonly List<CPos> removeBuffer = [];
 		Player lastRenderPlayer;
 
 		// Half-life decay constants computed once at init.
 		public readonly int FalloutScale;
 		public readonly int LinearDecayStep;
 		public readonly int TintLevel;
+
+		public bool HasActiveCells => tiles.Count > 0;
 
 		[VerifySync]
 		public int TotalLevel { get; private set; }
@@ -103,7 +106,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			var remove = new List<CPos>();
+			if (tiles.Count == 0)
+				return;
+
+			removeBuffer.Clear();
 
 			// Apply decay to each active cell.
 			foreach (var kv in tiles)
@@ -115,13 +121,15 @@ namespace OpenRA.Mods.RA2.Traits
 				TotalLevel += kv.Value.Level - prevLevel;
 
 				if (kv.Value.Level <= 0)
-					remove.Add(kv.Key);
+					removeBuffer.Add(kv.Key);
 
 				dirty.Add(kv.Key);
 			}
 
-			foreach (var r in remove)
-				tiles.Remove(r);
+			for (var i = 0; i < removeBuffer.Count; i++)
+				tiles.Remove(removeBuffer[i]);
+
+			removeBuffer.Clear();
 		}
 
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
@@ -129,36 +137,54 @@ namespace OpenRA.Mods.RA2.Traits
 			if (lastRenderPlayer != self.World.RenderPlayer)
 			{
 				lastRenderPlayer = self.World.RenderPlayer;
+
+				// Clear previously rendered fog-cached cells so another player's radiation does not leak across RenderPlayer changes.
+				foreach (var renderedTile in renderedTiles.Values)
+					world.Remove(renderedTile);
+
+				renderedTiles.Clear();
+				dirty.Clear();
 				foreach (var c in tiles.Keys)
-					dirty.Add(c);
-				foreach (var c in renderedTiles.Keys)
 					dirty.Add(c);
 			}
 
-			var remove = new List<CPos>();
+			if (dirty.Count == 0)
+				return;
+
+			removeBuffer.Clear();
 			foreach (var c in dirty)
 			{
 				if (self.World.FogObscures(c))
 					continue;
 
-				if (renderedTiles.TryGetValue(c, out var renderedTile))
+				// Synchronize observations with true value in place to avoid churning World effects every decay tick.
+				if (tiles.TryGetValue(c, out var tile))
+				{
+					if (renderedTiles.TryGetValue(c, out var renderedTile))
+					{
+						renderedTile.Ticks = tile.Ticks;
+						renderedTile.SetLevel(tile.Level);
+					}
+					else
+					{
+						var copy = new TintedCell(tile);
+						renderedTiles[c] = copy;
+						world.Add(copy);
+					}
+				}
+				else if (renderedTiles.TryGetValue(c, out var renderedTile))
 				{
 					world.Remove(renderedTile);
 					renderedTiles.Remove(c);
 				}
 
-				// Synchronize observations with true value.
-				if (tiles.TryGetValue(c, out var tile))
-				{
-					renderedTiles[c] = new TintedCell(tile);
-					world.Add(renderedTiles[c]);
-				}
-
-				remove.Add(c);
+				removeBuffer.Add(c);
 			}
 
-			foreach (var r in remove)
-				dirty.Remove(r);
+			for (var i = 0; i < removeBuffer.Count; i++)
+				dirty.Remove(removeBuffer[i]);
+
+			removeBuffer.Clear();
 		}
 
 		public int GetLevel(CPos cell)
@@ -173,14 +199,16 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void IncreaseLevel(CPos cell, int level, int maxLevel)
 		{
-			if (level <= 0 || maxLevel <= 0)
+			if (level <= 0 || maxLevel <= 0 || !world.Map.Contains(cell))
 				return;
 
 			// Initialize on fresh impact.
-			if (!tiles.ContainsKey(cell))
-				tiles[cell] = new TintedCell(this, cell, world.Map.CenterOfCell(cell));
+			if (!tiles.TryGetValue(cell, out var existing))
+			{
+				existing = new TintedCell(this, cell, world.Map.CenterOfCell(cell));
+				tiles[cell] = existing;
+			}
 
-			var existing = tiles[cell];
 			var newLevel = existing.Level + level;
 			if (newLevel > maxLevel)
 				newLevel = maxLevel;

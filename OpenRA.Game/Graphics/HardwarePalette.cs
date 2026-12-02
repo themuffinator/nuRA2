@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using OpenRA.Traits;
 
 namespace OpenRA.Graphics
@@ -23,9 +24,12 @@ namespace OpenRA.Graphics
 		public int Height { get; private set; }
 		readonly Dictionary<string, ImmutablePalette> palettes = [];
 		readonly Dictionary<string, MutablePalette> mutablePalettes = [];
+		readonly List<(string Name, int Index, ImmutablePalette Original, MutablePalette Mutable)> mutableEntries = [];
 		readonly Dictionary<string, int> indices = [];
 		byte[] buffer = [];
 		float[] colorShiftBuffer = [];
+		bool textureInitialized;
+		bool colorShiftsDirty = true;
 
 		public HardwarePalette()
 		{
@@ -71,10 +75,16 @@ namespace OpenRA.Graphics
 				Height = Exts.NextPowerOf2(index + 1);
 				Array.Resize(ref buffer, Height * Palette.Size * 4);
 				Array.Resize(ref colorShiftBuffer, Height * 8);
+				textureInitialized = false;
+				colorShiftsDirty = true;
 			}
 
 			if (allowModifiers)
-				mutablePalettes.Add(name, new MutablePalette(p));
+			{
+				var mutable = new MutablePalette(p);
+				mutablePalettes.Add(name, mutable);
+				mutableEntries.Add((name, index, p, mutable));
+			}
 			else
 				CopyPaletteToBuffer(index, p);
 		}
@@ -86,8 +96,21 @@ namespace OpenRA.Graphics
 		{
 			if (mutablePalettes.ContainsKey(name))
 			{
-				palettes[name] = new ImmutablePalette(p);
-				CopyPaletteToBuffer(indices[name], mutablePalettes[name] = new MutablePalette(p));
+				var immutable = new ImmutablePalette(p);
+				var mutable = new MutablePalette(p);
+				var index = indices[name];
+				palettes[name] = immutable;
+				mutablePalettes[name] = mutable;
+				for (var i = 0; i < mutableEntries.Count; i++)
+				{
+					if (mutableEntries[i].Name == name)
+					{
+						mutableEntries[i] = (name, index, immutable, mutable);
+						break;
+					}
+				}
+
+				CopyPaletteToBuffer(index, mutable);
 			}
 			else if (palettes.ContainsKey(name))
 				CopyPaletteToBuffer(indices[name], palettes[name] = new ImmutablePalette(p));
@@ -104,6 +127,7 @@ namespace OpenRA.Graphics
 			colorShiftBuffer[8 * index + 4] = hueOffset;
 			colorShiftBuffer[8 * index + 5] = satOffset;
 			colorShiftBuffer[8 * index + 6] = valueMultiplier;
+			colorShiftsDirty = true;
 		}
 
 		public bool HasColorShift(string name)
@@ -115,6 +139,8 @@ namespace OpenRA.Graphics
 		public void Initialize()
 		{
 			CopyModifiablePalettesToBuffer();
+			colorShiftsDirty = true;
+			textureInitialized = false;
 			CopyBufferToTexture();
 		}
 
@@ -125,14 +151,22 @@ namespace OpenRA.Graphics
 
 		void CopyModifiablePalettesToBuffer()
 		{
-			foreach (var kvp in mutablePalettes)
-				CopyPaletteToBuffer(indices[kvp.Key], kvp.Value);
+			for (var i = 0; i < mutableEntries.Count; i++)
+			{
+				var entry = mutableEntries[i];
+				CopyPaletteToBuffer(entry.Index, entry.Mutable);
+			}
 		}
 
 		void CopyBufferToTexture()
 		{
 			Texture.SetData(buffer, Palette.Size, Height);
-			ColorShifts.SetFloatData(colorShiftBuffer, 2, Height);
+			textureInitialized = true;
+			if (colorShiftsDirty)
+			{
+				ColorShifts.SetFloatData(colorShiftBuffer, 2, Height);
+				colorShiftsDirty = false;
+			}
 		}
 
 		public void ApplyModifiers(IEnumerable<IPaletteModifier> paletteMods)
@@ -140,16 +174,42 @@ namespace OpenRA.Graphics
 			foreach (var mod in paletteMods)
 				mod.AdjustPalette(mutablePalettes);
 
-			// Update our texture with the changes.
-			CopyModifiablePalettesToBuffer();
-			CopyBufferToTexture();
-
-			// Reset modified palettes back to their original colors, ready for next time.
-			foreach (var kvp in mutablePalettes)
+			// Update our texture only if any mutable palette row actually changed (or on initial/resized upload).
+			var minDirtyRow = int.MaxValue;
+			var maxDirtyRow = -1;
+			var bufferUints = MemoryMarshal.Cast<byte, uint>(buffer.AsSpan());
+			for (var i = 0; i < mutableEntries.Count; i++)
 			{
-				var originalPalette = palettes[kvp.Key];
-				var modifiedPalette = kvp.Value;
-				modifiedPalette.SetFromPalette(originalPalette);
+				var entry = mutableEntries[i];
+				var rowOffset = entry.Index * Palette.Size;
+				var dstRow = bufferUints.Slice(rowOffset, Palette.Size);
+				var srcRow = entry.Mutable.Colors;
+				if (!dstRow.SequenceEqual(srcRow))
+				{
+					srcRow.CopyTo(dstRow);
+					if (entry.Index < minDirtyRow)
+						minDirtyRow = entry.Index;
+					if (entry.Index > maxDirtyRow)
+						maxDirtyRow = entry.Index;
+				}
+
+				// Reset modified palettes back to their original colors, ready for next time.
+				if (!srcRow.SequenceEqual(entry.Original.Colors))
+					entry.Mutable.SetFromPalette(entry.Original);
+			}
+
+			if (!textureInitialized)
+			{
+				Texture.SetData(buffer, Palette.Size, Height);
+				textureInitialized = true;
+			}
+			else if (minDirtyRow <= maxDirtyRow)
+				Texture.SetSubData(buffer, 0, minDirtyRow, Palette.Size, maxDirtyRow - minDirtyRow + 1);
+
+			if (colorShiftsDirty)
+			{
+				ColorShifts.SetFloatData(colorShiftBuffer, 2, Height);
+				colorShiftsDirty = false;
 			}
 		}
 

@@ -68,6 +68,7 @@ namespace OpenRA.Mods.RA2.Traits
 	sealed class DamagedByTintedCells : ConditionalTrait<DamagedByTintedCellsInfo>, ITick, ISync
 	{
 		readonly TintedCellsLayer tintedCellLayer;
+		Armor[] armors;
 
 		[VerifySync]
 		int damageTicks;
@@ -79,29 +80,44 @@ namespace OpenRA.Mods.RA2.Traits
 				.First(l => l.Info.Name == info.LayerName);
 		}
 
+		protected override void Created(Actor self)
+		{
+			if (Info.Versus.Count > 0)
+				armors = self.TraitsImplementing<Armor>().ToArray();
+
+			base.Created(self);
+		}
+
 		void ITick.Tick(Actor self)
 		{
 			if (IsTraitDisabled || --damageTicks > 0)
 				return;
 
-			// Prevents harming cargo.
-			if (!self.IsInWorld)
-				return;
-
-			if (!Info.InvalidTargets.IsEmpty && self.GetEnabledTargetTypes().Overlaps(Info.InvalidTargets))
+			// Prevents harming cargo and skips all work when no radiation cells are active.
+			if (!tintedCellLayer.HasActiveCells || !self.IsInWorld)
 				return;
 
 			var level = tintedCellLayer.GetLevel(self.Location);
 			if (level <= 0)
 				return;
 
+			if (!Info.InvalidTargets.IsEmpty && self.GetEnabledTargetTypes().Overlaps(Info.InvalidTargets))
+				return;
+
 			var damage = level * Info.Damage / Info.DamageLevel;
-			if (Info.Versus.Count > 0)
+			if (armors != null)
 			{
-				var armor = self.TraitsImplementing<Armor>()
-					.FirstOrDefault(a => !a.IsTraitDisabled);
-				if (armor != null && Info.Versus.TryGetValue(armor.Info.Type, out var mod))
-					damage = Util.ApplyPercentageModifiers(damage, [mod]);
+				for (var i = 0; i < armors.Length; i++)
+				{
+					var armor = armors[i];
+					if (armor.IsTraitDisabled)
+						continue;
+
+					if (Info.Versus.TryGetValue(armor.Info.Type, out var mod))
+						damage = Util.ApplyPercentageModifiers(damage, [mod]);
+
+					break;
+				}
 			}
 
 			if (damage <= 0)

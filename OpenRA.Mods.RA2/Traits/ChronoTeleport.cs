@@ -81,6 +81,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public const string DeployOrderID = "ChronoTeleportDeploy";
 
 		readonly Actor self;
+		TemporalErasable temporal;
 		int phaseToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
@@ -90,12 +91,18 @@ namespace OpenRA.Mods.RA2.Traits
 		int phaseDuration;
 
 		public bool IsPhasing => PhaseRemaining > 0;
-		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0;
+		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0 && (temporal == null || !temporal.IsFrozen);
 
 		public ChronoTeleport(Actor self, ChronoTeleportInfo info)
 			: base(info)
 		{
 			this.self = self;
+		}
+
+		protected override void Created(Actor self)
+		{
+			temporal = self.TraitOrDefault<TemporalErasable>();
+			base.Created(self);
 		}
 
 		public int ComputePhaseDelay(CPos from, CPos to)
@@ -110,7 +117,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!CanTeleport || !self.IsInWorld || self.IsDead || self.Disposed)
 				return false;
 
-			if (!self.Owner.Shroud.IsExplored(destination))
+			if (!self.World.Map.Contains(destination) || !self.Owner.Shroud.IsExplored(destination))
 				return false;
 
 			var pos = self.Trait<IPositionable>();
@@ -122,12 +129,15 @@ namespace OpenRA.Mods.RA2.Traits
 			var originPos = self.CenterPosition;
 			var targetCell = bestCell.Value;
 
+			var subCell = pos.GetAvailableSubCell(targetCell);
+			if (subCell == SubCell.Invalid)
+				return false;
+
 			var delay = ComputePhaseDelay(originCell, targetCell);
 
 			if (!string.IsNullOrEmpty(Info.TeleportSound))
 				Game.Sound.Play(SoundType.World, Info.TeleportSound, originPos);
 
-			var subCell = pos.GetAvailableSubCell(targetCell);
 			pos.SetPosition(self, targetCell, subCell);
 			self.Generation++;
 
@@ -166,12 +176,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		static CPos? FindBestLandingCell(Actor self, IPositionable pos, CPos destination)
 		{
-			if (self.Owner.Shroud.IsExplored(destination) && pos.CanEnterCell(destination))
+			if (self.World.Map.Contains(destination) && self.Owner.Shroud.IsExplored(destination) && pos.CanEnterCell(destination))
 				return destination;
 
 			foreach (var tile in self.World.Map.FindTilesInCircle(destination, 4))
 			{
-				if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
+				if (self.World.Map.Contains(tile) && self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile))
 					return tile;
 			}
 
@@ -231,7 +241,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (order.OrderString == TeleportOrderID)
 			{
-				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if (!order.Queued)
 					self.CancelActivity();
 
@@ -240,7 +250,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 			else if (order.OrderString == "Move" && !order.Queued && CanTeleport)
 			{
-				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
+				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
 					&& self.Owner.Shroud.IsExplored(cell)
 					&& self.Trait<IPositionable>().CanEnterCell(cell))
@@ -281,7 +291,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling)
+				if (IsCanceling || self.IsDead || self.Disposed || chrono.IsTraitDisabled)
 					return true;
 
 				if (!chrono.CanTeleport)

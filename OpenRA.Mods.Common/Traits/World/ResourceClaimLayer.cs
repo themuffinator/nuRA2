@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -31,21 +30,36 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (claimByCell.TryGetValue(cell, out var claimers))
 			{
-				// Clean up any stale claims
-				claimers.RemoveAll(a => a.IsDead);
+				// Clean up any stale claims and prevent allied harvesters from fighting over the same cell
+				for (var i = claimers.Count - 1; i >= 0; i--)
+				{
+					var c = claimers[i];
+					if (c.IsDead)
+					{
+						claimers.RemoveAt(i);
+						continue;
+					}
 
-				// Prevent harvesters from the player or their allies fighting over the same cell
-				if (claimers.Any(c => c != claimer && claimer.Owner.IsAlliedWith(c.Owner)))
-					return false;
+					if (c != claimer && claimer.Owner.IsAlliedWith(c.Owner))
+						return false;
+				}
 			}
 
 			// Remove the actor's last claim, if it has one
-			if (claimByActor.TryGetValue(claimer, out var lastClaim) &&
+			if (claimByActor.TryGetValue(claimer, out var lastClaim) && lastClaim != cell &&
 				claimByCell.TryGetValue(lastClaim, out var lastClaimers))
+			{
 				lastClaimers.Remove(claimer);
+				if (lastClaimers.Count == 0)
+					claimByCell.Remove(lastClaim);
+			}
 
 			if (claimers == null)
 				claimByCell.Add(cell, claimers = []);
+
+			if (!claimers.Contains(claimer))
+				claimers.Add(claimer);
+
 			claimByActor[claimer] = cell;
 			return true;
 		}
@@ -55,8 +69,17 @@ namespace OpenRA.Mods.Common.Traits
 		/// </summary>
 		public bool CanClaimCell(Actor claimer, CPos cell)
 		{
-			return !claimByCell.TryGetValue(cell, out var claimers) ||
-				!claimers.Any(c => c != claimer && !c.IsDead && claimer.Owner.IsAlliedWith(c.Owner));
+			if (!claimByCell.TryGetValue(cell, out var claimers))
+				return true;
+
+			for (var i = 0; i < claimers.Count; i++)
+			{
+				var c = claimers[i];
+				if (c != claimer && !c.IsDead && claimer.Owner.IsAlliedWith(c.Owner))
+					return false;
+			}
+
+			return true;
 		}
 
 		/// <summary>
@@ -64,11 +87,13 @@ namespace OpenRA.Mods.Common.Traits
 		/// </summary>
 		public void RemoveClaim(Actor claimer)
 		{
-			if (claimByActor.TryGetValue(claimer, out var lastClaim) &&
+			if (claimByActor.Remove(claimer, out var lastClaim) &&
 				claimByCell.TryGetValue(lastClaim, out var lastClaimers))
+			{
 				lastClaimers.Remove(claimer);
-
-			claimByActor.Remove(claimer);
+				if (lastClaimers.Count == 0)
+					claimByCell.Remove(lastClaim);
+			}
 		}
 	}
 }

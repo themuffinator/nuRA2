@@ -60,12 +60,13 @@ namespace OpenRA.Mods.RA2.Traits
 		public void Launch(Actor self, Actor parent, WPos startPos, WPos targetPos, WeaponInfo impactWeapon)
 		{
 			Parent = parent;
-			self.QueueActivity(false, new BallisticMissileFlight(this, parent, startPos, targetPos, impactWeapon));
+			self.QueueActivity(false, new BallisticMissileFlight(self, this, parent, startPos, targetPos, impactWeapon));
 		}
 
 		sealed class BallisticMissileFlight : Activity
 		{
 			readonly SpawnedBallisticMissile trait;
+			readonly Aircraft aircraft;
 			readonly Actor parent;
 			readonly WPos startPos;
 			readonly WPos targetPos;
@@ -78,6 +79,7 @@ namespace OpenRA.Mods.RA2.Traits
 			int trailTicks;
 
 			public BallisticMissileFlight(
+				Actor self,
 				SpawnedBallisticMissile trait,
 				Actor parent,
 				WPos startPos,
@@ -85,6 +87,7 @@ namespace OpenRA.Mods.RA2.Traits
 				WeaponInfo impactWeapon)
 			{
 				this.trait = trait;
+				aircraft = self.Trait<Aircraft>();
 				this.parent = parent;
 				this.startPos = startPos;
 				this.targetPos = targetPos;
@@ -105,7 +108,6 @@ namespace OpenRA.Mods.RA2.Traits
 				if (self.IsDead || self.Disposed)
 					return true;
 
-				var ac = self.Trait<Aircraft>();
 				elapsedTicks++;
 
 				if (elapsedTicks >= totalTicks)
@@ -126,8 +128,8 @@ namespace OpenRA.Mods.RA2.Traits
 				var z = Math.Min(peakZ, baseZ + Math.Max(256, arcHeight));
 
 				var nextPos = new WPos(x, y, z);
-				ac.Facing = flightYaw;
-				ac.SetCenterPosition(self, nextPos);
+				aircraft.Facing = flightYaw;
+				aircraft.SetCenterPosition(self, nextPos);
 
 				if (!string.IsNullOrEmpty(trait.Info.TrailImage) && !string.IsNullOrEmpty(trait.Info.TrailSequence)
 					&& ++trailTicks >= trait.Info.TrailInterval)

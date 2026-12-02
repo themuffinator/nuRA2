@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -146,17 +145,20 @@ namespace OpenRA.Mods.Common.Pathfinder
 		{
 			// Determine the minimum possible cost for moving horizontally between cells based on terrain speeds.
 			// The minimum possible cost diagonally is then Sqrt(2) times more costly.
-			var cellCost = locomotor.Info.TerrainSpeeds.Values.Min(ti => ti.Cost);
+			var cellCost = locomotor.MinTerrainCost;
 			var diagonalCellCost = Exts.MultiplyBySqrtTwo(cellCost);
+			var diagDiff = diagonalCellCost - 2 * cellCost;
 			return (here, destination) =>
 			{
-				var diag = Math.Min(Math.Abs(here.X - destination.X), Math.Abs(here.Y - destination.Y));
-				var straight = Math.Abs(here.X - destination.X) + Math.Abs(here.Y - destination.Y);
+				var dx = Math.Abs(here.X - destination.X);
+				var dy = Math.Abs(here.Y - destination.Y);
+				var diag = Math.Min(dx, dy);
+				var straight = dx + dy;
 
 				// According to the information link, this is the shape of the function.
 				// We just extract factors to simplify.
 				// Possible simplification: var h = Constants.CellCost * (straight + (Constants.Sqrt2 - 2) * diag);
-				return cellCost * straight + (diagonalCellCost - 2 * cellCost) * diag;
+				return cellCost * straight + diagDiff * diag;
 			};
 		}
 

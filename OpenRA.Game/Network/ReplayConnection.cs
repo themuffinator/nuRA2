@@ -37,7 +37,7 @@ namespace OpenRA.Network
 		public ReplayConnection(string replayFilename)
 		{
 			Filename = replayFilename;
-			FinalGameTick = ReplayMetadata.Read(replayFilename).GameInfo.FinalGameTick;
+			FinalGameTick = ReplayMetadata.Read(replayFilename)?.GameInfo.FinalGameTick ?? 0;
 
 			// Parse replay data into a struct that can be fed to the game in chunks
 			// to avoid issues with all immediate orders being resolved on the first tick.
@@ -45,13 +45,19 @@ namespace OpenRA.Network
 			{
 				var packets = new List<(int ClientId, byte[] Packet)>();
 				var chunk = new Chunk();
-				while (rs.Position < rs.Length)
+				while (rs.Length - rs.Position >= 4)
 				{
 					var client = rs.ReadInt32();
 					if (client == ReplayMetadata.MetaStartMarker)
 						break;
 
+					if (rs.Length - rs.Position < 4)
+						break;
+
 					var packetLen = rs.ReadInt32();
+					if (packetLen < 4 || packetLen > rs.Length - rs.Position)
+						throw new InvalidDataException($"Invalid replay packet length {packetLen}.");
+
 					var packet = rs.ReadBytes(packetLen);
 					var frame = BitConverter.ToInt32(packet, 0);
 					packets.Add((client, packet));
@@ -87,9 +93,14 @@ namespace OpenRA.Network
 				}
 			}
 
+			if (LobbyInfo == null)
+				IsValid = false;
+
 			var gameSpeeds = Game.ModData.GetOrCreate<GameSpeeds>();
-			var gameSpeedName = LobbyInfo.GlobalSettings.OptionOrDefault("gamespeed", gameSpeeds.DefaultSpeed);
-			orderLatency = gameSpeeds.Speeds[gameSpeedName].OrderLatency;
+			var gameSpeedName = LobbyInfo?.GlobalSettings.OptionOrDefault("gamespeed", gameSpeeds.DefaultSpeed) ?? gameSpeeds.DefaultSpeed;
+			orderLatency = gameSpeeds.Speeds.TryGetValue(gameSpeedName, out var speed)
+				? speed.OrderLatency
+				: gameSpeeds.Speeds[gameSpeeds.DefaultSpeed].OrderLatency;
 		}
 
 		void IConnection.StartGame() { }

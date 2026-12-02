@@ -32,8 +32,12 @@ namespace OpenRA.Graphics
 		public void DrawLine(in Vector3 start, in Vector3 end, float width, Color startColor, Color endColor, BlendMode blendMode = BlendMode.Alpha)
 		{
 			var direction = end - start;
-			var delta = direction / direction.AsVector2().Length();
-			var corner = width / 2 * new Vector3(-delta.Y, delta.X, delta.Z);
+			var length = direction.AsVector2().Length();
+			if (length <= 1e-6f)
+				return;
+
+			var delta = direction / length;
+			var corner = width / 2 * new Vector3(-delta.Y, delta.X, 0);
 
 			var sc = Util.PremultiplyAlpha(startColor).ToVector4();
 			var ec = Util.PremultiplyAlpha(endColor).ToVector4();
@@ -54,7 +58,11 @@ namespace OpenRA.Graphics
 		public void DrawLine(in Vector3 start, in Vector3 end, float width, Color color, BlendMode blendMode = BlendMode.Alpha)
 		{
 			var direction = end - start;
-			var delta = direction / direction.AsVector2().Length();
+			var length = direction.AsVector2().Length();
+			if (length <= 1e-6f)
+				return;
+
+			var delta = direction / length;
 			var corner = width / 2 * new Vector3(-delta.Y, delta.X, 0);
 
 			var c = Util.PremultiplyAlpha(color).ToVector4();
@@ -68,16 +76,19 @@ namespace OpenRA.Graphics
 
 		/// <summary>
 		/// Calculate the 2D intersection of two lines.
-		/// Will behave badly if the lines are parallel.
+		/// Falls back to midpoint if the lines are parallel/collinear.
 		/// Z position is the average of a and b (ignores actual intersection point if it exists).
 		/// </summary>
 		static Vector3 IntersectionOf(in Vector3 a, in Vector3 da, in Vector3 b, in Vector3 db)
 		{
+			var d = da.X * db.Y - da.Y * db.X;
+			if (Math.Abs(d) <= 1e-6f)
+				return 0.5f * (a + b);
+
 			var crossA = a.X * (a.Y + da.Y) - a.Y * (a.X + da.X);
 			var crossB = b.X * (b.Y + db.Y) - b.Y * (b.X + db.X);
 			var x = da.X * crossB - db.X * crossA;
 			var y = da.Y * crossB - db.Y * crossA;
-			var d = da.X * db.Y - da.Y * db.X;
 			return new Vector3(x / d, y / d, 0.5f * (a.Z + b.Z));
 		}
 
@@ -128,8 +139,9 @@ namespace OpenRA.Graphics
 			var start = points[0];
 			var end = points[1];
 			var delta = end - start;
-			var dir = delta / delta.AsVector2().Length();
-			var corner = width / 2 * new Vector3(-dir.Y, dir.X, dir.Z);
+			var deltaLen = delta.AsVector2().Length();
+			var dir = deltaLen > 1e-6f ? delta / deltaLen : new Vector3(1, 0, 0);
+			var corner = width / 2 * new Vector3(-dir.Y, dir.X, 0);
 
 			// Corners for start of line segment
 			var ca = start - corner;
@@ -140,8 +152,9 @@ namespace OpenRA.Graphics
 			{
 				var prev = points[^1];
 				var prevDelta = start - prev;
-				var prevDir = prevDelta / prevDelta.AsVector2().Length();
-				var prevCorner = width / 2 * new Vector3(-prevDir.Y, prevDir.X, prevDir.Z);
+				var prevLen = prevDelta.AsVector2().Length();
+				var prevDir = prevLen > 1e-6f ? prevDelta / prevLen : dir;
+				var prevCorner = width / 2 * new Vector3(-prevDir.Y, prevDir.X, 0);
 				ca = IntersectionOf(start - prevCorner, prevDir, start - corner, dir);
 				cb = IntersectionOf(start + prevCorner, prevDir, start + corner, dir);
 			}
@@ -151,8 +164,9 @@ namespace OpenRA.Graphics
 			{
 				var next = points[(i + 2) % points.Length];
 				var nextDelta = next - end;
-				var nextDir = nextDelta / nextDelta.AsVector2().Length();
-				var nextCorner = width / 2 * new Vector3(-nextDir.Y, nextDir.X, nextDir.Z);
+				var nextLen = nextDelta.AsVector2().Length();
+				var nextDir = nextLen > 1e-6f ? nextDelta / nextLen : dir;
+				var nextCorner = width / 2 * new Vector3(-nextDir.Y, nextDir.X, 0);
 
 				// Vertices for the corners joining start-end to end-next
 				var cc = closed || i < limit - 1 ? IntersectionOf(end + corner, dir, end + nextCorner, nextDir) : end + corner;
@@ -244,11 +258,18 @@ namespace OpenRA.Graphics
 			var yc = (br.Y + tl.Y) / 2;
 
 			var height = br.Y - tl.Y;
+			if (height <= 0 || a <= 0 || b <= 0)
+				return;
+
 			for (var y = tl.Y; y <= br.Y; y++)
 			{
 				var z = Util.Lerp(tl.Z, br.Z, (y - tl.Y) / height);
 				var t = (y - yc) / b;
-				var dx = a * (float)Math.Sqrt(1 - t * t);
+				var rad = 1f - t * t;
+				if (rad <= 0f)
+					continue;
+
+				var dx = a * (float)Math.Sqrt(rad);
 				DrawLine(new Vector3(xc - dx, y, z), new Vector3(xc + dx, y, z), 1, color, blendMode);
 			}
 		}

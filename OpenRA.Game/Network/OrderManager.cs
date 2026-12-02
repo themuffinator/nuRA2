@@ -13,7 +13,6 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using OpenRA.Support;
 using OpenRA.Widgets;
 
@@ -35,7 +34,21 @@ namespace OpenRA.Network
 		/// <summary>Null when watching a replay.</summary>
 		public Session.Client LocalClient => LobbyInfo.ClientWithIndex(Connection.LocalClientId);
 		public World World;
-		public int OrderQueueLength => pendingOrders.Count > 0 ? pendingOrders.Min(q => q.Value.Count) : 0;
+		public int OrderQueueLength
+		{
+			get
+			{
+				if (pendingOrders.Count == 0)
+					return 0;
+
+				var min = int.MaxValue;
+				foreach (var q in pendingOrders.Values)
+					if (q.Count < min)
+						min = q.Count;
+
+				return min;
+			}
+		}
 
 		public string ServerError = null;
 		public bool AuthenticationFailed = false;
@@ -166,7 +179,29 @@ namespace OpenRA.Network
 					OutOfSync(sync.Frame);
 			}
 			else
+			{
 				syncForFrame.Add(sync.Frame, (sync.SyncHash, sync.DefeatState));
+
+				// Periodically prune old confirmed sync hashes to avoid unbounded memory growth in long matches.
+				const int SyncHistoryLimit = 256;
+				if (syncForFrame.Count > SyncHistoryLimit)
+				{
+					var cutoff = NetFrameNumber - SyncHistoryLimit;
+					List<int> expired = null;
+					foreach (var frame in syncForFrame.Keys)
+					{
+						if (frame < cutoff)
+						{
+							expired ??= [];
+							expired.Add(frame);
+						}
+					}
+
+					if (expired != null)
+						foreach (var frame in expired)
+							syncForFrame.Remove(frame);
+				}
+			}
 		}
 
 		public void ReceiveTickScale(float scale)
@@ -199,7 +234,20 @@ namespace OpenRA.Network
 			Connection.Receive(this);
 		}
 
-		bool IsReadyForNextFrame => GameStarted && pendingOrders.All(p => p.Value.Count > 0);
+		bool IsReadyForNextFrame
+		{
+			get
+			{
+				if (!GameStarted)
+					return false;
+
+				foreach (var p in pendingOrders)
+					if (p.Value.Count == 0)
+						return false;
+
+				return true;
+			}
+		}
 
 		public int SuggestedTimestep
 		{
@@ -305,7 +353,15 @@ namespace OpenRA.Network
 			{
 				// Check whether or not we will be ready for a tick next frame
 				// We don't need to include ourselves in the equation because we can always generate orders this frame
-				shouldTick = pendingOrders.All(p => p.Key == Connection.LocalClientId || p.Value.Count > 0);
+				var localClientId = Connection.LocalClientId;
+				foreach (var p in pendingOrders)
+				{
+					if (p.Key != localClientId && p.Value.Count == 0)
+					{
+						shouldTick = false;
+						break;
+					}
+				}
 
 				// Send orders only if we are currently ready, this prevents us sending orders too soon if we are
 				// stalling

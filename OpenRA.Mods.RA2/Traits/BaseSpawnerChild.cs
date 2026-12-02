@@ -61,7 +61,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
-			if (Parent == null || Parent.IsDead)
+			if (Parent == null || Parent.IsDead || Parent.Disposed)
 				return;
 
 			spawnerParent.OnChildKilled(Parent, self);
@@ -120,14 +120,21 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public virtual void OnParentKilled(Actor self, Actor attacker, SpawnerChildDisposal disposal)
 		{
+			if (self.IsDead || self.Disposed)
+				return;
+
 			switch (disposal)
 			{
 				case SpawnerChildDisposal.KillChildren:
-					self.Kill(attacker, info.DamageTypes);
+					self.Kill(attacker ?? self, info.DamageTypes);
 					break;
 				case SpawnerChildDisposal.GiveChildrenToAttacker:
-					self.CancelActivity();
-					self.ChangeOwner(attacker.Owner);
+					if (attacker != null && !attacker.Disposed)
+					{
+						self.CancelActivity();
+						self.ChangeOwner(attacker.Owner);
+					}
+
 					break;
 				case SpawnerChildDisposal.DoNothing:
 				default:
@@ -137,6 +144,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public virtual void OnParentOwnerChanged(Actor self, Player oldOwner, Player newOwner, SpawnerChildDisposal disposal)
 		{
+			if (self.IsDead || self.Disposed)
+				return;
+
 			switch (disposal)
 			{
 				case SpawnerChildDisposal.KillChildren:
@@ -156,7 +166,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
 			// In this case, the child will be disposed, one way or other.
-			if (Parent == null || Parent.IsDead)
+			if (Parent == null || Parent.IsDead || Parent.Disposed)
 				return;
 
 			// This function got triggered because the parent got mind controlled and

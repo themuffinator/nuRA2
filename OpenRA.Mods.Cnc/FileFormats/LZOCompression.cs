@@ -66,226 +66,286 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
+using System.IO;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
 	public static class LZOCompression
 	{
-		static unsafe int LZO1xDecompress(byte* @in, uint inLen, byte* @out, ref uint outLen, void* wrkmem)
+		const int LzoOk = 0;
+		const int LzoInputOverrun = -4;
+		const int LzoOutputOverrun = -5;
+		const int LzoLookbehindOverrun = -6;
+		const int LzoInputNotConsumed = -8;
+
+		static int LZO1xDecompressSafe(ReadOnlySpan<byte> src, Span<byte> dst, out uint outLen)
 		{
-			byte* op;
-			byte* ip;
-			uint t;
-			byte* mPos;
-			var ipEnd = @in + inLen;
 			outLen = 0;
-			op = @out;
-			ip = @in;
+			var inLen = src.Length;
+			var outCap = dst.Length;
+			if (inLen == 0)
+				return LzoInputOverrun;
+
+			var ip = 0;
+			var op = 0;
+			uint t = 0;
+			int mPos;
+
 			var gtFirstLiteralRun = false;
-			var gtMatchDone = false;
-			if (*ip > 17)
+			var gtMatchNext = false;
+
+			if (src[ip] > 17)
 			{
-				t = (uint)(*ip++ - 17);
+				t = (uint)(src[ip++] - 17);
 				if (t < 4)
-					MatchNext(ref op, ref ip, ref t);
+					gtMatchNext = true;
 				else
 				{
-					do { *op++ = *ip++; } while (--t > 0);
+					var litLen = (int)t;
+					if (ip + litLen > inLen)
+						return LzoInputOverrun;
+					if (op + litLen > outCap)
+						return LzoOutputOverrun;
+
+					src.Slice(ip, litLen).CopyTo(dst.Slice(op, litLen));
+					ip += litLen;
+					op += litLen;
 					gtFirstLiteralRun = true;
 				}
 			}
 
 			while (true)
 			{
+				if (gtMatchNext)
+				{
+					gtMatchNext = false;
+					goto match_next;
+				}
+
 				if (gtFirstLiteralRun)
 				{
 					gtFirstLiteralRun = false;
 					goto first_literal_run;
 				}
 
-				t = *ip++;
+				if (ip >= inLen)
+					return LzoInputOverrun;
+
+				t = src[ip++];
 				if (t >= 16)
 					goto match;
 
 				if (t == 0)
 				{
-					while (*ip == 0)
+					while (true)
 					{
-						t += 255;
-						ip++;
-					}
+						if (ip >= inLen)
+							return LzoInputOverrun;
 
-					t += (uint)(15 + *ip++);
-				}
-
-				*(uint*)op = *(uint*)ip;
-				op += 4; ip += 4;
-				if (--t > 0)
-				{
-					if (t >= 4)
-					{
-						do
+						var b = src[ip++];
+						if (b != 0)
 						{
-							*(uint*)op = *(uint*)ip;
-							op += 4; ip += 4; t -= 4;
+							t += (uint)(15 + b);
+							break;
 						}
-						while (t >= 4);
 
-						if (t > 0)
-							do { *op++ = *ip++; } while (--t > 0);
+						t += 255;
+						if (t > (uint)outCap)
+							return LzoOutputOverrun;
 					}
-					else
-						do { *op++ = *ip++; } while (--t > 0);
 				}
+
+				if ((ulong)t + 3 > (ulong)(inLen - ip))
+					return LzoInputOverrun;
+				if ((ulong)t + 3 > (ulong)(outCap - op))
+					return LzoOutputOverrun;
+
+				var runLen = (int)(t + 3);
+				src.Slice(ip, runLen).CopyTo(dst.Slice(op, runLen));
+				ip += runLen;
+				op += runLen;
 
 			first_literal_run:
-				t = *ip++;
+				if (ip >= inLen)
+					return LzoInputOverrun;
+
+				t = src[ip++];
 				if (t >= 16)
 					goto match;
 
-				mPos = op - (1 + 0x0800);
-				mPos -= t >> 2;
-				mPos -= *ip++ << 2;
+				if (ip >= inLen)
+					return LzoInputOverrun;
 
-				*op++ = *mPos++; *op++ = *mPos++; *op++ = *mPos;
-				gtMatchDone = true;
+				mPos = op - (1 + 0x0800) - (int)(t >> 2) - (src[ip++] << 2);
+				if (mPos < 0)
+					return LzoLookbehindOverrun;
+				if (op + 3 > outCap)
+					return LzoOutputOverrun;
+
+				dst[op++] = dst[mPos++];
+				dst[op++] = dst[mPos++];
+				dst[op++] = dst[mPos];
+				goto match_done;
 
 			match:
-				do
+				if (t >= 64)
 				{
-					if (gtMatchDone)
-					{
-						gtMatchDone = false;
-						goto match_done;
-					}
+					if (ip >= inLen)
+						return LzoInputOverrun;
 
-					if (t >= 64)
-					{
-						mPos = op - 1;
-						mPos -= (t >> 2) & 7;
-						mPos -= *ip++ << 3;
-						t = (t >> 5) - 1;
+					mPos = op - 1 - (int)((t >> 2) & 7) - (src[ip++] << 3);
+					t = (t >> 5) - 1;
+					if (mPos < 0)
+						return LzoLookbehindOverrun;
 
-						CopyMatch(ref op, ref mPos, ref t);
-						goto match_done;
-					}
-					else if (t >= 32)
-					{
-						t &= 31;
-						if (t == 0)
-						{
-							while (*ip == 0)
-							{
-								t += 255;
-								ip++;
-							}
+					var copyLen = (int)(t + 2);
+					if (copyLen > outCap - op)
+						return LzoOutputOverrun;
 
-							t += (uint)(31 + *ip++);
-						}
-
-						mPos = op - 1;
-						mPos -= (*(ushort*)ip) >> 2;
-						ip += 2;
-					}
-					else if (t >= 16)
-					{
-						mPos = op;
-						mPos -= (t & 8) << 11;
-						t &= 7;
-						if (t == 0)
-						{
-							while (*ip == 0)
-							{
-								t += 255;
-								ip++;
-							}
-
-							t += (uint)(7 + *ip++);
-						}
-
-						mPos -= (*(ushort*)ip) >> 2;
-						ip += 2;
-						if (mPos == op)
-							goto eof_found;
-						mPos -= 0x4000;
-					}
-					else
-					{
-						mPos = op - 1;
-						mPos -= t >> 2;
-						mPos -= *ip++ << 2;
-						*op++ = *mPos++; *op++ = *mPos;
-						goto match_done;
-					}
-
-					if (t >= 2 * 4 - (3 - 1) && op - mPos >= 4)
-					{
-						*(uint*)op = *(uint*)mPos;
-						op += 4; mPos += 4; t -= 4 - (3 - 1);
-						do
-						{
-							*(uint*)op = *(uint*)mPos;
-							op += 4; mPos += 4; t -= 4;
-						}
-						while (t >= 4);
-
-						if (t > 0)
-							do { *op++ = *mPos++; } while (--t > 0);
-					}
-					else
-					{
-						// copy_match:
-						*op++ = *mPos++; *op++ = *mPos++;
-						do { *op++ = *mPos++; } while (--t > 0);
-					}
-
-				match_done:
-					t = (uint)(ip[-2] & 3);
-					if (t == 0)
-						break;
-
-					// match_next:
-					*op++ = *ip++;
-					if (t > 1)
-					{
-						*op++ = *ip++;
-						if (t > 2)
-						{
-							*op++ = *ip++;
-						}
-					}
-
-					t = *ip++;
+					for (var i = 0; i < copyLen; i++)
+						dst[op++] = dst[mPos++];
+					goto match_done;
 				}
-				while (true);
+				else if (t >= 32)
+				{
+					t &= 31;
+					if (t == 0)
+					{
+						while (true)
+						{
+							if (ip >= inLen)
+								return LzoInputOverrun;
+
+							var b = src[ip++];
+							if (b != 0)
+							{
+								t += (uint)(31 + b);
+								break;
+							}
+
+							t += 255;
+							if (t > (uint)outCap)
+								return LzoOutputOverrun;
+						}
+					}
+
+					if (ip + 2 > inLen)
+						return LzoInputOverrun;
+
+					mPos = op - 1 - (BinaryPrimitives.ReadUInt16LittleEndian(src.Slice(ip, 2)) >> 2);
+					ip += 2;
+				}
+				else if (t >= 16)
+				{
+					mPos = op - (int)((t & 8) << 11);
+					t &= 7;
+					if (t == 0)
+					{
+						while (true)
+						{
+							if (ip >= inLen)
+								return LzoInputOverrun;
+
+							var b = src[ip++];
+							if (b != 0)
+							{
+								t += (uint)(7 + b);
+								break;
+							}
+
+							t += 255;
+							if (t > (uint)outCap)
+								return LzoOutputOverrun;
+						}
+					}
+
+					if (ip + 2 > inLen)
+						return LzoInputOverrun;
+
+					mPos -= BinaryPrimitives.ReadUInt16LittleEndian(src.Slice(ip, 2)) >> 2;
+					ip += 2;
+					if (mPos == op)
+						goto eof_found;
+					mPos -= 0x4000;
+				}
+				else
+				{
+					if (ip >= inLen)
+						return LzoInputOverrun;
+
+					mPos = op - 1 - (int)(t >> 2) - (src[ip++] << 2);
+					if (mPos < 0)
+						return LzoLookbehindOverrun;
+					if (op + 2 > outCap)
+						return LzoOutputOverrun;
+
+					dst[op++] = dst[mPos++];
+					dst[op++] = dst[mPos];
+					goto match_done;
+				}
+
+				if (mPos < 0)
+					return LzoLookbehindOverrun;
+				if ((ulong)t + 2 > (ulong)(outCap - op))
+					return LzoOutputOverrun;
+
+				var matchLen = (int)(t + 2);
+				if (op - mPos >= matchLen)
+				{
+					dst.Slice(mPos, matchLen).CopyTo(dst.Slice(op, matchLen));
+					op += matchLen;
+				}
+				else
+				{
+					for (var i = 0; i < matchLen; i++)
+						dst[op++] = dst[mPos++];
+				}
+
+			match_done:
+				if (ip < 2)
+					return LzoInputOverrun;
+
+				t = (uint)(src[ip - 2] & 3);
+				if (t == 0)
+					continue;
+
+			match_next:
+				if (ip + (int)t + 1 > inLen)
+					return LzoInputOverrun;
+				if (op + (int)t > outCap)
+					return LzoOutputOverrun;
+
+				for (var i = 0; i < (int)t; i++)
+					dst[op++] = src[ip++];
+
+				t = src[ip++];
+				goto match;
 			}
 
 		eof_found:
-			outLen = (uint)(op - @out);
-			return ip == ipEnd ? 0 : (ip < ipEnd ? (-8) : (-4));
-		}
-
-		static unsafe void MatchNext(ref byte* op, ref byte* ip, ref uint t)
-		{
-			do { *op++ = *ip++; } while (--t > 0);
-			t = *ip++;
-		}
-
-		static unsafe void CopyMatch(ref byte* op, ref byte* mPos, ref uint t)
-		{
-			*op++ = *mPos++; *op++ = *mPos++;
-			do { *op++ = *mPos++; } while (--t > 0);
+			outLen = (uint)op;
+			return ip == inLen ? LzoOk : (ip < inLen ? LzoInputNotConsumed : LzoInputOverrun);
 		}
 
 		public static void DecodeInto(byte[] src, uint srcOffset, uint srcLength, byte[] dest, uint destOffset, ref uint destLength)
 		{
-			unsafe
-			{
-				fixed (byte* r = src, w = dest, wrkmem = new byte[IntPtr.Size * 16384])
-				{
-					LZO1xDecompress(r + srcOffset, srcLength, w + destOffset, ref destLength, wrkmem);
-				}
-			}
+			ArgumentNullException.ThrowIfNull(src);
+			ArgumentNullException.ThrowIfNull(dest);
+
+			if ((ulong)srcOffset + srcLength > (ulong)src.Length)
+				throw new InvalidDataException($"LZO source range ({srcOffset}..{(ulong)srcOffset + srcLength}) exceeds buffer length {src.Length}.");
+
+			if (destOffset > (uint)dest.Length)
+				throw new InvalidDataException($"LZO destination offset {destOffset} exceeds buffer length {dest.Length}.");
+
+			var status = LZO1xDecompressSafe(
+				src.AsSpan((int)srcOffset, (int)srcLength),
+				dest.AsSpan((int)destOffset),
+				out destLength);
+
+			if (status != LzoOk && status != LzoInputNotConsumed)
+				throw new InvalidDataException($"LZO decompression failed with error code {status}.");
 		}
 	}
 }

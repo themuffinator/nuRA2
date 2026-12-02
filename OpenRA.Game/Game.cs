@@ -60,6 +60,10 @@ namespace OpenRA
 
 		static bool takeScreenshot = false;
 		static Benchmark benchmark = null;
+		static World cachedInputHandlerWorld;
+		static DefaultInputHandler cachedInputHandler;
+		static readonly Action<World> TickOrderGeneratorAction = static w => w.OrderGenerator.Tick(w);
+		static readonly Action<(World World, WorldRenderer WorldRenderer)> TickRenderWorldAction = static s => s.World.TickRender(s.WorldRenderer);
 
 		public static event Action OnShellmapLoaded = () => { };
 
@@ -658,7 +662,7 @@ namespace OpenRA
 
 					if (orderManager.TryTick())
 					{
-						Sync.RunUnsynced(world, () => world.OrderGenerator.Tick(world));
+						Sync.RunUnsynced(world, world, TickOrderGeneratorAction);
 
 						world.Tick();
 
@@ -667,7 +671,7 @@ namespace OpenRA
 
 					// Wait until we have done our first world Tick before TickRendering
 					if (orderManager.LocalFrameNumber > 0)
-						Sync.RunUnsynced(world, () => world.TickRender(worldRenderer));
+						Sync.RunUnsynced(world, (world, worldRenderer), TickRenderWorldAction);
 				}
 
 				benchmark?.Tick(LocalTick);
@@ -752,7 +756,16 @@ namespace OpenRA
 				}
 
 				using (new PerfSample("render_flip"))
-					Renderer.EndFrame(new DefaultInputHandler(OrderManager.World));
+				{
+					var inputWorld = OrderManager.World;
+					if (cachedInputHandler == null || !ReferenceEquals(cachedInputHandlerWorld, inputWorld))
+					{
+						cachedInputHandlerWorld = inputWorld;
+						cachedInputHandler = new DefaultInputHandler(inputWorld);
+					}
+
+					Renderer.EndFrame(cachedInputHandler);
+				}
 
 				if (takeScreenshot)
 				{

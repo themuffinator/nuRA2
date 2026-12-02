@@ -174,7 +174,11 @@ namespace OpenRA.Platforms.Default
 				if (videoDisplay < 0 || videoDisplay >= DisplayCount)
 					videoDisplay = 0;
 
-				SDL.SDL_GetCurrentDisplayMode(videoDisplay, out var display);
+				if (SDL.SDL_GetCurrentDisplayMode(videoDisplay, out var display) != 0 || display.w <= 0 || display.h <= 0)
+				{
+					display.w = Math.Max(requestEffectiveWindowSize.Width, 1024);
+					display.h = Math.Max(requestEffectiveWindowSize.Height, 768);
+				}
 
 				// Windows and Linux define window sizes in native pixel units.
 				// Query the display/dpi scale so we can convert our requested effective size to pixels.
@@ -185,8 +189,8 @@ namespace OpenRA.Platforms.Default
 					// Otherwise fall back to Windows's DPI configuration
 					var scaleVariable = Environment.GetEnvironmentVariable("OPENRA_DISPLAY_SCALE");
 					if (scaleVariable == null || !float.TryParse(scaleVariable, NumberStyles.Float, NumberFormatInfo.InvariantInfo, out windowScale) || windowScale <= 0)
-						if (SDL.SDL_GetDisplayDPI(videoDisplay, out var ddpi, out _, out _) == 0)
-							windowScale = ddpi / 96;
+						if (SDL.SDL_GetDisplayDPI(videoDisplay, out var ddpi, out _, out _) == 0 && ddpi > 0)
+							windowScale = ddpi / 96f;
 				}
 				else if (Platform.CurrentPlatform == PlatformType.Linux)
 				{
@@ -204,16 +208,23 @@ namespace OpenRA.Platforms.Default
 								RedirectStandardOutput = true
 							};
 
-							var p = Process.Start(psi);
-							var lines = p.StandardOutput.ReadToEnd().Split('\n');
+							using var p = Process.Start(psi);
+							if (p != null)
+							{
+								var lines = p.StandardOutput.ReadToEnd().Split('\n');
+								p.WaitForExit(1000);
 
-							foreach (var line in lines)
-								if (line.StartsWith("Xft.dpi", StringComparison.Ordinal) && int.TryParse(line.AsSpan(8), out var dpi))
-									windowScale = dpi / 96f;
+								foreach (var line in lines)
+									if (line.StartsWith("Xft.dpi", StringComparison.Ordinal) && int.TryParse(line.AsSpan(8), out var dpi) && dpi > 0)
+										windowScale = dpi / 96f;
+							}
 						}
 						catch { }
 					}
 				}
+
+				if (windowScale <= 0f)
+					windowScale = 1f;
 
 				Console.WriteLine($"Desktop resolution: {display.w}x{display.h}");
 				if (requestEffectiveWindowSize.Width == 0 && requestEffectiveWindowSize.Height == 0)
@@ -222,7 +233,9 @@ namespace OpenRA.Platforms.Default
 					surfaceSize = windowSize = new Size(display.w, display.h);
 				}
 				else
-					surfaceSize = windowSize = new Size((int)(requestEffectiveWindowSize.Width * windowScale), (int)(requestEffectiveWindowSize.Height * windowScale));
+					surfaceSize = windowSize = new Size(
+						Math.Max(1, (int)(requestEffectiveWindowSize.Width * windowScale)),
+						Math.Max(1, (int)(requestEffectiveWindowSize.Height * windowScale)));
 
 				Console.WriteLine($"Using resolution: {windowSize.Width}x{windowSize.Height}");
 
@@ -234,6 +247,8 @@ namespace OpenRA.Platforms.Default
 
 				window = SDL.SDL_CreateWindow("OpenRA", SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay), SDL.SDL_WINDOWPOS_CENTERED_DISPLAY(videoDisplay),
 					windowSize.Width, windowSize.Height, WindowFlags);
+				if (window == IntPtr.Zero)
+					throw new InvalidOperationException($"Failed to create SDL window: {SDL.SDL_GetError()}");
 
 				if (Platform.CurrentPlatform == PlatformType.Linux)
 				{
@@ -410,7 +425,13 @@ namespace OpenRA.Platforms.Default
 					data = ScalePixelData(data, size, scale, hotspot, out size, out hotspot);
 
 				var cursor = new Sdl2HardwareCursor(size, data, hotspot);
-				return cursor.Cursor == IntPtr.Zero ? null : cursor;
+				if (cursor.Cursor == IntPtr.Zero)
+				{
+					cursor.Dispose();
+					return null;
+				}
+
+				return cursor;
 			}
 			catch (Exception ex)
 			{
@@ -469,14 +490,15 @@ namespace OpenRA.Platforms.Default
 			{
 				SDL.SDL_GL_GetDrawableSize(Window, out var width, out var height);
 
-				if (width != SurfaceSize.Width || height != SurfaceSize.Height)
+				if (width > 0 && height > 0 && (width != SurfaceSize.Width || height != SurfaceSize.Height))
 				{
 					float oldScale;
 					lock (syncObject)
 					{
 						oldScale = windowScale;
 						surfaceSize = new Size(width, height);
-						windowScale = width * 1f / windowSize.Width;
+						if (windowSize.Width > 0)
+							windowScale = width * 1f / windowSize.Width;
 					}
 
 					OnWindowScaleChanged(oldScale, oldScale * scaleModifier, windowScale, windowScale * scaleModifier);
@@ -639,6 +661,8 @@ namespace OpenRA.Platforms.Default
 			{
 				errorLog.Add($"{profile}: SDL window creation failed: {SDL.SDL_GetError()}");
 				SDL.SDL_ClearError();
+				if (window != IntPtr.Zero)
+					SDL.SDL_DestroyWindow(window);
 				SDL.SDL_Quit();
 				return false;
 			}
@@ -648,6 +672,8 @@ namespace OpenRA.Platforms.Default
 			{
 				errorLog.Add($"{profile}: GL context creation failed: {SDL.SDL_GetError()}");
 				SDL.SDL_ClearError();
+				if (context != IntPtr.Zero)
+					SDL.SDL_GL_DeleteContext(context);
 				SDL.SDL_DestroyWindow(window);
 				SDL.SDL_Quit();
 				return false;
@@ -671,9 +697,19 @@ namespace OpenRA.Platforms.Default
 
 		public void SetScaleModifier(float scale)
 		{
-			var oldScaleModifier = scaleModifier;
-			scaleModifier = scale;
-			OnWindowScaleChanged(windowScale, windowScale * oldScaleModifier, windowScale, windowScale * scaleModifier);
+			if (scale <= 0f || float.IsNaN(scale) || float.IsInfinity(scale))
+				return;
+
+			float oldScaleModifier;
+			float currentWindowScale;
+			lock (syncObject)
+			{
+				oldScaleModifier = scaleModifier;
+				scaleModifier = scale;
+				currentWindowScale = windowScale;
+			}
+
+			OnWindowScaleChanged(currentWindowScale, currentWindowScale * oldScaleModifier, currentWindowScale, currentWindowScale * scale);
 		}
 	}
 }

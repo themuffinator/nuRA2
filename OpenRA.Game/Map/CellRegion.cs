@@ -91,8 +91,8 @@ namespace OpenRA
 		public bool Contains(CellRegion region)
 		{
 			return
-				TopLeft.X <= region.TopLeft.X && TopLeft.Y <= region.TopLeft.Y &&
-				BottomRight.X >= region.BottomRight.X && BottomRight.Y >= region.BottomRight.Y;
+				mapTopLeft.U <= region.mapTopLeft.U && mapTopLeft.V <= region.mapTopLeft.V &&
+				mapBottomRight.U >= region.mapBottomRight.U && mapBottomRight.V >= region.mapBottomRight.V;
 		}
 
 		public bool Contains(CPos cell)
@@ -136,6 +136,9 @@ namespace OpenRA
 
 			public bool MoveNext()
 			{
+				if (r.mapTopLeft.U > r.mapBottomRight.U || r.mapTopLeft.V > r.mapBottomRight.V)
+					return false;
+
 				u++;
 
 				// Check for column overflow

@@ -42,13 +42,14 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new CarrierParent(init, this); }
 	}
 
-	public class CarrierParent : BaseSpawnerParent, ITick, INotifyAttack, INotifyBecomingIdle
+	public class CarrierParent : BaseSpawnerParent, ITick, INotifyAttack, INotifyBecomingIdle, ISync
 	{
 		sealed class CarrierChildEntry : BaseSpawnerChildEntry
 		{
 			public int RearmTicks = 0;
 			public bool IsLaunched = false;
 			public new CarrierChild SpawnerChild;
+			public GainsExperience Experience;
 		}
 
 		readonly CarrierParentInfo info;
@@ -57,9 +58,12 @@ namespace OpenRA.Mods.RA2.Traits
 		CarrierChildEntry[] childEntries;
 		GainsExperience parentExperience;
 
+		[VerifySync]
 		int respawnTicks = 0;
 
 		int launchCondition = Actor.InvalidConditionToken;
+
+		[VerifySync]
 		int launchConditionTicks;
 
 		public CarrierParent(ActorInitializer init, CarrierParentInfo info)
@@ -78,7 +82,12 @@ namespace OpenRA.Mods.RA2.Traits
 				Replenish(self, ChildEntries);
 
 			if (!Info.NoRegeneration && SelectEntryToSpawn(childEntries) != null)
-				respawnTicks = Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
+				respawnTicks = ComputeRespawnTicks();
+		}
+
+		int ComputeRespawnTicks()
+		{
+			return Math.Max(1, Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier())));
 		}
 
 		public override BaseSpawnerChildEntry[] CreateChildEntries(BaseSpawnerParentInfo info)
@@ -99,6 +108,7 @@ namespace OpenRA.Mods.RA2.Traits
 			carrierChildEntry.RearmTicks = 0;
 			carrierChildEntry.IsLaunched = false;
 			carrierChildEntry.SpawnerChild = child.Trait<CarrierChild>();
+			carrierChildEntry.Experience = child.TraitOrDefault<GainsExperience>();
 			SyncChildRank(carrierChildEntry);
 		}
 
@@ -107,7 +117,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (parentExperience == null || !entry.IsValid)
 				return;
 
-			var childExp = entry.Actor.TraitOrDefault<GainsExperience>();
+			var childExp = entry.Experience;
 			if (childExp == null)
 				return;
 
@@ -118,7 +128,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public int GetChildrenInsideCount()
 		{
-			return childEntries.Count(x => x.IsValid && !x.IsLaunched);
+			var count = 0;
+			for (var i = 0; i < childEntries.Length; i++)
+			{
+				var entry = childEntries[i];
+				if (entry.IsValid && !entry.IsLaunched)
+					count++;
+			}
+
+			return count;
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
@@ -158,7 +176,7 @@ namespace OpenRA.Mods.RA2.Traits
 			var localTarget = target;
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || !carrierChildEntry.IsValid || !carrierChildEntry.Actor.IsInWorld)
+				if (self.IsDead || self.Disposed || !carrierChildEntry.IsLaunched || !carrierChildEntry.IsValid || !carrierChildEntry.Actor.IsInWorld)
 					return;
 
 				// The actor might had been trying to do something before entering the carrier.
@@ -183,12 +201,25 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public override void OnChildKilled(Actor self, Actor child)
 		{
+			for (var i = 0; i < childEntries.Length; i++)
+			{
+				var entry = childEntries[i];
+				if (entry.Actor == child)
+				{
+					if (!entry.IsLaunched && loadedTokens.Count != 0)
+						self.RevokeCondition(loadedTokens.Pop());
+
+					entry.IsLaunched = false;
+					break;
+				}
+			}
+
 			if (Info.NoRegeneration)
 				return;
 
 			// Set clock so that regeneration happens.
 			if (respawnTicks <= 0)
-				respawnTicks = Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
+				respawnTicks = ComputeRespawnTicks();
 		}
 
 		CarrierChildEntry GetLaunchable()
@@ -202,11 +233,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void PickupChild(Actor self, Actor child)
 		{
-			if (info.InstantRepair)
-			{
-				var health = child.Trait<Health>();
-				child.InflictDamage(child, new Damage(-health.MaxHP));
-			}
+			if (self.IsDead || self.Disposed || child == null || child.IsDead || child.Disposed)
+				return;
 
 			CarrierChildEntry childEntry = null;
 			foreach (var carrierChildEntry in childEntries)
@@ -221,9 +249,19 @@ namespace OpenRA.Mods.RA2.Traits
 			if (childEntry == null)
 				throw new InvalidOperationException("An actor that isn't my child entered me?");
 
+			if (!childEntry.IsLaunched)
+				return;
+
+			if (info.InstantRepair)
+			{
+				var health = child.TraitOrDefault<Health>();
+				if (health != null)
+					child.InflictDamage(child, new Damage(-health.MaxHP));
+			}
+
 			childEntry.IsLaunched = false;
 
-			childEntry.RearmTicks = Util.ApplyPercentageModifiers(info.RearmTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
+			childEntry.RearmTicks = Math.Max(0, Util.ApplyPercentageModifiers(info.RearmTicks, reloadModifiers.Select(rm => rm.GetReloadModifier())));
 
 			if (!string.IsNullOrEmpty(info.LoadedCondition))
 				loadedTokens.Push(self.GrantCondition(info.LoadedCondition));
@@ -252,12 +290,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 					// If there's something left to spawn, restart the timer.
 					if (SelectEntryToSpawn(childEntries) != null)
-						respawnTicks = Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
+						respawnTicks = ComputeRespawnTicks();
 				}
 			}
 
-			foreach (var carrierChildEntry in childEntries)
+			for (var i = 0; i < childEntries.Length; i++)
 			{
+				var carrierChildEntry = childEntries[i];
 				if (carrierChildEntry.RearmTicks > 0)
 					carrierChildEntry.RearmTicks--;
 

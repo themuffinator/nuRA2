@@ -152,7 +152,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			void Strike(WPos pos)
 			{
-				var actor = sourceActor != null && !sourceActor.Disposed ? sourceActor : owner.PlayerActor;
+				var actor = sourceActor != null && !sourceActor.Disposed && sourceActor.Owner == owner ? sourceActor : owner.PlayerActor;
 				var target = Target.FromPos(pos);
 				var warheadArgs = new WarheadArgs
 				{

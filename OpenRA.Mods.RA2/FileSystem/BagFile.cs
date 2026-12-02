@@ -35,8 +35,10 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				Name = filename;
 				this.s = s;
 
-				var dict = entries.ToDictionaryWithConflictLog(x => x.Filename, $"{filename} (bag format)", null, x => $"(offs={x.Offset}, len={x.Length})");
-				index = new Dictionary<string, IdxEntry>(dict, StringComparer.OrdinalIgnoreCase);
+				// Populate directly with a case-insensitive comparer so case-variant duplicates in .idx never throw.
+				index = new Dictionary<string, IdxEntry>(entries.Count, StringComparer.OrdinalIgnoreCase);
+				foreach (var entry in entries)
+					index.TryAdd(entry.Filename, entry);
 			}
 
 			public Stream GetStream(string filename)
@@ -44,7 +46,13 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				if (!index.TryGetValue(filename, out var entry))
 					return null;
 
-				var waveHeaderMemoryStream = new MemoryStream();
+				if (entry.Length == 0 || entry.Length > int.MaxValue || entry.SampleRate == 0)
+					return null;
+
+				if (entry.Offset > s.Length || entry.Length > s.Length - entry.Offset)
+					return null;
+
+				var waveHeaderMemoryStream = new MemoryStream(60);
 				var channels = (ushort)((entry.Flags & 1) > 0 ? 2 : 1);
 
 				if ((entry.Flags & 8) > 0)
@@ -52,8 +60,11 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					// IMA ADPCM
 					var headerSize = (uint)(channels * 4);
 					var chunkSize = entry.ChunkSize > entry.Length ? entry.Length : entry.ChunkSize;
-					if (chunkSize < headerSize)
+					if (chunkSize < headerSize || chunkSize > ushort.MaxValue)
+					{
+						waveHeaderMemoryStream.Dispose();
 						return null;
+					}
 
 					var samplesPerChunk = (ushort)(2 * (chunkSize / channels - 4) + 1);
 					var bytesPerSec = samplesPerChunk > 0
@@ -106,7 +117,10 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
 				}
 				else
+				{
+					waveHeaderMemoryStream.Dispose();
 					return null;
+				}
 
 				waveHeaderMemoryStream.Seek(0, SeekOrigin.Begin);
 

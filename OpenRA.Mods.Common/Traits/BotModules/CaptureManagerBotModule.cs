@@ -120,13 +120,18 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var randPlayer = world.Players.Where(p => !p.Spectating
-				&& Info.CapturableRelationships.HasRelationship(player.RelationshipWith(p))).Random(world.LocalRandom);
+				&& Info.CapturableRelationships.HasRelationship(player.RelationshipWith(p))).RandomOrDefault(world.LocalRandom);
+			if (randPlayer == null)
+				return;
 
 			var targetOptions = Info.CheckCaptureTargetsForVisibility
 				? GetVisibleActorsBelongingToPlayer(randPlayer)
 				: GetActorsThatCanBeOrderedByPlayer(randPlayer);
 
-			var capturableTargetOptions = targetOptions
+			if (Info.CapturableActorTypes.Count > 0)
+				targetOptions = targetOptions.Where(target => Info.CapturableActorTypes.Contains(target.Info.Name.ToLowerInvariant()));
+
+			var capturableTargetOptionsList = targetOptions
 				.Where(target =>
 				{
 					var captureManager = target.TraitOrDefault<CaptureManager>();
@@ -136,12 +141,9 @@ namespace OpenRA.Mods.Common.Traits
 					return capturers.Any(tp => tp.Trait.CanTarget(captureManager));
 				})
 				.OrderByDescending(target => target.GetSellValue())
-				.Take(maximumCaptureTargetOptions);
+				.Take(maximumCaptureTargetOptions)
+				.ToList();
 
-			if (Info.CapturableActorTypes.Count > 0)
-				capturableTargetOptions = capturableTargetOptions.Where(target => Info.CapturableActorTypes.Contains(target.Info.Name.ToLowerInvariant()));
-
-			var capturableTargetOptionsList = capturableTargetOptions.ToList();
 			if (capturableTargetOptionsList.Count == 0)
 				return;
 

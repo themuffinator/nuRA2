@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Primitives;
@@ -53,16 +52,27 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		public static bool LoadSound(Stream s, out Func<Stream> result, out int sampleRate, out int sampleBits, out int channels, out float lengthInSeconds)
 		{
 			result = null;
+			sampleRate = 0;
+			sampleBits = 0;
+			channels = 0;
+			lengthInSeconds = 0;
+
 			var startPosition = s.Position;
 			try
 			{
+				if (s.Length - startPosition < 12)
+					return false;
+
 				sampleRate = s.ReadUInt16();
 				var dataSize = s.ReadInt32();
 				var outputSize = s.ReadInt32();
 				var audioFlags = (SoundFlags)s.ReadUInt8();
 				sampleBits = (audioFlags & SoundFlags._16Bit) == 0 ? 8 : 16;
 				channels = (audioFlags & SoundFlags.Stereo) == 0 ? 1 : 2;
-				lengthInSeconds = (float)(outputSize * 8) / (channels * sampleBits * sampleRate);
+				if (sampleRate <= 0 || dataSize < 0 || outputSize < 0)
+					return false;
+
+				lengthInSeconds = (float)(outputSize * 8L) / ((long)channels * sampleBits * sampleRate);
 
 				var readFormat = s.ReadUInt8();
 				if (!Enum.IsDefined(typeof(SoundFormat), readFormat))
@@ -116,7 +126,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			public override long Length => outputSize;
 
-			protected override bool BufferData(Stream baseStream, Queue<byte> data)
+			protected override bool BufferData(Stream baseStream)
 			{
 				if (dataSize <= 0)
 					return true;
@@ -125,21 +135,20 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				var input = EnsureArraySize(ref inputBuffer, chunk.CompressedSize);
 				baseStream.ReadBytes(input);
 
+				EnsureWriteCapacity(chunk.CompressedSize * 4);
 				for (var n = 0; n < chunk.CompressedSize; n++)
 				{
 					var b = input[n];
 
 					var t = ImaAdpcmReader.DecodeImaAdpcmSample(b, ref index, ref currentSample);
-					data.Enqueue((byte)t);
-					data.Enqueue((byte)(t >> 8));
+					WriteBufferedInt16(t);
 					baseOffset += 2;
 
 					if (baseOffset < outputSize)
 					{
 						/* possible that only half of the final byte is used! */
 						t = ImaAdpcmReader.DecodeImaAdpcmSample((byte)(b >> 4), ref index, ref currentSample);
-						data.Enqueue((byte)t);
-						data.Enqueue((byte)(t >> 8));
+						WriteBufferedInt16(t);
 						baseOffset += 2;
 					}
 				}
@@ -173,7 +182,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			public override long Length => outputSize;
 
-			protected override bool BufferData(Stream baseStream, Queue<byte> data)
+			protected override bool BufferData(Stream baseStream)
 			{
 				if (dataSize <= 0)
 					return true;
@@ -186,8 +195,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				baseStream.ReadBytes(input);
 				WestwoodCompressedReader.DecodeWestwoodCompressedSample(input, output);
 
-				foreach (var b in output)
-					data.Enqueue(b);
+				WriteBufferedBytes(output);
 
 				dataSize -= 8 + chunk.CompressedSize;
 

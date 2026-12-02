@@ -72,6 +72,8 @@ namespace OpenRA
 		}
 
 		SheetBuilder fontSheetBuilder;
+		int fontSheetSize;
+		Action<float, float, float, float> windowScaleChangedHandler;
 		readonly IPlatform platform;
 
 		float depthMargin;
@@ -128,20 +130,31 @@ namespace OpenRA
 
 		public void InitializeFonts(ModData modData)
 		{
+			if (windowScaleChangedHandler != null)
+			{
+				Window.OnWindowScaleChanged -= windowScaleChangedHandler;
+				windowScaleChangedHandler = null;
+			}
+
 			if (Fonts != null)
 				foreach (var font in Fonts.Values)
 					font.Dispose();
 			using (new PerfTimer("SpriteFonts"))
 			{
 				fontSheetBuilder?.Dispose();
-				fontSheetBuilder = new SheetBuilder(SheetType.BGRA, modData.Manifest.RendererConstants.FontSheetSize);
+				fontSheetSize = modData.Manifest.RendererConstants.FontSheetSize;
+				fontSheetBuilder = new SheetBuilder(SheetType.BGRA, fontSheetSize);
 				Fonts = modData.GetOrCreate<Fonts>().FontList.ToDictionary(x => x.Key,
-					x => new SpriteFont(
-						platform, x.Value.Font, modData.DefaultFileSystem.Open(x.Value.Font).ReadAllBytes(),
-						x.Value.Size, x.Value.Ascender, Window.EffectiveWindowScale, fontSheetBuilder));
+					x =>
+					{
+						using var fontStream = modData.DefaultFileSystem.Open(x.Value.Font);
+						return new SpriteFont(
+							platform, x.Value.Font, fontStream.ReadAllBytes(),
+							x.Value.Size, x.Value.Ascender, Window.EffectiveWindowScale, fontSheetBuilder);
+					});
 			}
 
-			Window.OnWindowScaleChanged += (oldNative, oldEffective, newNative, newEffective) =>
+			windowScaleChangedHandler = (oldNative, oldEffective, newNative, newEffective) =>
 			{
 				Game.RunAfterTick(() =>
 				{
@@ -150,10 +163,14 @@ namespace OpenRA
 
 					ChromeProvider.SetDPIScale(newEffective);
 
+					var oldBuilder = fontSheetBuilder;
+					fontSheetBuilder = new SheetBuilder(SheetType.BGRA, fontSheetSize);
 					foreach (var f in Fonts)
-						f.Value.SetScale(newEffective);
+						f.Value.SetScale(newEffective, fontSheetBuilder);
+					oldBuilder?.Dispose();
 				});
 			};
+			Window.OnWindowScaleChanged += windowScaleChangedHandler;
 		}
 
 		public void SetDepthMargin(float depthMargin)
@@ -166,7 +183,8 @@ namespace OpenRA
 			Context.Clear();
 
 			var surfaceSize = Window.SurfaceSize;
-			var surfaceBufferSize = surfaceSize.NextPowerOf2();
+			var clampedSurfaceSize = new Size(Math.Max(1, surfaceSize.Width), Math.Max(1, surfaceSize.Height));
+			var surfaceBufferSize = clampedSurfaceSize.NextPowerOf2();
 
 			if (screenSprite == null || screenSprite.Sheet.Size != surfaceBufferSize)
 			{
@@ -176,12 +194,12 @@ namespace OpenRA
 				screenBuffer = Context.CreateFrameBuffer(surfaceBufferSize, Color.FromArgb(0xFF, 0, 0, 0));
 			}
 
-			if (screenSprite == null || surfaceSize.Width != screenSprite.Bounds.Width || -surfaceSize.Height != screenSprite.Bounds.Height)
+			if (screenSprite == null || clampedSurfaceSize.Width != screenSprite.Bounds.Width || -clampedSurfaceSize.Height != screenSprite.Bounds.Height)
 			{
 				var screenSheet = new Sheet(SheetType.BGRA, screenBuffer.Texture);
 
 				// Flip sprite in Y to match OpenGL's bottom-left origin
-				var screenBounds = Rectangle.FromLTRB(0, surfaceSize.Height, surfaceSize.Width, 0);
+				var screenBounds = Rectangle.FromLTRB(0, clampedSurfaceSize.Height, clampedSurfaceSize.Width, 0);
 				screenSprite = new Sprite(screenSheet, screenBounds, TextureChannel.RGBA);
 			}
 
@@ -210,10 +228,12 @@ namespace OpenRA
 			if (depthMargin == 0)
 			{
 				var surfaceSize = Window.SurfaceSize;
-				worldBufferSize = new Size(Math.Min(size.Width, 2 * surfaceSize.Width), Math.Min(size.Height, 2 * surfaceSize.Height)).NextPowerOf2();
+				var maxWidth = Math.Max(1, Math.Min(size.Width, 2 * Math.Max(1, surfaceSize.Width)));
+				var maxHeight = Math.Max(1, Math.Min(size.Height, 2 * Math.Max(1, surfaceSize.Height)));
+				worldBufferSize = new Size(maxWidth, maxHeight).NextPowerOf2();
 			}
 			else
-				worldBufferSize = size.NextPowerOf2();
+				worldBufferSize = new Size(Math.Max(1, size.Width), Math.Max(1, size.Height)).NextPowerOf2();
 
 			if (worldSprite == null || worldSheet.Size != worldBufferSize)
 			{
@@ -365,6 +385,12 @@ namespace OpenRA
 		{
 			vertices.Bind();
 			shader.Bind();
+			Context.DrawPrimitives(type, firstVertex, numVertices);
+			PerfHistory.Increment("batches", 1);
+		}
+
+		public void DrawBoundPrimitives(int firstVertex, int numVertices, PrimitiveType type)
+		{
 			Context.DrawPrimitives(type, firstVertex, numVertices);
 			PerfHistory.Increment("batches", 1);
 		}
@@ -527,27 +553,45 @@ namespace OpenRA
 
 		public void SaveScreenshot(string path)
 		{
+			if (screenBuffer == null || screenSprite == null)
+				return;
+
 			// Pull the data from the Texture directly to prevent the sheet from buffering it
 			var src = screenBuffer.Texture.GetData();
 			var srcWidth = screenSprite.Sheet.Size.Width;
 			var destWidth = screenSprite.Bounds.Width;
 			var destHeight = -screenSprite.Bounds.Height;
+			if (destWidth <= 0 || destHeight <= 0)
+				return;
 
 			ThreadPool.QueueUserWorkItem(_ =>
 			{
-				// Extract the screen rect from the (larger) backing surface
-				var dest = new byte[4 * destWidth * destHeight];
-				for (var y = 0; y < destHeight; y++)
-					Array.Copy(src, 4 * y * srcWidth, dest, 4 * y * destWidth, 4 * destWidth);
+				try
+				{
+					// Extract the screen rect from the (larger) backing surface
+					var dest = new byte[4 * destWidth * destHeight];
+					for (var y = 0; y < destHeight; y++)
+						Array.Copy(src, 4 * y * srcWidth, dest, 4 * y * destWidth, 4 * destWidth);
 
-				new Png(dest, SpriteFrameType.Bgra32, destWidth, destHeight).Save(path);
+					new Png(dest, SpriteFrameType.Bgra32, destWidth, destHeight).Save(path);
+				}
+				catch (Exception ex)
+				{
+					Log.Write("debug", $"Failed to save screenshot '{path}': {ex}");
+				}
 			});
 		}
 
 		public void Dispose()
 		{
+			if (windowScaleChangedHandler != null)
+			{
+				Window.OnWindowScaleChanged -= windowScaleChangedHandler;
+				windowScaleChangedHandler = null;
+			}
+
 			worldBuffer?.Dispose();
-			screenBuffer.Dispose();
+			screenBuffer?.Dispose();
 			bufferSnapshot.Dispose();
 			tempVertexBuffer.Dispose();
 			quadIndexBuffer.Dispose();

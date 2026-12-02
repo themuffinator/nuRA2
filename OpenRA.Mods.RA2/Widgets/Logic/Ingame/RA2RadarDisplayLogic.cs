@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Radar;
 using OpenRA.Mods.Common.Widgets;
@@ -34,17 +33,30 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			var ticker = widget.Get<LogicTickerWidget>("RADAR_TICKER");
 			ticker.OnTick = () =>
 			{
-				if (world.LocalPlayer == null)
+				var localPlayer = world.LocalPlayer;
+				if (localPlayer == null)
 				{
 					radarEnabled = false;
 					hasOfflineRadar = false;
 					return;
 				}
 
-				var anyOwnedRadar = world.ActorsHavingTrait<ProvidesRadar>()
-					.Any(a => a.Owner == world.LocalPlayer);
-				radarEnabled = (devMode != null && devMode.DisableShroud) || world.ActorsHavingTrait<ProvidesRadar>(r => !r.IsTraitDisabled)
-					.Any(a => a.Owner == world.LocalPlayer);
+				var anyOwnedRadar = false;
+				var activeRadar = devMode != null && devMode.DisableShroud;
+				foreach (var tp in world.ActorsWithTrait<ProvidesRadar>())
+				{
+					if (tp.Actor.Owner != localPlayer)
+						continue;
+
+					anyOwnedRadar = true;
+					if (!tp.Trait.IsTraitDisabled)
+					{
+						activeRadar = true;
+						break;
+					}
+				}
+
+				radarEnabled = activeRadar;
 				hasOfflineRadar = anyOwnedRadar && !radarEnabled;
 
 				if (radarEnabled != cachedRadarEnabled)

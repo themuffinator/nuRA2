@@ -159,35 +159,46 @@ void main()
 	bool isColor = vChannelType == 0u;
 
 	vec4 c;
-	if (EnablePixelArtScaling)
+	if (isColor)
 	{
-		vec2 textureSize = Size(vChannelSampler);
-		vec2 vUv = coords.st * textureSize;
-		vec2 offset = fract(vUv);
-		vec2 pixelsPerTexel = vec2(1.0 / dFdx(vUv.x), 1.0 / dFdy(vUv.y));
-
-		// Offset the sampling point to simulate bilinear interpolation in window coordinates instead of texture coordinates
-		// https://csantosbh.wordpress.com/2014/01/25/manual-texture-filtering-for-pixelated-games-in-webgl/
-		// https://csantosbh.wordpress.com/2014/02/05/automatically-detecting-the-texture-filter-threshold-for-pixelated-magnifications/
-		// ik is defined as 1/k from the articles, set to 1/0.7 because it looks good
-		float ik = 1.43;
-		vec2 interp = clamp(offset * ik * pixelsPerTexel, 0.0, .5) + clamp((offset - 1.0) * ik * pixelsPerTexel + .5, 0.0, .5);
-		coords = (floor(coords.st * textureSize) + interp) / textureSize;
-
-		if (isPaletted)
-			c = SamplePalettedBilinear(vChannelSampler, coords, textureSize);
+		c = vTexCoord;
 	}
-
-	if (!(EnablePixelArtScaling && isPaletted))
+	else
 	{
-		vec4 x = Sample(vChannelSampler, coords);
-		vec2 p = vec2(dot(x, vChannelMask), vTexPalette);
-		if (isPaletted)
-			c = texture(Palette, p);
-		else if (isColor)
-			c = vTexCoord;
-		else
-			c = x;
+		if (EnablePixelArtScaling)
+		{
+			vec2 textureSize = Size(vChannelSampler);
+			vec2 vUv = coords.st * textureSize;
+			vec2 offset = fract(vUv);
+			vec2 deriv = vec2(dFdx(vUv.x), dFdy(vUv.y));
+			vec2 safeDeriv = vec2(
+				abs(deriv.x) > 1e-6 ? deriv.x : (deriv.x < 0.0 ? -1e-6 : 1e-6),
+				abs(deriv.y) > 1e-6 ? deriv.y : (deriv.y < 0.0 ? -1e-6 : 1e-6));
+			vec2 pixelsPerTexel = 1.0 / safeDeriv;
+
+			// Offset the sampling point to simulate bilinear interpolation in window coordinates instead of texture coordinates
+			// https://csantosbh.wordpress.com/2014/01/25/manual-texture-filtering-for-pixelated-games-in-webgl/
+			// https://csantosbh.wordpress.com/2014/02/05/automatically-detecting-the-texture-filter-threshold-for-pixelated-magnifications/
+			// ik is defined as 1/k from the articles, set to 1/0.7 because it looks good
+			float ik = 1.43;
+			vec2 interp = clamp(offset * ik * pixelsPerTexel, 0.0, .5) + clamp((offset - 1.0) * ik * pixelsPerTexel + .5, 0.0, .5);
+			coords = (floor(coords.st * textureSize) + interp) / textureSize;
+
+			if (isPaletted)
+				c = SamplePalettedBilinear(vChannelSampler, coords, textureSize);
+		}
+
+		if (!(EnablePixelArtScaling && isPaletted))
+		{
+			vec4 x = Sample(vChannelSampler, coords);
+			if (isPaletted)
+			{
+				vec2 p = vec2(dot(x, vChannelMask), vTexPalette);
+				c = texture(Palette, p);
+			}
+			else
+				c = x;
+		}
 	}
 
 	// Discard any transparent fragments (both color and depth)

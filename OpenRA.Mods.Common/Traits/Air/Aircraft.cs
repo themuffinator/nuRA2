@@ -512,16 +512,13 @@ namespace OpenRA.Mods.Common.Traits
 			if (Info.CanSlide)
 				return repulsionForce;
 
-			// Non-hovering actors mush always keep moving forward, so they need extra calculations.
+			// Non-hovering actors must always keep moving forward, so they need extra calculations.
 			var currentDir = FlyStep(Facing);
-			var length = currentDir.HorizontalLength * repulsionForce.HorizontalLength;
-			if (length == 0)
+			if (currentDir.HorizontalLengthSquared == 0 || repulsionForce.HorizontalLengthSquared == 0)
 				return WVec.Zero;
 
-			var dot = WVec.Dot(currentDir, repulsionForce) / length;
-
-			// avoid stalling the plane
-			return dot >= 0 ? repulsionForce : WVec.Zero;
+			// Avoid stalling the plane (check sign directly without integer division truncation)
+			return WVec.Dot(currentDir, repulsionForce) >= 0 ? repulsionForce : WVec.Zero;
 		}
 
 		public WVec GetRepulsionForce(Actor other)
@@ -802,16 +799,16 @@ namespace OpenRA.Mods.Common.Traits
 
 			var altitude = self.World.Map.DistanceAboveTerrain(CenterPosition);
 
-			// LandingCells define OccupiedCells, so we need to keep current position with LandindCells in sync.
+			// LandingCells define OccupiedCells, so we need to keep current position with LandingCells in sync.
 			// Though we don't want to update LandingCells when the unit is airborne, as when non-VTOL units reserve
 			// their landing position it is expected for their landing cell to not match their current position.
 			if (HasInfluence() && altitude.Length <= Info.MinAirborneAltitude)
 			{
-				var currentPos = new[] { (TopLeft, SubCell.FullCell) };
-				if (landingCells.SequenceEqual(currentPos))
+				var topLeft = TopLeft;
+				if (landingCells.Length != 1 || landingCells[0].Item1 != topLeft || landingCells[0].Item2 != SubCell.FullCell)
 				{
 					self.World.ActorMap.RemoveInfluence(self, this);
-					landingCells = currentPos;
+					landingCells = [(topLeft, SubCell.FullCell)];
 					self.World.ActorMap.AddInfluence(self, this);
 				}
 			}
@@ -841,7 +838,7 @@ namespace OpenRA.Mods.Common.Traits
 		public void FinishedMoving(Actor self)
 		{
 			// Only crush actors on having landed
-			if (!self.IsAtGroundLevel())
+			if (Info.Crushes.IsEmpty || !self.IsAtGroundLevel())
 				return;
 
 			CrushAction(self, (notifyCrushed) => notifyCrushed.OnCrush);
@@ -849,19 +846,27 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void EnteringCell(Actor self)
 		{
+			if (Info.Crushes.IsEmpty)
+				return;
+
 			CrushAction(self, (notifyCrushed) => notifyCrushed.WarnCrush);
 		}
 
 		void CrushAction(Actor self, Func<INotifyCrushed, Action<Actor, Actor, BitSet<CrushClass>>> action)
 		{
-			var crushables = self.World.ActorMap.GetActorsAt(TopLeft).Where(a => a != self)
-				.SelectMany(a => a.Crushables.Select(t => new TraitPair<ICrushable>(a, t)));
-
 			// Only crush actors that are on the ground level
-			foreach (var crushable in crushables)
-				if (crushable.Trait.CrushableBy(crushable.Actor, self, Info.Crushes) && crushable.Actor.IsAtGroundLevel())
-					foreach (var notifyCrushed in crushable.Actor.TraitsImplementing<INotifyCrushed>())
-						action(notifyCrushed)(crushable.Actor, self, Info.Crushes);
+			foreach (var actor in self.World.ActorMap.GetActorsAt(TopLeft))
+			{
+				if (actor == self || !actor.IsAtGroundLevel())
+					continue;
+
+				foreach (var crushable in actor.Crushables)
+				{
+					if (crushable.CrushableBy(actor, self, Info.Crushes))
+						foreach (var notifyCrushed in actor.TraitsImplementing<INotifyCrushed>())
+							action(notifyCrushed)(actor, self, Info.Crushes);
+				}
+			}
 		}
 
 		public void AddInfluence((CPos, SubCell)[] landingCells)

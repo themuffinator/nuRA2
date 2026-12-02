@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -21,7 +22,22 @@ namespace OpenRA.Primitives
 		static readonly Func<Type, ITypeContainer> CreateTypeContainer = t =>
 			(ITypeContainer)typeof(TypeContainer<>).MakeGenericType(t).GetConstructor(Type.EmptyTypes).Invoke(null);
 
+		static readonly ConcurrentDictionary<Type, Type[]> HierarchyCache = new();
+
 		readonly Dictionary<Type, ITypeContainer> data;
+
+		static Type[] GetTypeHierarchy(Type t)
+		{
+			return HierarchyCache.GetOrAdd(t, static type =>
+			{
+				var interfaces = type.GetInterfaces();
+				var list = new List<Type>(interfaces.Length + 4);
+				list.AddRange(interfaces);
+				for (var bt = type; bt != null; bt = bt.BaseType)
+					list.Add(bt);
+				return list.ToArray();
+			});
+		}
 
 		public TypeDictionary()
 		{
@@ -40,11 +56,7 @@ namespace OpenRA.Primitives
 
 		public void Add(object val)
 		{
-			var t = val.GetType();
-
-			foreach (var i in t.GetInterfaces())
-				InnerAdd(i, val);
-			foreach (var tt in t.BaseTypes())
+			foreach (var tt in GetTypeHierarchy(val.GetType()))
 				InnerAdd(tt, val);
 		}
 
@@ -97,11 +109,7 @@ namespace OpenRA.Primitives
 
 		public void Remove<T>(T val)
 		{
-			var t = val.GetType();
-
-			foreach (var i in t.GetInterfaces())
-				InnerRemove(i, val);
-			foreach (var tt in t.BaseTypes())
+			foreach (var tt in GetTypeHierarchy(val.GetType()))
 				InnerRemove(tt, val);
 		}
 

@@ -59,7 +59,14 @@ namespace OpenRA
 			var x = cell.X;
 			var y = cell.Y;
 			if (GridType == MapGridType.Rectangular)
+			{
+				if (!Bounds.Contains(x, y))
+					throw new IndexOutOfRangeException();
 				return y * Size.Width + x;
+			}
+
+			if (x < y)
+				throw new IndexOutOfRangeException();
 
 			var u = (x - y) / 2;
 			var v = x + y;

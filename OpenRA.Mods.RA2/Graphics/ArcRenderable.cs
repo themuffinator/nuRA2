@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
 
@@ -46,13 +45,18 @@ namespace OpenRA.Mods.RA2.Graphics
 
 		void IFinalizedRenderable.Render(WorldRenderer wr)
 		{
+			if (segments <= 0)
+				return;
+
 			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
-
-			var points = new Vector3[segments + 1];
-			for (var i = 0; i <= segments; i++)
-				points[i] = wr.Screen3DPosition(WPos.LerpQuadratic(Pos, end, angle, i, segments));
-
-			Game.Renderer.WorldRgbaColorRenderer.DrawLine(points, screenWidth, color, false);
+			var renderer = Game.Renderer.WorldRgbaColorRenderer;
+			var prev = wr.Screen3DPosition(Pos);
+			for (var i = 1; i <= segments; i++)
+			{
+				var next = wr.Screen3DPosition(WPos.LerpQuadratic(Pos, end, angle, i, segments));
+				renderer.DrawLine(prev, next, screenWidth, color);
+				prev = next;
+			}
 		}
 
 		void IFinalizedRenderable.RenderDebugGeometry(WorldRenderer wr) { }

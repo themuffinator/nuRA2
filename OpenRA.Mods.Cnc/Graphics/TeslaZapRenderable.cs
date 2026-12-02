@@ -118,13 +118,17 @@ namespace OpenRA.Mods.Cnc.Graphics
 		static IEnumerable<IFinalizedRenderable> DrawZapWandering(WorldRenderer wr, Vector2 from, Vector2 to, ISpriteSequence s, string pal)
 		{
 			var dist = to - from;
-			var norm = 1f / dist.Length() * new Vector2(-dist.Y, dist.X);
+			var distLength = dist.Length();
+			if (distLength < 1e-4f)
+				return [];
+
+			var norm = 1f / distLength * new Vector2(-dist.Y, dist.X);
 
 			var renderables = new List<IFinalizedRenderable>();
 			if (Game.CosmeticRandom.Next(2) != 0)
 			{
-				var p1 = from + 1 / 3f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * dist.Length() / 4096 * norm;
-				var p2 = from + 2 / 3f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * dist.Length() / 4096 * norm;
+				var p1 = from + 1 / 3f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * distLength / 4096 * norm;
+				var p2 = from + 2 / 3f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * distLength / 4096 * norm;
 
 				renderables.AddRange(DrawZap(wr, from, p1, s, out p1, pal));
 				renderables.AddRange(DrawZap(wr, p1, p2, s, out p2, pal));
@@ -132,7 +136,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			}
 			else
 			{
-				var p1 = from + 1 / 2f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * dist.Length() / 4096 * norm;
+				var p1 = from + 1 / 2f * dist + WDist.FromPDF(Game.CosmeticRandom, 2).Length * distLength / 4096 * norm;
 
 				renderables.AddRange(DrawZap(wr, from, p1, s, out p1, pal));
 				renderables.AddRange(DrawZap(wr, p1, to, s, out _, pal));
@@ -152,8 +156,26 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 			while ((to - z).X > 5 || (to - z).X < -5 || (to - z).Y > 5 || (to - z).Y < -5)
 			{
-				var step = Steps.Where(t => (to - (z + new Vector2(t[0], t[1]))).LengthSquared() < (to - z).LengthSquared())
-					.MinBy(t => Math.Abs(Vector2.Dot(z + new Vector2(t[0], t[1]), q) + c));
+				var currentDistSq = (to - z).LengthSquared();
+				int[] step = null;
+				var bestError = float.MaxValue;
+				for (var i = 0; i < Steps.Length; i++)
+				{
+					var candidate = Steps[i];
+					var next = z + new Vector2(candidate[0], candidate[1]);
+					if ((to - next).LengthSquared() >= currentDistSq)
+						continue;
+
+					var error = Math.Abs(Vector2.Dot(next, q) + c);
+					if (error < bestError)
+					{
+						bestError = error;
+						step = candidate;
+					}
+				}
+
+				if (step == null)
+					break;
 
 				var pos = wr.ProjectedPosition(int2.FromVector(z + new Vector2(step[2], step[3])));
 				var tintModifiers = s.IgnoreWorldTint ? TintModifiers.IgnoreWorldTint : TintModifiers.None;

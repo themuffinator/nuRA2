@@ -58,6 +58,8 @@ namespace OpenRA.Graphics
 	{
 		readonly uint[] colors = new uint[Palette.Size];
 
+		internal ReadOnlySpan<uint> Colors => colors;
+
 		public uint this[int index] => colors[index];
 
 		public void CopyToArray(Array destination, int destinationOffset)
@@ -124,6 +126,8 @@ namespace OpenRA.Graphics
 	public class MutablePalette : IPalette
 	{
 		readonly uint[] colors = new uint[Palette.Size];
+
+		internal ReadOnlySpan<uint> Colors => colors;
 
 		public uint this[int index]
 		{

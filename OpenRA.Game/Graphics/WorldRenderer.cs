@@ -14,7 +14,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using OpenRA.Effects;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -48,6 +47,13 @@ namespace OpenRA.Graphics
 		readonly List<IRenderable> renderablesBuffer = [];
 		readonly IRenderer[] renderers;
 		readonly IRenderPostProcessPass[] postProcessPasses;
+		readonly IPaletteModifier[] paletteModifiers;
+		readonly Action<Actor, IRenderAboveShroud> addOverlayRenderables;
+		readonly Action<Actor, IRenderAnnotations> addAnnotationRenderables;
+		readonly Action<Actor, IRenderAboveWorld> renderAboveWorld;
+		readonly Action<Actor, IRenderShroud> renderShroud;
+		readonly Dictionary<Type, List<IFinalizedRenderable>> overlayGroups = [];
+		readonly List<Type> overlayGroupOrder = [];
 		long[] renderablesKeysBuffer = [];
 
 		internal WorldRenderer(ModData modData, World world)
@@ -58,6 +64,10 @@ namespace OpenRA.Graphics
 			Viewport = new Viewport(this, world.Map);
 
 			createPaletteReference = CreatePaletteReference;
+			addOverlayRenderables = AddOverlayRenderables;
+			addAnnotationRenderables = AddAnnotationRenderables;
+			renderAboveWorld = RenderAboveWorld;
+			renderShroud = RenderShroud;
 
 			var mapGrid = modData.GetOrCreate<MapGrid>();
 			enableDepthBuffer = mapGrid.EnableDepthBuffer;
@@ -76,6 +86,7 @@ namespace OpenRA.Graphics
 			debugVis = Exts.Lazy(world.WorldActor.TraitOrDefault<DebugVisualizations>);
 
 			postProcessPasses = world.WorldActor.TraitsImplementing<IRenderPostProcessPass>().ToArray();
+			paletteModifiers = world.WorldActor.TraitsImplementing<IPaletteModifier>().ToArray();
 		}
 
 		public void BeginFrame()
@@ -152,7 +163,7 @@ namespace OpenRA.Graphics
 				renderablesBuffer.AddRange(World.OrderGenerator.Render(this, World));
 
 			// Unpartitioned effects
-			foreach (var e in World.UnpartitionedEffects)
+			foreach (var e in World.UnpartitionedEffectsList)
 				renderablesBuffer.AddRange(e.Render(this));
 
 			// Partitioned, currently on-screen effects
@@ -174,17 +185,39 @@ namespace OpenRA.Graphics
 			renderablesBuffer.Clear();
 		}
 
+		void AddOverlayRenderables(Actor actor, IRenderAboveShroud trait)
+		{
+			if (!actor.IsInWorld || actor.Disposed || (trait.SpatiallyPartitionable && !onScreenActors.Contains(actor)))
+				return;
+
+			foreach (var renderable in trait.RenderAboveShroud(actor, this))
+				preparedOverlayRenderables.Add(renderable.PrepareRender(this));
+		}
+
+		void AddAnnotationRenderables(Actor actor, IRenderAnnotations trait)
+		{
+			if (!actor.IsInWorld || actor.Disposed || (trait.SpatiallyPartitionable && !onScreenActors.Contains(actor)))
+				return;
+
+			foreach (var renderAnnotation in trait.RenderAnnotations(actor, this))
+				preparedAnnotationRenderables.Add(renderAnnotation.PrepareRender(this));
+		}
+
+		void RenderAboveWorld(Actor actor, IRenderAboveWorld trait)
+		{
+			if (actor.IsInWorld && !actor.Disposed)
+				trait.RenderAboveWorld(actor, this);
+		}
+
+		void RenderShroud(Actor actor, IRenderShroud trait)
+		{
+			trait.RenderShroud(this);
+		}
+
 		// PERF: Avoid LINQ.
 		void GenerateOverlayRenderables()
 		{
-			World.ApplyToActorsWithTrait<IRenderAboveShroud>((actor, trait) =>
-			{
-				if (!actor.IsInWorld || actor.Disposed || (trait.SpatiallyPartitionable && !onScreenActors.Contains(actor)))
-					return;
-
-				foreach (var renderable in trait.RenderAboveShroud(actor, this))
-					preparedOverlayRenderables.Add(renderable.PrepareRender(this));
-			});
+			World.ApplyToActorsWithTrait(addOverlayRenderables);
 
 			foreach (var a in World.Selection.Actors)
 			{
@@ -201,14 +234,9 @@ namespace OpenRA.Graphics
 				}
 			}
 
-			foreach (var e in World.Effects)
-			{
-				if (e is not IEffectAboveShroud ea)
-					continue;
-
+			foreach (var ea in World.AboveShroudEffectsList)
 				foreach (var renderable in ea.RenderAboveShroud(this))
 					preparedOverlayRenderables.Add(renderable.PrepareRender(this));
-			}
 
 			if (World.OrderGenerator != null)
 				foreach (var renderable in World.OrderGenerator.RenderAboveShroud(this, World))
@@ -218,14 +246,7 @@ namespace OpenRA.Graphics
 		// PERF: Avoid LINQ.
 		void GenerateAnnotationRenderables()
 		{
-			World.ApplyToActorsWithTrait<IRenderAnnotations>((actor, trait) =>
-			{
-				if (!actor.IsInWorld || actor.Disposed || (trait.SpatiallyPartitionable && !onScreenActors.Contains(actor)))
-					return;
-
-				foreach (var renderAnnotation in trait.RenderAnnotations(actor, this))
-					preparedAnnotationRenderables.Add(renderAnnotation.PrepareRender(this));
-			});
+			World.ApplyToActorsWithTrait(addAnnotationRenderables);
 
 			foreach (var a in World.Selection.Actors)
 			{
@@ -242,14 +263,9 @@ namespace OpenRA.Graphics
 				}
 			}
 
-			foreach (var e in World.Effects)
-			{
-				if (e is not IEffectAnnotation ea)
-					continue;
-
+			foreach (var ea in World.AnnotationEffectsList)
 				foreach (var renderAnnotation in ea.RenderAnnotation(this))
 					preparedAnnotationRenderables.Add(renderAnnotation.PrepareRender(this));
-			}
 
 			if (World.OrderGenerator != null)
 				foreach (var renderAnnotation in World.OrderGenerator.RenderAnnotations(this, World))
@@ -317,29 +333,51 @@ namespace OpenRA.Graphics
 
 			ApplyPostProcessing(PostProcessPassType.AfterActors);
 
-			World.ApplyToActorsWithTrait<IRenderAboveWorld>((actor, trait) =>
-			{
-				if (actor.IsInWorld && !actor.Disposed)
-					trait.RenderAboveWorld(actor, this);
-			});
+			World.ApplyToActorsWithTrait(renderAboveWorld);
 
 			if (enableDepthBuffer)
 				Game.Renderer.ClearDepthBuffer();
 
 			ApplyPostProcessing(PostProcessPassType.AfterWorld);
 
-			World.ApplyToActorsWithTrait<IRenderShroud>((actor, trait) => trait.RenderShroud(this));
+			World.ApplyToActorsWithTrait(renderShroud);
 
 			if (enableDepthBuffer)
 				Game.Renderer.Context.DisableDepthBuffer();
 
 			Game.Renderer.DisableScissor();
 
-			// HACK: Keep old grouping behaviour
-			var groupedOverlayRenderables = preparedOverlayRenderables.GroupBy(prs => prs.GetType());
-			foreach (var g in groupedOverlayRenderables)
-				foreach (var r in g)
-					r.Render(this);
+			// HACK: Keep old grouping behaviour without per-frame LINQ GroupBy allocations
+			if (preparedOverlayRenderables.Count == 1)
+				preparedOverlayRenderables[0].Render(this);
+			else if (preparedOverlayRenderables.Count > 1)
+			{
+				for (var i = 0; i < preparedOverlayRenderables.Count; i++)
+				{
+					var r = preparedOverlayRenderables[i];
+					var type = r.GetType();
+					if (!overlayGroups.TryGetValue(type, out var group))
+					{
+						group = [];
+						overlayGroups[type] = group;
+					}
+
+					if (group.Count == 0)
+						overlayGroupOrder.Add(type);
+
+					group.Add(r);
+				}
+
+				for (var i = 0; i < overlayGroupOrder.Count; i++)
+				{
+					var group = overlayGroups[overlayGroupOrder[i]];
+					for (var j = 0; j < group.Count; j++)
+						group[j].Render(this);
+					group.Clear();
+				}
+
+				overlayGroupOrder.Clear();
+			}
 
 			ApplyPostProcessing(PostProcessPassType.AfterShroud);
 
@@ -411,7 +449,7 @@ namespace OpenRA.Graphics
 
 		public void RefreshPalette()
 		{
-			palette.ApplyModifiers(World.WorldActor.TraitsImplementing<IPaletteModifier>());
+			palette.ApplyModifiers(paletteModifiers);
 			Game.Renderer.SetPalette(palette);
 		}
 

@@ -426,7 +426,8 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			map.PlayerDefinitions = mapPlayers.ToMiniYaml();
 
 			var dest = Path.GetFileNameWithoutExtension(args[1]) + ".oramap";
-			map.Save(ZipFileLoader.Create(dest));
+			using (var package = ZipFileLoader.Create(dest))
+				map.Save(package);
 			Console.WriteLine(dest + " saved.");
 		}
 
@@ -480,7 +481,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var isoMapPack = new byte[lzoPackSize];
 			UnpackLZO(data, isoMapPack);
 
-			var mf = new MemoryStream(isoMapPack);
+			using var mf = new MemoryStream(isoMapPack);
 			for (var i = 0; i < cells; i++)
 			{
 				var rx = mf.ReadUInt16();
@@ -496,7 +497,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 				if (map.Tiles.Contains(cell))
 				{
-					if (!terrainInfo.Templates.ContainsKey(tilenum))
+					if (!terrainInfo.Templates.TryGetValue(tilenum, out var template) || !template.Contains(subtile))
 						tilenum = subtile = 0;
 
 					map.Tiles[cell] = new TerrainTile(tilenum, subtile);
@@ -542,6 +543,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				}
 			}
 
+			var nodes = new List<MiniYamlNode>();
 			foreach (var cell in map.AllCells)
 			{
 				var idx = overlayIndex[cell];
@@ -596,9 +598,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 							ar.Add(new HealthInit(health));
 					}
 
-					map.ActorDefinitions = map.ActorDefinitions
-						.Append(new MiniYamlNode("Actor" + map.ActorDefinitions.Count, ar.Save()))
-						.ToArray();
+					nodes.Add(new MiniYamlNode("Actor" + (map.ActorDefinitions.Count + nodes.Count), ar.Save()));
 
 					continue;
 				}
@@ -616,6 +616,9 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 				Console.WriteLine($"{cell} unknown overlay {overlayType}");
 			}
+
+			if (nodes.Count > 0)
+				map.ActorDefinitions = map.ActorDefinitions.Concat(nodes).ToArray();
 		}
 
 		static void ReadWaypoints(Map map, IniFile file, int2 fullSize)
@@ -686,9 +689,15 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 		{
 			var nodes = new List<MiniYamlNode>();
 			var structuresSection = file.GetSection(type, true);
+			var minFields = type == "Infantry" ? 8 : 6;
 			foreach (var kv in structuresSection)
 			{
 				var entries = kv.Value.Split(',');
+				if (entries.Length < minFields)
+				{
+					Console.WriteLine($"Ignoring malformed {type} entry `{kv.Key}`: `{kv.Value}`");
+					continue;
+				}
 
 				var name = entries[1].ToLowerInvariant();
 				if (ReplaceActors.TryGetValue(name, out var replacedName))

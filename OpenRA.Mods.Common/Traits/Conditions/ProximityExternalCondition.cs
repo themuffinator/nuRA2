@@ -73,6 +73,22 @@ namespace OpenRA.Mods.Common.Traits
 		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
 		{
 			self.World.ActorMap.RemoveProximityTrigger(proximityTrigger);
+
+			if (tokens.Count > 0)
+			{
+				foreach (var kv in tokens)
+				{
+					var a = kv.Key;
+					if (a.Disposed)
+						continue;
+
+					foreach (var external in a.TraitsImplementing<ExternalCondition>())
+						if (external.TryRevokeCondition(a, self, kv.Value))
+							break;
+				}
+
+				tokens.Clear();
+			}
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -151,13 +167,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void ActorExited(Actor a)
 		{
-			if (a.Disposed)
+			if (!tokens.Remove(a, out var token) || a.Disposed)
 				return;
 
-			if (!tokens.TryGetValue(a, out var token))
-				return;
-
-			tokens.Remove(a);
 			foreach (var external in a.TraitsImplementing<ExternalCondition>())
 				if (external.TryRevokeCondition(a, self, token))
 					break;

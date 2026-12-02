@@ -133,6 +133,8 @@ namespace OpenRA.Mods.Common.Traits
 		readonly record struct CellCache(LongBitSet<PlayerBitMask> Immovable, CellFlag CellFlag, LongBitSet<PlayerBitMask> Crushable);
 
 		public readonly LocomotorInfo Info;
+		internal readonly short MinTerrainCost;
+		internal ICustomMovementLayer[] EnabledCustomMovementLayers { get; private set; } = [];
 
 		/// <summary>
 		/// Raised when the movement cost for a cell changes, providing the old and new costs.
@@ -155,6 +157,12 @@ namespace OpenRA.Mods.Common.Traits
 			sharesCell = info.SharesCell;
 			world = self.World;
 
+			var minCost = short.MaxValue;
+			foreach (var ti in info.TerrainSpeeds.Values)
+				if (ti.Cost < minCost)
+					minCost = ti.Cost;
+			MinTerrainCost = minCost == short.MaxValue ? PathGraph.MovementCostForUnreachableCell : minCost;
+
 			var terrainInfo = world.Map.Rules.TerrainInfo;
 			terrainInfos = new LocomotorInfo.TerrainInfo[terrainInfo.TerrainTypes.Length];
 			for (var i = 0; i < terrainInfos.Length; i++)
@@ -167,7 +175,7 @@ namespace OpenRA.Mods.Common.Traits
 			return MovementCostForCell(cell, null);
 		}
 
-		short MovementCostForCell(CPos cell, CPos? fromCell)
+		internal short MovementCostForCell(CPos cell, CPos? fromCell)
 		{
 			if (!world.Map.Contains(cell))
 				return PathGraph.MovementCostForUnreachableCell;
@@ -394,12 +402,16 @@ namespace OpenRA.Mods.Common.Traits
 
 			// NotBefore<> ensures all custom movement layers have been initialized.
 			var customMovementLayers = world.GetCustomMovementLayers();
+			var enabledLayers = new List<ICustomMovementLayer>();
 			Array.Resize(ref cellsCost, customMovementLayers.Length);
 			Array.Resize(ref blockingCache, customMovementLayers.Length);
 			foreach (var cml in customMovementLayers)
 			{
 				if (cml == null)
 					continue;
+
+				if (cml.EnabledForLocomotor(Info))
+					enabledLayers.Add(cml);
 
 				var cellLayer = new CellLayer<short>(map);
 				cellsCost[cml.Index] = cellLayer;
@@ -417,6 +429,8 @@ namespace OpenRA.Mods.Common.Traits
 					cellLayer[cell] = cost;
 				}
 			}
+
+			EnabledCustomMovementLayers = enabledLayers.ToArray();
 		}
 
 		CellCache GetCache(CPos cell)

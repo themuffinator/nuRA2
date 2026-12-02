@@ -39,13 +39,16 @@ namespace OpenRA
 		/// <summary>
 		/// Returns the linear interpolation between points 'a' and 'b'.
 		/// </summary>
-		public static WPos Lerp(in WPos a, in WPos b, int mul, int div) { return a + (b - a) * mul / div; }
+		public static WPos Lerp(in WPos a, in WPos b, int mul, int div) { return div == 0 ? a : a + (b - a) * mul / div; }
 
 		/// <summary>
 		/// Returns the linear interpolation between points 'a' and 'b'.
 		/// </summary>
 		public static WPos Lerp(in WPos a, in WPos b, long mul, long div)
 		{
+			if (div == 0)
+				return a;
+
 			// The intermediate variables may need more precision than
 			// an int can provide, so we can't use WPos.
 			var x = (int)(a.X + (b.X - a.X) * mul / div);
@@ -57,6 +60,9 @@ namespace OpenRA
 
 		public static WPos LerpQuadratic(in WPos a, in WPos b, WAngle pitch, int mul, int div)
 		{
+			if (div == 0)
+				return a;
+
 			// Start with a linear lerp between the points
 			var ret = Lerp(a, b, mul, div);
 
@@ -65,7 +71,7 @@ namespace OpenRA
 
 			// Add an additional quadratic variation to height
 			// Uses decimal to avoid integer overflow
-			var offset = (decimal)(b - a).Length * pitch.Tan() * mul * (div - mul) / (1024 * div * div);
+			var offset = (decimal)(b - a).Length * pitch.Tan() * mul * (div - mul) / (1024m * div * div);
 			var clampedOffset = (int)(offset + ret.Z).Clamp(int.MinValue, int.MaxValue);
 
 			return new WPos(ret.X, ret.Y, clampedOffset);

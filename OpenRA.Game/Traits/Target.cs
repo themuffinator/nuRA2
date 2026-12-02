@@ -195,11 +195,34 @@ namespace OpenRA.Traits
 
 		public bool IsInRange(WPos origin, WDist range)
 		{
-			if (Type == TargetType.Invalid)
-				return false;
-
 			// Target ranges are calculated in 2D, so ignore height differences
-			return Positions.Any(t => (t - origin).HorizontalLengthSquared <= range.LengthSquared);
+			var rangeSq = range.LengthSquared;
+			switch (Type)
+			{
+				case TargetType.Actor:
+					return Actor.IsInRange(origin, rangeSq);
+
+				case TargetType.FrozenActor:
+				{
+					var positions = FrozenActor.TargetablePositionsList;
+					for (var i = 0; i < positions.Count; i++)
+						if ((positions[i] - origin).HorizontalLengthSquared <= rangeSq)
+							return true;
+					return false;
+				}
+
+				case TargetType.Terrain:
+				{
+					for (var i = 0; i < terrainPositions.Length; i++)
+						if ((terrainPositions[i] - origin).HorizontalLengthSquared <= rangeSq)
+							return true;
+					return false;
+				}
+
+				case TargetType.Invalid:
+				default:
+					return false;
+			}
 		}
 
 		public override string ToString()

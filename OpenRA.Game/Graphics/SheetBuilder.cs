@@ -127,6 +127,9 @@ namespace OpenRA.Graphics
 				sheets.Add(Current);
 			}
 
+			if (imageSize.Width + margin > Current.Size.Width || imageSize.Height + margin > Current.Size.Height)
+				throw new SheetOverflowException($"Sprite of size {imageSize} exceeds sheet size {Current.Size}.");
+
 			if (imageSize.Width + p.X + margin > Current.Size.Width)
 			{
 				p = new int2(0, p.Y + rowHeight + margin);

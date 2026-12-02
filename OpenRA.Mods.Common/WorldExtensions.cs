@@ -119,8 +119,8 @@ namespace OpenRA.Mods.Common
 						return false;
 					return pathFinder.PathExistsForLocomotor(
 						mobile.Locomotor,
-						map.CellContaining(targetPosition),
-						map.CellContaining(a.CenterPosition));
+						map.CellContaining(a.CenterPosition),
+						map.CellContaining(targetPosition));
 				});
 		}
 
@@ -143,11 +143,12 @@ namespace OpenRA.Mods.Common
 					var mobile = a.TraitOrDefault<Mobile>();
 					if (mobile == null)
 						return (a, Array.Empty<WPos>());
+					var sourceCell = map.CellContaining(a.CenterPosition);
 					return (a, targetPositions(a).Where(targetPosition =>
 						pathFinder.PathExistsForLocomotor(
 							mobile.Locomotor,
-							map.CellContaining(targetPosition),
-							map.CellContaining(a.CenterPosition)))
+							sourceCell,
+							map.CellContaining(targetPosition)))
 						.ToArray());
 				})
 				.Where(x => x.ReachablePositions.Length > 0);

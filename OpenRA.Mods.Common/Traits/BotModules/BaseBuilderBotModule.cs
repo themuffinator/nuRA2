@@ -301,8 +301,8 @@ namespace OpenRA.Mods.Common.Traits
 				{
 					foreach (var mcv in RequestedRefineries.Keys.ToList())
 					{
-						if (ResourceMapModule.FindClosestIndiceFromCPos(
-							RequestedRefineries[mcv].ResourceLoc).PlayerRefineryCount >= Info.MaxRefineryPerIndice)
+						var indice = ResourceMapModule.FindClosestIndiceFromCPos(RequestedRefineries[mcv].ResourceLoc);
+						if (indice != null && indice.PlayerRefineryCount >= Info.MaxRefineryPerIndice)
 							RequestedRefineries.Remove(mcv);
 					}
 				}
@@ -580,7 +580,7 @@ namespace OpenRA.Mods.Common.Traits
 					}
 				}
 
-				if (ResourceMapModule != null &&
+				if (ResourceMapModule != null && resourceLayer != null &&
 					!world.Map.FindTilesInAnnulus(refineries[i].Location, 0, Info.SellRefineryNoResourceDistance)
 					.Any(c => ResourceMapModule.Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type))
 					&& !world.FindActorsInCircle(refineries[i].CenterPosition, WDist.FromCells(Info.SellRefineryNoResourceDistance))
@@ -616,7 +616,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotSuggestRefineryProduction.RequestLocation(CPos refineryLocation, CPos conyardLocation, Actor expandActor)
 		{
-			if (ResourceMapModule == null || ResourceMapModule.FindClosestIndiceFromCPos(refineryLocation).PlayerRefineryCount < Info.MaxRefineryPerIndice)
+			var indice = ResourceMapModule?.FindClosestIndiceFromCPos(refineryLocation);
+			if (indice == null || indice.PlayerRefineryCount < Info.MaxRefineryPerIndice)
 				RequestedRefineries[expandActor] = (conyardLocation, refineryLocation);
 		}
 	}

@@ -17,14 +17,15 @@ using OpenRA.Graphics;
 
 namespace OpenRA.Platforms.Default
 {
-	sealed class Shader : ThreadAffine, IShader
+	sealed class Shader : ThreadAffine, IShader, IDisposable
 	{
 		readonly Dictionary<string, int> samplers = [];
 		readonly Dictionary<string, int> uniformCache = [];
 		readonly Dictionary<int, ITexture> textures = [];
 		readonly Queue<int> unbindTextures = [];
 		readonly IShaderBindings bindings;
-		readonly uint program;
+		uint program;
+		bool disposed;
 
 		static uint CompileShaderObject(int type, string code, string name)
 		{
@@ -33,23 +34,24 @@ namespace OpenRA.Platforms.Default
 			code = code.Replace("{VERSION}", version);
 
 			var shader = OpenGL.glCreateShader(type);
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 			unsafe
 			{
 				var length = code.Length;
 				OpenGL.glShaderSource(shader, 1, [code], new IntPtr(&length));
 			}
 
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 			OpenGL.glCompileShader(shader);
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 			OpenGL.glGetShaderiv(shader, OpenGL.GL_COMPILE_STATUS, out var success);
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 			if (success == OpenGL.GL_FALSE)
 			{
 				OpenGL.glGetShaderiv(shader, OpenGL.GL_INFO_LOG_LENGTH, out var len);
 				var log = new StringBuilder(len);
 				OpenGL.glGetShaderInfoLog(shader, len, out _, log);
+				OpenGL.glDeleteShader(shader);
 
 				Log.Write("graphics", $"GL Info Log:\n{log}");
 				throw new InvalidProgramException($"Compile error in shader object {name}.");
@@ -60,64 +62,86 @@ namespace OpenRA.Platforms.Default
 
 		public Shader(IShaderBindings bindings)
 		{
-			var vertexShader = CompileShaderObject(OpenGL.GL_VERTEX_SHADER, bindings.VertexShaderCode, bindings.VertexShaderName);
-			var fragmentShader = CompileShaderObject(OpenGL.GL_FRAGMENT_SHADER, bindings.FragmentShaderCode, bindings.FragmentShaderName);
-
-			// Assemble program
-			program = OpenGL.glCreateProgram();
-			OpenGL.CheckGLError();
-
-			this.bindings = bindings;
-			for (ushort i = 0; i < bindings.Attributes.Length; i++)
+			var vertexShader = 0u;
+			var fragmentShader = 0u;
+			try
 			{
-				OpenGL.glEnableVertexAttribArray(i);
-				OpenGL.CheckGLError();
-				OpenGL.glBindAttribLocation(program, i, bindings.Attributes[i].Name);
-				OpenGL.CheckGLError();
+				vertexShader = CompileShaderObject(OpenGL.GL_VERTEX_SHADER, bindings.VertexShaderCode, bindings.VertexShaderName);
+				fragmentShader = CompileShaderObject(OpenGL.GL_FRAGMENT_SHADER, bindings.FragmentShaderCode, bindings.FragmentShaderName);
+
+				// Assemble program
+				program = OpenGL.glCreateProgram();
+				OpenGL.CheckGLErrorAlways();
+
+				this.bindings = bindings;
+				for (ushort i = 0; i < bindings.Attributes.Length; i++)
+				{
+					OpenGL.glBindAttribLocation(program, i, bindings.Attributes[i].Name);
+					OpenGL.CheckGLErrorAlways();
+				}
+
+				if (OpenGL.Profile == GLProfile.Modern)
+				{
+					OpenGL.glBindFragDataLocation(program, 0, "fragColor");
+					OpenGL.CheckGLErrorAlways();
+				}
+
+				OpenGL.glAttachShader(program, vertexShader);
+				OpenGL.CheckGLErrorAlways();
+				OpenGL.glAttachShader(program, fragmentShader);
+				OpenGL.CheckGLErrorAlways();
+
+				OpenGL.glLinkProgram(program);
+				OpenGL.CheckGLErrorAlways();
+				OpenGL.glGetProgramiv(program, OpenGL.GL_LINK_STATUS, out var success);
+				OpenGL.CheckGLErrorAlways();
+				if (success == OpenGL.GL_FALSE)
+				{
+					OpenGL.glGetProgramiv(program, OpenGL.GL_INFO_LOG_LENGTH, out var len);
+
+					var log = new StringBuilder(len);
+					OpenGL.glGetProgramInfoLog(program, len, out _, log);
+					Log.Write("graphics", $"GL Info Log:\n{log}");
+					throw new InvalidProgramException($"Link error in shader program '{bindings.VertexShaderName}' and '{bindings.FragmentShaderName}'");
+				}
+
+				OpenGL.glDetachShader(program, vertexShader);
+				OpenGL.glDetachShader(program, fragmentShader);
+			}
+			catch
+			{
+				if (program != 0)
+				{
+					OpenGL.glDeleteProgram(program);
+					program = 0;
+				}
+
+				throw;
+			}
+			finally
+			{
+				if (vertexShader != 0)
+					OpenGL.glDeleteShader(vertexShader);
+				if (fragmentShader != 0)
+					OpenGL.glDeleteShader(fragmentShader);
 			}
 
-			if (OpenGL.Profile == GLProfile.Modern)
-			{
-				OpenGL.glBindFragDataLocation(program, 0, "fragColor");
-				OpenGL.CheckGLError();
-			}
-
-			OpenGL.glAttachShader(program, vertexShader);
-			OpenGL.CheckGLError();
-			OpenGL.glAttachShader(program, fragmentShader);
-			OpenGL.CheckGLError();
-
-			OpenGL.glLinkProgram(program);
-			OpenGL.CheckGLError();
-			OpenGL.glGetProgramiv(program, OpenGL.GL_LINK_STATUS, out var success);
-			OpenGL.CheckGLError();
-			if (success == OpenGL.GL_FALSE)
-			{
-				OpenGL.glGetProgramiv(program, OpenGL.GL_INFO_LOG_LENGTH, out var len);
-
-				var log = new StringBuilder(len);
-				OpenGL.glGetProgramInfoLog(program, len, out _, log);
-				Log.Write("graphics", $"GL Info Log:\n{log}");
-				throw new InvalidProgramException($"Link error in shader program '{bindings.VertexShaderName}' and '{bindings.FragmentShaderName}'");
-			}
-
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 
 			OpenGL.glGetProgramiv(program, OpenGL.GL_ACTIVE_UNIFORMS, out var numUniforms);
 
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 
 			var nextTexUnit = 0;
 			for (var i = 0; i < numUniforms; i++)
 			{
 				var sb = new StringBuilder(128);
 				OpenGL.glGetActiveUniform(program, i, 128, out _, out _, out var type, sb);
-				OpenGL.CheckGLError();
+				OpenGL.CheckGLErrorAlways();
 
 				var sampler = sb.ToString();
 				var loc = OpenGL.glGetUniformLocation(program, sampler);
-				OpenGL.CheckGLError();
+				OpenGL.CheckGLErrorAlways();
 				uniformCache[sampler] = loc;
 
 				if (type == OpenGL.GL_SAMPLER_2D)
@@ -125,7 +149,7 @@ namespace OpenRA.Platforms.Default
 					samplers.Add(sampler, nextTexUnit);
 
 					OpenGL.glUniform1i(loc, nextTexUnit);
-					OpenGL.CheckGLError();
+					OpenGL.CheckGLErrorAlways();
 					nextTexUnit++;
 				}
 			}
@@ -133,7 +157,14 @@ namespace OpenRA.Platforms.Default
 
 		public void Bind()
 		{
-			for (ushort i = 0; i < bindings.Attributes.Length; i++)
+			var attribCount = bindings.Attributes.Length;
+			for (var i = OpenGL.EnabledVertexAttribCount; i < attribCount; i++)
+				OpenGL.glEnableVertexAttribArray(i);
+			for (var i = attribCount; i < OpenGL.EnabledVertexAttribCount; i++)
+				OpenGL.glDisableVertexAttribArray(i);
+			OpenGL.EnabledVertexAttribCount = attribCount;
+
+			for (ushort i = 0; i < attribCount; i++)
 			{
 				var attribute = bindings.Attributes[i];
 				if (attribute.Type == ShaderVertexAttributeType.Float)
@@ -147,20 +178,16 @@ namespace OpenRA.Platforms.Default
 		public void PrepareRender()
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 
 			// bind the textures
 			foreach (var kv in textures)
 			{
 				var texture = (ITextureInternal)kv.Value;
 
-				// Evict disposed textures from the cache
-				if (OpenGL.glIsTexture(texture.ID))
-				{
-					OpenGL.glActiveTexture(OpenGL.GL_TEXTURE0 + kv.Key);
-					OpenGL.glBindTexture(OpenGL.GL_TEXTURE_2D, texture.ID);
-				}
+				// Evict disposed textures from the cache without synchronous glIsTexture queries
+				if (!texture.IsDisposed)
+					OpenGL.BindTexture2D(kv.Key, texture.ID);
 				else
 					unbindTextures.Enqueue(kv.Key);
 			}
@@ -184,8 +211,7 @@ namespace OpenRA.Platforms.Default
 		public void SetBool(string name, bool value)
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 			OpenGL.glUniform1i(uniformCache[name], value ? 1 : 0);
 			OpenGL.CheckGLError();
 		}
@@ -193,8 +219,7 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, float x)
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 			OpenGL.glUniform1f(uniformCache[name], x);
 			OpenGL.CheckGLError();
 		}
@@ -202,8 +227,7 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, float x, float y)
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 			OpenGL.glUniform2f(uniformCache[name], x, y);
 			OpenGL.CheckGLError();
 		}
@@ -211,8 +235,7 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, float x, float y, float z)
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 			OpenGL.glUniform3f(uniformCache[name], x, y, z);
 			OpenGL.CheckGLError();
 		}
@@ -220,8 +243,7 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, ReadOnlyMemory<float> vec, int length)
 		{
 			VerifyThreadAffinity();
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 			var param = uniformCache[name];
 			unsafe
 			{
@@ -248,8 +270,7 @@ namespace OpenRA.Platforms.Default
 			if (mtx.Length != 16)
 				throw new InvalidDataException("Invalid 4x4 matrix");
 
-			OpenGL.glUseProgram(program);
-			OpenGL.CheckGLError();
+			OpenGL.BindProgram(program);
 
 			unsafe
 			{
@@ -258,6 +279,21 @@ namespace OpenRA.Platforms.Default
 			}
 
 			OpenGL.CheckGLError();
+		}
+
+		public void Dispose()
+		{
+			if (disposed)
+				return;
+
+			disposed = true;
+			if (program != 0)
+			{
+				if (OpenGL.ActiveProgram == program)
+					OpenGL.ActiveProgram = 0;
+				OpenGL.glDeleteProgram(program);
+				program = 0;
+			}
 		}
 	}
 }

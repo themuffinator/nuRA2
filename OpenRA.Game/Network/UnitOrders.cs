@@ -117,8 +117,11 @@ namespace OpenRA.Network
 
 					// Cut chat messages to the hard limit to avoid exploits
 					var message = order.TargetString;
+					if (string.IsNullOrEmpty(message))
+						break;
+
 					if (message.Length > ChatMessageMaxLength)
-						message = order.TargetString[..ChatMessageMaxLength];
+						message = message[..ChatMessageMaxLength];
 
 					// ExtraData 0 means this is a normal chat order, everything else is team chat
 					if (order.ExtraData == 0)
@@ -201,21 +204,27 @@ namespace OpenRA.Network
 
 				case "SaveTraitData":
 				{
-					var data = MiniYaml.FromString(order.TargetString, order.OrderString).First();
-					var traitIndex = Exts.ParseInt32Invariant(data.Key);
+					if (string.IsNullOrEmpty(order.TargetString))
+						break;
 
-					world?.AddGameSaveTraitData(traitIndex, data.Value);
+					var data = MiniYaml.FromString(order.TargetString, order.OrderString).FirstOrDefault();
+					if (data != null && Exts.TryParseInt32Invariant(data.Key, out var traitIndex))
+						world?.AddGameSaveTraitData(traitIndex, data.Value);
 
 					break;
 				}
 
 				case "GameSaved":
-					foreach (var nsr in orderManager.World.WorldActor.TraitsImplementing<INotifyGameSaved>())
-						nsr.GameSaved(orderManager.World, order.ExtraData != 0);
+					if (orderManager.World != null)
+						foreach (var nsr in orderManager.World.WorldActor.TraitsImplementing<INotifyGameSaved>())
+							nsr.GameSaved(orderManager.World, order.ExtraData != 0);
 					break;
 
 				case "PauseGame":
 				{
+					if (orderManager.World == null)
+						break;
+
 					var client = orderManager.LobbyInfo.ClientWithIndex(clientId);
 					if (client != null)
 					{
@@ -363,13 +372,16 @@ namespace OpenRA.Network
 
 				case "SyncConnectionQuality":
 				{
+					if (string.IsNullOrEmpty(order.TargetString))
+						break;
+
 					var nodes = MiniYaml.FromString(order.TargetString, order.OrderString);
 					foreach (var node in nodes)
 					{
 						var strings = node.Key.Split('@');
-						if (strings[0] == "ConnectionQuality")
+						if (strings.Length >= 2 && strings[0] == "ConnectionQuality" && Exts.TryParseInt32Invariant(strings[1], out var index))
 						{
-							var client = orderManager.LobbyInfo.Clients.FirstOrDefault(c => c.Index == Exts.ParseInt32Invariant(strings[1]));
+							var client = orderManager.LobbyInfo.Clients.FirstOrDefault(c => c.Index == index);
 							if (client != null)
 								client.ConnectionQuality = FieldLoader.GetValue<Session.ConnectionQuality>("ConnectionQuality", node.Value.Value);
 						}
@@ -419,8 +431,11 @@ namespace OpenRA.Network
 			if (order.Subject == null || order.Subject.IsDead)
 				return;
 
-			if (world.OrderValidators.All(vo => vo.OrderValidation(orderManager, world, clientId, order)))
-				order.Subject.ResolveOrder(order);
+			foreach (var vo in world.OrderValidators)
+				if (!vo.OrderValidation(orderManager, world, clientId, order))
+					return;
+
+			order.Subject.ResolveOrder(order);
 		}
 
 		public static void Clear()

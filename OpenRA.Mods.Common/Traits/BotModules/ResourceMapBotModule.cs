@@ -133,6 +133,9 @@ namespace OpenRA.Mods.Common.Traits
 				firstTick = false;
 			}
 
+			if (resourceMapIndices == null || resourceMapIndices.Length == 0)
+				return;
+
 			if (--updateResourceMapInterval <= 0)
 			{
 				updateResourceMapInterval = Info.UpdateResourceMapInverval;
@@ -182,6 +185,8 @@ namespace OpenRA.Mods.Common.Traits
 			var harvesterCount = 0;
 			var normalEnemyCount = 0;
 			var highThreatEnemyCount = 0;
+			var friendlyBaseCount = 0;
+			var friendlyUnitCount = 0;
 
 			var resourceCreatorLocs = world.FindActorsInCircle(world.Map.CenterOfCell(indice.IndiceCenter), WDist.FromCells(indiceResourceScanRadius))
 				.Where(a =>
@@ -196,9 +201,9 @@ namespace OpenRA.Mods.Common.Traits
 					else if (a.Owner.RelationshipWith(player) == PlayerRelationship.Ally)
 					{
 						if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
-							indice.FriendlyBaseCount++;
+							friendlyBaseCount++;
 						else
-							indice.FriendlyUnitCount++;
+							friendlyUnitCount++;
 
 						if (a.Owner == player)
 						{
@@ -220,6 +225,8 @@ namespace OpenRA.Mods.Common.Traits
 			indice.PlayerHarvetserCount = harvesterCount;
 			indice.EnemyUnitCount = normalEnemyCount;
 			indice.EnemyBaseCount = highThreatEnemyCount;
+			indice.FriendlyBaseCount = friendlyBaseCount;
+			indice.FriendlyUnitCount = friendlyUnitCount;
 		}
 
 		public int GetIndicesLength()
@@ -249,6 +256,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public (int IndiceCount, int EnemyUnitCount, int EnemyBaseCount) GetNearbyIndicesThreat(int index)
 		{
+			if (resourceMapIndices == null || index < 0 || index >= resourceMapIndices.Length)
+				return (0, 0, 0);
+
 			var baseIndice = resourceMapIndices[index];
 
 			var indiceCount = 0;
@@ -258,14 +268,20 @@ namespace OpenRA.Mods.Common.Traits
 			var x = baseIndice.IndiceIndex.X;
 			var y = baseIndice.IndiceIndex.Y;
 
-			var offsets = new int[] { -1, 0, 1 };
-
-			for (var i = 0; i < offsets.Length; i++)
+			for (var dy = -1; dy <= 1; dy++)
 			{
-				for (var j = 0; j < offsets.Length; j++)
+				var ny = y + dy;
+				if (ny < 0 || ny >= resourceMapIndicesRowCount)
+					continue;
+
+				for (var dx = -1; dx <= 1; dx++)
 				{
-					var offsetIndex = x + offsets[i] + (y + offsets[j]) * resourceMapIndicesColumnCount;
-					if (offsetIndex != index && offsetIndex >= 0 && offsetIndex < resourceMapIndices.Length)
+					var nx = x + dx;
+					if (nx < 0 || nx >= resourceMapIndicesColumnCount)
+						continue;
+
+					var offsetIndex = nx + ny * resourceMapIndicesColumnCount;
+					if (offsetIndex != index)
 					{
 						var indice = resourceMapIndices[offsetIndex];
 						nearbyEnemyBase += indice.EnemyBaseCount - indice.FriendlyBaseCount;
@@ -280,7 +296,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public ResourceIndice GetIndice(int i)
 		{
-			if (resourceMapIndices == null || i >= resourceMapIndices.Length)
+			if (resourceMapIndices == null || i < 0 || i >= resourceMapIndices.Length)
 				return null;
 
 			return resourceMapIndices[i];
@@ -288,6 +304,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public ResourceIndice FindClosestIndiceFromCPos(CPos cpos)
 		{
+			if (resourceMapIndices == null || resourceMapIndices.Length == 0)
+				return null;
+
 			var maxDist = int.MaxValue;
 			var best = 0;
 

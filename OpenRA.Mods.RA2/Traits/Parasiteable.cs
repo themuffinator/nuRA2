@@ -106,8 +106,15 @@ namespace OpenRA.Mods.RA2.Traits
 			string attachOverlaySequence,
 			string attachOverlayPalette)
 		{
-			if (!CanAcceptParasite(type) || attacker == null || attacker.IsDead || attacker.Disposed)
+			if (!CanAcceptParasite(type) || attacker == null || attacker.IsDead || attacker.Disposed || !attacker.IsInWorld)
 				return false;
+
+			// Guard against same-tick double-attach before FrameEnd removes the parasite from the world.
+			foreach (var tp in self.World.ActorsWithTrait<Parasiteable>())
+			{
+				if (tp.Trait.Parasite == attacker)
+					return false;
+			}
 
 			Parasite = attacker;
 			ParasiteType = type;
@@ -181,7 +188,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (p == null || p.Disposed || p.IsDead)
 				return;
 
-			var exitCell = ChooseExitCell(p);
+			var hostLocation = self.Location;
 			var spawnPos = self.CenterPosition;
 
 			self.World.AddFrameEndTask(w =>
@@ -191,11 +198,17 @@ namespace OpenRA.Mods.RA2.Traits
 
 				p.CancelActivity();
 				var pos = p.TraitOrDefault<IPositionable>();
+				var exitCell = ChooseExitCell(w, hostLocation, pos);
 				if (pos != null && exitCell != null)
 				{
 					var sub = pos.GetAvailableSubCell(exitCell.Value);
-					pos.SetPosition(p, exitCell.Value, sub);
-					pos.SetCenterPosition(p, w.Map.CenterOfCell(exitCell.Value));
+					if (sub != SubCell.Invalid)
+					{
+						pos.SetPosition(p, exitCell.Value, sub);
+						pos.SetCenterPosition(p, w.Map.CenterOfCell(exitCell.Value));
+					}
+					else
+						pos.SetCenterPosition(p, spawnPos);
 				}
 				else
 				{
@@ -210,20 +223,19 @@ namespace OpenRA.Mods.RA2.Traits
 			});
 		}
 
-		CPos? ChooseExitCell(Actor p)
+		static CPos? ChooseExitCell(World world, CPos hostLocation, IPositionable pos)
 		{
-			var pos = p.TraitOrDefault<IPositionable>();
 			if (pos == null)
-				return self.Location;
+				return hostLocation;
 
-			if (pos.CanEnterCell(self.Location))
-				return self.Location;
+			if (pos.CanEnterCell(hostLocation))
+				return hostLocation;
 
-			foreach (var cell in self.World.Map.FindTilesInAnnulus(self.Location, 1, 4))
+			foreach (var cell in world.Map.FindTilesInAnnulus(hostLocation, 1, 4))
 				if (pos.CanEnterCell(cell))
 					return cell;
 
-			return self.Location;
+			return hostLocation;
 		}
 
 		void ClearState()
@@ -336,16 +348,15 @@ namespace OpenRA.Mods.RA2.Traits
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
 			if (!IsParasitized || overlayAnim == null)
-				yield break;
+				return [];
 
 			var palette = wr.Palette(string.IsNullOrEmpty(overlayPalette) ? "effect" : overlayPalette);
-			foreach (var r in overlayAnim.Render(self.CenterPosition, WVec.Zero, 1024, palette))
-				yield return r;
+			return overlayAnim.Render(self.CenterPosition, WVec.Zero, 1024, palette);
 		}
 
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)
 		{
-			yield break;
+			return [];
 		}
 	}
 }

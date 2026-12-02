@@ -19,6 +19,7 @@ namespace OpenRA.Platforms.Default
 	{
 		readonly Sdl2PlatformWindow window;
 		IntPtr context;
+		BlendMode? currentBlendMode;
 
 		public string GLVersion => OpenGL.Version;
 
@@ -141,6 +142,7 @@ namespace OpenRA.Platforms.Default
 		public void Present()
 		{
 			VerifyThreadAffinity();
+			OpenGL.CheckGLErrorAlways();
 			SDL.SDL_GL_SwapWindow(window.Window);
 		}
 
@@ -220,6 +222,10 @@ namespace OpenRA.Platforms.Default
 		public void SetBlendMode(BlendMode mode)
 		{
 			VerifyThreadAffinity();
+			if (currentBlendMode == mode)
+				return;
+
+			currentBlendMode = mode;
 			OpenGL.glBlendEquation(OpenGL.GL_FUNC_ADD);
 			OpenGL.CheckGLError();
 
@@ -293,9 +299,9 @@ namespace OpenRA.Platforms.Default
 			GC.SuppressFinalize(this);
 		}
 
-		void Dispose(bool _)
+		void Dispose(bool disposing)
 		{
-			if (context != IntPtr.Zero)
+			if (disposing && context != IntPtr.Zero)
 			{
 				SDL.SDL_GL_DeleteContext(context);
 				context = IntPtr.Zero;

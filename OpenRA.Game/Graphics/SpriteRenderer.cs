@@ -83,6 +83,30 @@ namespace OpenRA.Graphics
 			if (vertexCount <= 0)
 				return;
 
+			// In the Opaque depth pass, skip GPU upload and state binds if every span is a blended effect.
+			if (CurrentDepthPass == DepthPass.Opaque)
+			{
+				var anyOpaque = false;
+				for (var i = 0; i < blendSpans.Count; i++)
+				{
+					var span = blendSpans[i];
+					if (span.Length > 0 && (span.Mode == BlendMode.None || span.Mode == BlendMode.Alpha))
+					{
+						anyOpaque = true;
+						break;
+					}
+				}
+
+				if (!anyOpaque)
+				{
+					blendSpans.Clear();
+					Array.Clear(sheets, 0, sheetCount);
+					vertexCount = 0;
+					sheetCount = 0;
+					return;
+				}
+			}
+
 			for (var i = 0; i < sheetCount; i++)
 				shader.SetTexture(SheetIndexToTextureName[i], sheets[i].GetTexture());
 
@@ -90,7 +114,6 @@ namespace OpenRA.Graphics
 			shader.SetVec("AlphaPass", activeAlphaPass);
 			shader.PrepareRender();
 			vertexBuffer.SetData(ref vertices, vertexCount);
-			vertexBuffer.Bind();
 			indexBuffer.Bind();
 			shader.Bind();
 
@@ -113,8 +136,6 @@ namespace OpenRA.Graphics
 					{
 						activeAlphaPass = desiredAlphaPass;
 						shader.SetVec("AlphaPass", activeAlphaPass);
-						shader.PrepareRender();
-						shader.Bind();
 					}
 				}
 
@@ -128,7 +149,7 @@ namespace OpenRA.Graphics
 
 			PerfHistory.Increment("batches", 1);
 			blendSpans.Clear();
-			Array.Clear(sheets, 0, SheetCount);
+			Array.Clear(sheets, 0, sheetCount);
 			vertexCount = 0;
 			sheetCount = 0;
 		}

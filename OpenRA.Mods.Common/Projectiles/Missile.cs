@@ -11,7 +11,6 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Numerics;
 using OpenRA.GameRules;
 using OpenRA.Graphics;
@@ -494,9 +493,13 @@ namespace OpenRA.Mods.Common.Projectiles
 			// Compute the projectile's freefall displacement
 			var move = velocity + gravity / 2;
 			velocity += gravity;
-			var velRatio = maxSpeed * 1024 / velocity.Length;
-			if (velRatio < 1024)
-				velocity = velocity * velRatio / 1024;
+			var velLength = velocity.Length;
+			if (velLength > 0)
+			{
+				var velRatio = maxSpeed * 1024 / velLength;
+				if (velRatio < 1024)
+					velocity = velocity * velRatio / 1024;
+			}
 
 			return move;
 		}
@@ -634,7 +637,7 @@ namespace OpenRA.Mods.Common.Projectiles
 				{
 					// Aim for the target
 					var vDist = new WVec(-relTarHgt, -relTarHorDist, 0);
-					desiredVFacing = (sbyte)vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing;
+					desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
 
 					// Do not accept -1  as valid vertical facing since it is usually a numerical error
 					// and will lead to premature descent and crashing into the ground
@@ -731,7 +734,7 @@ namespace OpenRA.Mods.Common.Projectiles
 							{
 								// Aim for the target
 								var vDist = new WVec(-relTarHgt, -relTarHorDist, 0);
-								desiredVFacing = (sbyte)vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing;
+								desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
 								if (desiredVFacing < 0 && info.VerticalRateOfTurn.Facing < (sbyte)vFacing)
 									desiredVFacing = 0;
 							}
@@ -741,7 +744,7 @@ namespace OpenRA.Mods.Common.Projectiles
 					{
 						// Aim for the target
 						var vDist = new WVec(-relTarHgt, relTarHorDist, 0);
-						desiredVFacing = (sbyte)vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing;
+						desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
 						if (desiredVFacing < 0 && info.VerticalRateOfTurn.Facing < (sbyte)vFacing)
 							desiredVFacing = 0;
 					}
@@ -751,7 +754,7 @@ namespace OpenRA.Mods.Common.Projectiles
 					// Aim to attain cruise altitude as soon as possible while having the absolute value
 					// of vertical facing bound by the maximum vertical rate of turn
 					var vDist = new WVec(-diffClfMslHgt - info.CruiseAltitude.Length, -speed, 0);
-					desiredVFacing = (sbyte)vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing;
+					desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
 
 					// If the missile is launched above CruiseAltitude, it has to descend instead of climbing
 					if (-diffClfMslHgt > info.CruiseAltitude.Length)
@@ -767,7 +770,7 @@ namespace OpenRA.Mods.Common.Projectiles
 				// Aim to attain cruise altitude as soon as possible while having the absolute value
 				// of vertical facing bound by the maximum vertical rate of turn
 				var vDist = new WVec(-diffClfMslHgt - info.CruiseAltitude.Length, -speed, 0);
-				desiredVFacing = (sbyte)vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing;
+				desiredVFacing = (sbyte)(vDist.HorizontalLengthSquared != 0 ? vDist.Yaw.Facing : vFacing);
 
 				// If the missile is launched above CruiseAltitude, it has to descend instead of climbing
 				if (-diffClfMslHgt > info.CruiseAltitude.Length)
@@ -794,9 +797,6 @@ namespace OpenRA.Mods.Common.Projectiles
 			// Height difference between the incline height and missile height
 			var diffClfMslHgt = predClfHgt - pos.Z;
 
-			// Get underestimate of distance from target in next tick
-			var nxtRelTarHorDist = (relTarHorDist - speed - info.Acceleration.Length).Clamp(0, relTarHorDist);
-
 			// Target height relative to the missile
 			var relTarHgt = tarDistVec.Z;
 
@@ -821,7 +821,19 @@ namespace OpenRA.Mods.Common.Projectiles
 				targetPassedBy = true;
 
 			// Check whether the homing mechanism is jammed
-			var jammed = info.Jammable && world.ActorsWithTrait<JamsMissiles>().Any(JammedBy);
+			var jammed = false;
+			if (info.Jammable)
+			{
+				foreach (var tp in world.ActorsWithTrait<JamsMissiles>())
+				{
+					if (JammedBy(tp))
+					{
+						jammed = true;
+						break;
+					}
+				}
+			}
+
 			if (jammed)
 			{
 				desiredHFacing = hFacing + world.SharedRandom.Next(-info.JammedDiversionRange, info.JammedDiversionRange + 1);

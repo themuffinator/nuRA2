@@ -182,30 +182,32 @@ namespace OpenRA.GameRules
 		/// <summary>Checks if the weapon is valid against (can target) the target.</summary>
 		public bool IsValidAgainst(in Target target, World world, Actor firedBy)
 		{
-			if (target.Type == TargetType.Actor)
-				return IsValidAgainst(target.Actor, firedBy);
-
-			if (target.Type == TargetType.FrozenActor)
-				return IsValidAgainst(target.FrozenActor, firedBy);
-
-			if (target.Type == TargetType.Terrain)
+			switch (target.Type)
 			{
-				var dat = world.Map.DistanceAboveTerrain(target.CenterPosition);
-				if (dat > AirThreshold)
-					return IsValidTarget(TargetTypeAir);
+				case TargetType.Actor:
+					return IsValidAgainst(target.Actor, firedBy);
 
-				var cell = world.Map.CellContaining(target.CenterPosition);
-				if (!world.Map.Contains(cell))
+				case TargetType.FrozenActor:
+					return IsValidAgainst(target.FrozenActor, firedBy);
+
+				case TargetType.Terrain:
+				{
+					var dat = world.Map.DistanceAboveTerrain(target.CenterPosition);
+					if (dat > AirThreshold)
+						return IsValidTarget(TargetTypeAir);
+
+					var cell = world.Map.CellContaining(target.CenterPosition);
+					if (!world.Map.Contains(cell))
+						return false;
+
+					var cellInfo = world.Map.GetTerrainInfo(cell);
+					return IsValidTarget(cellInfo.TargetTypes);
+				}
+
+				case TargetType.Invalid:
+				default:
 					return false;
-
-				var cellInfo = world.Map.GetTerrainInfo(cell);
-				if (!IsValidTarget(cellInfo.TargetTypes))
-					return false;
-
-				return true;
 			}
-
-			return false;
 		}
 
 		/// <summary>Checks if the weapon is valid against (can target) the actor.</summary>

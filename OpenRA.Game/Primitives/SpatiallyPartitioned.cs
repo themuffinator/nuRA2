@@ -56,7 +56,34 @@ namespace OpenRA.Primitives
 				// SAFETY: Dictionary cannot be modified whilst the ref is alive.
 				ref var bounds = ref CollectionsMarshal.GetValueRefOrAddDefault(itemBounds, item, out var exists);
 				if (exists)
-					MutateBins(item, bounds, RemoveItem);
+				{
+					if (bounds == value)
+						return;
+
+					BoundsToBinRowsAndCols(bounds, out var oldMinRow, out var oldMaxRow, out var oldMinCol, out var oldMaxCol);
+					BoundsToBinRowsAndCols(value, out var newMinRow, out var newMaxRow, out var newMinCol, out var newMaxCol);
+					bounds = value;
+
+					if (oldMinRow == newMinRow && oldMaxRow == newMaxRow && oldMinCol == newMinCol && oldMaxCol == newMaxCol)
+					{
+						for (var row = newMinRow; row < newMaxRow; row++)
+							for (var col = newMinCol; col < newMaxCol; col++)
+								BinAt(row, col)[item] = value;
+
+						return;
+					}
+
+					for (var row = oldMinRow; row < oldMaxRow; row++)
+						for (var col = oldMinCol; col < oldMaxCol; col++)
+							BinAt(row, col).Remove(item);
+
+					for (var row = newMinRow; row < newMaxRow; row++)
+						for (var col = newMinCol; col < newMaxCol; col++)
+							BinAt(row, col).Add(item, value);
+
+					return;
+				}
+
 				MutateBins(item, bounds = value, AddItem);
 			}
 		}
@@ -118,8 +145,9 @@ namespace OpenRA.Primitives
 			// We want to return any items intersecting the box.
 			// If the box covers multiple bins, we must handle items that are contained in multiple bins and avoid
 			// returning them more than once. We shall use a set to track these.
-			// PERF: If we are only looking inside one bin, we can avoid the cost of performing this tracking.
-			var items = minRow >= maxRow || minCol >= maxCol ? null : new HashSet<T>();
+			// PERF: If we are only looking inside one bin (or no item spans multiple bins), avoid allocating a HashSet.
+			var singleBin = maxRow - minRow <= 1 && maxCol - minCol <= 1;
+			HashSet<T> items = null;
 			for (var row = minRow; row < maxRow; row++)
 				for (var col = minCol; col < maxCol; col++)
 				{
@@ -134,7 +162,7 @@ namespace OpenRA.Primitives
 						// in another bin.
 						// PERF: If the item is wholly contained within the bin, we can avoid the cost of tracking it.
 						if (bounds.IntersectsWith(box) &&
-							(items == null || binBounds.Contains(bounds) || items.Add(item)))
+							(singleBin || binBounds.Contains(bounds) || (items ??= []).Add(item)))
 							yield return item;
 					}
 				}
@@ -156,13 +184,13 @@ namespace OpenRA.Primitives
 
 		bool ICollection<KeyValuePair<T, Rectangle>>.IsReadOnly => false;
 		void ICollection<KeyValuePair<T, Rectangle>>.Add(KeyValuePair<T, Rectangle> item) =>
-			((ICollection<KeyValuePair<T, Rectangle>>)itemBounds).Add(item);
+			Add(item.Key, item.Value);
 		bool ICollection<KeyValuePair<T, Rectangle>>.Contains(KeyValuePair<T, Rectangle> item) =>
 			((ICollection<KeyValuePair<T, Rectangle>>)itemBounds).Contains(item);
 		void ICollection<KeyValuePair<T, Rectangle>>.CopyTo(KeyValuePair<T, Rectangle>[] array, int arrayIndex) =>
 			((ICollection<KeyValuePair<T, Rectangle>>)itemBounds).CopyTo(array, arrayIndex);
 		bool ICollection<KeyValuePair<T, Rectangle>>.Remove(KeyValuePair<T, Rectangle> item) =>
-			((ICollection<KeyValuePair<T, Rectangle>>)itemBounds).Remove(item);
+			itemBounds.TryGetValue(item.Key, out var bounds) && bounds == item.Value && Remove(item.Key);
 		IEnumerator IEnumerable.GetEnumerator() =>
 			((IEnumerable)itemBounds).GetEnumerator();
 	}

@@ -61,6 +61,8 @@ namespace OpenRA.Platforms.Default
 			var status = OpenGL.glCheckFramebufferStatus(OpenGL.GL_FRAMEBUFFER);
 			if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE)
 			{
+				OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, 0);
+				Dispose();
 				var error = $"Error creating framebuffer: {status}\n{new StackTrace()}";
 				OpenGL.WriteGraphicsLog(error);
 				throw new InvalidOperationException("OpenGL Error: See graphics.log for details.");
@@ -68,30 +70,23 @@ namespace OpenRA.Platforms.Default
 
 			// Restore default buffer
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, 0);
-			OpenGL.CheckGLError();
+			OpenGL.CheckGLErrorAlways();
 		}
 
-		static int[] ViewportRectangle()
-		{
-			var v = new int[4];
-			OpenGL.glGetIntegerv(OpenGL.GL_VIEWPORT, out v[0]);
-			OpenGL.CheckGLError();
-			return v;
-		}
-
-		int[] cv = new int[4];
+		readonly int[] cv = new int[4];
 		public void Bind()
 		{
 			VerifyThreadAffinity();
 
-			// Cache viewport rect to restore when unbinding
-			cv = ViewportRectangle();
-
-			OpenGL.glFlush();
+			// Cache viewport rect to restore when unbinding without allocating a new array each bind
+			OpenGL.glGetIntegerv(OpenGL.GL_VIEWPORT, out cv[0]);
 			OpenGL.CheckGLError();
+
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, framebuffer);
 			OpenGL.CheckGLError();
 			OpenGL.glViewport(0, 0, size.Width, size.Height);
+			OpenGL.CheckGLError();
+			OpenGL.glDepthMask(1);
 			OpenGL.CheckGLError();
 			OpenGL.glClearColor(clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f);
 			OpenGL.CheckGLError();
@@ -105,8 +100,6 @@ namespace OpenRA.Platforms.Default
 				throw new InvalidOperationException("Attempting to unbind FrameBuffer with an active scissor region.");
 
 			VerifyThreadAffinity();
-			OpenGL.glFlush();
-			OpenGL.CheckGLError();
 			OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, 0);
 			OpenGL.CheckGLError();
 			OpenGL.glViewport(cv[0], cv[1], cv[2], cv[3]);

@@ -252,10 +252,11 @@ namespace OpenRA.Mods.Common.Activities
 
 			var firstFacing = self.World.Map.FacingBetween(mobile.FromCell, nextCell.Value.Cell, mobile.Facing);
 
+			var angleDelta = (firstFacing - mobile.Facing).Angle;
 			if (mobile.Info.CanMoveBackward
 				&& (mobile.Info.MaxBackwardCells < 0 || path.Count < mobile.Info.MaxBackwardCells)
 				&& (mobile.Info.BackwardDuration < 0 || self.World.WorldTick - startTicks < mobile.Info.BackwardDuration)
-				&& Math.Abs(firstFacing.Angle - mobile.Facing.Angle) > 256)
+				&& angleDelta > 256 && angleDelta < 768)
 			{
 				ActorFacingModifier = new WAngle(512);
 				firstFacing += ActorFacingModifier;
@@ -303,7 +304,7 @@ namespace OpenRA.Mods.Common.Activities
 			if (!Util.AreAdjacentCells(mobile.ToCell, nextCell))
 			{
 				(alreadyAtDestination, path) = EvalPath(BlockedByActor.Immovable);
-				return (null, false);
+				return (null, alreadyAtDestination || path.Count > 0);
 			}
 
 			var containsTemporaryBlocker = self.World.ContainsTemporaryBlocker(nextCell, self);
@@ -329,9 +330,16 @@ namespace OpenRA.Mods.Common.Activities
 					// If there is a free cell next to the blocker that is a similar or closer distance to the
 					// destination then we can probably nudge or path around it.
 					var blockerDistSq = (nextCell - destination.Value).LengthSquared;
-					var nudgeOrRepath = CVec.Directions
-						.Select(d => nextCell + d)
-						.Any(c => c != self.Location && (c - destination.Value).LengthSquared <= blockerDistSq && mobile.CanEnterCell(c, ignoreActor));
+					var nudgeOrRepath = false;
+					for (var i = 0; i < CVec.Directions.Length; i++)
+					{
+						var c = nextCell + CVec.Directions[i];
+						if (c != self.Location && (c - destination.Value).LengthSquared <= blockerDistSq && mobile.CanEnterCell(c, ignoreActor))
+						{
+							nudgeOrRepath = true;
+							break;
+						}
+					}
 
 					if (!nudgeOrRepath)
 					{
@@ -344,7 +352,7 @@ namespace OpenRA.Mods.Common.Activities
 				if (!mobile.CanEnterCell(nextCell, ignoreActor, BlockedByActor.Immovable))
 				{
 					(alreadyAtDestination, path) = EvalPath(BlockedByActor.Immovable);
-					return (null, false);
+					return (null, alreadyAtDestination || path.Count > 0);
 				}
 
 				// See if they will move
@@ -614,7 +622,7 @@ namespace OpenRA.Mods.Common.Activities
 					return false;
 
 				// When Backwards duration runs out, let the Move activity do the turn.
-				if (Move.ActorFacingModifier != WAngle.Zero && self.World.WorldTick - Move.startTicks >= mobile.Info.BackwardDuration)
+				if (Move.ActorFacingModifier != WAngle.Zero && mobile.Info.BackwardDuration >= 0 && self.World.WorldTick - Move.startTicks >= mobile.Info.BackwardDuration)
 					return false;
 
 				// Tight U-turns should be done in place instead of making silly looking loops.

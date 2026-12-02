@@ -10,7 +10,6 @@
 #endregion
 
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using OpenRA.Effects;
 using OpenRA.Graphics;
@@ -25,6 +24,7 @@ namespace OpenRA.Mods.RA2.Graphics
 		readonly TintedCellsLayer layer;
 		readonly CPos location;
 		readonly WPos centeredLocation;
+		readonly IRenderable[] renderables;
 
 		public int Level { get; private set; }
 		public int ZOffset => layer.Info.ZOffset;
@@ -34,6 +34,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			this.layer = layer;
 			this.location = location;
 			this.centeredLocation = centeredLocation;
+			renderables = [this];
 		}
 
 		public TintedCell(TintedCell src)
@@ -43,6 +44,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			layer = src.layer;
 			location = src.location;
 			centeredLocation = src.centeredLocation;
+			renderables = [this];
 		}
 
 		public IRenderable WithZOffset(int newOffset) { return this; }
@@ -73,12 +75,16 @@ namespace OpenRA.Mods.RA2.Graphics
 				var tile = map.Tiles[uv];
 				var ti = terrainInfo.GetTerrainInfo(tile);
 				var corners = map.Grid.Ramps[ti.RampType].Corners;
-				screen = corners.Select(c => wr.Screen3DPxPosition(centeredLocation + c + new WVec(0, 0, ZOffset))).ToArray();
+				var zOffset = new WVec(0, 0, ZOffset);
+				screen = new Vector3[corners.Length];
+				for (var i = 0; i < corners.Length; i++)
+					screen[i] = wr.Screen3DPxPosition(centeredLocation + corners[i] + zOffset);
+
 				SetLevel(Level);
 				firstTime = false;
 			}
 
-			if (Level == 0)
+			if (Level == 0 || screen == null || screen.Length < 4)
 				return;
 
 			Game.Renderer.WorldRgbaColorRenderer.FillRect(screen[0], screen[1], screen[2], screen[3], Color.FromArgb(alpha, layer.Info.Color));
@@ -94,13 +100,13 @@ namespace OpenRA.Mods.RA2.Graphics
 			// Saturate the visualization to MaxLevel
 			var level = Level.Clamp(0, layer.Info.MaxLevel);
 
-			// Linear interpolation
-			alpha = layer.Info.Darkest + layer.TintLevel * level / 255;
+			// Linear interpolation, clamped to valid alpha range
+			alpha = (layer.Info.Darkest + layer.TintLevel * level / 255).Clamp(0, 255);
 		}
 
 		public void RenderDebugGeometry(WorldRenderer wr) { }
 		public Rectangle ScreenBounds(WorldRenderer wr) { return Rectangle.Empty; }
 		public void Tick(World world) { }
-		IEnumerable<IRenderable> IEffect.Render(WorldRenderer r) { yield return this; }
+		IEnumerable<IRenderable> IEffect.Render(WorldRenderer r) { return renderables; }
 	}
 }

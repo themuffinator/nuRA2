@@ -40,8 +40,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public override object Create(ActorInitializer init) { return new PeriodicExplosion(init.Self, this); }
 
-		void IRulesetLoaded<ActorInfo>.RulesetLoaded(Ruleset rules, ActorInfo info)
+		public override void RulesetLoaded(Ruleset rules, ActorInfo info)
 		{
+			base.RulesetLoaded(rules, info);
+
 			var weaponToLower = Weapon.ToLowerInvariant();
 			if (!rules.Weapons.TryGetValue(weaponToLower, out var weaponInfo))
 				throw new YamlException($"Weapons Ruleset does not contain an entry '{weaponToLower}'");

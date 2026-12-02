@@ -40,12 +40,12 @@ namespace OpenRA.Traits
 		readonly Actor actor;
 		readonly ICreatesFrozenActors frozenTrait;
 		readonly Shroud shroud;
-		readonly List<WPos> targetablePositions = [];
 
 		public Player Viewer { get; }
 		public Player Owner { get; private set; }
 		public BitSet<TargetableType> TargetTypes { get; private set; }
-		public IEnumerable<WPos> TargetablePositions => targetablePositions;
+		public IEnumerable<WPos> TargetablePositions => TargetablePositionsList;
+		internal List<WPos> TargetablePositionsList { get; } = [];
 
 		public ITooltipInfo TooltipInfo { get; private set; }
 		public Player TooltipOwner { get; private set; }
@@ -122,8 +122,8 @@ namespace OpenRA.Traits
 		{
 			Owner = actor.Owner;
 			TargetTypes = actor.GetEnabledTargetTypes();
-			targetablePositions.Clear();
-			targetablePositions.AddRange(actor.GetTargetablePositions());
+			TargetablePositionsList.Clear();
+			TargetablePositionsList.AddRange(actor.GetTargetablePositions());
 
 			if (health != null)
 			{
@@ -347,10 +347,12 @@ namespace OpenRA.Traits
 				.SelectMany(ff => ff.Render());
 		}
 
+		static readonly Rectangle[] NoScreenBounds = [];
+
 		public IEnumerable<Rectangle> ScreenBounds(Actor self, WorldRenderer wr)
 		{
 			// Player-actor render traits don't require screen bounds
-			yield break;
+			return NoScreenBounds;
 		}
 
 		public FrozenActor FromID(uint id)
@@ -363,21 +365,37 @@ namespace OpenRA.Traits
 
 		public IEnumerable<FrozenActor> FrozenActorsInRegion(CellRegion region, bool onlyVisible = true)
 		{
-			var tl = region.TopLeft;
-			var br = region.BottomRight;
-			return partitionedFrozenActors.InBox(Rectangle.FromLTRB(tl.X, tl.Y, br.X, br.Y))
+			var mapCoords = region.MapCoords;
+			var maxHeight = world.Map.Grid.MaximumTerrainHeight;
+			var uPad = maxHeight > 0 ? 1 : 0;
+			var vTopPad = maxHeight > 0 ? maxHeight + 1 : 0;
+			var vBottomPad = maxHeight > 0 ? 1 : 0;
+			var box = Rectangle.FromLTRB(
+				mapCoords.TopLeft.U - uPad,
+				mapCoords.TopLeft.V - vTopPad,
+				mapCoords.BottomRight.U + uPad + 1,
+				mapCoords.BottomRight.V + vBottomPad + 1);
+
+			return partitionedFrozenActors.InBox(box)
 				.Where(fa => fa.IsValid && (!onlyVisible || (fa.Visible && !fa.Shrouded)));
 		}
 
 		public IEnumerable<FrozenActor> FrozenActorsInCircle(World world, WPos origin, WDist r, bool onlyVisible = true)
 		{
-			var centerCell = world.Map.CellContaining(origin);
-			var cellRange = (r.Length + 1023) / 1024;
-			var tl = centerCell - new CVec(cellRange, cellRange);
-			var br = centerCell + new CVec(cellRange, cellRange);
+			var gridType = world.Map.Grid.Type;
+			var delta = new WVec(r.Length, r.Length, 0);
+			var tl = world.Map.CellContaining(origin - delta).ToMPos(gridType);
+			var br = world.Map.CellContaining(origin + delta).ToMPos(gridType);
+			var maxHeight = world.Map.Grid.MaximumTerrainHeight;
+			var vTopPad = maxHeight > 0 ? maxHeight + 1 : 0;
+			var box = Rectangle.FromLTRB(
+				Math.Min(tl.U, br.U) - 1,
+				Math.Min(tl.V, br.V) - vTopPad - 1,
+				Math.Max(tl.U, br.U) + 2,
+				Math.Max(tl.V, br.V) + 2);
 
 			// Target ranges are calculated in 2D, so ignore height differences
-			return partitionedFrozenActors.InBox(Rectangle.FromLTRB(tl.X, tl.Y, br.X, br.Y))
+			return partitionedFrozenActors.InBox(box)
 				.Where(fa => fa.IsValid &&
 					(!onlyVisible || (fa.Visible && !fa.Shrouded)) &&
 					(fa.CenterPosition - origin).HorizontalLengthSquared <= r.LengthSquared);

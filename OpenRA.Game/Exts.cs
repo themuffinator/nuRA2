@@ -77,7 +77,7 @@ namespace OpenRA
 
 		static int WindingDirectionTest(int2 v0, int2 v1, int2 p)
 		{
-			return Math.Sign((v1.X - v0.X) * (p.Y - v0.Y) - (p.X - v0.X) * (v1.Y - v0.Y));
+			return Math.Sign((long)(v1.X - v0.X) * (p.Y - v0.Y) - (long)(p.X - v0.X) * (v1.Y - v0.Y));
 		}
 
 		public static bool PolygonContains(this ImmutableArray<int2> polygon, int2 p)
@@ -117,7 +117,11 @@ namespace OpenRA
 		public static V GetOrAdd<K, V>(this Dictionary<K, V> d, K k)
 			where V : new()
 		{
-			return d.GetOrAdd(k, new V());
+			// SAFETY: Dictionary cannot be modified whilst the ref is alive.
+			ref var value = ref CollectionsMarshal.GetValueRefOrAddDefault(d, k, out var exists);
+			if (!exists)
+				value = new V();
+			return value;
 		}
 
 		public static V GetOrAdd<K, V>(this Dictionary<K, V> d, K k, V v)
@@ -256,7 +260,8 @@ namespace OpenRA
 				{
 					var nextT = e.Current;
 					var nextU = selector(nextT);
-					if (comparer.Compare(nextU, u) * modifier < 0)
+					var cmp = comparer.Compare(nextU, u);
+					if (modifier > 0 ? cmp < 0 : cmp > 0)
 					{
 						t = nextT;
 						u = nextU;

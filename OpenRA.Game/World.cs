@@ -32,7 +32,9 @@ namespace OpenRA
 		internal readonly TraitDictionary TraitDict = new();
 		readonly SortedDictionary<uint, Actor> actors = [];
 		readonly List<IEffect> effects = [];
-		readonly List<IEffect> unpartitionedEffects = [];
+		internal List<IEffect> UnpartitionedEffectsList { get; } = [];
+		internal List<IEffectAboveShroud> AboveShroudEffectsList { get; } = [];
+		internal List<IEffectAnnotation> AnnotationEffectsList { get; } = [];
 		readonly List<ISync> syncedEffects = [];
 		readonly ModData modData;
 		readonly GameSettings gameSettings;
@@ -115,7 +117,9 @@ namespace OpenRA
 
 		public bool IsLoadingGameSave => OrderManager.NetFrameNumber <= OrderManager.GameSaveLastFrame;
 
-		public int GameSaveLoadingPercentage => OrderManager.NetFrameNumber * 100 / OrderManager.GameSaveLastFrame;
+		public int GameSaveLoadingPercentage => OrderManager.GameSaveLastFrame > 0
+			? OrderManager.NetFrameNumber * 100 / OrderManager.GameSaveLastFrame
+			: 0;
 
 		void SetLocalPlayer(Player localPlayer)
 		{
@@ -365,7 +369,13 @@ namespace OpenRA
 			effects.Add(e);
 
 			if (e is not ISpatiallyPartitionable)
-				unpartitionedEffects.Add(e);
+				UnpartitionedEffectsList.Add(e);
+
+			if (e is IEffectAboveShroud eas)
+				AboveShroudEffectsList.Add(eas);
+
+			if (e is IEffectAnnotation ea)
+				AnnotationEffectsList.Add(ea);
 
 			if (e is ISync se)
 				syncedEffects.Add(se);
@@ -376,7 +386,13 @@ namespace OpenRA
 			effects.Remove(e);
 
 			if (e is not ISpatiallyPartitionable)
-				unpartitionedEffects.Remove(e);
+				UnpartitionedEffectsList.Remove(e);
+
+			if (e is IEffectAboveShroud eas)
+				AboveShroudEffectsList.Remove(eas);
+
+			if (e is IEffectAnnotation ea)
+				AnnotationEffectsList.Remove(ea);
 
 			if (e is ISync se)
 				syncedEffects.Remove(se);
@@ -385,7 +401,9 @@ namespace OpenRA
 		public void RemoveAll(Predicate<IEffect> predicate)
 		{
 			effects.RemoveAll(predicate);
-			unpartitionedEffects.RemoveAll(e => predicate(e));
+			UnpartitionedEffectsList.RemoveAll(e => predicate(e));
+			AboveShroudEffectsList.RemoveAll(e => predicate((IEffect)e));
+			AnnotationEffectsList.RemoveAll(e => predicate((IEffect)e));
 			syncedEffects.RemoveAll(e => predicate((IEffect)e));
 		}
 
@@ -418,6 +436,9 @@ namespace OpenRA
 		{
 			Paused = PredictedPaused = paused;
 		}
+
+		static readonly Action<Actor, ITick> TickActorTrait = static (actor, trait) => trait.Tick(actor);
+		static readonly Action<Actor, ITickRender, WorldRenderer> TickRenderActorTrait = static (actor, trait, wr) => trait.TickRender(wr, actor);
 
 		public void Tick()
 		{
@@ -454,9 +475,14 @@ namespace OpenRA
 					foreach (var a in actors.Values)
 						a.Tick();
 
-				ApplyToActorsWithTraitTimed<ITick>((actor, trait) => trait.Tick(actor), "Trait");
+				ApplyToActorsWithTraitTimed(TickActorTrait, "Trait");
 
-				effects.DoTimed(e => e.Tick(this), "Effect");
+				var effectStart = PerfTickLogger.GetTimestamp();
+				foreach (var e in effects)
+				{
+					e.Tick(this);
+					effectStart = PerfTickLogger.LogLongTick(effectStart, "Effect", e);
+				}
 			}
 
 			while (frameEndActions.Count != 0)
@@ -466,13 +492,13 @@ namespace OpenRA
 		// For things that want to update their render state once per tick, ignoring pause state
 		public void TickRender(WorldRenderer wr)
 		{
-			ApplyToActorsWithTraitTimed<ITickRender>((actor, trait) => trait.TickRender(wr, actor), "Render");
+			TraitDict.ApplyToActorsWithTraitTimed(wr, TickRenderActorTrait, "Render");
 			ScreenMap.TickRender();
 		}
 
 		public IEnumerable<Actor> Actors => actors.Values;
 		public IEnumerable<IEffect> Effects => effects;
-		public IEnumerable<IEffect> UnpartitionedEffects => unpartitionedEffects;
+		public IEnumerable<IEffect> UnpartitionedEffects => UnpartitionedEffectsList;
 		public IEnumerable<ISync> SyncedEffects => syncedEffects;
 
 		public Actor GetActorById(uint actorId)
@@ -496,16 +522,14 @@ namespace OpenRA
 				var ret = 0;
 
 				// Hash all the actors.
-				foreach (var a in Actors)
+				foreach (var a in actors.Values)
 					ret += n++ * (int)(1 + a.ActorID) * Sync.HashActor(a);
 
 				// Hash fields marked with the ISync interface.
-				foreach (var actor in ActorsHavingTrait<ISync>())
-					foreach (var syncHash in actor.SyncHashes)
-						ret += n++ * (int)(1 + actor.ActorID) * syncHash.Hash();
+				TraitDict.HashSyncedActors(ref n, ref ret);
 
 				// Hash game state relevant effects such as projectiles.
-				foreach (var sync in SyncedEffects)
+				foreach (var sync in syncedEffects)
 					ret += n++ * Sync.Hash(sync);
 
 				// Hash the shared random number generator.

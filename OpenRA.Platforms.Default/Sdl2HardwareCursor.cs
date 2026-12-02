@@ -50,8 +50,11 @@ namespace OpenRA.Platforms.Default
 			GC.SuppressFinalize(this);
 		}
 
-		void Dispose(bool _)
+		void Dispose(bool disposing)
 		{
+			if (!disposing)
+				return;
+
 			if (Cursor != IntPtr.Zero)
 			{
 				SDL.SDL_FreeCursor(Cursor);

@@ -11,8 +11,8 @@ uniform vec4 LightDirection;
 uniform vec3 AmbientLight, DiffuseLight;
 
 in vec4 vTexCoord;
-in vec4 vChannelMask;
-in vec4 vNormalsMask;
+flat in vec4 vChannelMask;
+flat in vec4 vNormalsMask;
 out vec4 fragColor;
 
 void main()

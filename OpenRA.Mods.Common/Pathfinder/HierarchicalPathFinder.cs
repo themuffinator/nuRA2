@@ -185,7 +185,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 		sealed class AbstractGraphWithInsertedEdges
 		{
 			readonly Dictionary<CPos, List<GraphConnection>> abstractEdges;
-			readonly Dictionary<CPos, IEnumerable<GraphConnection>> changedEdges;
+			readonly Dictionary<CPos, List<GraphConnection>> changedEdges;
 
 			public AbstractGraphWithInsertedEdges(
 				Dictionary<CPos, List<GraphConnection>> abstractEdges,
@@ -194,49 +194,56 @@ namespace OpenRA.Mods.Common.Pathfinder
 				Func<CPos, CPos, int> costEstimator)
 			{
 				this.abstractEdges = abstractEdges;
-				changedEdges = new Dictionary<CPos, IEnumerable<GraphConnection>>(sourceEdges.Count * 9 + (targetEdge != null ? 9 : 0));
-				foreach (var sourceEdge in sourceEdges)
-					InsertEdgeAsBidirectional(sourceEdge, costEstimator);
+				changedEdges = new Dictionary<CPos, List<GraphConnection>>(sourceEdges.Count * 9 + (targetEdge != null ? 9 : 0));
+				for (var i = 0; i < sourceEdges.Count; i++)
+					InsertConnections(sourceEdges[i].Source, sourceEdges[i].Destination, costEstimator);
 				if (targetEdge != null)
-					InsertEdgeAsBidirectional(targetEdge.Value, costEstimator);
-			}
-
-			void InsertEdgeAsBidirectional(GraphEdge edge, Func<CPos, CPos, int> costEstimator)
-			{
-				InsertConnections(edge.Source, edge.Destination, costEstimator);
+					InsertConnections(targetEdge.Value.Source, targetEdge.Value.Destination, costEstimator);
 			}
 
 			void InsertConnections(CPos localCell, CPos abstractCell, Func<CPos, CPos, int> costEstimator)
 			{
 				if (!abstractEdges.TryGetValue(abstractCell, out var edges))
 					edges = [];
-				changedEdges[localCell] = edges
-					.Select(e => new GraphConnection(e.Destination, costEstimator(localCell, e.Destination)))
-					.Append(new GraphConnection(abstractCell, costEstimator(localCell, abstractCell)));
 
-				IEnumerable<GraphConnection> abstractChangedEdges = edges;
-				if (changedEdges.TryGetValue(abstractCell, out var existingEdges))
-					abstractChangedEdges = existingEdges;
-				changedEdges[abstractCell] = abstractChangedEdges
-					.Append(new GraphConnection(localCell, costEstimator(abstractCell, localCell)));
-
-				foreach (var conn in edges)
+				var localConnections = new List<GraphConnection>(edges.Count + 1);
+				for (var i = 0; i < edges.Count; i++)
 				{
-					IEnumerable<GraphConnection> connChangedEdges;
-					if (changedEdges.TryGetValue(conn.Destination, out var existingConnEdges))
-						connChangedEdges = existingConnEdges;
-					else
-						connChangedEdges = abstractEdges[conn.Destination];
+					var dst = edges[i].Destination;
+					localConnections.Add(new GraphConnection(dst, costEstimator(localCell, dst)));
+				}
 
-					changedEdges[conn.Destination] = connChangedEdges
-						.Append(new GraphConnection(localCell, costEstimator(conn.Destination, localCell)));
+				localConnections.Add(new GraphConnection(abstractCell, costEstimator(localCell, abstractCell)));
+				changedEdges[localCell] = localConnections;
+
+				if (!changedEdges.TryGetValue(abstractCell, out var abstractChangedEdges))
+				{
+					abstractChangedEdges = new List<GraphConnection>(edges.Count + 1);
+					abstractChangedEdges.AddRange(edges);
+					changedEdges[abstractCell] = abstractChangedEdges;
+				}
+
+				abstractChangedEdges.Add(new GraphConnection(localCell, costEstimator(abstractCell, localCell)));
+
+				for (var i = 0; i < edges.Count; i++)
+				{
+					var dst = edges[i].Destination;
+					if (!changedEdges.TryGetValue(dst, out var connChangedEdges))
+					{
+						var baseEdges = abstractEdges[dst];
+						connChangedEdges = new List<GraphConnection>(baseEdges.Count + 1);
+						connChangedEdges.AddRange(baseEdges);
+						changedEdges[dst] = connChangedEdges;
+					}
+
+					connChangedEdges.Add(new GraphConnection(localCell, costEstimator(dst, localCell)));
 				}
 			}
 
 			public List<GraphConnection> GetConnections(CPos position)
 			{
 				if (changedEdges.TryGetValue(position, out var changedEdge))
-					return changedEdge.ToList();
+					return changedEdge;
 				if (abstractEdges.TryGetValue(position, out var abstractEdge))
 					return abstractEdge;
 				return [];
@@ -344,13 +351,14 @@ namespace OpenRA.Mods.Common.Pathfinder
 		{
 			var singleAbstractCellForLayer = new CPos?[customMovementLayers.Length];
 			var localCellToAbstractCell = new Dictionary<CPos, CPos>();
+			var checkTerrainHeight = world.Map.Grid.MaximumTerrainHeight > 0;
+			var heightLayer = world.Map.Height;
 
-			// When accounting for immovable actors, use a custom cost so those cells become invalid paths.
-			var customCost = cellsWithBlockingActor == null
-				? (Func<CPos, int>)null
-				: c => cellsWithBlockingActor.Contains(c) ? PathGraph.PathCostForInvalidPath : 0;
+			var cellAccessible = new bool[GridSize * GridSize];
+			var visited = new bool[GridSize * GridSize];
+			var bfsQueue = new Queue<CPos>(GridSize * GridSize);
+			var localCellsInRegion = new List<CPos>(GridSize * GridSize);
 
-			var accessibleCells = new HashSet<CPos>(GridSize * GridSize);
 			for (byte gridLayer = 0; gridLayer < customMovementLayers.Length; gridLayer++)
 			{
 				if (gridLayer != 0 &&
@@ -358,16 +366,29 @@ namespace OpenRA.Mods.Common.Pathfinder
 					!customMovementLayers[gridLayer].EnabledForLocomotor(locomotor.Info)))
 					continue;
 
-				var grid = GetGrid(new CPos(gridX, gridY, gridLayer), mapBounds);
-				for (var y = gridY; y < grid.BottomRight.Y; y++)
+				var gridWidth = Math.Min(mapBounds.BottomRight.X - gridX, GridSize);
+				var gridHeight = Math.Min(mapBounds.BottomRight.Y - gridY, GridSize);
+				var totalAccessible = 0;
+				Array.Clear(cellAccessible, 0, gridWidth * gridHeight);
+				Array.Clear(visited, 0, gridWidth * gridHeight);
+
+				for (var ly = 0; ly < gridHeight; ly++)
 				{
-					for (var x = gridX; x < grid.BottomRight.X; x++)
+					var rowOffset = ly * gridWidth;
+					var y = gridY + ly;
+					for (var lx = 0; lx < gridWidth; lx++)
 					{
-						var cell = new CPos(x, y, gridLayer);
+						var cell = new CPos(gridX + lx, y, gridLayer);
 						if (CellIsAccessible(cell))
-							accessibleCells.Add(cell);
+						{
+							cellAccessible[rowOffset + lx] = true;
+							totalAccessible++;
+						}
 					}
 				}
+
+				if (totalAccessible == 0)
+					continue;
 
 				static CPos AbstractCellForLocalCells(List<CPos> cells, byte layer)
 				{
@@ -375,12 +396,13 @@ namespace OpenRA.Mods.Common.Pathfinder
 					var minY = int.MaxValue;
 					var maxX = int.MinValue;
 					var maxY = int.MinValue;
-					foreach (var cell in cells)
+					for (var i = 0; i < cells.Count; i++)
 					{
-						minX = Math.Min(cell.X, minX);
-						minY = Math.Min(cell.Y, minY);
-						maxX = Math.Max(cell.X, maxX);
-						maxY = Math.Max(cell.Y, maxY);
+						var cell = cells[i];
+						if (cell.X < minX) minX = cell.X;
+						if (cell.Y < minY) minY = cell.Y;
+						if (cell.X > maxX) maxX = cell.X;
+						if (cell.Y > maxY) maxY = cell.Y;
 					}
 
 					var regionWidth = maxX - minX;
@@ -394,8 +416,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 					// This is important so we always choose the same abstract cell, no matter the ordering of the list.
 					var abstractCell = desired;
 					var distance = int.MaxValue;
-					foreach (var cell in cells)
+					for (var i = 0; i < cells.Count; i++)
 					{
+						var cell = cells[i];
 						var newDistance = (cell - desired).LengthSquared;
 						if (distance > newDistance ||
 							(distance == newDistance && abstractCell.X > cell.X) ||
@@ -409,37 +432,70 @@ namespace OpenRA.Mods.Common.Pathfinder
 					return abstractCell;
 				}
 
-				// Flood fill the search area from one of the accessible cells.
-				// We can use this to determine the connected regions within the grid.
-				// Each region we discover will be represented by an abstract node.
-				// Repeat this process until all disjoint regions are discovered.
+				// Flood fill the search area using lightweight BFS to determine connected regions within the grid.
+				var remainingAccessible = totalAccessible;
 				var hasPopulatedAbstractCellForLayer = false;
-				while (accessibleCells.Count > 0)
-				{
-					var src = accessibleCells.First();
-					using (var search = GetLocalPathSearch(
-						null, [src], src, customCost, null, BlockedByActor.None, false, grid, 100, null, false, null))
-					{
-						// Determinism: The order of visited cells from ExpandAll can be perturbed by cell cost changes.
-						// Processing of this list must not take any implicit dependencies on its ordering.
-						var localCellsInRegion = search.ExpandAll();
-						var abstractCell = AbstractCellForLocalCells(localCellsInRegion, gridLayer);
-						accessibleCells.ExceptWith(localCellsInRegion);
+				var checkHeight = checkTerrainHeight && gridLayer == 0;
 
-						// PERF: If there is only one distinct region of cells,
-						// we can represent this grid with one abstract cell.
-						// We don't need to remember how to map back from a local cell to an abstract cell.
-						if (!hasPopulatedAbstractCellForLayer && accessibleCells.Count == 0)
-							singleAbstractCellForLayer[gridLayer] = abstractCell;
-						else
+				for (var startIdx = 0; startIdx < gridWidth * gridHeight && remainingAccessible > 0; startIdx++)
+				{
+					if (!cellAccessible[startIdx] || visited[startIdx])
+						continue;
+
+					localCellsInRegion.Clear();
+					bfsQueue.Clear();
+
+					var startX = gridX + startIdx % gridWidth;
+					var startY = gridY + startIdx / gridWidth;
+					visited[startIdx] = true;
+					bfsQueue.Enqueue(new CPos(startX, startY, gridLayer));
+
+					while (bfsQueue.Count > 0)
+					{
+						var current = bfsQueue.Dequeue();
+						localCellsInRegion.Add(current);
+
+						var currentHeight = checkHeight ? heightLayer[current] : (byte)0;
+						var curLx = current.X - gridX;
+						var curLy = current.Y - gridY;
+
+						for (var d = 0; d < CVec.Directions.Length; d++)
 						{
-							// When there is more than one region within the grid
-							// (imagine a wall or stream separating the grid into disjoint areas)
-							// then we will remember a mapping from local cells to each of their abstract cells.
-							hasPopulatedAbstractCellForLayer = true;
-							foreach (var localCell in localCellsInRegion)
-								localCellToAbstractCell.Add(localCell, abstractCell);
+							var dir = CVec.Directions[d];
+							var nlx = curLx + dir.X;
+							var nly = curLy + dir.Y;
+							if ((uint)nlx >= (uint)gridWidth || (uint)nly >= (uint)gridHeight)
+								continue;
+
+							var nIdx = nly * gridWidth + nlx;
+							if (!cellAccessible[nIdx] || visited[nIdx])
+								continue;
+
+							var neighbor = new CPos(gridX + nlx, gridY + nly, gridLayer);
+							if (checkHeight && Math.Abs(heightLayer[neighbor] - currentHeight) > 1)
+								continue;
+
+							visited[nIdx] = true;
+							bfsQueue.Enqueue(neighbor);
 						}
+					}
+
+					remainingAccessible -= localCellsInRegion.Count;
+					var abstractCell = AbstractCellForLocalCells(localCellsInRegion, gridLayer);
+
+					// PERF: If there is only one distinct region of cells,
+					// we can represent this grid with one abstract cell.
+					// We don't need to remember how to map back from a local cell to an abstract cell.
+					if (!hasPopulatedAbstractCellForLayer && remainingAccessible == 0)
+						singleAbstractCellForLayer[gridLayer] = abstractCell;
+					else
+					{
+						// When there is more than one region within the grid
+						// (imagine a wall or stream separating the grid into disjoint areas)
+						// then we will remember a mapping from local cells to each of their abstract cells.
+						hasPopulatedAbstractCellForLayer = true;
+						for (var i = 0; i < localCellsInRegion.Count; i++)
+							localCellToAbstractCell.Add(localCellsInRegion[i], abstractCell);
 					}
 				}
 			}
@@ -468,7 +524,9 @@ namespace OpenRA.Mods.Common.Pathfinder
 		/// </summary>
 		IEnumerable<KeyValuePair<CPos, List<GraphConnection>>> GetAbstractEdgesForGrid(int gridX, int gridY, ICustomMovementLayer[] customMovementLayers)
 		{
-			var abstractEdges = new HashSet<(CPos Src, CPos Dst)>();
+			var edgesBySrc = new Dictionary<CPos, List<GraphConnection>>();
+			var seenEdges = new HashSet<(CPos Src, CPos Dst)>();
+
 			for (byte gridLayer = 0; gridLayer < customMovementLayers.Length; gridLayer++)
 			{
 				if (gridLayer != 0 &&
@@ -489,7 +547,18 @@ namespace OpenRA.Mods.Common.Pathfinder
 					if (abstractCellAdjacent == null)
 						return;
 
-					abstractEdges.Add((abstractCell.Value, abstractCellAdjacent.Value));
+					var src = abstractCell.Value;
+					var dst = abstractCellAdjacent.Value;
+					if (!seenEdges.Add((src, dst)))
+						return;
+
+					if (!edgesBySrc.TryGetValue(src, out var list))
+					{
+						list = [];
+						edgesBySrc.Add(src, list);
+					}
+
+					list.Add(new GraphConnection(dst, costEstimator(src, dst)));
 				}
 
 				// Searches along edges of all grids within a layer.
@@ -569,11 +638,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 				AddAbstractCustomLayerEdges();
 			}
 
-			return abstractEdges
-				.GroupBy(edge => edge.Src)
-				.Select(group => KeyValuePair.Create(
-					group.Key,
-					group.Select(edge => new GraphConnection(edge.Dst, costEstimator(edge.Src, edge.Dst))).ToList()));
+			return edgesBySrc;
 		}
 
 		/// <summary>
@@ -1062,31 +1127,35 @@ namespace OpenRA.Mods.Common.Pathfinder
 			if (abstractDomains.Count != 0)
 				return;
 
-			List<GraphConnection> AbstractEdge(CPos abstractCell)
-			{
-				if (abstractGraph.TryGetValue(abstractCell, out var abstractEdge))
-					return abstractEdge;
-				return null;
-			}
-
-			// As in BuildGrid, flood fill the search graph until all disjoint domains are discovered.
+			// Flood fill the abstract graph with lightweight BFS until all disjoint domains are discovered.
 			var domain = 0u;
 			var abstractCells = new HashSet<CPos>(abstractGraph.Count);
-			foreach (var grid in gridInfos)
-				grid.CopyAbstractCellsInto(abstractCells);
-			while (abstractCells.Count > 0)
+			for (var i = 0; i < gridInfos.Length; i++)
+				gridInfos[i].CopyAbstractCellsInto(abstractCells);
+
+			var bfsQueue = new Queue<CPos>(Math.Min(abstractCells.Count, 256));
+			foreach (var startCell in abstractCells)
 			{
-				var searchCell = abstractCells.First();
-				var search = PathSearch.ToTargetCellOverGraph(
-					AbstractEdge,
-					locomotor,
-					searchCell,
-					searchCell,
-					abstractGraph.Count / 8);
-				var searched = search.ExpandAll();
-				foreach (var abstractCell in searched)
-					abstractDomains.Add(abstractCell, domain);
-				abstractCells.ExceptWith(searched);
+				if (abstractDomains.ContainsKey(startCell))
+					continue;
+
+				abstractDomains.Add(startCell, domain);
+				bfsQueue.Enqueue(startCell);
+
+				while (bfsQueue.Count > 0)
+				{
+					var current = bfsQueue.Dequeue();
+					if (!abstractGraph.TryGetValue(current, out var edges))
+						continue;
+
+					for (var i = 0; i < edges.Count; i++)
+					{
+						var next = edges[i].Destination;
+						if (abstractDomains.TryAdd(next, domain))
+							bfsQueue.Enqueue(next);
+					}
+				}
+
 				domain++;
 			}
 		}

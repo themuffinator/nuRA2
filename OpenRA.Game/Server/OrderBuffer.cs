@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -28,24 +27,33 @@ namespace OpenRA.Server
 
 		const int EmptyValue = -1;
 
+		readonly Lock syncObject = new();
 		Stopwatch gameTimer;
 		long nextUpdate = 0;
 
-		readonly ConcurrentDictionary<int, long> timestamps = [];
-		readonly ConcurrentDictionary<int, Queue<long>> deltas = [];
+		readonly Dictionary<int, long> timestamps = [];
+		readonly Dictionary<int, Queue<long>> deltas = [];
 
 		int timestep;
 		int ticksPerInterval;
 		int baselinePlayer;
-		List<int> players;
+		List<int> players = [];
 
 		public void AddOrderTimestamp(int playerIndex)
 		{
-			timestamps[playerIndex] = gameTimer.ElapsedMilliseconds;
-
-			if (timestamps.Values.All(t => t != EmptyValue))
+			lock (syncObject)
 			{
-				var baseline = timestamps[baselinePlayer];
+				if (gameTimer == null || !timestamps.ContainsKey(playerIndex))
+					return;
+
+				timestamps[playerIndex] = gameTimer.ElapsedMilliseconds;
+
+				foreach (var t in timestamps.Values)
+					if (t == EmptyValue)
+						return;
+
+				if (!timestamps.TryGetValue(baselinePlayer, out var baseline))
+					return;
 
 				foreach (var (p, q) in timestamps)
 				{
@@ -64,37 +72,62 @@ namespace OpenRA.Server
 
 		public void Start(GameSpeed gameSpeed, IEnumerable<int> players)
 		{
-			timestep = gameSpeed.Timestep;
-			ticksPerInterval = Interval / timestep;
-
-			this.players = players.ToList();
-			baselinePlayer = this.players[0];
-
-			foreach (var player in this.players)
+			lock (syncObject)
 			{
-				timestamps.TryAdd(player, EmptyValue);
-				deltas.TryAdd(player, new Queue<long>());
-			}
+				timestep = Math.Max(1, gameSpeed.Timestep);
+				ticksPerInterval = Math.Max(1, Interval / timestep);
 
-			gameTimer = Stopwatch.StartNew();
-			nextUpdate = gameTimer.ElapsedMilliseconds + Interval;
+				this.players = players.ToList();
+				timestamps.Clear();
+				deltas.Clear();
+
+				if (this.players.Count > 0)
+				{
+					baselinePlayer = this.players[0];
+
+					foreach (var player in this.players)
+					{
+						timestamps[player] = EmptyValue;
+						deltas[player] = new Queue<long>(NumberOfFrames + 1);
+					}
+				}
+
+				gameTimer = Stopwatch.StartNew();
+				nextUpdate = gameTimer.ElapsedMilliseconds + Interval;
+			}
 		}
 
 		public IEnumerable<(int PlayerIndex, float TickScale)> GetTickScales()
 		{
-			var now = gameTimer.ElapsedMilliseconds;
-			if (now < nextUpdate)
-				yield break;
+			List<(int PlayerIndex, long Delta)> medians;
+			int localTimestep;
+			int localTicksPerInterval;
 
-			nextUpdate = now + Interval;
+			lock (syncObject)
+			{
+				if (gameTimer == null)
+					yield break;
 
-			if (deltas.IsEmpty)
-				yield break;
+				var now = gameTimer.ElapsedMilliseconds;
+				if (now < nextUpdate)
+					yield break;
 
-			if (deltas.Values.Any(q => q.Count != NumberOfFrames))
-				yield break;
+				nextUpdate = now + Interval;
 
-			var medians = deltas.Select(d => (PlayerIndex: d.Key, Delta: Median(d.Value.ToArray()))).ToList();
+				if (deltas.Count == 0)
+					yield break;
+
+				foreach (var q in deltas.Values)
+					if (q.Count != NumberOfFrames)
+						yield break;
+
+				medians = new List<(int PlayerIndex, long Delta)>(deltas.Count);
+				foreach (var d in deltas)
+					medians.Add((d.Key, Median(d.Value.ToArray())));
+
+				localTimestep = timestep;
+				localTicksPerInterval = ticksPerInterval;
+			}
 
 			// We need to check if we have a connection slower than our baseline and then use that as our offset.
 			var minValue = medians.MinBy(p => p.Delta).Delta;
@@ -102,9 +135,9 @@ namespace OpenRA.Server
 
 			foreach (var (playerIndex, delta) in medians)
 			{
-				var deltaPerTick = (delta + offset) / (float)ticksPerInterval;
+				var deltaPerTick = (delta + offset) / (float)localTicksPerInterval;
 
-				var tickScale = (timestep + deltaPerTick) / timestep;
+				var tickScale = (localTimestep + deltaPerTick) / localTimestep;
 
 				var adjustedTickScale = tickScale.Clamp(1f, MaxTickScale);
 
@@ -125,15 +158,15 @@ namespace OpenRA.Server
 
 		public void RemovePlayer(int player)
 		{
-			players.Remove(player);
-			if (player == baselinePlayer && players.Count > 0)
+			lock (syncObject)
 			{
-				var newBaseline = players[0];
-				Interlocked.Exchange(ref baselinePlayer, newBaseline);
-			}
+				players.Remove(player);
+				if (player == baselinePlayer && players.Count > 0)
+					baselinePlayer = players[0];
 
-			timestamps.TryRemove(player, out _);
-			deltas.TryRemove(player, out _);
+				timestamps.Remove(player);
+				deltas.Remove(player);
+			}
 		}
 	}
 }

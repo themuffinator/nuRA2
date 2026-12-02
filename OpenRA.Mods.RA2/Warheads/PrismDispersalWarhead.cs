@@ -64,19 +64,17 @@ namespace OpenRA.Mods.RA2.Warheads
 					&& a.IsInWorld
 					&& a.Info.HasTraitInfo<IHealthInfo>()
 					&& IsValidAgainst(a, firedBy))
-				.OrderBy(a => (a.CenterPosition - pos).HorizontalLengthSquared)
-				.ThenBy(a => a.ActorID)
+				.Select(a => (Actor: a, Shape: a.EnabledTargetablePositions.OfType<HitShape>().FirstOrDefault()))
+				.Where(x => x.Shape != null)
+				.OrderBy(x => (x.Actor.CenterPosition - pos).HorizontalLengthSquared)
+				.ThenBy(x => x.Actor.ActorID)
 				.Take(MaxTargets)
 				.ToList();
 
 			var color = UsePlayerColor ? firedBy.OwnerColor() : BeamColor;
 
-			foreach (var victim in candidates)
+			foreach (var (victim, shape) in candidates)
 			{
-				var shape = victim.EnabledTargetablePositions.OfType<HitShape>().FirstOrDefault();
-				if (shape == null)
-					continue;
-
 				var victimPos = victim.CenterPosition;
 				world.AddFrameEndTask(w =>
 					w.Add(new PrismBeamEffect(pos, victimPos, color, BeamWidth, BeamDuration)));

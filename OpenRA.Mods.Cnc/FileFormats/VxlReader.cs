@@ -43,31 +43,11 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			var colStart = new int[baseSize];
 			for (var i = 0; i < baseSize; i++)
 				colStart[i] = s.ReadInt32();
-			s.Seek(4 * baseSize, SeekOrigin.Current);
+			s.Seek(4L * baseSize, SeekOrigin.Current);
 			var dataStart = s.Position;
 
-			// Count the voxels in this limb
+			// Read voxel columns in a single pass, using int z to prevent byte-wrap infinite loops.
 			l.VoxelCount = 0;
-			for (var i = 0; i < baseSize; i++)
-			{
-				// Empty column
-				if (colStart[i] == -1)
-					continue;
-
-				s.Seek(dataStart + colStart[i], SeekOrigin.Begin);
-				var z = 0;
-				do
-				{
-					z += s.ReadUInt8();
-					var count = s.ReadUInt8();
-					z += count;
-					l.VoxelCount += count;
-					s.Seek(2 * count + 1, SeekOrigin.Current);
-				}
-				while (z < l.Size[2]);
-			}
-
-			// Read the data
 			l.VoxelMap = new Dictionary<byte, VxlElement>[l.Size[0], l.Size[1]];
 			for (var i = 0; i < baseSize; i++)
 			{
@@ -75,24 +55,37 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				if (colStart[i] == -1)
 					continue;
 
-				s.Seek(dataStart + colStart[i], SeekOrigin.Begin);
+				var colOffset = dataStart + colStart[i];
+				if (colStart[i] < 0 || colOffset > s.Length)
+					throw new InvalidDataException($"Invalid vxl column offset {colStart[i]} for limb `{l.Name}`.");
+
+				s.Seek(colOffset, SeekOrigin.Begin);
 
 				var x = (byte)(i % l.Size[0]);
 				var y = (byte)(i / l.Size[0]);
-				byte z = 0;
+				var z = 0;
 				var voxelMap = new Dictionary<byte, VxlElement>();
 				l.VoxelMap[x, y] = voxelMap;
 				do
 				{
-					z += s.ReadUInt8();
+					var skip = s.ReadUInt8();
 					var count = s.ReadUInt8();
+					if (skip == 0 && count == 0)
+						throw new InvalidDataException($"Malformed vxl span with zero skip and zero count in limb `{l.Name}`.");
+
+					z += skip;
+					if (z + count > l.Size[2])
+						throw new InvalidDataException($"Vxl span ({z}..{z + count}) exceeds limb height {l.Size[2]} in limb `{l.Name}`.");
+
 					voxelMap.EnsureCapacity(voxelMap.Count + count);
 					for (var j = 0; j < count; j++)
 					{
 						var v = new VxlElement(s.ReadUInt8(), s.ReadUInt8());
-						voxelMap.Add(z, v);
+						voxelMap[(byte)z] = v;
 						z++;
 					}
+
+					l.VoxelCount += count;
 
 					// Skip duplicate count
 					s.ReadUInt8();
@@ -103,6 +96,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 		public VxlReader(Stream s)
 		{
+			if (s.Length < 802)
+				throw new InvalidDataException("Invalid vxl header: stream is too short.");
+
 			if (!s.ReadASCII(16).StartsWith("Voxel Animation", StringComparison.Ordinal))
 				throw new InvalidDataException("Invalid vxl header");
 
@@ -110,6 +106,13 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			LimbCount = s.ReadUInt32();
 			s.ReadUInt32();
 			bodySize = s.ReadUInt32();
+
+			var limbHeadersBytes = 28L * LimbCount;
+			var limbFootersOffset = 802L + limbHeadersBytes + bodySize;
+			var requiredLength = limbFootersOffset + 92L * LimbCount;
+			if (requiredLength > s.Length)
+				throw new InvalidDataException($"Invalid vxl header: required length {requiredLength} exceeds stream length {s.Length}.");
+
 			s.Seek(770, SeekOrigin.Current);
 
 			// Read Limb headers
@@ -125,7 +128,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			}
 
 			// Skip to the Limb footers
-			s.Seek(802 + 28 * LimbCount + bodySize, SeekOrigin.Begin);
+			s.Seek(limbFootersOffset, SeekOrigin.Begin);
 
 			var limbDataOffset = new uint[LimbCount];
 			for (var i = 0; i < LimbCount; i++)
@@ -144,7 +147,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			for (var i = 0; i < LimbCount; i++)
 			{
-				s.Seek(802 + 28 * LimbCount + limbDataOffset[i], SeekOrigin.Begin);
+				var limbStart = 802L + limbHeadersBytes + limbDataOffset[i];
+				var limbTableBytes = 8L * Limbs[i].Size[0] * Limbs[i].Size[1];
+				if (limbStart + limbTableBytes > s.Length)
+					throw new InvalidDataException($"Invalid vxl limb data offset {limbDataOffset[i]} for limb `{Limbs[i].Name}`.");
+
+				s.Seek(limbStart, SeekOrigin.Begin);
 				ReadVoxelData(s, Limbs[i]);
 			}
 		}

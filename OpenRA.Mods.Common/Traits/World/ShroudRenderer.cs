@@ -114,7 +114,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		readonly CellLayer<TileInfo> tileInfos;
 		readonly CellLayer<bool> cellsDirty;
-		bool anyCellDirty;
+		readonly List<PPos> dirtyCells = [];
+		bool fullRefreshRequired;
 		readonly (Sprite Sprite, float Scale, float Alpha)[] fogSprites, shroudSprites;
 
 		Shroud shroud;
@@ -144,7 +145,7 @@ namespace OpenRA.Mods.Common.Traits
 			tileInfos = new CellLayer<TileInfo>(map);
 
 			cellsDirty = new CellLayer<bool>(map);
-			anyCellDirty = true;
+			fullRefreshRequired = true;
 
 			// Load sprite variants
 			var variantCount = info.ShroudVariants.Length;
@@ -314,60 +315,93 @@ namespace OpenRA.Mods.Common.Traits
 			// Dirty the full projected space so the cells outside
 			// the map bounds can be initialized as fully shrouded.
 			cellsDirty.Clear(true);
-			anyCellDirty = true;
+			dirtyCells.Clear();
+			fullRefreshRequired = true;
 			var tl = new PPos(0, 0);
 			var br = new PPos(map.MapSize.Width - 1, map.MapSize.Height - 1);
-			UpdateShroud(new ProjectedCellRegion(map, tl, br));
+			UpdateShroudFull(new ProjectedCellRegion(map, tl, br));
 		}
 
-		void UpdateShroud(IEnumerable<PPos> region)
+		void UpdateCell(PPos puv)
 		{
-			if (!anyCellDirty)
+			var uv = (MPos)puv;
+			if (!cellsDirty[uv] || !tileInfos.Contains(uv))
+				return;
+
+			cellsDirty[uv] = false;
+
+			var tileInfo = tileInfos[uv];
+			var (edgesShroud, edgesFog) = GetEdges(puv);
+			var shroudSprite = GetSprite(shroudSprites, edgesShroud, tileInfo.Variant);
+			var shroudPos = tileInfo.ScreenPosition;
+			if (shroudSprite.Sprite != null)
+				shroudPos += shroudSprite.Sprite.Offset - 0.5f * shroudSprite.Sprite.Size;
+
+			var fogSprite = GetSprite(fogSprites, edgesFog, tileInfo.Variant);
+			var fogPos = tileInfo.ScreenPosition;
+			if (fogSprite.Sprite != null)
+				fogPos += fogSprite.Sprite.Offset - 0.5f * fogSprite.Sprite.Size;
+
+			shroudLayer.Update(uv, shroudSprite.Sprite, shroudPaletteReference, shroudPos, shroudSprite.Scale, shroudSprite.Alpha, true);
+			fogLayer.Update(uv, fogSprite.Sprite, fogPaletteReference, fogPos, fogSprite.Scale, fogSprite.Alpha, true);
+		}
+
+		void UpdateShroudFull(IEnumerable<PPos> region)
+		{
+			if (!fullRefreshRequired)
 				return;
 
 			foreach (var puv in region)
+				UpdateCell(puv);
+
+			dirtyCells.Clear();
+			fullRefreshRequired = false;
+		}
+
+		void UpdateDirtyCells()
+		{
+			if (fullRefreshRequired)
 			{
-				var uv = (MPos)puv;
-				if (!cellsDirty[uv] || !tileInfos.Contains(uv))
-					continue;
-
-				cellsDirty[uv] = false;
-
-				var tileInfo = tileInfos[uv];
-				var (edgesShroud, edgesFog) = GetEdges(puv);
-				var shroudSprite = GetSprite(shroudSprites, edgesShroud, tileInfo.Variant);
-				var shroudPos = tileInfo.ScreenPosition;
-				if (shroudSprite.Sprite != null)
-					shroudPos += shroudSprite.Sprite.Offset - 0.5f * shroudSprite.Sprite.Size;
-
-				var fogSprite = GetSprite(fogSprites, edgesFog, tileInfo.Variant);
-				var fogPos = tileInfo.ScreenPosition;
-				if (fogSprite.Sprite != null)
-					fogPos += fogSprite.Sprite.Offset - 0.5f * fogSprite.Sprite.Size;
-
-				shroudLayer.Update(uv, shroudSprite.Sprite, shroudPaletteReference, shroudPos, shroudSprite.Scale, shroudSprite.Alpha, true);
-				fogLayer.Update(uv, fogSprite.Sprite, fogPaletteReference, fogPos, fogSprite.Scale, fogSprite.Alpha, true);
+				UpdateShroudFull(map.ProjectedCells);
+				return;
 			}
 
-			anyCellDirty = false;
+			if (dirtyCells.Count == 0)
+				return;
+
+			for (var i = 0; i < dirtyCells.Count; i++)
+				UpdateCell(dirtyCells[i]);
+
+			dirtyCells.Clear();
 		}
 
 		void IRenderShroud.RenderShroud(WorldRenderer wr)
 		{
-			UpdateShroud(map.ProjectedCells);
+			UpdateDirtyCells();
 			fogLayer.Draw(wr.Viewport);
 			shroudLayer.Draw(wr.Viewport);
 		}
 
-		void UpdateShroudCell(PPos puv)
+		void MarkDirty(PPos puv)
 		{
 			var uv = (MPos)puv;
+			if (!cellsDirty.Contains(uv) || cellsDirty[uv])
+				return;
+
 			cellsDirty[uv] = true;
-			anyCellDirty = true;
-			var cell = uv.ToCPos(map);
-			foreach (var direction in CVec.Directions)
-				if (map.Contains((PPos)(cell + direction).ToMPos(map)))
-					cellsDirty[cell + direction] = true;
+			dirtyCells.Add(puv);
+		}
+
+		void UpdateShroudCell(PPos puv)
+		{
+			MarkDirty(puv);
+			var cell = ((MPos)puv).ToCPos(map);
+			for (var i = 0; i < CVec.Directions.Length; i++)
+			{
+				var neighborPuv = (PPos)(cell + CVec.Directions[i]).ToMPos(map);
+				if (map.Contains(neighborPuv))
+					MarkDirty(neighborPuv);
+			}
 		}
 
 		(Sprite Sprite, float Scale, float Alpha) GetSprite((Sprite, float, float)[] sprites, Edges edges, int variant)
@@ -383,8 +417,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (disposed)
 				return;
 
-			shroudLayer.Dispose();
-			fogLayer.Dispose();
+			world.RenderPlayerChanged -= WorldOnRenderPlayerChanged;
+			if (shroud != null)
+				shroud.OnShroudChanged -= UpdateShroudCell;
+
+			shroudLayer?.Dispose();
+			fogLayer?.Dispose();
 			disposed = true;
 		}
 	}

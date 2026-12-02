@@ -58,7 +58,8 @@ void main()
 	vDepthMask = SelectChannelMask((aVertexAttributes >> 3) & 0x07u);
 	vChannelSampler = (aVertexAttributes >> 6) & 0x07u;
 	vDepthSampler = (aVertexAttributes >> 9) & 0x07u;
-	vTexPalette = float(aVertexAttributes >> 16) / PaletteRows;
+	uint paletteRow = aVertexAttributes >> 16;
+	vTexPalette = paletteRow == 0u ? 0.0 : (float(paletteRow) + 0.5) / PaletteRows;
 
 	vTint = aVertexTint;
 }

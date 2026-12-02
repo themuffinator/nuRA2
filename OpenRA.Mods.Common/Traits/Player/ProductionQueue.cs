@@ -371,14 +371,28 @@ namespace OpenRA.Mods.Common.Traits
 			if (Queue.Count == 0)
 				return;
 
-			var buildableNames = BuildableItems().Select(b => b.Name).ToHashSet();
+			var anyEnabledProduction = productionTraits.Length == 0;
+			if (!anyEnabledProduction)
+			{
+				for (var i = 0; i < productionTraits.Length; i++)
+				{
+					if (!productionTraits[i].IsTraitDisabled)
+					{
+						anyEnabledProduction = true;
+						break;
+					}
+				}
+			}
+
+			var queueCanBuild = Enabled && anyEnabledProduction;
+			var rulesActors = Actor.World.Map.Rules.Actors;
 
 			// EndProduction removes the item from the queue, so we enumerate
 			// by index in reverse to avoid issues with index reassignment
 			var cancelledAnItem = false;
 			for (var i = Queue.Count - 1; i >= 0; i--)
 			{
-				if (buildableNames.Contains(Queue[i].Item))
+				if (queueCanBuild && rulesActors.TryGetValue(Queue[i].Item, out var actorInfo) && CanBuild(actorInfo))
 					continue;
 
 				// Refund spent resources
@@ -674,6 +688,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected virtual void BeginProduction(ProductionItem item, bool hasPriority)
 		{
+			for (var i = 0; i < Queue.Count; i++)
+				if (Queue[i].Item == item.Item && Queue[i].Infinite)
+					return;
+
 			if (Info.PayUpFront)
 			{
 				if (playerResources.Resources > 0 && playerResources.Resources <= item.TotalCost)
@@ -685,8 +703,6 @@ namespace OpenRA.Mods.Common.Traits
 				item.RemainingCost = 0;
 			}
 
-			if (Queue.Any(i => i.Item == item.Item && i.Infinite))
-				return;
 			if (hasPriority && Queue.Count > 1)
 				Queue.Insert(1, item);
 			else

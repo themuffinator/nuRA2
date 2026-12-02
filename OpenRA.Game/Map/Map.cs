@@ -606,7 +606,7 @@ namespace OpenRA
 					// The original games treat the top of cliffs the same way as the bottom
 					// This information isn't stored in the map data, so query the offset from the tileset
 					var temp = inverse.MaxBy(uv => uv.V);
-					return (byte)(Height[temp] - Rules.TerrainInfo.GetTerrainInfo(Tiles[temp]).Height);
+					return (byte)Math.Max(0, Height[temp] - Rules.TerrainInfo.GetTerrainInfo(Tiles[temp]).Height);
 				}
 
 				// Try the next cell down if this is a cliff face
@@ -781,7 +781,8 @@ namespace OpenRA
 			var left = type.GetColor(Game.CosmeticRandom);
 			var right = type.GetColor(Game.CosmeticRandom);
 
-			if (terrainInfo.MinHeightColorBrightness != 1.0f || terrainInfo.MaxHeightColorBrightness != 1.0f)
+			if (Grid.MaximumTerrainHeight > 0 &&
+				(terrainInfo.MinHeightColorBrightness != 1.0f || terrainInfo.MaxHeightColorBrightness != 1.0f))
 			{
 				var scale = Util.Lerp(terrainInfo.MinHeightColorBrightness, terrainInfo.MaxHeightColorBrightness, Height[uv] * 1f / Grid.MaximumTerrainHeight);
 				left = Color.FromArgb((int)(scale * left.R).Clamp(0, 255), (int)(scale * left.G).Clamp(0, 255), (int)(scale * left.B).Clamp(0, 255));
@@ -996,7 +997,15 @@ namespace OpenRA
 			// (c) u, v coordinates run diagonally to the cell axes, and we define
 			//     1024 as the length projected onto the primary cell axis
 			//  - 512 * sqrt(2) = 724
-			var z = Height.TryGetValue(cell, out var height) ? 724 * height + Grid.Ramps[Ramp[cell]].CenterHeightOffset : 0;
+			// Convert once to MPos to avoid redundant coordinate conversion & bounds checks for Height and Ramp.
+			var z = 0;
+			if (cell.X >= cell.Y)
+			{
+				var uv = new MPos((cell.X - cell.Y) / 2, cell.X + cell.Y);
+				if (Height.Contains(uv))
+					z = 724 * Height[uv] + Grid.Ramps[Ramp[uv]].CenterHeightOffset;
+			}
+
 			return new WPos(724 * (cell.X - cell.Y + 1), 724 * (cell.X + cell.Y + 1), z);
 		}
 
@@ -1005,15 +1014,34 @@ namespace OpenRA
 			var index = (int)subCell;
 			if (index >= 0 && index < Grid.SubCellOffsets.Length)
 			{
-				var center = CenterOfCell(cell);
 				var offset = Grid.SubCellOffsets[index];
-				if (Ramp.TryGetValue(cell, out var ramp) && ramp != 0)
+				if (Grid.Type == MapGridType.Rectangular)
 				{
-					var r = Grid.Ramps[ramp];
-					offset += new WVec(0, 0, r.HeightOffset(offset.X, offset.Y) - r.CenterHeightOffset);
+					var center = new WPos(1024 * cell.X + 512, 1024 * cell.Y + 512, 0);
+					if (Ramp.TryGetValue(cell, out var ramp) && ramp != 0)
+					{
+						var r = Grid.Ramps[ramp];
+						offset += new WVec(0, 0, r.HeightOffset(offset.X, offset.Y) - r.CenterHeightOffset);
+					}
+
+					return center + offset;
 				}
 
-				return center + offset;
+				var z = 0;
+				if (cell.X >= cell.Y)
+				{
+					var uv = new MPos((cell.X - cell.Y) / 2, cell.X + cell.Y);
+					if (Height.Contains(uv))
+					{
+						var ramp = Ramp[uv];
+						var r = Grid.Ramps[ramp];
+						z = 724 * Height[uv] + r.CenterHeightOffset;
+						if (ramp != 0)
+							offset += new WVec(0, 0, r.HeightOffset(offset.X, offset.Y) - r.CenterHeightOffset);
+					}
+				}
+
+				return new WPos(724 * (cell.X - cell.Y + 1), 724 * (cell.X + cell.Y + 1), z) + offset;
 			}
 
 			return CenterOfCell(cell);
@@ -1024,17 +1052,27 @@ namespace OpenRA
 			if (Grid.Type == MapGridType.Rectangular)
 				return new WDist(pos.Z);
 
-			// Apply ramp offset
+			// Apply ramp offset with a single isometric coordinate lookup
 			var cell = CellContaining(pos);
-			var offset = pos - CenterOfCell(cell);
+			var centerX = 724 * (cell.X - cell.Y + 1);
+			var centerY = 724 * (cell.X + cell.Y + 1);
+			var terrainZ = 0;
 
-			if (Ramp.TryGetValue(cell, out var ramp) && ramp != 0)
+			if (cell.X >= cell.Y)
 			{
-				var r = Grid.Ramps[ramp];
-				return new WDist(offset.Z + r.CenterHeightOffset - r.HeightOffset(offset.X, offset.Y));
+				var uv = new MPos((cell.X - cell.Y) / 2, cell.X + cell.Y);
+				if (Height.Contains(uv))
+				{
+					var ramp = Ramp[uv];
+					terrainZ = 724 * Height[uv];
+					if (ramp != 0)
+						terrainZ += Grid.Ramps[ramp].HeightOffset(pos.X - centerX, pos.Y - centerY);
+					else
+						terrainZ += Grid.Ramps[0].CenterHeightOffset;
+				}
 			}
 
-			return new WDist(offset.Z);
+			return new WDist(pos.Z - terrainZ);
 		}
 
 		public WRot TerrainOrientation(CPos cell)
@@ -1281,7 +1319,7 @@ namespace OpenRA
 				}
 			}
 
-			return projected.V == Bounds.Bottom ? unProjected.MaxBy(x => x.V) : unProjected.MinBy(x => x.V);
+			return projected.V == Bounds.Bottom - 1 ? unProjected.MaxBy(x => x.V) : unProjected.MinBy(x => x.V);
 		}
 
 		public PPos Clamp(PPos puv)
@@ -1353,12 +1391,24 @@ namespace OpenRA
 				}
 			}
 
-			return edge.V == Bounds.Bottom ? unProjected.MaxBy(x => x.V) : unProjected.MinBy(x => x.V);
+			return edge.V == Bounds.Bottom - 1 ? unProjected.MaxBy(x => x.V) : unProjected.MinBy(x => x.V);
 		}
 
 		public CPos ChooseClosestMatchingEdgeCell(CPos cell, Func<CPos, bool> match)
 		{
-			return AllEdgeCells.OrderBy(c => (cell - c).Length).FirstOrDefault(c => match(c));
+			var best = default(CPos);
+			var bestLength = int.MaxValue;
+			foreach (var edge in AllEdgeCells)
+			{
+				var length = (cell - edge).Length;
+				if (length < bestLength && match(edge))
+				{
+					bestLength = length;
+					best = edge;
+				}
+			}
+
+			return best;
 		}
 
 		List<CPos> UpdateEdgeCells()

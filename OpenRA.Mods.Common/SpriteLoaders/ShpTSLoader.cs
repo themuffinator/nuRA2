@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.IO;
 using System.Numerics;
 using OpenRA.Graphics;
@@ -31,7 +32,7 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 			public readonly uint FileOffset;
 			public readonly byte Format;
 
-			public ShpTSFrame(Stream s, Size frameSize)
+			public ShpTSFrame(Stream s, long streamStart, Size frameSize, ref byte[] scratch)
 			{
 				var x = s.ReadUInt16();
 				var y = s.ReadUInt16();
@@ -56,11 +57,18 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 				FileOffset = s.ReadUInt32();
 
 				if (FileOffset == 0)
+				{
+					Data = dataWidth > 0 && dataHeight > 0 ? new byte[dataWidth * dataHeight] : [];
 					return;
+				}
+
+				var framePos = streamStart + FileOffset;
+				if (framePos < 0 || framePos > s.Length)
+					throw new InvalidDataException($"Invalid SHP TS frame offset {FileOffset}.");
 
 				// Parse the frame data as we go (but remember to jump back to the header before returning!)
 				var start = s.Position;
-				s.Position = FileOffset;
+				s.Position = framePos;
 
 				Data = new byte[dataWidth * dataHeight];
 
@@ -69,8 +77,16 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 					// Format 3 provides RLE-zero compressed scanlines
 					for (var j = 0; j < height; j++)
 					{
-						var length = s.ReadUInt16() - 2;
-						RLEZerosCompression.DecodeInto(s.ReadBytes(length), Data, dataWidth * j);
+						var rawLength = s.ReadUInt16();
+						if (rawLength < 2)
+							throw new InvalidDataException($"Invalid SHP TS scanline length {rawLength}.");
+
+						var length = rawLength - 2;
+						if (scratch.Length < length)
+							scratch = new byte[length];
+
+						s.ReadBytes(scratch, 0, length);
+						RLEZerosCompression.DecodeInto(scratch.AsSpan(0, length), Data.AsSpan(), dataWidth * j);
 					}
 				}
 				else
@@ -79,7 +95,21 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 					// Formats 1 and 0 provide an uncompressed full-width row
 					for (var j = 0; j < height; j++)
 					{
-						var length = Format == 2 ? s.ReadUInt16() - 2 : width;
+						int length;
+						if (Format == 2)
+						{
+							var rawLength = s.ReadUInt16();
+							if (rawLength < 2)
+								throw new InvalidDataException($"Invalid SHP TS scanline length {rawLength}.");
+
+							length = rawLength - 2;
+						}
+						else
+							length = width;
+
+						if (length > dataWidth)
+							throw new InvalidDataException($"SHP TS scanline length {length} exceeds frame width {dataWidth}.");
+
 						s.ReadBytes(Data, dataWidth * j, length);
 					}
 				}
@@ -91,47 +121,47 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 		static bool IsShpTS(Stream s)
 		{
 			var start = s.Position;
-
-			// First word is zero
-			if (s.ReadUInt16() != 0)
+			try
 			{
-				s.Position = start;
-				return false;
-			}
-
-			// Sanity Check the image count
-			s.Position += 4;
-			var imageCount = s.ReadUInt16();
-			if (s.Position + 24 * imageCount > s.Length)
-			{
-				s.Position = start;
-				return false;
-			}
-
-			// Check the image size and compression type format flag
-			// Some files define bogus frames, so loop until we find a valid one
-			s.Position += 4;
-			ushort w, h, f = 0;
-			byte type;
-			do
-			{
-				w = s.ReadUInt16();
-				h = s.ReadUInt16();
-				type = s.ReadUInt8();
-
-				// Zero sized frames always define a non-zero type
-				if ((w == 0 || h == 0) && type == 0)
-				{
-					s.Position = start;
+				if (s.Length - start < 8)
 					return false;
+
+				// First word is zero
+				if (s.ReadUInt16() != 0)
+					return false;
+
+				// Sanity Check the image count
+				s.Position += 4;
+				var imageCount = s.ReadUInt16();
+				if (imageCount == 0 || s.Position + 24L * imageCount > s.Length)
+					return false;
+
+				// Check the image size and compression type format flag
+				// Some files define bogus frames, so loop until we find a valid one
+				s.Position += 4;
+				ushort w, h;
+				var f = 0;
+				byte type;
+				do
+				{
+					w = s.ReadUInt16();
+					h = s.ReadUInt16();
+					type = s.ReadUInt8();
+
+					// Zero sized frames always define a non-zero type
+					if ((w == 0 || h == 0) && type == 0)
+						return false;
+
+					s.Position += 19;
 				}
+				while (w == 0 && h == 0 && ++f < imageCount);
 
-				s.Position += 19;
+				return f == imageCount || type < 4;
 			}
-			while (w == 0 && h == 0 && ++f < imageCount);
-
-			s.Position = start;
-			return f == imageCount || type < 4;
+			finally
+			{
+				s.Position = start;
+			}
 		}
 
 		static ShpTSFrame[] ParseFrames(Stream s)
@@ -144,9 +174,10 @@ namespace OpenRA.Mods.Common.SpriteLoaders
 			var size = new Size(width, height);
 			var frameCount = s.ReadUInt16();
 
+			var scratch = Array.Empty<byte>();
 			var frames = new ShpTSFrame[frameCount];
 			for (var i = 0; i < frames.Length; i++)
-				frames[i] = new ShpTSFrame(s, size);
+				frames[i] = new ShpTSFrame(s, start, size, ref scratch);
 
 			s.Position = start;
 			return frames;

@@ -14,7 +14,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -76,7 +75,9 @@ namespace OpenRA.Server
 			socket.NoDelay = true;
 
 			var receiveBuffer = new byte[1024];
-			var readBuffer = new List<byte>();
+			var readBuffer = new byte[4096];
+			var readStart = 0;
+			var readEnd = 0;
 			var state = ReceiveState.Header;
 			var expectLength = 8;
 			var frame = 0;
@@ -100,22 +101,45 @@ namespace OpenRA.Server
 
 						if (read > 0)
 						{
-							readBuffer.AddRange(receiveBuffer.Take(read));
+							var buffered = readEnd - readStart;
+							if (readEnd + read > readBuffer.Length)
+							{
+								if (buffered + read <= readBuffer.Length)
+								{
+									if (buffered > 0)
+										Buffer.BlockCopy(readBuffer, readStart, readBuffer, 0, buffered);
+									readStart = 0;
+									readEnd = buffered;
+								}
+								else
+								{
+									var newSize = Math.Max(readBuffer.Length * 2, buffered + read);
+									var nextBuffer = new byte[newSize];
+									if (buffered > 0)
+										Buffer.BlockCopy(readBuffer, readStart, nextBuffer, 0, buffered);
+									readBuffer = nextBuffer;
+									readStart = 0;
+									readEnd = buffered;
+								}
+							}
+
+							Buffer.BlockCopy(receiveBuffer, 0, readBuffer, readEnd, read);
+							readEnd += read;
 							lastReceivedTime = Game.RunTime;
 							TimeoutMessageShown = false;
 						}
 
-						while (readBuffer.Count >= expectLength)
+						while (readEnd - readStart >= expectLength)
 						{
-							var bytes = readBuffer.GetRange(0, expectLength).ToArray();
-							readBuffer.RemoveRange(0, expectLength);
+							var offset = readStart;
+							readStart += expectLength;
 
 							switch (state)
 							{
 								case ReceiveState.Header:
 								{
-									expectLength = BitConverter.ToInt32(bytes, 0) - 4;
-									frame = BitConverter.ToInt32(bytes, 4);
+									expectLength = BitConverter.ToInt32(readBuffer, offset) - 4;
+									frame = BitConverter.ToInt32(readBuffer, offset + 4);
 									state = ReceiveState.Data;
 
 									if (expectLength < 0 || (server.IsMultiplayer && expectLength > MaxOrderLength))
@@ -131,9 +155,9 @@ namespace OpenRA.Server
 								{
 									// Ping packets are sent and processed internally within this thread to reduce
 									// server-introduced latencies from polling loops
-									if (expectLength == 10 && bytes[0] == (byte)OrderType.Ping)
+									if (expectLength == 10 && readBuffer[offset] == (byte)OrderType.Ping)
 									{
-										var timestamp = BitConverter.ToInt64(bytes, 1);
+										var timestamp = BitConverter.ToInt64(readBuffer, offset + 1);
 										if (outstandingPingTimestamps.Remove(timestamp))
 										{
 											var latency = Game.RunTime - timestamp;
@@ -143,12 +167,17 @@ namespace OpenRA.Server
 													pingHistory.Dequeue();
 
 												pingHistory.Enqueue((int)latency);
-												server.OnConnectionPing(this, pingHistory.ToArray(), bytes[9]);
+												server.OnConnectionPing(this, pingHistory.ToArray(), readBuffer[offset + 9]);
 											}
 										}
 									}
 									else
+									{
+										var bytes = new byte[expectLength];
+										if (expectLength > 0)
+											Buffer.BlockCopy(readBuffer, offset, bytes, 0, expectLength);
 										server.OnConnectionPacket(this, frame, bytes);
+									}
 
 									expectLength = 8;
 									state = ReceiveState.Header;
@@ -157,6 +186,9 @@ namespace OpenRA.Server
 								}
 							}
 						}
+
+						if (readStart == readEnd)
+							readStart = readEnd = 0;
 					}
 
 					// Client has been dropped by the server

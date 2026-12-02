@@ -212,9 +212,12 @@ namespace OpenRA.Mods.Common.Traits
 				if (Info.UnitLimits != null && Info.UnitLimits.TryGetValue(unit.Name, out var count) && unitCount >= count)
 					continue;
 
+				if (!HasAdequateAirUnitReloadBuildings(unit))
+					continue;
+
 				var error = allUnits.Length > 0 ? unitCount * 100 / allUnits.Length - share : -1;
 				if (error < 0)
-					return HasAdequateAirUnitReloadBuildings(unit) ? unit : null;
+					return unit;
 
 				if (error < desiredError)
 				{
@@ -223,7 +226,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			return desiredUnit != null ? (HasAdequateAirUnitReloadBuildings(desiredUnit) ? desiredUnit : null) : null;
+			return desiredUnit;
 		}
 
 		// For mods like RA/RA2 (number of RearmActors or their Reservable pads must accommodate produced aircraft)

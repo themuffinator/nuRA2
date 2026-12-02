@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.GameRules;
@@ -182,7 +183,7 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				Game.Sound.Play(SoundType.World, Info.TickSound, self.CenterPosition);
 				soundCooldown = RemainingTicks <= Info.FastTickThreshold
-					? Info.TickSoundInterval / 2
+					? Math.Max(1, Info.TickSoundInterval / 2)
 					: Info.TickSoundInterval;
 			}
 
@@ -199,16 +200,15 @@ namespace OpenRA.Mods.RA2.Traits
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
 			if (!HasBomb || bombAnim == null)
-				yield break;
+				return [];
 
 			var palette = wr.Palette(Info.BombPalette);
-			foreach (var r in bombAnim.Render(self.CenterPosition + Info.BombOffset, WVec.Zero, 2047, palette))
-				yield return r;
+			return bombAnim.Render(self.CenterPosition + Info.BombOffset, WVec.Zero, 2047, palette);
 		}
 
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)
 		{
-			yield break;
+			return [];
 		}
 
 		float ISelectionBar.GetValue()

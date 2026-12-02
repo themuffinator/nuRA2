@@ -371,9 +371,9 @@ namespace OpenRA.Mods.Common
 			{
 				case InaccuracyType.Maximum:
 					var weaponMaxRange = ApplyPercentageModifiers(args.Weapon.Range.Length, args.RangeModifiers);
-					return inaccuracy * (args.PassiveTarget - args.Source).Length / weaponMaxRange;
+					return weaponMaxRange > 0 ? (int)((long)inaccuracy * (args.PassiveTarget - args.Source).Length / weaponMaxRange) : 0;
 				case InaccuracyType.PerCellIncrement:
-					return inaccuracy * (args.PassiveTarget - args.Source).Length / 1024;
+					return (int)((long)inaccuracy * (args.PassiveTarget - args.Source).Length / 1024);
 				case InaccuracyType.Absolute:
 					return inaccuracy;
 				default:

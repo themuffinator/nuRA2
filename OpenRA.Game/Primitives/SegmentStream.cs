@@ -56,12 +56,19 @@ namespace OpenRA.Primitives
 		public override long Position
 		{
 			get => BaseStream.Position - BaseOffset;
-			set => BaseStream.Position = BaseOffset + value;
+			set
+			{
+				if (value < 0)
+					throw new ArgumentOutOfRangeException(nameof(value), "Position must be non-negative.");
+
+				BaseStream.Position = BaseOffset + value;
+			}
 		}
 
 		public override int ReadByte()
 		{
-			if (Position < Length)
+			var pos = Position;
+			if (pos >= 0 && pos < Length)
 				return BaseStream.ReadByte();
 			return -1;
 		}
@@ -73,7 +80,11 @@ namespace OpenRA.Primitives
 
 		public override int Read(Span<byte> buffer)
 		{
-			var remaining = Length - Position;
+			var pos = Position;
+			if (pos < 0)
+				throw new IOException("Stream position is before the beginning of the segment.");
+
+			var remaining = Length - pos;
 			if (remaining <= 0)
 				return 0;
 			return BaseStream.Read(buffer[..(int)Math.Min(remaining, buffer.Length)]);
@@ -81,9 +92,11 @@ namespace OpenRA.Primitives
 
 		public override void WriteByte(byte value)
 		{
-			if (Position < Length)
-				BaseStream.WriteByte(value);
-			throw new IOException("Attempted to write past the end of the stream.");
+			var pos = Position;
+			if (pos < 0 || pos >= Length)
+				throw new IOException("Attempted to write outside the bounds of the stream.");
+
+			BaseStream.WriteByte(value);
 		}
 
 		public override void Write(byte[] buffer, int offset, int count)
@@ -93,8 +106,10 @@ namespace OpenRA.Primitives
 
 		public override void Write(ReadOnlySpan<byte> buffer)
 		{
-			if (Position + buffer.Length >= Length)
-				throw new IOException("Attempted to write past the end of the stream.");
+			var pos = Position;
+			if (pos < 0 || pos + buffer.Length > Length)
+				throw new IOException("Attempted to write outside the bounds of the stream.");
+
 			BaseStream.Write(buffer);
 		}
 
@@ -158,6 +173,10 @@ namespace OpenRA.Primitives
 		/// <param name="count">The length of the segment.</param>
 		public static Stream CreateWithoutOwningStream(Stream stream, long offset, int count)
 		{
+			ArgumentNullException.ThrowIfNull(stream);
+			ArgumentOutOfRangeException.ThrowIfNegative(offset);
+			ArgumentOutOfRangeException.ThrowIfNegative(count);
+
 			var nestedOffset = offset + GetOverallNestedOffset(stream, out var parentStream);
 
 			// Special case FileStream - instead of creating an in-memory copy,

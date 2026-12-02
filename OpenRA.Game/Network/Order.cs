@@ -135,7 +135,7 @@ namespace OpenRA
 									if (world == null || !TryGetActorFromUInt(world, playerActorID, out var playerActor))
 										break;
 
-									if (playerActor.Owner.FrozenActorLayer == null)
+									if (playerActor?.Owner?.FrozenActorLayer == null)
 										break;
 
 									var frozen = playerActor.Owner.FrozenActorLayer.FromID(frozenActorID);
@@ -346,7 +346,7 @@ namespace OpenRA
 		{
 			var minLength = 1 + OrderString.Length + 1;
 			if (Type == OrderType.Handshake)
-				minLength += TargetString.Length + 1;
+				minLength += (TargetString?.Length ?? 0) + 1;
 			else if (Type == OrderType.Fields)
 				minLength += 4 + 2 + 13 + (TargetString != null ? TargetString.Length + 1 : 0) + 4 + 4 + 4;
 

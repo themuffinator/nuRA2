@@ -19,11 +19,11 @@ namespace OpenRA.Platforms.Default
 	{
 		uint texture;
 		TextureScaleFilter scaleFilter;
+		bool parametersInitialized;
 
 		public uint ID => texture;
+		public bool IsDisposed { get; private set; }
 		public Size Size { get; private set; }
-
-		bool disposed;
 
 		public TextureScaleFilter ScaleFilter
 		{
@@ -36,6 +36,7 @@ namespace OpenRA.Platforms.Default
 					return;
 
 				scaleFilter = value;
+				parametersInitialized = false;
 				PrepareTexture();
 			}
 		}
@@ -49,8 +50,11 @@ namespace OpenRA.Platforms.Default
 		void PrepareTexture()
 		{
 			OpenGL.CheckGLError();
-			OpenGL.glBindTexture(OpenGL.GL_TEXTURE_2D, texture);
+			OpenGL.BindTexture2D(OpenGL.ActiveTextureUnit, texture);
 			OpenGL.CheckGLError();
+
+			if (parametersInitialized)
+				return;
 
 			var filter = scaleFilter == TextureScaleFilter.Linear ? OpenGL.GL_LINEAR : OpenGL.GL_NEAREST;
 			OpenGL.glTexParameteri(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, filter);
@@ -67,6 +71,7 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLError();
 			OpenGL.glTexParameteri(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAX_LEVEL, 0);
 			OpenGL.CheckGLError();
+			parametersInitialized = true;
 		}
 
 		void SetData(IntPtr data, int width, int height)
@@ -83,6 +88,9 @@ namespace OpenRA.Platforms.Default
 			VerifyThreadAffinity();
 			if (!Exts.IsPowerOf2(width) || !Exts.IsPowerOf2(height))
 				throw new InvalidDataException($"Non-power-of-two array {width}x{height}");
+
+			if (colors == null || colors.Length < 4L * width * height)
+				throw new ArgumentException($"Texture buffer too small for {width}x{height}.", nameof(colors));
 
 			Size = new Size(width, height);
 			unsafe
@@ -113,6 +121,16 @@ namespace OpenRA.Platforms.Default
 		public void SetSubData(byte[] colors, int xoffset, int yoffset, int width, int height)
 		{
 			VerifyThreadAffinity();
+			if (width <= 0 || height <= 0)
+				return;
+
+			if (xoffset < 0 || yoffset < 0 || xoffset + width > Size.Width || yoffset + height > Size.Height)
+				throw new ArgumentOutOfRangeException(nameof(xoffset), $"Sub-rectangle ({xoffset},{yoffset},{width},{height}) exceeds texture bounds {Size}.");
+
+			var requiredBytes = 4L * ((long)(yoffset + height - 1) * Size.Width + xoffset + width);
+			if (colors == null || colors.Length < requiredBytes)
+				throw new ArgumentException("Texture sub-data buffer too small.", nameof(colors));
+
 			unsafe
 			{
 				fixed (byte* ptr = &colors[0])
@@ -125,6 +143,9 @@ namespace OpenRA.Platforms.Default
 			VerifyThreadAffinity();
 			if (!Exts.IsPowerOf2(width) || !Exts.IsPowerOf2(height))
 				throw new InvalidDataException($"Non-power-of-two array {width}x{height}");
+
+			if (data == null || data.Length < 4L * width * height)
+				throw new ArgumentException($"Float texture buffer too small for {width}x{height}.", nameof(data));
 
 			Size = new Size(width, height);
 			unsafe
@@ -145,6 +166,7 @@ namespace OpenRA.Platforms.Default
 			if (!Exts.IsPowerOf2(rect.Width) || !Exts.IsPowerOf2(rect.Height))
 				throw new InvalidDataException($"Non-power-of-two rectangle {rect.Width}x{rect.Height}");
 
+			Size = new Size(rect.Width, rect.Height);
 			PrepareTexture();
 
 			var glInternalFormat = OpenGL.Profile == GLProfile.Embedded ? OpenGL.GL_BGRA : OpenGL.GL_RGBA8;
@@ -155,6 +177,9 @@ namespace OpenRA.Platforms.Default
 		public byte[] GetData()
 		{
 			VerifyThreadAffinity();
+			if (Size.Width <= 0 || Size.Height <= 0)
+				return [];
+
 			var data = new byte[4 * Size.Width * Size.Height];
 
 			// GLES doesn't support glGetTexImage so data must be read back via a frame buffer
@@ -164,42 +189,47 @@ namespace OpenRA.Platforms.Default
 				OpenGL.glGetIntegerv(OpenGL.GL_FRAMEBUFFER_BINDING, out var lastFramebuffer);
 
 				OpenGL.glGenFramebuffers(1, out var framebuffer);
-				OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, framebuffer);
-				OpenGL.CheckGLError();
-
-				OpenGL.glFramebufferTexture2D(OpenGL.GL_FRAMEBUFFER, OpenGL.GL_COLOR_ATTACHMENT0, OpenGL.GL_TEXTURE_2D, texture, 0);
-				OpenGL.CheckGLError();
-
-				var canReadBGRA = OpenGL.Features.HasFlag(OpenGL.GLFeatures.ESReadFormatBGRA);
-
-				unsafe
+				try
 				{
-					fixed (byte* ptr = &data[0])
-					{
-						var intPtr = new IntPtr(ptr);
+					OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, framebuffer);
+					OpenGL.CheckGLError();
 
-						var format = canReadBGRA ? OpenGL.GL_BGRA : OpenGL.GL_RGBA;
-						OpenGL.glReadPixels(0, 0, Size.Width, Size.Height, format, OpenGL.GL_UNSIGNED_BYTE, intPtr);
-						OpenGL.CheckGLError();
+					OpenGL.glFramebufferTexture2D(OpenGL.GL_FRAMEBUFFER, OpenGL.GL_COLOR_ATTACHMENT0, OpenGL.GL_TEXTURE_2D, texture, 0);
+					OpenGL.CheckGLError();
+
+					var canReadBGRA = OpenGL.Features.HasFlag(OpenGL.GLFeatures.ESReadFormatBGRA);
+
+					unsafe
+					{
+						fixed (byte* ptr = &data[0])
+						{
+							var intPtr = new IntPtr(ptr);
+
+							var format = canReadBGRA ? OpenGL.GL_BGRA : OpenGL.GL_RGBA;
+							OpenGL.glReadPixels(0, 0, Size.Width, Size.Height, format, OpenGL.GL_UNSIGNED_BYTE, intPtr);
+							OpenGL.CheckGLError();
+						}
+					}
+
+					// Convert RGBA to BGRA
+					if (!canReadBGRA)
+					{
+						for (var i = 0; i < 4 * Size.Width * Size.Height; i += 4)
+						{
+							(data[i + 2], data[i]) = (data[i], data[i + 2]);
+						}
 					}
 				}
-
-				// Convert RGBA to BGRA
-				if (!canReadBGRA)
+				finally
 				{
-					for (var i = 0; i < 4 * Size.Width * Size.Height; i += 4)
-					{
-						(data[i + 2], data[i]) = (data[i], data[i + 2]);
-					}
+					OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, (uint)lastFramebuffer);
+					OpenGL.glDeleteFramebuffers(1, ref framebuffer);
+					OpenGL.CheckGLError();
 				}
-
-				OpenGL.glBindFramebuffer(OpenGL.GL_FRAMEBUFFER, (uint)lastFramebuffer);
-				OpenGL.glDeleteFramebuffers(1, ref framebuffer);
-				OpenGL.CheckGLError();
 			}
 			else
 			{
-				OpenGL.glBindTexture(OpenGL.GL_TEXTURE_2D, texture);
+				OpenGL.BindTexture2D(OpenGL.ActiveTextureUnit, texture);
 				unsafe
 				{
 					fixed (byte* ptr = &data[0])
@@ -228,9 +258,10 @@ namespace OpenRA.Platforms.Default
 
 		public void Dispose()
 		{
-			if (disposed)
+			if (IsDisposed)
 				return;
-			disposed = true;
+			IsDisposed = true;
+			OpenGL.InvalidateTextureBinding(texture);
 			OpenGL.glDeleteTextures(1, ref texture);
 		}
 	}

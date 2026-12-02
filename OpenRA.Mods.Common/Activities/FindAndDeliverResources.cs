@@ -97,6 +97,7 @@ namespace OpenRA.Mods.Common.Activities
 
 				QueueChild(new MoveToDock(self, dockLineColor: dockClient.DockLineColor));
 				hasDeliveredLoad = true;
+				return false;
 			}
 
 			// After a failed search, wait and sit still for a bit before searching again.

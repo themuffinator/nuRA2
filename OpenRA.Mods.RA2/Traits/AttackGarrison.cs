@@ -188,8 +188,13 @@ namespace OpenRA.Mods.RA2.Traits
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
 			if (muzzles.Count == 0)
-				yield break;
+				return [];
 
+			return RenderMuzzles(self, wr);
+		}
+
+		IEnumerable<IRenderable> RenderMuzzles(Actor self, WorldRenderer wr)
+		{
 			var palette = wr.Palette(Info.MuzzlePalette);
 			for (var i = 0; i < muzzles.Count; i++)
 				foreach (var r in muzzles[i].Render(self, palette))
@@ -198,7 +203,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)
 		{
-			yield break;
+			return [];
 		}
 	}
 }

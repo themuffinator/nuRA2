@@ -127,29 +127,46 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			// Evict any occupant whose ownership diverged (e.g. mind control revoked while inside)
-			if (occupantOwner != null && occupants.Any(u => u.IsDead || u.Disposed || u.Owner != occupantOwner))
+			if (occupantOwner != null)
 			{
-				var diverged = occupants.Where(u => u.IsDead || u.Disposed || u.Owner != occupantOwner).ToArray();
-				var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
-				var spawnPos = self.CenterPosition;
-				foreach (var unit in diverged)
+				var hasDiverged = false;
+				for (var i = 0; i < occupants.Count; i++)
 				{
-					occupants.Remove(unit);
-					foreach (var n in notifyGarrisonChanged)
-						n.OnOccupantExited(self, unit);
-					unit.TraitOrDefault<Garrisoner>()?.OnExitedGarrison(unit);
-					if (!unit.Disposed && !unit.IsDead)
-						QueueEvacuateUnit(unit, adjacentCells, spawnPos);
+					var u = occupants[i];
+					if (u.IsDead || u.Disposed || u.Owner != occupantOwner)
+					{
+						hasDiverged = true;
+						break;
+					}
 				}
 
-				if (occupants.Count == 0)
+				if (hasDiverged)
 				{
-					ResetEmptyState();
-					return;
+					var diverged = occupants.Where(u => u.IsDead || u.Disposed || u.Owner != occupantOwner).ToArray();
+					var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
+					var spawnPos = self.CenterPosition;
+					foreach (var unit in diverged)
+					{
+						occupants.Remove(unit);
+						foreach (var n in notifyGarrisonChanged)
+							n.OnOccupantExited(self, unit);
+						if (!unit.Disposed)
+						{
+							unit.TraitOrDefault<Garrisoner>()?.OnExitedGarrison(unit);
+							if (!unit.IsDead)
+								QueueEvacuateUnit(unit, adjacentCells, spawnPos);
+						}
+					}
+
+					if (occupants.Count == 0)
+					{
+						ResetEmptyState();
+						return;
+					}
 				}
 			}
 
-			if (radiationLayer == null || Info.RadiationClearThreshold <= 0)
+			if (radiationLayer == null || Info.RadiationClearThreshold <= 0 || !radiationLayer.HasActiveCells)
 				return;
 
 			// Clear occupants when deployed Desolator or Nuclear radiation blankets the building
@@ -170,7 +187,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool CanTargetForGarrison(Actor unit)
 		{
-			if (IsTraitDisabled || self.IsDead || self.Disposed || unit == null || unit.IsDead)
+			if (IsTraitDisabled || self.IsDead || self.Disposed || unit == null || unit.IsDead || unit.Disposed)
 				return false;
 
 			if (occupants.Count == 0)
@@ -187,7 +204,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!CanTargetForGarrison(unit))
 				return false;
 
-			if (occupants.Count >= Info.MaxOccupants)
+			if (occupants.Count >= Info.MaxOccupants || occupants.Contains(unit))
 				return false;
 
 			if (IsTooDamagedToOccupy())
@@ -253,10 +270,13 @@ namespace OpenRA.Mods.RA2.Traits
 				foreach (var n in notifyGarrisonChanged)
 					n.OnOccupantExited(self, unit);
 
+				if (unit.Disposed)
+					continue;
+
 				var garrisoner = unit.TraitOrDefault<Garrisoner>();
 				garrisoner?.OnExitedGarrison(unit);
 
-				if (unit.Disposed || unit.IsDead)
+				if (unit.IsDead)
 					continue;
 
 				QueueEvacuateUnit(unit, adjacentCells, spawnPos);
@@ -310,10 +330,13 @@ namespace OpenRA.Mods.RA2.Traits
 				foreach (var n in notifyGarrisonChanged)
 					n.OnOccupantExited(self, unit);
 
+				if (unit.Disposed)
+					continue;
+
 				var garrisoner = unit.TraitOrDefault<Garrisoner>();
 				garrisoner?.OnExitedGarrison(unit);
 
-				if (!unit.Disposed && !unit.IsDead)
+				if (!unit.IsDead)
 					unit.Kill(attacker ?? self, damageTypes);
 			}
 

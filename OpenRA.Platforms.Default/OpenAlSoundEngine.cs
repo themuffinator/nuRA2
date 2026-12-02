@@ -54,23 +54,29 @@ namespace OpenRA.Platforms.Default
 		// https://github.com/kcat/openal-soft/blob/b6aa73b26004afe63d83097f2f91ecda9bc25cb9/alc/alc.cpp#L3191-L3203
 		const int PoolSize = 256;
 
+		static readonly float[] ListenerOrientation = [0f, 0f, 1f, 0f, -1f, 0f];
+
 		readonly Dictionary<uint, PoolSlot> sourcePool = new(PoolSize);
 		float volume = 1f;
+		WPos lastListenerPosition = new(int.MinValue, int.MinValue, int.MinValue);
 		IntPtr device;
 		IntPtr context;
 
 		static string[] QueryDevices(string label, int type)
 		{
 			// Clear error bit
-			AL10.alGetError();
+			ALC10.alcGetError(IntPtr.Zero);
 
 			// Returns a null separated list of strings, terminated by two nulls.
 			var devicesPtr = ALC10.alcGetString(IntPtr.Zero, type);
-			if (devicesPtr == IntPtr.Zero || AL10.alGetError() != AL10.AL_NO_ERROR)
+			if (devicesPtr == IntPtr.Zero || ALC10.alcGetError(IntPtr.Zero) != ALC10.ALC_NO_ERROR)
 			{
 				Log.Write("sound", $"Failed to query OpenAL device list using {label}");
 				return [];
 			}
+
+			if (Marshal.ReadByte(devicesPtr, 0) == 0)
+				return [];
 
 			var devices = new List<string>();
 			var buffer = new List<byte>();
@@ -132,8 +138,15 @@ namespace OpenRA.Platforms.Default
 
 			context = ALC10.alcCreateContext(device, null);
 			if (context == IntPtr.Zero)
+			{
+				ALC10.alcCloseDevice(device);
+				device = IntPtr.Zero;
 				throw new InvalidOperationException("Can't create OpenAL context");
+			}
+
 			ALC10.alcMakeContextCurrent(context);
+			AL10.alListenerfv(AL10.AL_ORIENTATION, ListenerOrientation);
+			AL10.alListenerf(EFX.AL_METERS_PER_UNIT, .01f);
 
 			for (var i = 0; i < PoolSize; i++)
 			{
@@ -148,47 +161,57 @@ namespace OpenRA.Platforms.Default
 			}
 		}
 
+		static void ReclaimSlot(uint source, PoolSlot slot)
+		{
+			AL10.alSourceRewind(source);
+			AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+
+			// Make sure we can accurately determine the end of the original sound,
+			// even if the source is immediately reused.
+			slot.Sound?.UnbindSource();
+
+			slot.SoundSource = null;
+			slot.Sound = null;
+			slot.IsActive = false;
+		}
+
 		bool TryGetSourceFromPool(out uint source)
 		{
 			foreach (var kv in sourcePool)
 			{
 				if (!kv.Value.IsActive)
 				{
-					sourcePool[kv.Key].IsActive = true;
+					kv.Value.IsActive = true;
 					source = kv.Key;
 					return true;
 				}
 			}
 
-			var freeSources = new List<uint>();
+			var found = false;
+			var firstFree = 0u;
 			foreach (var kv in sourcePool)
 			{
 				var sound = kv.Value.Sound;
 				if (sound != null && sound.Complete)
 				{
 					var freeSource = kv.Key;
-					freeSources.Add(freeSource);
-					AL10.alSourceRewind(freeSource);
-					AL10.alSourcei(freeSource, AL10.AL_BUFFER, 0);
+					if (!found)
+					{
+						firstFree = freeSource;
+						found = true;
+					}
 
-					// Make sure we can accurately determine the end of the original sound,
-					// even if the source is immediately reused.
-					sound.UnbindSource();
-
-					var slot = kv.Value;
-					slot.SoundSource = null;
-					slot.Sound = null;
-					slot.IsActive = false;
+					ReclaimSlot(freeSource, kv.Value);
 				}
 			}
 
-			if (freeSources.Count == 0)
+			if (!found)
 			{
 				source = 0;
 				return false;
 			}
 
-			source = freeSources[0];
+			source = firstFree;
 			sourcePool[source].IsActive = true;
 			return true;
 		}
@@ -215,10 +238,20 @@ namespace OpenRA.Platforms.Default
 			if (attenuateVolume)
 			{
 				int instances = 0, activeCount = 0;
-				foreach (var s in sourcePool.Values)
+				foreach (var kv in sourcePool)
 				{
+					var s = kv.Value;
 					if (!s.IsActive)
 						continue;
+
+					// Proactively reclaim finished pool slots so dead sounds never inflate activeCount
+					// and permanently attenuate match SFX volume.
+					if (s.Sound != null && s.Sound.Complete)
+					{
+						ReclaimSlot(kv.Key, s);
+						continue;
+					}
+
 					if (s.IsRelative != relative)
 						continue;
 
@@ -287,14 +320,29 @@ namespace OpenRA.Platforms.Default
 			if (sound == null || sound.Complete)
 				return;
 
+			if (sound is OpenAlAsyncLoadSound asyncSound)
+			{
+				asyncSound.SetPaused(paused);
+				return;
+			}
+
 			var source = ((OpenAlSound)sound).Source;
 			PauseSound(source, paused);
 		}
 
 		public void SetAllSoundsPaused(bool paused)
 		{
-			foreach (var source in sourcePool.Keys)
-				PauseSound(source, paused);
+			foreach (var kv in sourcePool)
+			{
+				var slot = kv.Value;
+				if (!slot.IsActive || slot.Sound == null || slot.Sound.Complete)
+					continue;
+
+				if (slot.Sound is OpenAlAsyncLoadSound asyncSound)
+					asyncSound.SetPaused(paused);
+				else
+					PauseSound(kv.Key, paused);
+			}
 		}
 
 		static void PauseSound(uint source, bool paused)
@@ -304,15 +352,8 @@ namespace OpenRA.Platforms.Default
 			{
 				if (state == AL10.AL_PLAYING)
 					AL10.alSourcePause(source);
-				else if (state == AL10.AL_INITIAL)
-				{
-					// If a sound hasn't started yet,
-					// we indicate it should not play be transitioning it to the stopped state.
-					AL10.alSourcePlay(source);
-					AL10.alSourceStop(source);
-				}
 			}
-			else if (!paused && state != AL10.AL_PLAYING)
+			else if (state == AL10.AL_PAUSED)
 				AL10.alSourcePlay(source);
 		}
 
@@ -349,12 +390,13 @@ namespace OpenRA.Platforms.Default
 
 		public void SetListenerPosition(WPos position)
 		{
+			if (position == lastListenerPosition)
+				return;
+
+			lastListenerPosition = position;
+
 			// Move the listener out of the plane so that sounds near the middle of the screen aren't too positional
 			AL10.alListener3f(AL10.AL_POSITION, position.X, position.Y, position.Z + 2133);
-
-			var orientation = new[] { 0f, 0f, 1f, 0f, -1f, 0f };
-			AL10.alListenerfv(AL10.AL_ORIENTATION, orientation);
-			AL10.alListenerf(EFX.AL_METERS_PER_UNIT, .01f);
 		}
 
 		public void SetSoundLooping(bool looping, ISound sound)
@@ -380,8 +422,10 @@ namespace OpenRA.Platforms.Default
 
 		void Dispose(bool disposing)
 		{
-			if (disposing)
-				StopAllSounds();
+			if (!disposing)
+				return;
+
+			StopAllSounds();
 
 			if (sourcePool.Count > 0)
 				AL10.alDeleteSources(sourcePool.Count, sourcePool.Keys.ToArray());
@@ -418,11 +462,13 @@ namespace OpenRA.Platforms.Default
 			AL10.alBufferData(buffer, OpenAlSoundEngine.MakeALFormat(channels, sampleBits), data, byteCount, sampleRate);
 		}
 
-		void Dispose(bool _)
+		void Dispose(bool disposing)
 		{
 			if (!disposed)
 			{
-				AL10.alDeleteBuffers(1, ref buffer);
+				if (disposing && buffer != 0)
+					AL10.alDeleteBuffers(1, ref buffer);
+				buffer = 0;
 				disposed = true;
 			}
 		}
@@ -558,106 +604,129 @@ namespace OpenRA.Platforms.Default
 
 	sealed class OpenAlAsyncLoadSound : OpenAlSound
 	{
-		static readonly byte[] SilentData = new byte[2];
+		// 4 bytes is frame-aligned for all supported formats (mono/stereo, 8/16-bit).
+		static readonly byte[] SilentData = new byte[4];
 		readonly Lock syncObject = new();
 		readonly CancellationTokenSource cts = new();
 		readonly Task playTask;
+		bool isLoaded;
+		bool isPaused;
 
 		public OpenAlAsyncLoadSound(uint source, bool looping, bool relative, WPos pos, float volume, int channels, int sampleBits, int sampleRate, Stream stream)
 			: base(source, looping, relative, pos, volume, sampleRate)
 		{
 			// Load a silent buffer into the source. Without this,
 			// attempting to change the state (i.e. play/pause) the source fails on some systems.
-			var silentSource = new OpenAlSoundSource(SilentData, SilentData.Length, channels, sampleBits, sampleRate);
+			var frameBytes = Math.Clamp(channels * Math.Max(1, sampleBits / 8), 1, SilentData.Length);
+			var silentSource = new OpenAlSoundSource(SilentData, frameBytes, channels, sampleBits, sampleRate);
 			AL10.alSourcei(source, AL10.AL_BUFFER, (int)silentSource.Buffer);
 
 			playTask = Task.Run(async () =>
 			{
-				MemoryStream memoryStream;
-				using (stream)
+				var silentDisposed = false;
+				try
 				{
-					try
+					MemoryStream memoryStream;
+					using (stream)
 					{
-						memoryStream = new MemoryStream((int)stream.Length);
-					}
-					catch (NotSupportedException)
-					{
-						// Fallback for stream types that don't support Length.
-						memoryStream = new MemoryStream();
-					}
+						try
+						{
+							var cap = stream.Length;
+							memoryStream = cap >= 0 && cap <= int.MaxValue ? new MemoryStream((int)cap) : new MemoryStream();
+						}
+						catch (NotSupportedException)
+						{
+							// Fallback for stream types that don't support Length.
+							memoryStream = new MemoryStream();
+						}
 
-					try
-					{
 						await stream.CopyToAsync(memoryStream, 81920, cts.Token);
 					}
-					catch (TaskCanceledException)
-					{
-						// Sound was stopped early, cleanup the unused buffer and exit.
-						AL10.alSourceStop(source);
-						AL10.alSourcei(source, AL10.AL_BUFFER, 0);
-						silentSource.Dispose();
-						return;
-					}
-				}
 
-				var data = memoryStream.GetBuffer();
-				var dataLength = (int)memoryStream.Length;
-				var bytesPerSample = sampleBits / 8f;
-				var lengthInSecs = dataLength / (channels * bytesPerSample * sampleRate);
-				using (var soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate))
-				{
-					// Need to stop the source, before attaching the real input and deleting the silent one.
-					AL10.alSourceStop(source);
-					AL10.alSourcei(source, AL10.AL_BUFFER, (int)soundSource.Buffer);
-					silentSource.Dispose();
-
-					lock (syncObject)
+					var data = memoryStream.GetBuffer();
+					var dataLength = (int)memoryStream.Length;
+					var bytesPerSecond = channels * (sampleBits / 8f) * sampleRate;
+					var lengthInSecs = bytesPerSecond > 0f ? dataLength / bytesPerSecond : 0f;
+					using (var soundSource = new OpenAlSoundSource(data, dataLength, channels, sampleBits, sampleRate))
 					{
-						if (!cts.IsCancellationRequested)
+						lock (syncObject)
 						{
-							// TODO: A race condition can happen between the state check and playing/rewinding if a
-							// user pauses/resumes at the right moment. The window of opportunity is small and the
-							// consequences are minor, so for now we'll ignore it.
-							AL10.alGetSourcei(Source, AL10.AL_SOURCE_STATE, out var state);
-							if (state != AL10.AL_STOPPED)
+							if (cts.IsCancellationRequested)
+								return;
+
+							// Need to stop the source before attaching the real input and deleting the silent one.
+							AL10.alSourceStop(source);
+							AL10.alSourcei(source, AL10.AL_BUFFER, (int)soundSource.Buffer);
+							silentSource.Dispose();
+							silentDisposed = true;
+							isLoaded = true;
+
+							if (!isPaused)
 								AL10.alSourcePlay(source);
 							else
-							{
-								// A stopped sound indicates it was paused before we finishing loaded.
-								// We don't want to start playing it right away.
-								// We rewind the source so when it is started, it plays from the beginning.
 								AL10.alSourceRewind(source);
+						}
+
+						while (!cts.IsCancellationRequested)
+						{
+							// Need to check seek before state. Otherwise, the music can stop after our state check at
+							// which point the seek will be zero, meaning we'll wait the full track length before seeing it
+							// has stopped.
+							var currentSeek = SeekPosition;
+
+							AL10.alGetSourcei(Source, AL10.AL_SOURCE_STATE, out var state);
+							if (state == AL10.AL_STOPPED)
+								break;
+
+							try
+							{
+								// Wait until the track is due to complete, and at most 60 times a second to prevent a
+								// busy-wait.
+								var delaySecs = Math.Max(lengthInSecs - currentSeek, 1 / 60f);
+								await Task.Delay(TimeSpan.FromSeconds(delaySecs), cts.Token);
+							}
+							catch (OperationCanceledException)
+							{
+								// Sound was stopped early, allow normal cleanup to occur.
 							}
 						}
 					}
-
-					while (!cts.IsCancellationRequested)
-					{
-						// Need to check seek before state. Otherwise, the music can stop after our state check at
-						// which point the seek will be zero, meaning we'll wait the full track length before seeing it
-						// has stopped.
-						var currentSeek = SeekPosition;
-
-						AL10.alGetSourcei(Source, AL10.AL_SOURCE_STATE, out var state);
-						if (state == AL10.AL_STOPPED)
-							break;
-
-						try
-						{
-							// Wait until the track is due to complete, and at most 60 times a second to prevent a
-							// busy-wait.
-							var delaySecs = Math.Max(lengthInSecs - currentSeek, 1 / 60f);
-							await Task.Delay(TimeSpan.FromSeconds(delaySecs), cts.Token);
-						}
-						catch (TaskCanceledException)
-						{
-							// Sound was stopped early, allow normal cleanup to occur.
-						}
-					}
-
-					AL10.alSourcei(Source, AL10.AL_BUFFER, 0);
+				}
+				catch (OperationCanceledException)
+				{
+					// Sound was stopped early, normal cleanup happens in finally.
+				}
+				catch (Exception ex)
+				{
+					Log.Write("sound", $"Failed to stream audio: {ex.Message}");
+				}
+				finally
+				{
+					AL10.alSourceStop(source);
+					AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+					if (!silentDisposed)
+						silentSource.Dispose();
 				}
 			});
+		}
+
+		public void SetPaused(bool paused)
+		{
+			lock (syncObject)
+			{
+				isPaused = paused;
+				if (!isLoaded || cts.IsCancellationRequested)
+					return;
+
+				AL10.alGetSourcei(Source, AL10.AL_SOURCE_STATE, out var state);
+				if (paused)
+				{
+					if (state == AL10.AL_PLAYING)
+						AL10.alSourcePause(Source);
+				}
+				else if (state == AL10.AL_PAUSED || state == AL10.AL_INITIAL)
+					AL10.alSourcePlay(Source);
+			}
 		}
 
 		public override void Stop()
@@ -674,6 +743,10 @@ namespace OpenRA.Platforms.Default
 			}
 			catch (AggregateException)
 			{
+			}
+			finally
+			{
+				cts.Dispose();
 			}
 		}
 

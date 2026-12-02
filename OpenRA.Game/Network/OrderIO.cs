@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 
@@ -18,6 +19,15 @@ namespace OpenRA.Network
 	public class OrderPacket
 	{
 		readonly MemoryStream data;
+
+		public static OrderPacket Create(IEnumerable<Order> orders)
+		{
+			if (orders is ICollection<Order> collection && collection.Count == 0)
+				return OrderIO.NoOrders;
+
+			return new OrderPacket(orders);
+		}
+
 		public OrderPacket(IEnumerable<Order> orders)
 		{
 			// Orders may refer to actors that no longer exist by the time
@@ -54,13 +64,13 @@ namespace OpenRA.Network
 
 		public byte[] Serialize(int frame)
 		{
-			var ms = new MemoryStream((int)data.Length + 4);
-			ms.Write(frame);
+			var payloadLength = (int)data.Length;
+			var bytes = new byte[payloadLength + 4];
+			BinaryPrimitives.WriteInt32LittleEndian(bytes, frame);
+			if (payloadLength > 0)
+				Buffer.BlockCopy(data.GetBuffer(), 0, bytes, 4, payloadLength);
 
-			data.Position = 0;
-			data.CopyTo(ms);
-
-			return ms.GetBuffer();
+			return bytes;
 		}
 
 		public static OrderPacket Combine(IEnumerable<OrderPacket> packets)
@@ -78,26 +88,26 @@ namespace OpenRA.Network
 
 	public static class OrderIO
 	{
-		static readonly OrderPacket NoOrders = new([]);
+		internal static readonly OrderPacket NoOrders = new([]);
 
 		public static byte[] SerializeSync((int Frame, int SyncHash, ulong DefeatState) data)
 		{
-			var ms = new MemoryStream(4 + Order.SyncHashOrderLength);
-			ms.Write(data.Frame);
-			ms.WriteByte((byte)OrderType.SyncHash);
-			ms.Write(data.SyncHash);
-			ms.Write(data.DefeatState);
-			return ms.GetBuffer();
+			var bytes = new byte[4 + Order.SyncHashOrderLength];
+			BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), data.Frame);
+			bytes[4] = (byte)OrderType.SyncHash;
+			BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(5, 4), data.SyncHash);
+			BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(9, 8), data.DefeatState);
+			return bytes;
 		}
 
 		public static byte[] SerializePingResponse(long timestamp, byte queueLength)
 		{
-			var ms = new MemoryStream(14);
-			ms.Write(0);
-			ms.WriteByte((byte)OrderType.Ping);
-			ms.Write(timestamp);
-			ms.WriteByte(queueLength);
-			return ms.GetBuffer();
+			var bytes = new byte[14];
+			BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), 0);
+			bytes[4] = (byte)OrderType.Ping;
+			BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(5, 8), timestamp);
+			bytes[13] = queueLength;
+			return bytes;
 		}
 
 		public static bool TryParseDisconnect((int FromClient, byte[] Data) packet, out (int Frame, int ClientId) disconnect)

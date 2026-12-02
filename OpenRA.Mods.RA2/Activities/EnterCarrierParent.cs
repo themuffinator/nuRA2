@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Activities;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
@@ -38,9 +37,9 @@ namespace OpenRA.Mods.RA2.Activities
 		public override bool Tick(Actor self)
 		{
 			if (pickupPending)
-				return !self.IsInWorld || self.IsDead || parent.IsDead || !parent.IsInWorld;
+				return !self.IsInWorld || self.IsDead || self.Disposed || parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner;
 
-			if (IsCanceling || self.IsDead || parent.IsDead || !parent.IsInWorld)
+			if (IsCanceling || self.IsDead || self.Disposed || parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner)
 				return true;
 
 			var targetPos = parent.CenterPosition;
@@ -73,15 +72,14 @@ namespace OpenRA.Mods.RA2.Activities
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || parent.IsDead)
+				if (self.IsDead || self.Disposed || !self.IsInWorld || parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner)
 					return;
 
 				spawnerParent.PickupChild(parent, self);
 				w.Remove(self);
 
 				// Delayed launching is handled at spawner.
-				var ammoPools = self.TraitsImplementing<AmmoPool>().ToArray();
-				foreach (var pool in ammoPools)
+				foreach (var pool in self.TraitsImplementing<AmmoPool>())
 					pool.GiveAmmo(self, pool.Info.Ammo);
 			});
 		}

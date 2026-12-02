@@ -50,7 +50,7 @@ namespace OpenRA.Mods.RA2.Activities
 		{
 			self.World.AddFrameEndTask(w =>
 			{
-				if (self.IsDead || self.Disposed || targetActor.IsDead || targetActor.Disposed)
+				if (self.IsDead || self.Disposed || !self.IsInWorld || targetActor.IsDead || targetActor.Disposed || !targetActor.IsInWorld)
 					return;
 
 				var garrisonable = targetActor.TraitOrDefault<Garrisonable>();

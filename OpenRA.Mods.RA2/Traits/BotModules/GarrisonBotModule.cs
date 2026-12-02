@@ -51,6 +51,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly World world;
 		readonly Player player;
 		readonly Dictionary<Actor, (Actor Building, int AssignedTick)> assignedUnits = [];
+		readonly List<Actor> staleUnits = [];
 
 		CPos baseCenter;
 		int scanTicks;
@@ -89,32 +90,39 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		void AssignGarrisons(IBot bot)
 		{
 			// Clean dead, already-garrisoned, interrupted, or stale assignments
-			foreach (var unit in assignedUnits.Keys.ToList())
+			staleUnits.Clear();
+			foreach (var kv in assignedUnits)
 			{
-				var (building, assignedTick) = assignedUnits[unit];
+				var unit = kv.Key;
+				var (building, assignedTick) = kv.Value;
 				var garrison = building != null && !building.IsDead && !building.Disposed ? building.TraitOrDefault<Garrisonable>() : null;
 				var orderDropped = world.WorldTick - assignedTick > 10 && unit.CurrentActivity is not EnterGarrison;
 				if (unit.IsDead || !unit.IsInWorld || unit.Owner != player
 					|| building == null || building.IsDead || !building.IsInWorld
 					|| garrison == null || !garrison.CanEnter(unit) || orderDropped)
-					assignedUnits.Remove(unit);
+					staleUnits.Add(unit);
 			}
+
+			for (var i = 0; i < staleUnits.Count; i++)
+				assignedUnits.Remove(staleUnits[i]);
+			staleUnits.Clear();
 
 			var center = ResolveBaseCenter();
 			if (center == CPos.Zero)
 				return;
 
 			var centerPos = world.Map.CenterOfCell(center);
-			var searchRange = WDist.FromCells(Info.MaxSearchRadius);
+			var searchRangeSq = WDist.FromCells(Info.MaxSearchRadius).LengthSquared;
 
-			var nearbyGarrisons = world.FindActorsInCircle(centerPos, searchRange)
-				.Select(a => (Actor: a, Garrison: a.TraitOrDefault<Garrisonable>()))
-				.Where(x => x.Garrison != null
-					&& !x.Garrison.IsTraitDisabled
-					&& !x.Actor.IsDead
-					&& x.Actor.IsInWorld
-					&& !x.Garrison.IsTooDamagedToOccupy())
-				.ToList();
+			var nearbyGarrisons = new List<(Actor Actor, Garrisonable Garrison)>();
+			foreach (var tp in world.ActorsWithTrait<Garrisonable>())
+			{
+				if (tp.Trait.IsTraitDisabled || tp.Actor.IsDead || !tp.Actor.IsInWorld || tp.Trait.IsTooDamagedToOccupy())
+					continue;
+
+				if ((tp.Actor.CenterPosition - centerPos).HorizontalLengthSquared <= searchRangeSq)
+					nearbyGarrisons.Add((tp.Actor, tp.Trait));
+			}
 
 			if (nearbyGarrisons.Count == 0)
 				return;

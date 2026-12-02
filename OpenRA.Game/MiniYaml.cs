@@ -320,7 +320,7 @@ namespace OpenRA
 
 				if (!key.IsEmpty || !discardCommentsAndWhitespace)
 				{
-					if (parsedLines.Count > 0 && parsedLines[^1].Level < level - 1)
+					if ((parsedLines.Count == 0 && level > 0) || (parsedLines.Count > 0 && parsedLines[^1].Level < level - 1))
 						throw new YamlException($"Bad indent in miniyaml at {location}");
 
 					while (parsedLines.Count > 0 && parsedLines[^1].Level > level)
@@ -469,7 +469,7 @@ namespace OpenRA
 			{
 				if (n.Key == "Inherits" || n.Key.StartsWith("Inherits@", StringComparison.Ordinal))
 				{
-					if (!tree.TryGetValue(n.Value.Value, out var parent))
+					if (string.IsNullOrEmpty(n.Value.Value) || !tree.TryGetValue(n.Value.Value, out var parent))
 						throw new YamlException(
 							$"{n.Location}: Parent type `{n.Value.Value}` not found");
 
@@ -577,11 +577,14 @@ namespace OpenRA
 						n => n.Key, n => n, "MiniYaml.Merge", ConflictScratch, k => k, n => $"{n.Key} (at {n.Location})");
 					resolvedOverrideNodes?.IntoDictionaryWithConflictLog(
 						n => n.Key, n => n, "MiniYaml.Merge", ConflictScratch, k => k, n => $"{n.Key} (at {n.Location})");
-					ConflictScratch.Clear();
 				}
 				catch (ArgumentException ex)
 				{
 					throw new YamlException(ex.Message);
+				}
+				finally
+				{
+					ConflictScratch.Clear();
 				}
 			}
 
@@ -690,9 +693,15 @@ namespace OpenRA
 			}
 
 			var stringPool = new HashSet<string>(); // Reuse common strings in YAML
-			var yaml = files.Select(s => FromStream(fileSystem.Open(s), s, stringPool: stringPool));
+			var yaml = new List<IEnumerable<MiniYamlNode>>();
+			foreach (var file in files)
+			{
+				using var stream = fileSystem.Open(file);
+				yaml.Add(FromStream(stream, file, stringPool: stringPool).ToList());
+			}
+
 			if (mapRules != null && mapRules.Nodes.Length > 0)
-				yaml = yaml.Append(mapRules.Nodes);
+				yaml.Add(mapRules.Nodes);
 
 			return Merge(yaml);
 		}

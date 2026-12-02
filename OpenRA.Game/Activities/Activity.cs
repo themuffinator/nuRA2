@@ -289,7 +289,7 @@ namespace OpenRA.Activities
 
 			var na = NextActivity;
 			if (na != null)
-				foreach (var a in na.ActivitiesImplementing<T>())
+				foreach (var a in na.ActivitiesImplementing<T>(includeChildren))
 					yield return a;
 		}
 	}

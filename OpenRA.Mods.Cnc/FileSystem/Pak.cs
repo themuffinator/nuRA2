@@ -47,11 +47,15 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					{
 						var file = stream.ReadASCIIZ();
 						var next = stream.ReadUInt32();
-						var length = (next == 0 ? (uint)stream.Length : next) - offset;
+						var end = next == 0 ? (uint)stream.Length : next;
+						if (offset > stream.Length || end > stream.Length || end < offset)
+							throw new InvalidDataException($"Invalid PAK entry range ({offset}..{end}) in `{filename}`.");
 
-						// Ignore duplicate files
-						if (index.TryAdd(file, new Entry { Offset = offset, Length = length, Filename = file }))
-							offset = next;
+						var length = end - offset;
+
+						// Ignore duplicate files, but always advance to prevent an infinite loop
+						index.TryAdd(file, new Entry { Offset = offset, Length = length, Filename = file });
+						offset = next;
 					}
 
 					index.TrimExcess();

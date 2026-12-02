@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -47,9 +48,7 @@ namespace OpenRA.Mods.RA2.Traits
 				if (!mirage.IsMirage || self.Owner.IsAlliedWith(self.World.RenderPlayer))
 					return self.Owner;
 
-				return self.World.Players.FirstOrDefault(p => p.InternalName == mirage.Info.EffectiveOwner)
-					?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
-					?? self.Owner;
+				return mirage.EffectiveOwner ?? self.Owner;
 			}
 		}
 	}
@@ -112,22 +111,32 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public ActorInfo ActorType { get; }
 
-		public Player Owner => IsMirage
-			? self.World.Players.FirstOrDefault(p => p.InternalName == Info.EffectiveOwner)
-				?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
-			: null;
+		internal Player EffectiveOwner { get; }
+
+		public Player Owner => IsMirage ? EffectiveOwner : null;
 
 		public Mirage(ActorInitializer init, MirageInfo info)
 			: base(info)
 		{
 			self = init.Self;
 			remainingTime = info.InitialDelay;
+			EffectiveOwner = self.World.Players.FirstOrDefault(p => p.InternalName == info.EffectiveOwner)
+				?? self.World.Players.FirstOrDefault(p => p.NonCombatant);
 
 			var targets = self.World.ActorsWithTrait<MirageTarget>().Distinct();
 			var targetTypes = targets.Select(a => a.Actor.Info).ToArray();
 
 			if (targetTypes.Length == 0 && info.DefaultTargetTypes != null)
-				targetTypes = self.World.Map.Rules.Actors.Where(a => info.DefaultTargetTypes.Contains(a.Key)).Select(a => a.Value).ToArray();
+			{
+				var defaults = new List<ActorInfo>(info.DefaultTargetTypes.Length);
+				foreach (var typeName in info.DefaultTargetTypes)
+				{
+					if (self.World.Map.Rules.Actors.TryGetValue(typeName, out var actorInfo))
+						defaults.Add(actorInfo);
+				}
+
+				targetTypes = defaults.ToArray();
+			}
 
 			ActorType = targetTypes.RandomOrDefault(self.World.SharedRandom);
 		}

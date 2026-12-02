@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -38,32 +37,76 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var dat = world.Map.DistanceAboveTerrain(pos);
 
-			return world.ActorMap.GetActorsAt(world.Map.CellContaining(pos))
-				.Any(a => a.TraitsImplementing<IBlocksProjectiles>()
-					.Where(t => t.BlockingHeight > dat)
-					.Any(Exts.IsTraitEnabled));
+			foreach (var a in world.ActorMap.GetActorsAt(world.Map.CellContaining(pos)))
+			{
+				if (!a.Info.HasTraitInfo<IBlocksProjectilesInfo>())
+					continue;
+
+				foreach (var t in a.TraitsImplementing<IBlocksProjectiles>())
+				{
+					if (t.BlockingHeight > dat && t.IsTraitEnabled())
+						return true;
+				}
+			}
+
+			return false;
 		}
 
 		public static bool AnyBlockingActorsBetween(World world, Player owner, WPos start, WPos end, WDist width, out WPos hit)
 		{
-			var actors = world.FindBlockingActorsOnLine(start, end, width);
+			var xDiff = end.X - start.X;
+			var yDiff = end.Y - start.Y;
+			var dir = new WVec(xDiff < 0 ? -1 : 1, yDiff < 0 ? -1 : 1, 0);
+			var overselect = dir * (1024 + width.Length + world.ActorMap.LargestBlockingActorRadius.Length);
+			var halfLineWidth = width.Length / 2;
 			var length = (end - start).Length;
 
-			foreach (var a in actors)
+			foreach (var a in world.ActorMap.ActorsInBox(end + overselect, start - overselect))
 			{
-				var blockers = a.TraitsImplementing<IBlocksProjectiles>()
-					.Where(Exts.IsTraitEnabled).Where(t => t.ValidRelationships.HasRelationship(a.Owner.RelationshipWith(owner)))
-					.ToList();
-
-				if (blockers.Count == 0)
+				if (!a.Info.HasTraitInfo<IBlocksProjectilesInfo>())
 					continue;
 
-				var hitPos = start.MinimumPointLineProjection(end, a.CenterPosition);
-				var dat = world.Map.DistanceAboveTerrain(hitPos);
-				if ((hitPos - start).Length < length && blockers.Any(t => t.BlockingHeight > dat))
+				var projection = start.MinimumPointLineProjection(end, a.CenterPosition);
+				var intersected = false;
+				var hasHitShape = false;
+				foreach (var targetPos in a.EnabledTargetablePositions)
 				{
-					hit = hitPos;
-					return true;
+					if (targetPos is HitShape hitshape)
+					{
+						hasHitShape = true;
+						if (hitshape.DistanceFromEdge(a, new WPos(projection.X, projection.Y, a.CenterPosition.Z)).Length <= halfLineWidth)
+						{
+							intersected = true;
+							break;
+						}
+					}
+				}
+
+				if (!hasHitShape && (a.CenterPosition - projection).HorizontalLength <= halfLineWidth)
+					intersected = true;
+
+				if (!intersected || (projection - start).Length >= length)
+					continue;
+
+				var relationship = a.Owner.RelationshipWith(owner);
+				var datComputed = false;
+				var dat = WDist.Zero;
+				foreach (var t in a.TraitsImplementing<IBlocksProjectiles>())
+				{
+					if (!t.IsTraitEnabled() || !t.ValidRelationships.HasRelationship(relationship))
+						continue;
+
+					if (!datComputed)
+					{
+						dat = world.Map.DistanceAboveTerrain(projection);
+						datComputed = true;
+					}
+
+					if (t.BlockingHeight > dat)
+					{
+						hit = projection;
+						return true;
+					}
 				}
 			}
 

@@ -11,44 +11,51 @@
 
 using System;
 using System.IO;
+using System.Numerics;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
 	public class HvaReader
 	{
+		static readonly byte[] MatrixTransposeIds = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14];
+
 		public readonly uint FrameCount;
 		public readonly uint LimbCount;
 		public readonly float[] Transforms;
 
 		public HvaReader(Stream s, string fileName)
 		{
-			// Index swaps for transposing a matrix
-			var ids = new byte[] { 0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14 };
+			if (s.Length < 24)
+				throw new InvalidDataException($"Invalid HVA file `{fileName}`: stream is too short.");
 
 			s.Seek(16, SeekOrigin.Begin);
 			FrameCount = s.ReadUInt32();
 			LimbCount = s.ReadUInt32();
 
-			// Skip limb names
-			s.Seek(16 * LimbCount, SeekOrigin.Current);
-			Transforms = new float[16 * FrameCount * LimbCount];
+			var matrixCount = (long)FrameCount * LimbCount;
+			var requiredLength = 24L + 16L * LimbCount + 48L * matrixCount;
+			if (matrixCount < 0 || requiredLength > s.Length || matrixCount > int.MaxValue / 16)
+				throw new InvalidDataException($"Invalid HVA file `{fileName}`: header requires {requiredLength} bytes, stream length is {s.Length}.");
 
-			var testMatrix = new float[16];
+			// Skip limb names
+			s.Seek(16L * LimbCount, SeekOrigin.Current);
+			Transforms = new float[16 * matrixCount];
+
 			for (var j = 0; j < FrameCount; j++)
 				for (var i = 0; i < LimbCount; i++)
 				{
 					// Convert to column-major matrices and add the final matrix row
-					var c = 16 * (LimbCount * j + i);
+					var c = (int)(16 * (LimbCount * j + i));
 					Transforms[c + 3] = 0;
 					Transforms[c + 7] = 0;
 					Transforms[c + 11] = 0;
 					Transforms[c + 15] = 1;
 
 					for (var k = 0; k < 12; k++)
-						Transforms[c + ids[k]] = s.ReadSingle();
+						Transforms[c + MatrixTransposeIds[k]] = s.ReadSingle();
 
-					Array.Copy(Transforms, 16 * (LimbCount * j + i), testMatrix, 0, 16);
-					if (Util.MatrixInverse(testMatrix) == null)
+					var matrix = Util.FromFloatArray(Transforms.AsSpan(c, 16));
+					if (!Matrix4x4.Invert(matrix, out var inv) || !float.IsFinite(inv.M11))
 						throw new InvalidDataException(
 							$"The transformation matrix for HVA file `{fileName}` section {i} frame {j} is invalid because it is not invertible!");
 				}

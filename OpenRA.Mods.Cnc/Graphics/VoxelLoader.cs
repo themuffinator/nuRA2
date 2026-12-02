@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using OpenRA.FileSystem;
 using OpenRA.Graphics;
@@ -31,6 +30,8 @@ namespace OpenRA.Mods.Cnc.Graphics
 		IVertexBuffer<ModelVertex> vertexBuffer;
 		int totalVertexCount;
 		int cachedVertexCount;
+		byte[] scratchColors = [];
+		byte[] scratchNormals = [];
 
 		readonly List<SheetBuilder> sheetBuilders = [];
 		SheetBuilder sheetBuilder;
@@ -63,28 +64,22 @@ namespace OpenRA.Mods.Cnc.Graphics
 			sheetBuilder = CreateSheetBuilder();
 		}
 
-		ModelVertex[] GenerateSlicePlane(int su, int sv, Func<int, int, VxlElement?> first, Func<int, int, VxlElement?> second, Func<int, int, Vector3> coord)
+		void EnsureScratchCapacity(int length)
 		{
-			var colors = new byte[su * sv];
-			var normals = new byte[su * sv];
-
-			var c = 0;
-			for (var v = 0; v < sv; v++)
+			if (scratchColors.Length < length)
 			{
-				for (var u = 0; u < su; u++)
-				{
-					var voxel = first(u, v) ?? second(u, v);
-					colors[c] = voxel == null ? (byte)0 : voxel.Value.Color;
-					normals[c] = voxel == null ? (byte)0 : voxel.Value.Normal;
-					c++;
-				}
+				scratchColors = new byte[length];
+				scratchNormals = new byte[length];
 			}
+		}
 
+		void EmitSliceQuad(List<ModelVertex> dest, int su, int sv, in Vector3 p00, in Vector3 p10, in Vector3 p11, in Vector3 p01)
+		{
 			var size = new Size(su, sv);
 			var s = sheetBuilder.Allocate(size);
 			var t = sheetBuilder.Allocate(size);
-			OpenRA.Graphics.Util.FastCopyIntoChannel(s, colors, SpriteFrameType.Indexed8);
-			OpenRA.Graphics.Util.FastCopyIntoChannel(t, normals, SpriteFrameType.Indexed8);
+			OpenRA.Graphics.Util.FastCopyIntoChannel(s, scratchColors, SpriteFrameType.Indexed8);
+			OpenRA.Graphics.Util.FastCopyIntoChannel(t, scratchNormals, SpriteFrameType.Indexed8);
 
 			// s and t are guaranteed to use the same sheet because
 			// of the custom voxel sheet allocation implementation
@@ -93,86 +88,205 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 			var channelP = ChannelSelect[(int)s.Channel];
 			var channelC = ChannelSelect[(int)t.Channel];
-			return
-			[
-				new(coord(0, 0), s.Left, s.Top, t.Left, t.Top, channelP, channelC),
-				new(coord(su, 0), s.Right, s.Top, t.Right, t.Top, channelP, channelC),
-				new(coord(su, sv), s.Right, s.Bottom, t.Right, t.Bottom, channelP, channelC),
-				new(coord(su, sv), s.Right, s.Bottom, t.Right, t.Bottom, channelP, channelC),
-				new(coord(0, sv), s.Left, s.Bottom, t.Left, t.Bottom, channelP, channelC),
-				new(coord(0, 0), s.Left, s.Top, t.Left, t.Top, channelP, channelC)
-			];
+			dest.Add(new ModelVertex(p00, s.Left, s.Top, t.Left, t.Top, channelP, channelC));
+			dest.Add(new ModelVertex(p10, s.Right, s.Top, t.Right, t.Top, channelP, channelC));
+			dest.Add(new ModelVertex(p11, s.Right, s.Bottom, t.Right, t.Bottom, channelP, channelC));
+			dest.Add(new ModelVertex(p11, s.Right, s.Bottom, t.Right, t.Bottom, channelP, channelC));
+			dest.Add(new ModelVertex(p01, s.Left, s.Bottom, t.Left, t.Bottom, channelP, channelC));
+			dest.Add(new ModelVertex(p00, s.Left, s.Top, t.Left, t.Top, channelP, channelC));
 		}
 
-		IEnumerable<ModelVertex[]> GenerateSlicePlanes(VxlLimb l)
+		ModelVertex[] GenerateSlicePlanes(VxlLimb l)
 		{
-			VxlElement? Get(int x, int y, int z)
+			int sx = l.Size[0];
+			int sy = l.Size[1];
+			int sz = l.Size[2];
+			if (sx == 0 || sy == 0 || sz == 0)
+				return [];
+
+			// Flatten sparse column dictionaries into a dense grid once to avoid repeated dictionary lookups.
+			var strideY = sz;
+			var strideX = sy * sz;
+			var gridSize = sx * strideX;
+			var occupied = new bool[gridSize];
+			var gridColor = new byte[gridSize];
+			var gridNormal = new byte[gridSize];
+
+			for (var x = 0; x < sx; x++)
 			{
-				if (x < 0 || y < 0 || z < 0)
-					return null;
+				for (var y = 0; y < sy; y++)
+				{
+					var col = l.VoxelMap[x, y];
+					if (col == null)
+						continue;
 
-				if (x >= l.Size[0] || y >= l.Size[1] || z >= l.Size[2])
-					return null;
+					var baseIdx = x * strideX + y * strideY;
+					foreach (var kv in col)
+					{
+						if (kv.Key >= sz)
+							continue;
 
-				var v = l.VoxelMap[(byte)x, (byte)y];
-				if (v == null || !v.TryGetValue((byte)z, out var element))
-					return null;
-
-				return element;
+						var idx = baseIdx + kv.Key;
+						occupied[idx] = true;
+						gridColor[idx] = kv.Value.Color;
+						gridNormal[idx] = kv.Value.Normal;
+					}
+				}
 			}
 
 			// Cull slices without any visible faces
-			var xPlanes = new bool[l.Size[0] + 1];
-			var yPlanes = new bool[l.Size[1] + 1];
-			var zPlanes = new bool[l.Size[2] + 1];
-			for (var x = 0; x < l.Size[0]; x++)
+			var xPlanes = new bool[sx + 1];
+			var yPlanes = new bool[sy + 1];
+			var zPlanes = new bool[sz + 1];
+			for (var x = 0; x < sx; x++)
 			{
-				for (var y = 0; y < l.Size[1]; y++)
+				var xBase = x * strideX;
+				for (var y = 0; y < sy; y++)
 				{
-					for (var z = 0; z < l.Size[2]; z++)
+					var xyBase = xBase + y * strideY;
+					for (var z = 0; z < sz; z++)
 					{
-						if (Get(x, y, z) == null)
+						var idx = xyBase + z;
+						if (!occupied[idx])
 							continue;
 
-						// Only generate a plane if it is actually visible
-						if (!xPlanes[x] && Get(x - 1, y, z) == null)
+						if (!xPlanes[x] && (x == 0 || !occupied[idx - strideX]))
 							xPlanes[x] = true;
-						if (!xPlanes[x + 1] && Get(x + 1, y, z) == null)
+						if (!xPlanes[x + 1] && (x + 1 == sx || !occupied[idx + strideX]))
 							xPlanes[x + 1] = true;
 
-						if (!yPlanes[y] && Get(x, y - 1, z) == null)
+						if (!yPlanes[y] && (y == 0 || !occupied[idx - strideY]))
 							yPlanes[y] = true;
-						if (!yPlanes[y + 1] && Get(x, y + 1, z) == null)
+						if (!yPlanes[y + 1] && (y + 1 == sy || !occupied[idx + strideY]))
 							yPlanes[y + 1] = true;
 
-						if (!zPlanes[z] && Get(x, y, z - 1) == null)
+						if (!zPlanes[z] && (z == 0 || !occupied[idx - 1]))
 							zPlanes[z] = true;
-						if (!zPlanes[z + 1] && Get(x, y, z + 1) == null)
+						if (!zPlanes[z + 1] && (z + 1 == sz || !occupied[idx + 1]))
 							zPlanes[z + 1] = true;
 					}
 				}
 			}
 
-			for (var x = 0; x <= l.Size[0]; x++)
-				if (xPlanes[x])
-					yield return GenerateSlicePlane(l.Size[1], l.Size[2],
-						(u, v) => Get(x, u, v),
-						(u, v) => Get(x - 1, u, v),
-						(u, v) => new Vector3(x, u, v));
+			var result = new List<ModelVertex>();
 
-			for (var y = 0; y <= l.Size[1]; y++)
-				if (yPlanes[y])
-					yield return GenerateSlicePlane(l.Size[0], l.Size[2],
-						(u, v) => Get(u, y, v),
-						(u, v) => Get(u, y - 1, v),
-						(u, v) => new Vector3(u, y, v));
+			EnsureScratchCapacity(sy * sz);
+			for (var x = 0; x <= sx; x++)
+			{
+				if (!xPlanes[x])
+					continue;
 
-			for (var z = 0; z <= l.Size[2]; z++)
-				if (zPlanes[z])
-					yield return GenerateSlicePlane(l.Size[0], l.Size[1],
-						(u, v) => Get(u, v, z),
-						(u, v) => Get(u, v, z - 1),
-						(u, v) => new Vector3(u, v, z));
+				var c = 0;
+				var hasHi = x < sx;
+				var hasLo = x > 0;
+				var hiBase = x * strideX;
+				var loBase = (x - 1) * strideX;
+				for (var z = 0; z < sz; z++)
+				{
+					for (var y = 0; y < sy; y++)
+					{
+						var yz = y * strideY + z;
+						if (hasHi && occupied[hiBase + yz])
+						{
+							scratchColors[c] = gridColor[hiBase + yz];
+							scratchNormals[c] = gridNormal[hiBase + yz];
+						}
+						else if (hasLo && occupied[loBase + yz])
+						{
+							scratchColors[c] = gridColor[loBase + yz];
+							scratchNormals[c] = gridNormal[loBase + yz];
+						}
+						else
+						{
+							scratchColors[c] = 0;
+							scratchNormals[c] = 0;
+						}
+
+						c++;
+					}
+				}
+
+				EmitSliceQuad(result, sy, sz, new Vector3(x, 0, 0), new Vector3(x, sy, 0), new Vector3(x, sy, sz), new Vector3(x, 0, sz));
+			}
+
+			EnsureScratchCapacity(sx * sz);
+			for (var y = 0; y <= sy; y++)
+			{
+				if (!yPlanes[y])
+					continue;
+
+				var c = 0;
+				var hasHi = y < sy;
+				var hasLo = y > 0;
+				var hiY = y * strideY;
+				var loY = (y - 1) * strideY;
+				for (var z = 0; z < sz; z++)
+				{
+					for (var x = 0; x < sx; x++)
+					{
+						var xz = x * strideX + z;
+						if (hasHi && occupied[xz + hiY])
+						{
+							scratchColors[c] = gridColor[xz + hiY];
+							scratchNormals[c] = gridNormal[xz + hiY];
+						}
+						else if (hasLo && occupied[xz + loY])
+						{
+							scratchColors[c] = gridColor[xz + loY];
+							scratchNormals[c] = gridNormal[xz + loY];
+						}
+						else
+						{
+							scratchColors[c] = 0;
+							scratchNormals[c] = 0;
+						}
+
+						c++;
+					}
+				}
+
+				EmitSliceQuad(result, sx, sz, new Vector3(0, y, 0), new Vector3(sx, y, 0), new Vector3(sx, y, sz), new Vector3(0, y, sz));
+			}
+
+			EnsureScratchCapacity(sx * sy);
+			for (var z = 0; z <= sz; z++)
+			{
+				if (!zPlanes[z])
+					continue;
+
+				var c = 0;
+				var hasHi = z < sz;
+				var hasLo = z > 0;
+				for (var y = 0; y < sy; y++)
+				{
+					var yOff = y * strideY;
+					for (var x = 0; x < sx; x++)
+					{
+						var xy = x * strideX + yOff;
+						if (hasHi && occupied[xy + z])
+						{
+							scratchColors[c] = gridColor[xy + z];
+							scratchNormals[c] = gridNormal[xy + z];
+						}
+						else if (hasLo && occupied[xy + z - 1])
+						{
+							scratchColors[c] = gridColor[xy + z - 1];
+							scratchNormals[c] = gridNormal[xy + z - 1];
+						}
+						else
+						{
+							scratchColors[c] = 0;
+							scratchNormals[c] = 0;
+						}
+
+						c++;
+					}
+				}
+
+				EmitSliceQuad(result, sx, sy, new Vector3(0, 0, z), new Vector3(sx, 0, z), new Vector3(sx, sy, z), new Vector3(0, sy, z));
+			}
+
+			return result.ToArray();
 		}
 
 		public ModelRenderData GenerateRenderData(VxlLimb l)
@@ -180,7 +294,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 			ModelVertex[] v;
 			try
 			{
-				v = GenerateSlicePlanes(l).SelectMany(x => x).ToArray();
+				v = GenerateSlicePlanes(l);
 			}
 			catch (SheetOverflowException)
 			{
@@ -188,7 +302,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 				Log.Write("debug", "Voxel sheet overflow! Generating new sheet");
 				sheetBuilder.Current.ReleaseBuffer();
 				sheetBuilder = CreateSheetBuilder();
-				v = GenerateSlicePlanes(l).SelectMany(x => x).ToArray();
+				v = GenerateSlicePlanes(l);
 			}
 
 			vertices.Add(v);
@@ -202,7 +316,19 @@ namespace OpenRA.Mods.Cnc.Graphics
 		public void RefreshBuffer()
 		{
 			vertexBuffer?.Dispose();
-			vertexBuffer = Game.Renderer.CreateVertexBuffer(vertices.SelectMany(v => v).ToArray(), false);
+			var merged = new ModelVertex[totalVertexCount];
+			var offset = 0;
+			for (var i = 0; i < vertices.Count; i++)
+			{
+				var chunk = vertices[i];
+				if (chunk.Length == 0)
+					continue;
+
+				Array.Copy(chunk, 0, merged, offset, chunk.Length);
+				offset += chunk.Length;
+			}
+
+			vertexBuffer = Game.Renderer.CreateVertexBuffer(merged, false);
 			cachedVertexCount = totalVertexCount;
 		}
 

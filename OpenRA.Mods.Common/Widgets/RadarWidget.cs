@@ -67,6 +67,10 @@ namespace OpenRA.Mods.Common.Widgets
 
 		Sheet radarSheet;
 		byte[] radarData;
+		bool fullSheetDirty = true;
+		bool terrainDirty;
+		bool shroudDirty;
+		bool actorsDirty;
 
 		Sprite terrainSprite;
 		Sprite actorSprite;
@@ -260,6 +264,8 @@ namespace OpenRA.Mods.Common.Widgets
 						colors[uv.V * stride + uv.U] = leftColor;
 				}
 			}
+
+			terrainDirty = true;
 		}
 
 		void UpdateShroudCell(PPos puv)
@@ -294,6 +300,8 @@ namespace OpenRA.Mods.Common.Widgets
 					}
 				}
 			}
+
+			shroudDirty = true;
 		}
 
 		public override string GetCursor(int2 pos)
@@ -376,7 +384,34 @@ namespace OpenRA.Mods.Common.Widgets
 			if (world == null)
 				return;
 
-			radarSheet.CommitBufferedData();
+			if (fullSheetDirty)
+			{
+				radarSheet.CommitBufferedData();
+				fullSheetDirty = false;
+				terrainDirty = false;
+				shroudDirty = false;
+				actorsDirty = false;
+			}
+			else
+			{
+				if (terrainDirty)
+				{
+					radarSheet.CommitBufferedData(terrainSprite.Bounds);
+					terrainDirty = false;
+				}
+
+				if (shroudDirty)
+				{
+					radarSheet.CommitBufferedData(shroudSprite.Bounds);
+					shroudDirty = false;
+				}
+
+				if (actorsDirty)
+				{
+					radarSheet.CommitBufferedData(actorSprite.Bounds);
+					actorsDirty = false;
+				}
+			}
 
 			var o = new Vector2(mapRect.Location.X, mapRect.Location.Y + world.Map.Bounds.Height * previewScale * (1 - radarMinimapHeight) / 2);
 			var s = new Vector2(mapRect.Size.Width, mapRect.Size.Height * radarMinimapHeight);
@@ -469,6 +504,8 @@ namespace OpenRA.Mods.Common.Widgets
 						}
 					}
 				}
+
+				actorsDirty = true;
 			}
 
 			var targetFrame = enabled ? AnimationLength : 0;
@@ -530,8 +567,23 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			base.Removed();
 
+			if (shroud != null)
+			{
+				shroud.OnShroudChanged -= UpdateShroudCell;
+				shroud = null;
+			}
+
 			if (playerRadarTerrain != null)
+			{
 				playerRadarTerrain.CellTerrainColorChanged -= CellTerrainColorChanged;
+				playerRadarTerrain = null;
+			}
+			else
+			{
+				world.Map.Tiles.CellEntryChanged -= CellTerrainColorChanged;
+				foreach (var rtl in radarTerrainLayers)
+					rtl.CellEntryChanged -= CellTerrainColorChanged;
+			}
 
 			world.RenderPlayerChanged -= WorldOnRenderPlayerChanged;
 			Dispose();

@@ -35,7 +35,10 @@ namespace OpenRA.Platforms.Default
 		public readonly int IndexBatchSize;
 		readonly object constructorMonitor = new();
 		readonly Thread renderThread;
+		volatile ExceptionDispatchInfo initException;
 		volatile ExceptionDispatchInfo messageException;
+		bool threadExited;
+		bool disposed;
 
 		// Delegates that perform actions on the real device.
 		Func<object> doClear;
@@ -74,6 +77,8 @@ namespace OpenRA.Platforms.Default
 				renderThread.Start(context);
 				Monitor.Wait(constructorMonitor);
 			}
+
+			initException?.Throw();
 		}
 
 		void RenderThread(object contextObject)
@@ -81,96 +86,123 @@ namespace OpenRA.Platforms.Default
 			using (var context = (Sdl2GraphicsContext)contextObject)
 			{
 				// This lock allows the constructor to block until initialization completes.
+				var initialized = false;
 				lock (constructorMonitor)
 				{
-					context.InitializeOpenGL();
+					try
+					{
+						context.InitializeOpenGL();
 
-					doClear = () => { context.Clear(); return null; };
-					doClearDepthBuffer = context.ClearDepthBuffer;
-					doDisableDepthBuffer = context.DisableDepthBuffer;
-					doEnableDepthBuffer = context.EnableDepthBuffer;
-					doSetDepthWrite = enabled => context.SetDepthWrite((bool)enabled);
-					doDisableScissor = context.DisableScissor;
-					doPresent = context.Present;
-					getGLVersion = () => context.GLVersion;
-					getCreateTexture = () => new ThreadedTexture(this, (ITextureInternal)context.CreateTexture());
-					getCreateFrameBuffer =
-						tuple =>
-						{
-							var t = ((Size, Color))tuple;
-							return new ThreadedFrameBuffer(this,
-								context.CreateFrameBuffer(t.Item1, (ITextureInternal)CreateTexture(), t.Item2));
-						};
-					getCreateShader = bindings => new ThreadedShader(this, context.CreateShader((IShaderBindings)bindings));
-					getCreateEmptyVertexBuffer =
-						tuple =>
-						{
-							(object t, var type) = ((int, Type))tuple;
-							var vertexBuffer = context.GetType()
-								.GetMethod(nameof(CreateEmptyVertexBuffer))
-								.MakeGenericMethod(type)
-								.Invoke(context, [t]);
+						doClear = () => { context.Clear(); return null; };
+						doClearDepthBuffer = context.ClearDepthBuffer;
+						doDisableDepthBuffer = context.DisableDepthBuffer;
+						doEnableDepthBuffer = context.EnableDepthBuffer;
+						doSetDepthWrite = enabled => context.SetDepthWrite((bool)enabled);
+						doDisableScissor = context.DisableScissor;
+						doPresent = context.Present;
+						getGLVersion = () => context.GLVersion;
+						getCreateTexture = () => new ThreadedTexture(this, (ITextureInternal)context.CreateTexture());
+						getCreateFrameBuffer =
+							tuple =>
+							{
+								var t = ((Size, Color))tuple;
+								return new ThreadedFrameBuffer(this,
+									context.CreateFrameBuffer(t.Item1, (ITextureInternal)CreateTexture(), t.Item2));
+							};
+						getCreateShader = bindings => new ThreadedShader(this, context.CreateShader((IShaderBindings)bindings));
+						getCreateEmptyVertexBuffer =
+							tuple =>
+							{
+								(object t, var type) = ((int, Type))tuple;
+								var vertexBuffer = context.GetType()
+									.GetMethod(nameof(CreateEmptyVertexBuffer))
+									.MakeGenericMethod(type)
+									.Invoke(context, [t]);
 
-							return typeof(ThreadedVertexBuffer<>).MakeGenericType(type).GetConstructors()[0].Invoke([this, vertexBuffer]);
-						};
-					getCreateVertexBuffer =
-						tuple =>
-						{
-							var (array, dynamic, type) = ((object, bool, Type))tuple;
-							var vertexBuffer = context.GetType()
-								.GetMethod(nameof(CreateVertexBuffer))
-								.MakeGenericMethod(type)
-								.Invoke(context, [array, dynamic]);
-							return typeof(ThreadedVertexBuffer<>).MakeGenericType(type).GetConstructors()[0].Invoke([this, vertexBuffer]);
-						};
-					getCreateIndexBuffer = indices => new ThreadedIndexBuffer(this, context.CreateIndexBuffer((uint[])indices));
-					doDrawPrimitives =
-						tuple =>
-						{
-							var t = ((PrimitiveType, int, int))tuple;
-							context.DrawPrimitives(t.Item1, t.Item2, t.Item3);
-						};
-					doDrawElements =
-						tuple =>
-						{
-							var t = ((int, int))tuple;
-							context.DrawElements(t.Item1, t.Item2);
-						};
-					doEnableScissor =
-						tuple =>
-						{
-							var t = ((int, int, int, int))tuple;
-							context.EnableScissor(t.Item1, t.Item2, t.Item3, t.Item4);
-						};
-					doSetBlendMode = mode => context.SetBlendMode((BlendMode)mode);
-					doSetVSync = enabled => context.SetVSyncEnabled((bool)enabled);
-
-					Monitor.Pulse(constructorMonitor);
+								return typeof(ThreadedVertexBuffer<>).MakeGenericType(type).GetConstructors()[0].Invoke([this, vertexBuffer]);
+							};
+						getCreateVertexBuffer =
+							tuple =>
+							{
+								var (array, dynamic, type) = ((object, bool, Type))tuple;
+								var vertexBuffer = context.GetType()
+									.GetMethod(nameof(CreateVertexBuffer))
+									.MakeGenericMethod(type)
+									.Invoke(context, [array, dynamic]);
+								return typeof(ThreadedVertexBuffer<>).MakeGenericType(type).GetConstructors()[0].Invoke([this, vertexBuffer]);
+							};
+						getCreateIndexBuffer = indices => new ThreadedIndexBuffer(this, context.CreateIndexBuffer((uint[])indices));
+						doDrawPrimitives =
+							tuple =>
+							{
+								var t = ((PrimitiveType, int, int))tuple;
+								context.DrawPrimitives(t.Item1, t.Item2, t.Item3);
+							};
+						doDrawElements =
+							tuple =>
+							{
+								var t = ((int, int))tuple;
+								context.DrawElements(t.Item1, t.Item2);
+							};
+						doEnableScissor =
+							tuple =>
+							{
+								var t = ((int, int, int, int))tuple;
+								context.EnableScissor(t.Item1, t.Item2, t.Item3, t.Item4);
+							};
+						doSetBlendMode = mode => context.SetBlendMode((BlendMode)mode);
+						doSetVSync = enabled => context.SetVSyncEnabled((bool)enabled);
+						initialized = true;
+					}
+					catch (Exception ex)
+					{
+						initException = ExceptionDispatchInfo.Capture(ex);
+					}
+					finally
+					{
+						Monitor.Pulse(constructorMonitor);
+					}
 				}
+
+				if (!initialized)
+					return;
 
 				// Run a message loop.
 				// Only this rendering thread can perform actions on the real device,
 				// so other threads must send us a message which we process here.
-				Message message;
-				while (true)
+				try
 				{
-					lock (messagesMonitor)
+					Message message;
+					while (true)
 					{
-						if (messages.Count == 0)
+						lock (messagesMonitor)
 						{
-							if (messageException != null)
-								break;
+							while (messages.Count == 0)
+							{
+								if (messageException != null)
+								{
+									threadExited = true;
+									return;
+								}
 
-							Monitor.Wait(messagesMonitor);
+								Monitor.Wait(messagesMonitor);
+							}
+
+							message = messages.Dequeue();
+							if (message == null)
+							{
+								threadExited = true;
+								return;
+							}
 						}
 
-						message = messages.Dequeue();
+						message.Execute();
 					}
-
-					if (message == null)
-						break;
-
-					message.Execute();
+				}
+				finally
+				{
+					lock (messagesMonitor)
+						threadExited = true;
 				}
 			}
 		}
@@ -243,7 +275,7 @@ namespace OpenRA.Platforms.Default
 
 			public void Execute()
 			{
-				var wasSend = action != null || actionWithParam != null;
+				var wasPost = action != null || actionWithParam != null;
 				try
 				{
 					if (action != null)
@@ -275,8 +307,11 @@ namespace OpenRA.Platforms.Default
 				{
 					edi = ExceptionDispatchInfo.Capture(ex);
 
-					if (wasSend)
+					if (wasPost)
+					{
 						device.messageException = edi;
+						edi = null;
+					}
 
 					result = null;
 					param = null;
@@ -286,7 +321,7 @@ namespace OpenRA.Platforms.Default
 					funcWithParam = null;
 				}
 
-				if (wasSend)
+				if (wasPost)
 				{
 					lock (device.messagePoolLock)
 						device.messagePool.Push(this);
@@ -309,6 +344,11 @@ namespace OpenRA.Platforms.Default
 				localEdi?.Throw();
 				return localResult;
 			}
+
+			public void Dispose()
+			{
+				completed.Dispose();
+			}
 		}
 
 		Message GetMessage()
@@ -322,11 +362,13 @@ namespace OpenRA.Platforms.Default
 
 		void QueueMessage(Message message)
 		{
-			var exception = messageException;
-			exception?.Throw();
-
 			lock (messagesMonitor)
 			{
+				var exception = messageException;
+				exception?.Throw();
+
+				ObjectDisposedException.ThrowIf(threadExited, nameof(ThreadedGraphicsContext));
+
 				messages.Enqueue(message);
 				if (messages.Count == 1)
 					Monitor.Pulse(messagesMonitor);
@@ -406,9 +448,28 @@ namespace OpenRA.Platforms.Default
 
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
+
 			// Use a null message to signal the rendering thread to clean up, then wait for it to complete.
-			QueueMessage(null);
+			lock (messagesMonitor)
+			{
+				if (!threadExited)
+				{
+					messages.Enqueue(null);
+					Monitor.Pulse(messagesMonitor);
+				}
+			}
+
 			renderThread.Join();
+
+			lock (messagePoolLock)
+			{
+				while (messagePool.Count > 0)
+					messagePool.Pop().Dispose();
+			}
 		}
 
 		public string GLVersion => Send(getGLVersion);
@@ -520,7 +581,6 @@ namespace OpenRA.Platforms.Default
 	sealed class ThreadedFrameBuffer : IFrameBuffer
 	{
 		readonly ThreadedGraphicsContext device;
-		readonly Func<ITexture> getTexture;
 		readonly Action bind;
 		readonly Action unbind;
 		readonly Action dispose;
@@ -530,7 +590,7 @@ namespace OpenRA.Platforms.Default
 		public ThreadedFrameBuffer(ThreadedGraphicsContext device, IFrameBuffer frameBuffer)
 		{
 			this.device = device;
-			getTexture = () => frameBuffer.Texture;
+			Texture = frameBuffer.Texture;
 			bind = frameBuffer.Bind;
 			unbind = frameBuffer.Unbind;
 			dispose = frameBuffer.Dispose;
@@ -539,7 +599,7 @@ namespace OpenRA.Platforms.Default
 			disableScissor = frameBuffer.DisableScissor;
 		}
 
-		public ITexture Texture => device.Send(getTexture);
+		public ITexture Texture { get; }
 
 		public void Bind()
 		{
@@ -669,9 +729,8 @@ namespace OpenRA.Platforms.Default
 	sealed class ThreadedTexture : ITextureInternal
 	{
 		readonly ThreadedGraphicsContext device;
-		readonly Func<object> getScaleFilter;
+		readonly ITextureInternal inner;
 		readonly Action<object> setScaleFilter;
-		readonly Func<object> getSize;
 		readonly Action<object> setEmpty;
 		readonly Func<byte[]> getData;
 		readonly Action<object> setData1;
@@ -682,14 +741,17 @@ namespace OpenRA.Platforms.Default
 		readonly Func<object, object> setData4;
 		readonly Action<object> setData5;
 		readonly Action dispose;
+		TextureScaleFilter scaleFilter;
+		bool disposePosted;
 
 		public ThreadedTexture(ThreadedGraphicsContext device, ITextureInternal texture)
 		{
 			this.device = device;
+			inner = texture;
 			ID = texture.ID;
-			getScaleFilter = () => texture.ScaleFilter;
+			scaleFilter = texture.ScaleFilter;
+			Size = texture.Size;
 			setScaleFilter = value => texture.ScaleFilter = (TextureScaleFilter)value;
-			getSize = () => texture.Size;
 			setEmpty = tuple => { var t = ((int, int))tuple; texture.SetEmpty(t.Item1, t.Item2); };
 			getData = texture.GetData;
 			setData1 = tuple => { var t = ((byte[], int, int))tuple; texture.SetData(t.Item1, t.Item2, t.Item3); };
@@ -703,18 +765,27 @@ namespace OpenRA.Platforms.Default
 		}
 
 		public uint ID { get; }
+		public bool IsDisposed => inner.IsDisposed;
 
 		public TextureScaleFilter ScaleFilter
 		{
-			get => (TextureScaleFilter)device.Send(getScaleFilter);
+			get => scaleFilter;
 
-			set => device.Post(setScaleFilter, value);
+			set
+			{
+				if (scaleFilter == value)
+					return;
+
+				scaleFilter = value;
+				device.Post(setScaleFilter, value);
+			}
 		}
 
-		public Size Size => (Size)device.Send(getSize);
+		public Size Size { get; private set; }
 
 		public void SetEmpty(int width, int height)
 		{
+			Size = new Size(width, height);
 			device.Post(setEmpty, (width, height));
 		}
 
@@ -725,6 +796,8 @@ namespace OpenRA.Platforms.Default
 
 		public void SetData(byte[] colors, int width, int height)
 		{
+			Size = new Size(width, height);
+
 			// Objects 85000 bytes or more will be directly allocated in the Large Object Heap (LOH).
 			// https://docs.microsoft.com/en-us/dotnet/standard/garbage-collection/large-object-heap
 			if (colors.Length < 85000)
@@ -763,6 +836,8 @@ namespace OpenRA.Platforms.Default
 
 		public void SetFloatData(float[] data, int width, int height)
 		{
+			Size = new Size(width, height);
+
 			// Objects 85000 bytes or more will be directly allocated in the Large Object Heap (LOH).
 			// https://docs.microsoft.com/en-us/dotnet/standard/garbage-collection/large-object-heap
 			if (data.Length < 21250)
@@ -782,11 +857,16 @@ namespace OpenRA.Platforms.Default
 
 		public void SetDataFromReadBuffer(Rectangle rect)
 		{
+			Size = new Size(rect.Width, rect.Height);
 			device.Post(setData5, rect);
 		}
 
 		public void Dispose()
 		{
+			if (disposePosted)
+				return;
+
+			disposePosted = true;
 			device.Post(dispose);
 		}
 	}

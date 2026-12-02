@@ -90,6 +90,7 @@ namespace OpenRA.Traits
 
 		public void Remove(Player viewer, FrozenActor fa)
 		{
+			addOrUpdateFrozenActors[viewer].Remove(fa);
 			removeFrozenActors[viewer].Add(fa);
 		}
 
@@ -102,6 +103,7 @@ namespace OpenRA.Traits
 
 		public void Remove(Actor a)
 		{
+			addOrUpdateActors.Remove(a);
 			removeActors.Add(a);
 		}
 
@@ -212,6 +214,9 @@ namespace OpenRA.Traits
 		{
 			foreach (var a in addOrUpdateActors)
 			{
+				if (a.Disposed)
+					continue;
+
 				var mouseBounds = a.MouseBounds(worldRenderer);
 				if (!mouseBounds.IsEmpty)
 				{
@@ -219,7 +224,10 @@ namespace OpenRA.Traits
 					partitionedMouseActorBounds[a] = new ActorBoundsPair(a, mouseBounds);
 				}
 				else
+				{
 					partitionedMouseActors.Remove(a);
+					partitionedMouseActorBounds.Remove(a);
+				}
 
 				var screenBounds = a.ScreenBounds(worldRenderer).Union();
 				if (!screenBounds.Size.IsEmpty)
@@ -240,19 +248,24 @@ namespace OpenRA.Traits
 
 			foreach (var kv in addOrUpdateFrozenActors)
 			{
+				if (kv.Value.Count == 0)
+					continue;
+
+				var mousePartition = partitionedMouseFrozenActors[kv.Key];
+				var renderPartition = partitionedRenderableFrozenActors[kv.Key];
 				foreach (var fa in kv.Value)
 				{
 					var mouseBounds = fa.MouseBounds;
 					if (!mouseBounds.IsEmpty)
-						partitionedMouseFrozenActors[kv.Key][fa] = mouseBounds.BoundingRect;
+						mousePartition[fa] = mouseBounds.BoundingRect;
 					else
-						partitionedMouseFrozenActors[kv.Key].Remove(fa);
+						mousePartition.Remove(fa);
 
 					var screenBounds = fa.ScreenBounds.Union();
 					if (!screenBounds.Size.IsEmpty)
-						partitionedRenderableFrozenActors[kv.Key][fa] = screenBounds;
+						renderPartition[fa] = screenBounds;
 					else
-						partitionedRenderableFrozenActors[kv.Key].Remove(fa);
+						renderPartition.Remove(fa);
 				}
 
 				kv.Value.Clear();
@@ -260,10 +273,15 @@ namespace OpenRA.Traits
 
 			foreach (var kv in removeFrozenActors)
 			{
+				if (kv.Value.Count == 0)
+					continue;
+
+				var mousePartition = partitionedMouseFrozenActors[kv.Key];
+				var renderPartition = partitionedRenderableFrozenActors[kv.Key];
 				foreach (var fa in kv.Value)
 				{
-					partitionedMouseFrozenActors[kv.Key].Remove(fa);
-					partitionedRenderableFrozenActors[kv.Key].Remove(fa);
+					mousePartition.Remove(fa);
+					renderPartition.Remove(fa);
 				}
 
 				kv.Value.Clear();

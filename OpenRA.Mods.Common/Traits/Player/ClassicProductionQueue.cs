@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -84,15 +83,37 @@ namespace OpenRA.Mods.Common.Traits
 
 		public override TraitPair<Production> MostLikelyProducer()
 		{
-			var productionActor = self.World.ActorsWithTrait<Production>()
-				.Where(x => x.Actor.Owner == self.Owner
-					&& !x.Trait.IsTraitDisabled && x.Trait.Info.Produces.Contains(Info.Type))
-				.OrderBy(x => x.Trait.IsTraitPaused)
-				.ThenByDescending(x => x.Actor.IsPrimaryBuilding())
-				.ThenByDescending(x => x.Actor.ActorID)
-				.FirstOrDefault();
+			TraitPair<Production> best = default;
+			var hasBest = false;
+			var bestPaused = true;
+			var bestPrimary = false;
+			var bestActorId = 0u;
 
-			return productionActor;
+			foreach (var x in self.World.ActorsWithTrait<Production>())
+			{
+				if (x.Actor.Owner != self.Owner || x.Trait.IsTraitDisabled || !x.Trait.Info.Produces.Contains(Info.Type))
+					continue;
+
+				var paused = x.Trait.IsTraitPaused;
+				if (hasBest && paused && !bestPaused)
+					continue;
+
+				var primary = x.Actor.IsPrimaryBuilding();
+				var actorId = x.Actor.ActorID;
+				if (!hasBest
+					|| (!paused && bestPaused)
+					|| (primary && !bestPrimary)
+					|| (primary == bestPrimary && actorId > bestActorId))
+				{
+					best = x;
+					hasBest = true;
+					bestPaused = paused;
+					bestPrimary = primary;
+					bestActorId = actorId;
+				}
+			}
+
+			return best;
 		}
 
 		protected override bool BuildUnit(ActorInfo unit)
@@ -148,8 +169,12 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				var type = bi.BuildAtProductionType ?? info.Type;
 
-				var selfsameProductionsCount = self.World.ActorsWithTrait<Production>()
-					.Count(p => !p.Trait.IsTraitDisabled && !p.Trait.IsTraitPaused && p.Actor.Owner == self.Owner && p.Trait.Info.Produces.Contains(type));
+				var selfsameProductionsCount = 0;
+				foreach (var p in self.World.ActorsWithTrait<Production>())
+				{
+					if (!p.Trait.IsTraitDisabled && !p.Trait.IsTraitPaused && p.Actor.Owner == self.Owner && p.Trait.Info.Produces.Contains(type))
+						selfsameProductionsCount++;
+				}
 
 				var speedModifier = selfsameProductionsCount.Clamp(1, info.BuildTimeSpeedReduction.Length) - 1;
 				time = time * info.BuildTimeSpeedReduction[speedModifier] / 100;

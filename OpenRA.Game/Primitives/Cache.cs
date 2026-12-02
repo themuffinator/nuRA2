@@ -44,7 +44,8 @@ namespace OpenRA.Primitives
 
 		IEnumerable<U> IReadOnlyDictionary<T, U>.Values => cache.Values;
 
-		public IEnumerator<KeyValuePair<T, U>> GetEnumerator() { return cache.GetEnumerator(); }
-		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return GetEnumerator(); }
+		public Dictionary<T, U>.Enumerator GetEnumerator() { return cache.GetEnumerator(); }
+		IEnumerator<KeyValuePair<T, U>> IEnumerable<KeyValuePair<T, U>>.GetEnumerator() { return cache.GetEnumerator(); }
+		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() { return cache.GetEnumerator(); }
 	}
 }

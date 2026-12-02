@@ -127,7 +127,8 @@ namespace OpenRA.Graphics
 		int CurrentSequenceTickOrDefault()
 		{
 			const int DefaultTick = 40; // 25 fps == 40 ms
-			return CurrentSequence?.Tick ?? DefaultTick;
+			var tick = CurrentSequence?.Tick ?? DefaultTick;
+			return tick > 0 ? tick : DefaultTick;
 		}
 
 		void PlaySequence(string sequenceName)

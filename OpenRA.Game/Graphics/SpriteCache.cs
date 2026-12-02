@@ -144,13 +144,15 @@ namespace OpenRA.Graphics
 			{
 				// Premultiplied and non-premultiplied sprites must be cached separately
 				// to cover the case where the same image is requested in both versions.
-				spritesForToken[frameIndex] = spriteCache.GetOrAdd(
-					(filename, frameIndex, premultiplied, adjustFrame),
-					_ =>
-					{
-						var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(frame.Type)];
-						return sheetBuilder.Add(frame, premultiplied);
-					});
+				var key = (filename, frameIndex, premultiplied, adjustFrame);
+				if (!spriteCache.TryGetValue(key, out var sprite))
+				{
+					var sheetBuilder = SheetBuilders[SheetBuilder.FrameTypeToSheetType(frame.Type)];
+					sprite = sheetBuilder.Add(frame, premultiplied);
+					spriteCache.Add(key, sprite);
+				}
+
+				spritesForToken[frameIndex] = sprite;
 
 				modData.LoadScreen?.Display();
 			}
@@ -163,8 +165,6 @@ namespace OpenRA.Graphics
 		{
 			if (!resolvedSprites.Remove(token, out var resolved))
 				throw new InvalidOperationException($"{nameof(token)} {token} has either already been resolved, or was never reserved via {nameof(ReserveSprites)}");
-
-			resolvedSprites.TrimExcess();
 
 			if (missingFiles.TryGetValue(token, out var r))
 				throw new FileNotFoundException($"{r.Location}: {r.Filename} not found", r.Filename);

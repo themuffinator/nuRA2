@@ -56,6 +56,8 @@ namespace OpenRA
 			{ typeof(Target), ((Func<Target, int>)HashTarget).Method },
 		}.ToFrozenDictionary();
 
+		static readonly MethodInfo HashLongMethod = ((Func<long, int>)HashLong).Method;
+
 		static void EmitSyncOpcodes(Type type, ILGenerator il)
 		{
 			if (CustomHashFunctions.TryGetValue(type, out var hashFunction))
@@ -68,6 +70,16 @@ namespace OpenRA
 				il.Emit(OpCodes.Pop);
 				il.Emit(OpCodes.Ldc_I4, 0x555);
 				il.MarkLabel(l);
+			}
+			else if (type.IsEnum)
+			{
+				var underlying = Enum.GetUnderlyingType(type);
+				if (underlying == typeof(long) || underlying == typeof(ulong))
+					il.EmitCall(OpCodes.Call, HashLongMethod, null);
+				else if (underlying != typeof(int) && underlying != typeof(uint)
+					&& underlying != typeof(short) && underlying != typeof(ushort)
+					&& underlying != typeof(byte) && underlying != typeof(sbyte))
+					throw new NotImplementedException($"{nameof(VerifySyncAttribute)} on member of unhashable type: {type.FullName}");
 			}
 			else if (type != typeof(int))
 				throw new NotImplementedException($"{nameof(VerifySyncAttribute)} on member of unhashable type: {type.FullName}");
@@ -104,6 +116,11 @@ namespace OpenRA
 
 			il.Emit(OpCodes.Ret);
 			return (Func<object, int>)d.CreateDelegate(typeof(Func<object, int>));
+		}
+
+		public static int HashLong(long v)
+		{
+			return (int)v ^ (int)(v >> 32);
 		}
 
 		public static int HashInt2(int2 i2)
@@ -165,12 +182,54 @@ namespace OpenRA
 
 		public static void RunUnsynced(World world, Action fn)
 		{
-			RunUnsynced(Game.Settings.Debug.SyncCheckUnsyncedCode, world, () => { fn(); return true; });
+			RunUnsynced(Game.Settings.Debug.SyncCheckUnsyncedCode, world, fn);
 		}
 
 		public static void RunUnsynced(bool checkSyncHash, World world, Action fn)
 		{
-			RunUnsynced(checkSyncHash, world, () => { fn(); return true; });
+			unsyncCount++;
+
+			// Detect sync changes in top level entry point only. Do not recalculate sync hash during reentry.
+			var sync = unsyncCount == 1 && checkSyncHash && world != null ? world.SyncHash() : 0;
+
+			// Running this inside a try with a finally statement means unsyncCount is decremented as soon as fn completes
+			try
+			{
+				fn();
+			}
+			finally
+			{
+				unsyncCount--;
+
+				// When the world is disposing all actors and effects have been removed
+				// So do not check the hash for a disposing world since it definitively has changed
+				if (unsyncCount == 0 && checkSyncHash && world != null && !world.Disposing && sync != world.SyncHash())
+					throw new InvalidOperationException("RunUnsynced: sync-changing code may not run here");
+			}
+		}
+
+		public static void RunUnsynced<TState>(World world, TState state, Action<TState> fn)
+		{
+			RunUnsynced(Game.Settings.Debug.SyncCheckUnsyncedCode, world, state, fn);
+		}
+
+		public static void RunUnsynced<TState>(bool checkSyncHash, World world, TState state, Action<TState> fn)
+		{
+			unsyncCount++;
+
+			var sync = unsyncCount == 1 && checkSyncHash && world != null ? world.SyncHash() : 0;
+
+			try
+			{
+				fn(state);
+			}
+			finally
+			{
+				unsyncCount--;
+
+				if (unsyncCount == 0 && checkSyncHash && world != null && !world.Disposing && sync != world.SyncHash())
+					throw new InvalidOperationException("RunUnsynced: sync-changing code may not run here");
+			}
 		}
 
 		static int unsyncCount = 0;

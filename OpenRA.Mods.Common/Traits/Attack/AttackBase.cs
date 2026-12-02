@@ -232,11 +232,18 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool HasAnyValidWeapons(in Target t, bool checkForCenterTargetingWeapons = false, bool reloadingIsInvalid = false)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || t.Type == TargetType.Invalid)
 				return false;
 
-			if (Info.AttackRequiresEnteringCell && (positionable == null || !positionable.CanEnterCell(t.Actor.Location, null, BlockedByActor.None)))
-				return false;
+			if (Info.AttackRequiresEnteringCell)
+			{
+				if (positionable == null)
+					return false;
+
+				var targetCell = t.Type == TargetType.Actor ? t.Actor.Location : self.World.Map.CellContaining(t.CenterPosition);
+				if (!positionable.CanEnterCell(targetCell, null, BlockedByActor.None))
+					return false;
+			}
 
 			// PERF: Avoid LINQ.
 			foreach (var armament in Armaments)
@@ -382,6 +389,65 @@ namespace OpenRA.Mods.Common.Traits
 				!a.IsTraitDisabled
 				&& (owner == null || (forceAttack ? a.Info.ForceTargetRelationships : a.Info.TargetRelationships).HasRelationship(self.Owner.RelationshipWith(owner)))
 				&& a.Weapon.IsValidAgainst(t, self.World, self));
+		}
+
+		internal bool HasValidArmamentForTarget(in Target t, bool forceAttack, bool requireInRange)
+		{
+			if (!forceAttack && ((t.Type == TargetType.Terrain && !Info.TargetTerrainWithoutForceFire) || t.Type == TargetType.Invalid || t.RequiresForceFire))
+				return false;
+
+			Player owner = null;
+			if (t.Type == TargetType.FrozenActor)
+				owner = t.FrozenActor.Owner;
+			else if (t.Type == TargetType.Actor)
+				owner = t.Actor.Owner;
+
+			var hasOwner = owner != null;
+			var relationship = hasOwner ? self.Owner.RelationshipWith(owner) : PlayerRelationship.None;
+			var origin = requireInRange ? self.CenterPosition : WPos.Zero;
+
+			var armaments = Armaments;
+			if (armaments is Armament[] array)
+			{
+				for (var i = 0; i < array.Length; i++)
+				{
+					var a = array[i];
+					if (a.IsTraitDisabled)
+						continue;
+
+					if (hasOwner && !(forceAttack ? a.Info.ForceTargetRelationships : a.Info.TargetRelationships).HasRelationship(relationship))
+						continue;
+
+					if (!a.Weapon.IsValidAgainst(t, self.World, self))
+						continue;
+
+					if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || t.IsInRange(origin, a.Weapon.MinRange)))
+						continue;
+
+					return true;
+				}
+
+				return false;
+			}
+
+			foreach (var a in armaments)
+			{
+				if (a.IsTraitDisabled)
+					continue;
+
+				if (hasOwner && !(forceAttack ? a.Info.ForceTargetRelationships : a.Info.TargetRelationships).HasRelationship(relationship))
+					continue;
+
+				if (!a.Weapon.IsValidAgainst(t, self.World, self))
+					continue;
+
+				if (requireInRange && (!t.IsInRange(origin, a.MaxRange()) || t.IsInRange(origin, a.Weapon.MinRange)))
+					continue;
+
+				return true;
+			}
+
+			return false;
 		}
 
 		public void AttackTarget(in Target target, AttackSource source, bool queued, bool allowMove, bool forceAttack = false, Color? targetLineColor = null)

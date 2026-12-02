@@ -46,13 +46,15 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new ChronoResourceDelivery(this); }
 	}
 
-	public class ChronoResourceDelivery : INotifyHarvestAction, INotifyDockClientMoving, ITick
+	public class ChronoResourceDelivery : INotifyHarvestAction, INotifyDockClientMoving, ITick, ISync
 	{
 		readonly ChronoResourceDeliveryInfo info;
 
 		CPos? destination;
 		Actor refinery;
 		IDockHost dockHost;
+
+		[VerifySync]
 		int ticksTillCheck;
 
 		// TODO: Rewrite this entire thing, possible to be a subclass of harvester
@@ -64,7 +66,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (!destination.HasValue)
+			if (!destination.HasValue || self.IsDead || self.Disposed || !self.IsInWorld)
 				return;
 
 			if (ticksTillCheck <= 0)
@@ -107,6 +109,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void TeleportIfPossible(Actor self)
 		{
+			if (self.IsDead || self.Disposed || !self.IsInWorld)
+				return;
+
 			// We're already here; no need to interfere.
 			if (self.Location == destination.Value)
 			{
@@ -120,8 +125,12 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
+			var mobile = self.TraitOrDefault<Mobile>();
+			if (mobile != null && (mobile.IsTraitDisabled || mobile.IsTraitPaused))
+				return;
+
 			var temporal = self.TraitOrDefault<TemporalErasable>();
-			if (temporal != null && (temporal.IsErasing || temporal.IsTemporallyErased))
+			if (temporal != null && temporal.IsFrozen)
 				return;
 
 			// HACK: Cancelling the current activity will call Reset, so cache the destination here

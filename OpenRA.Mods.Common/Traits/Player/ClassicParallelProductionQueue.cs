@@ -208,8 +208,12 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				var type = bi.BuildAtProductionType ?? info.Type;
 
-				var selfsameProductionsCount = self.World.ActorsWithTrait<Production>()
-					.Count(p => !p.Trait.IsTraitDisabled && !p.Trait.IsTraitPaused && p.Actor.Owner == self.Owner && p.Trait.Info.Produces.Contains(type));
+				var selfsameProductionsCount = 0;
+				foreach (var p in self.World.ActorsWithTrait<Production>())
+				{
+					if (!p.Trait.IsTraitDisabled && !p.Trait.IsTraitPaused && p.Actor.Owner == self.Owner && p.Trait.Info.Produces.Contains(type))
+						selfsameProductionsCount++;
+				}
 
 				var speedModifier = selfsameProductionsCount.Clamp(1, info.BuildingCountBuildTimeMultipliers.Length) - 1;
 				time = time * info.BuildingCountBuildTimeMultipliers[speedModifier] / 100;
@@ -220,10 +224,31 @@ namespace OpenRA.Mods.Common.Traits
 
 		public override int RemainingTimeActual(ProductionItem item)
 		{
-			var parallelBuilds = Queue
-				.Where(i => !i.Paused && !i.Done)
-				.DistinctBy(i => i.Item)
-				.Count();
+			var parallelBuilds = 0;
+			for (var i = 0; i < Queue.Count; i++)
+			{
+				var qi = Queue[i];
+				if (qi.Paused || qi.Done)
+					continue;
+
+				var duplicate = false;
+				for (var j = 0; j < i; j++)
+				{
+					var qj = Queue[j];
+					if (!qj.Paused && !qj.Done && qj.Item == qi.Item)
+					{
+						duplicate = true;
+						break;
+					}
+				}
+
+				if (!duplicate)
+					parallelBuilds++;
+			}
+
+			if (parallelBuilds == 0)
+				return item.RemainingTimeActual;
+
 			return item.RemainingTimeActual *
 				parallelBuilds *
 				info.ParallelPenaltyBuildTimeMultipliers[Math.Min(parallelBuilds - 1, info.ParallelPenaltyBuildTimeMultipliers.Length - 1)] / 100;

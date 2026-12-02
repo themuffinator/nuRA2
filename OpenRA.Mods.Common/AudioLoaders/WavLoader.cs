@@ -20,12 +20,21 @@ namespace OpenRA.Mods.Common.AudioLoaders
 		static bool IsWave(Stream s)
 		{
 			var start = s.Position;
-			var type = s.ReadASCII(4);
-			s.Position += 4;
-			var format = s.ReadASCII(4);
-			s.Position = start;
+			try
+			{
+				if (s.Length - start < 12)
+					return false;
 
-			return type == "RIFF" && format == "WAVE";
+				var type = s.ReadASCII(4);
+				s.Position += 4;
+				var format = s.ReadASCII(4);
+
+				return type == "RIFF" && format == "WAVE";
+			}
+			finally
+			{
+				s.Position = start;
+			}
 		}
 
 		bool ISoundLoader.TryParseSound(Stream stream, out ISoundFormat sound)

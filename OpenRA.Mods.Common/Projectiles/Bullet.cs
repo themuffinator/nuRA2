@@ -231,7 +231,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 		WAngle GetEffectiveFacing()
 		{
-			var at = (float)ticks / (length - 1);
+			var at = length > 1 ? (float)ticks / (length - 1) : 1f;
 			var attitude = angle.Tan() * (1 - 2 * at) / (4 * 1024);
 
 			var u = facing.Angle % 512 / 512f;

@@ -120,6 +120,7 @@ namespace OpenRA
 		readonly IDefaultVisibility defaultVisibility;
 		readonly INotifyBecomingIdle[] becomingIdles;
 		readonly INotifyIdle[] tickIdles;
+		readonly ITargetablePositions[] targetablePositions;
 		readonly IEnumerable<WPos> enabledTargetableWorldPositions;
 		bool created;
 
@@ -149,10 +150,8 @@ namespace OpenRA
 			{
 				name = name.ToLowerInvariant();
 
-				if (!world.Map.Rules.Actors.ContainsKey(name))
+				if (!world.Map.Rules.Actors.TryGetValue(name, out Info))
 					throw new NotImplementedException("No rules definition for unit " + name);
-
-				Info = world.Map.Rules.Actors[name];
 
 				var resolveOrdersList = new List<IResolveOrder>();
 				var renderModifiersList = new List<IRenderModifier>();
@@ -202,7 +201,7 @@ namespace OpenRA
 				becomingIdles = becomingIdlesList.ToArray();
 				tickIdles = tickIdlesList.ToArray();
 				Targetables = targetablesList.ToArray();
-				var targetablePositions = targetablePositionsList.ToArray();
+				targetablePositions = targetablePositionsList.ToArray();
 				EnabledTargetablePositions = targetablePositions.Where(Exts.IsTraitEnabled);
 				enabledTargetableWorldPositions = EnabledTargetablePositions.SelectMany(tp => tp.TargetablePositions(this));
 				SyncHashes = syncHashesList.ToArray();
@@ -384,7 +383,7 @@ namespace OpenRA
 
 		public bool Equals(Actor other)
 		{
-			return ActorID == other.ActorID;
+			return other != null && ActorID == other.ActorID;
 		}
 
 		public override string ToString()
@@ -549,10 +548,36 @@ namespace OpenRA
 
 		public IEnumerable<WPos> GetTargetablePositions()
 		{
-			if (EnabledTargetablePositions.Any())
-				return enabledTargetableWorldPositions;
+			if (targetablePositions != null)
+				for (var i = 0; i < targetablePositions.Length; i++)
+					if (targetablePositions[i].IsTraitEnabled())
+						return enabledTargetableWorldPositions;
 
 			return [CenterPosition];
+		}
+
+		internal bool IsInRange(WPos origin, long rangeSquared)
+		{
+			if (targetablePositions != null && targetablePositions.Length > 0)
+			{
+				var hasEnabled = false;
+				for (var i = 0; i < targetablePositions.Length; i++)
+				{
+					var tp = targetablePositions[i];
+					if (!tp.IsTraitEnabled())
+						continue;
+
+					hasEnabled = true;
+					foreach (var pos in tp.TargetablePositions(this))
+						if ((pos - origin).HorizontalLengthSquared <= rangeSquared)
+							return true;
+				}
+
+				if (hasEnabled)
+					return false;
+			}
+
+			return (CenterPosition - origin).HorizontalLengthSquared <= rangeSquared;
 		}
 
 		#region Conditions

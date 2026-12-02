@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Numerics;
 using OpenRA.Primitives;
@@ -197,18 +196,18 @@ namespace OpenRA.Graphics
 
 			// Check the easy case: the physical resolution is within the maximum limit
 			// Also catches the case where the user may force a resolution smaller than the minimum window size
-			if (h <= maxHeight)
+			if (h <= maxHeight || minHeight <= 0f || minHeight >= maxHeight)
 				return 1;
 
 			// Find a clean fraction that brings us within the desired range to reduce aliasing
 			var step = 1f;
-			while (true)
+			while (step > 0f)
 			{
 				var testZoom = 1f;
 				while (true)
 				{
 					var nextZoom = testZoom + step;
-					if (h < minHeight * nextZoom)
+					if (nextZoom == testZoom || h < minHeight * nextZoom)
 						break;
 
 					testZoom = nextZoom;
@@ -219,6 +218,8 @@ namespace OpenRA.Graphics
 
 				step /= 2;
 			}
+
+			return h / maxHeight;
 		}
 
 		void UpdateViewportZooms(bool resetCurrentZoom = true)
@@ -237,9 +238,9 @@ namespace OpenRA.Graphics
 				MinZoom = CalculateMinimumZoom(range.X, range.Y) * defaultScale / nativeScale;
 			}
 
-			MaxZoom = Math.Min(
+			MaxZoom = Math.Max(MinZoom, Math.Min(
 				MinZoom * viewportSizes.MaxZoomScale,
-				Game.Renderer.NativeResolution.Height * defaultScale / viewportSizes.MaxZoomWindowHeight);
+				Game.Renderer.NativeResolution.Height * defaultScale / viewportSizes.MaxZoomWindowHeight));
 
 			if (unlockMinZoom)
 			{
@@ -263,59 +264,39 @@ namespace OpenRA.Graphics
 				t.ViewportZoomExtentsChanged(minZoom, MaxZoom);
 		}
 
+		static bool PolygonContains(ReadOnlySpan<int2> polygon, int2 p)
+		{
+			var windingNumber = 0;
+			for (var i = 0; i < polygon.Length; i++)
+			{
+				var tv = polygon[i];
+				var nv = polygon[(i + 1) % polygon.Length];
+				if (tv.Y <= p.Y && nv.Y > p.Y)
+				{
+					if ((long)(nv.X - tv.X) * (p.Y - tv.Y) - (long)(p.X - tv.X) * (nv.Y - tv.Y) > 0)
+						windingNumber++;
+				}
+				else if (tv.Y > p.Y && nv.Y <= p.Y)
+				{
+					if ((long)(nv.X - tv.X) * (p.Y - tv.Y) - (long)(p.X - tv.X) * (nv.Y - tv.Y) < 0)
+						windingNumber--;
+				}
+			}
+
+			return windingNumber != 0;
+		}
+
 		public CPos ViewToWorld(int2 view)
 		{
 			var world = ViewToWorldPx(view);
 			var map = worldRenderer.World.Map;
-			var candidates = CandidateMouseoverCells(world).ToList();
-
-			foreach (var uv in candidates)
-			{
-				// Coarse filter to nearby cells
-				var p = map.CenterOfCell(uv.ToCPos(map.Grid.Type));
-				var s = worldRenderer.ScreenPxPosition(p);
-				if (Math.Abs(s.X - world.X) <= tileSize.Width && Math.Abs(s.Y - world.Y) <= tileSize.Height)
-				{
-					var ramp = map.Grid.Ramps[map.Ramp.Contains(uv) ? map.Ramp[uv] : 0];
-					var pos = map.CenterOfCell(uv.ToCPos(map)) - new WVec(0, 0, ramp.CenterHeightOffset);
-					var screen = ramp.Corners.Select(c => worldRenderer.ScreenPxPosition(pos + c)).ToImmutableArray();
-					if (screen.PolygonContains(world))
-						return uv.ToCPos(map);
-				}
-			}
-
-			// Mouse is not directly over a cell (perhaps on a cliff)
-			// Try and find the closest cell
-			if (candidates.Count > 0)
-			{
-				return candidates.MinBy(uv =>
-				{
-					var p = map.CenterOfCell(uv.ToCPos(map.Grid.Type));
-					var s = worldRenderer.ScreenPxPosition(p);
-					var dx = Math.Abs(s.X - world.X);
-					var dy = Math.Abs(s.Y - world.Y);
-
-					return dx * dx + dy * dy;
-				}).ToCPos(map);
-			}
-
-			// Something is very wrong, but lets return something that isn't completely bogus and hope the caller can recover
-			return worldRenderer.World.Map.CellContaining(worldRenderer.ProjectedPosition(ViewToWorldPx(view)));
-		}
-
-		/// <summary>Returns an unfiltered list of all cells that could potentially contain the mouse cursor.</summary>
-		IEnumerable<MPos> CandidateMouseoverCells(int2 world)
-		{
-			var map = worldRenderer.World.Map;
 			var tileScale = map.Grid.TileScale / 2;
 			var minPos = worldRenderer.ProjectedPosition(world);
 
-			// Find all the cells that could potentially have been clicked.
 			MPos a;
 			MPos b;
 			if (map.Grid.Type == MapGridType.RectangularIsometric)
 			{
-				// TODO: this generates too many cells.
 				a = map.CellContaining(minPos - new WVec(tileScale, 0, 0)).ToMPos(map.Grid.Type);
 				b = map.CellContaining(minPos + new WVec(tileScale, tileScale * map.Grid.MaximumTerrainHeight, 0)).ToMPos(map.Grid.Type);
 			}
@@ -325,9 +306,52 @@ namespace OpenRA.Graphics
 				b = map.CellContaining(minPos + new WVec(0, tileScale * map.Grid.MaximumTerrainHeight, 0)).ToMPos(map.Grid.Type);
 			}
 
+			Span<int2> screen = stackalloc int2[4];
+			var hasCandidate = false;
+			var closestUv = default(MPos);
+			var closestDistSq = long.MaxValue;
+
 			for (var v = b.V; v >= a.V; v--)
+			{
 				for (var u = b.U; u >= a.U; u--)
-					yield return new MPos(u, v);
+				{
+					var uv = new MPos(u, v);
+					var cell = uv.ToCPos(map.Grid.Type);
+					var p = map.CenterOfCell(cell);
+					var s = worldRenderer.ScreenPxPosition(p);
+					var dx = Math.Abs(s.X - world.X);
+					var dy = Math.Abs(s.Y - world.Y);
+
+					if (dx <= tileSize.Width && dy <= tileSize.Height)
+					{
+						var ramp = map.Grid.Ramps[map.Ramp.Contains(uv) ? map.Ramp[uv] : 0];
+						var pos = p - new WVec(0, 0, ramp.CenterHeightOffset);
+						var corners = ramp.Corners;
+						var cornerSpan = corners.Length <= 4 ? screen[..corners.Length] : new int2[corners.Length];
+						for (var i = 0; i < corners.Length; i++)
+							cornerSpan[i] = worldRenderer.ScreenPxPosition(pos + corners[i]);
+
+						if (PolygonContains(cornerSpan, world))
+							return cell;
+					}
+
+					var distSq = (long)dx * dx + (long)dy * dy;
+					if (!hasCandidate || distSq < closestDistSq)
+					{
+						hasCandidate = true;
+						closestDistSq = distSq;
+						closestUv = uv;
+					}
+				}
+			}
+
+			// Mouse is not directly over a cell (perhaps on a cliff)
+			// Try and find the closest cell
+			if (hasCandidate)
+				return closestUv.ToCPos(map);
+
+			// Something is very wrong, but lets return something that isn't completely bogus and hope the caller can recover
+			return worldRenderer.World.Map.CellContaining(minPos);
 		}
 
 		public int2 ViewToWorldPx(int2 view)

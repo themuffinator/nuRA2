@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using OpenRA.Primitives;
 
 namespace OpenRA.FileSystem
 {
@@ -38,7 +37,7 @@ namespace OpenRA.FileSystem
 		readonly IReadOnlyDictionary<string, Manifest> installedMods;
 		readonly IPackageLoader[] packageLoaders;
 
-		Cache<string, List<IReadOnlyPackage>> fileIndex = new(_ => []);
+		Dictionary<string, List<IReadOnlyPackage>> fileIndex = [];
 
 		public FileSystem(string modID, IReadOnlyDictionary<string, Manifest> installedMods, IPackageLoader[] packageLoaders)
 		{
@@ -123,8 +122,9 @@ namespace OpenRA.FileSystem
 				mountedPackages[package] = mountCount + 1;
 				foreach (var filename in package.Contents)
 				{
-					fileIndex[filename].Remove(package);
-					fileIndex[filename].Add(package);
+					var packages = fileIndex.GetOrAdd(filename);
+					packages.Remove(package);
+					packages.Add(package);
 				}
 			}
 			else
@@ -136,7 +136,7 @@ namespace OpenRA.FileSystem
 					explicitMounts.Add(explicitName, package);
 
 				foreach (var filename in package.Contents)
-					fileIndex[filename].Add(package);
+					fileIndex.GetOrAdd(filename).Add(package);
 			}
 		}
 
@@ -147,8 +147,20 @@ namespace OpenRA.FileSystem
 
 			if (--mountCount <= 0)
 			{
-				foreach (var packagesForFile in fileIndex.Values)
+				List<string> emptyKeys = null;
+				foreach (var (filename, packagesForFile) in fileIndex)
+				{
 					packagesForFile.RemoveAll(p => p == package);
+					if (packagesForFile.Count == 0)
+					{
+						emptyKeys ??= [];
+						emptyKeys.Add(filename);
+					}
+				}
+
+				if (emptyKeys != null)
+					foreach (var filename in emptyKeys)
+						fileIndex.Remove(filename);
 
 				mountedPackages.Remove(package);
 				var explicitKeys = explicitMounts.Where(kv => kv.Value == package)
@@ -178,7 +190,7 @@ namespace OpenRA.FileSystem
 			explicitMounts.Clear();
 			modPackages.Clear();
 
-			fileIndex = new Cache<string, List<IReadOnlyPackage>>(_ => []);
+			fileIndex = [];
 		}
 
 		public void TrimExcess()
@@ -186,16 +198,21 @@ namespace OpenRA.FileSystem
 			mountedPackages.TrimExcess();
 			explicitMounts.TrimExcess();
 			modPackages.TrimExcess();
+			fileIndex.TrimExcess();
 			foreach (var packages in fileIndex.Values)
 				packages.TrimExcess();
 		}
 
 		Stream GetFromCache(string filename)
 		{
-			var package = fileIndex[filename]
-				.LastOrDefault(x => x.Contains(filename));
+			if (!fileIndex.TryGetValue(filename, out var packages))
+				return null;
 
-			return package?.GetStream(filename);
+			for (var i = packages.Count - 1; i >= 0; i--)
+				if (packages[i].Contains(filename))
+					return packages[i].GetStream(filename);
+
+			return null;
 		}
 
 		public Stream Open(string filename)
@@ -215,7 +232,19 @@ namespace OpenRA.FileSystem
 				return true;
 			}
 
-			package = fileIndex[path].LastOrDefault(x => x.Contains(path));
+			package = null;
+			if (fileIndex.TryGetValue(path, out var packages))
+			{
+				for (var i = packages.Count - 1; i >= 0; i--)
+				{
+					if (packages[i].Contains(path))
+					{
+						package = packages[i];
+						break;
+					}
+				}
+			}
+
 			filename = path;
 
 			return package != null;
@@ -262,7 +291,7 @@ namespace OpenRA.FileSystem
 				explicitPackage.Contains(filename[(explicitSplit + 1)..]))
 				return true;
 
-			return fileIndex.ContainsKey(filename);
+			return fileIndex.TryGetValue(filename, out var packages) && packages.Count > 0;
 		}
 
 		/// <summary>

@@ -10,21 +10,19 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
-using System.Threading;
-using OpenRA.Primitives;
 
 namespace OpenRA.Network
 {
 	sealed class SyncReport
 	{
 		const int NumSyncReports = 7;
-		static readonly Lock TypeInfoCacheLock = new();
-		static readonly Cache<Type, TypeInfo> TypeInfoCache = new(t => new TypeInfo(t));
+		static readonly ConcurrentDictionary<Type, TypeInfo> TypeInfoCache = new();
 
 		readonly OrderManager orderManager;
 
@@ -33,10 +31,7 @@ namespace OpenRA.Network
 
 		static (string[] Names, Values Values) DumpSyncTrait(ISync sync)
 		{
-			var type = sync.GetType();
-			TypeInfo typeInfo;
-			lock (TypeInfoCacheLock)
-				typeInfo = TypeInfoCache[type];
+			var typeInfo = TypeInfoCache.GetOrAdd(sync.GetType(), static t => new TypeInfo(t));
 			var values = new Values(typeInfo.Names.Length);
 			var index = 0;
 
@@ -268,10 +263,10 @@ namespace OpenRA.Network
 					// (ISync sync) => { var foo = ((TSync)sync).Foo; return foo == null ? null : foo.ToString(); }
 					var memberVariable = Expression.Variable(memberType, getMember.Member.Name);
 					var assignMemberVariable = Expression.Assign(memberVariable, getMember);
-					var member = Expression.Block([memberVariable], assignMemberVariable);
-					getString = Expression.Call(member, toString);
 					var nullMember = Expression.Constant(null, memberType);
-					getString = Expression.Condition(Expression.Equal(member, nullMember), NullString, getString);
+					var callToString = Expression.Call(memberVariable, toString);
+					var condition = Expression.Condition(Expression.Equal(memberVariable, nullMember), NullString, callToString);
+					getString = Expression.Block([memberVariable], assignMemberVariable, condition);
 				}
 
 				return Expression.Lambda<Func<ISync, string>>(getString, name, [SyncParam]).Compile();

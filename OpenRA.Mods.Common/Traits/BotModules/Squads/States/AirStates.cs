@@ -99,6 +99,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		const int MaxCheckTimesPerTick = 2;
 		Map map;
 		int dangerRadius;
+		int dangerIndiceSideLength;
 		int columnCount;
 		int rowCount;
 
@@ -110,10 +111,10 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		{
 			map = owner.World.Map;
 			dangerRadius = owner.SquadManager.Info.DangerScanRadius;
-			var dangerIndiceSideLength = dangerRadius * 141 / 100; // approx. DangerScanRadius * sqrt(2)
+			dangerIndiceSideLength = System.Math.Max(1, dangerRadius * 141 / 100); // approx. DangerScanRadius * sqrt(2)
 
-			columnCount = (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength;
-			rowCount = (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength;
+			columnCount = System.Math.Max(1, (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
+			rowCount = System.Math.Max(1, (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
 
 			airStrikeCheckIndices ??= Exts.MakeArray(columnCount * rowCount, i => i).Shuffle(owner.World.LocalRandom).ToArray();
 			idleScansWithoutTarget = 0;
@@ -128,8 +129,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (checkedIndex >= airStrikeCheckIndices.Length)
 					checkedIndex = 0;
 
-				var pos = new MPos(airStrikeCheckIndices[checkedIndex] % columnCount * dangerRadius + dangerRadius / 2,
-					airStrikeCheckIndices[checkedIndex] / columnCount * dangerRadius + dangerRadius / 2).ToCPos(map);
+				var checkIndex = airStrikeCheckIndices[checkedIndex];
+				var u = System.Math.Min(map.Bounds.Right - 1,
+					map.Bounds.Left + checkIndex % columnCount * dangerIndiceSideLength + dangerIndiceSideLength / 2);
+				var v = System.Math.Min(map.Bounds.Bottom - 1,
+					map.Bounds.Top + checkIndex / columnCount * dangerIndiceSideLength + dangerIndiceSideLength / 2);
+				var pos = new MPos(u, v).ToCPos(map);
 
 				var wpos = map.CenterOfCell(pos);
 

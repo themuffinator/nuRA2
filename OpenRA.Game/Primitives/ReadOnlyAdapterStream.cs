@@ -21,7 +21,10 @@ namespace OpenRA.Primitives
 	/// </summary>
 	public abstract class ReadOnlyAdapterStream : Stream
 	{
-		readonly Queue<byte> data = new(1024);
+		Queue<byte> legacyQueue;
+		byte[] flatBuffer = new byte[4096];
+		int readPos;
+		int writePos;
 		readonly Stream baseStream;
 		bool baseStreamEmpty;
 
@@ -55,14 +58,14 @@ namespace OpenRA.Primitives
 
 		public sealed override int ReadByte()
 		{
-			if (data.Count > 0)
-				return data.Dequeue();
+			if (readPos < writePos)
+				return flatBuffer[readPos++];
 
 			while (!baseStreamEmpty)
 			{
-				baseStreamEmpty = BufferData(baseStream, data);
-				if (data.Count > 0)
-					return data.Dequeue();
+				FillBuffer();
+				if (readPos < writePos)
+					return flatBuffer[readPos++];
 			}
 
 			return -1;
@@ -80,11 +83,75 @@ namespace OpenRA.Primitives
 
 			while (copied < buffer.Length && !baseStreamEmpty)
 			{
-				baseStreamEmpty = BufferData(baseStream, data);
+				FillBuffer();
 				ConsumeData(buffer, ref copied);
 			}
 
 			return copied;
+		}
+
+		void FillBuffer()
+		{
+			if (readPos == writePos)
+				readPos = writePos = 0;
+
+			baseStreamEmpty = BufferData(baseStream);
+		}
+
+		protected void EnsureWriteCapacity(int additionalBytes)
+		{
+			if (writePos + additionalBytes <= flatBuffer.Length)
+				return;
+
+			var buffered = writePos - readPos;
+			if (buffered > 0 && readPos > 0)
+			{
+				Buffer.BlockCopy(flatBuffer, readPos, flatBuffer, 0, buffered);
+				readPos = 0;
+				writePos = buffered;
+				if (writePos + additionalBytes <= flatBuffer.Length)
+					return;
+			}
+			else if (buffered == 0)
+				readPos = writePos = 0;
+
+			var newLength = Math.Max(flatBuffer.Length * 2, writePos + additionalBytes);
+			Array.Resize(ref flatBuffer, newLength);
+		}
+
+		protected void WriteBufferedBytes(ReadOnlySpan<byte> source)
+		{
+			if (source.IsEmpty)
+				return;
+
+			EnsureWriteCapacity(source.Length);
+			source.CopyTo(flatBuffer.AsSpan(writePos, source.Length));
+			writePos += source.Length;
+		}
+
+		protected void WriteBufferedInt16(short sample)
+		{
+			EnsureWriteCapacity(2);
+			flatBuffer[writePos++] = (byte)sample;
+			flatBuffer[writePos++] = (byte)(sample >> 8);
+		}
+
+		/// <summary>
+		/// Reads data into the internal buffer using <see cref="WriteBufferedBytes"/> or <see cref="WriteBufferedInt16"/>.
+		/// Override this for bulk zero-queue buffering; by default falls back to <see cref="BufferData(Stream, Queue{byte})"/>.
+		/// </summary>
+		protected virtual bool BufferData(Stream baseStream)
+		{
+			legacyQueue ??= new Queue<byte>(1024);
+			var done = BufferData(baseStream, legacyQueue);
+			if (legacyQueue.Count > 0)
+			{
+				EnsureWriteCapacity(legacyQueue.Count);
+				while (legacyQueue.Count > 0)
+					flatBuffer[writePos++] = legacyQueue.Dequeue();
+			}
+
+			return done;
 		}
 
 		/// <summary>
@@ -94,12 +161,23 @@ namespace OpenRA.Primitives
 		/// <param name="baseStream">The source stream from which bytes should be read.</param>
 		/// <param name="data">The queue where bytes should be enqueued. Do not dequeue from this buffer.</param>
 		/// <returns>Return true if all data has been read; otherwise, false.</returns>
-		protected abstract bool BufferData(Stream baseStream, Queue<byte> data);
+		protected virtual bool BufferData(Stream baseStream, Queue<byte> data)
+		{
+			return true;
+		}
 
 		void ConsumeData(Span<byte> buffer, ref int copied)
 		{
-			while (copied < buffer.Length && data.Count > 0)
-				buffer[copied++] = data.Dequeue();
+			var available = writePos - readPos;
+			if (available <= 0)
+				return;
+
+			var toCopy = Math.Min(available, buffer.Length - copied);
+			flatBuffer.AsSpan(readPos, toCopy).CopyTo(buffer.Slice(copied, toCopy));
+			readPos += toCopy;
+			copied += toCopy;
+			if (readPos == writePos)
+				readPos = writePos = 0;
 		}
 
 		protected override void Dispose(bool disposing)
