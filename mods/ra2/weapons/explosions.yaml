@@ -346,6 +346,8 @@ DredEliteImpact:
 		Spread: 3c0
 		Damage: 600
 		Falloff: 100, 75, 50, 0
+	Warhead@2Eff: CreateEffect
+		Explosions: terrorist_explosion
 
 BridgeExplode:
 	Warhead@1EffGround: CreateEffect

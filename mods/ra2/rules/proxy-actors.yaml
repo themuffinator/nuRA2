@@ -24,6 +24,8 @@ crate.nuke:
 		Description: actor-crate-nuke.description
 		LaunchSound: snuklaun.wav
 		LaunchSpeechNotification: AtomBombLaunchDetected
+		IncomingSound: snuklaun.wav
+		IncomingSpeechNotification: AtomBombLaunchDetected
 		SelectTargetSpeechNotification: SelectTarget
 		MissileWeapon: atomic
 		MissileImage: atomic
