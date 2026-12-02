@@ -23,7 +23,7 @@ using OpenRA.Traits;
 namespace OpenRA.Test
 {
 	[TestFixture]
-	public class Wave3EngineRegressionTest
+	sealed class Wave3EngineRegressionTest
 	{
 		[TestCase(TestName = "ModelAnimation.Snapshot freezes dynamic rotation, offset, frame, and visibility")]
 		public void ModelAnimationSnapshotFreezesLiveDelegates()

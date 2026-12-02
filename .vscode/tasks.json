@@ -5,15 +5,19 @@
       "label": "Build nuRA2 (Release)",
       "detail": "Build OpenRA core, tools, and OpenRA.Mods.RA2 in Release configuration.",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "all"
-      ],
+      "command": "make",
+      "args": ["all"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "all"
+        ]
+      },
       "group": {
         "kind": "build",
         "isDefault": true
@@ -24,73 +28,93 @@
       "label": "Build nuRA2 (Debug)",
       "detail": "Build OpenRA core, tools, and OpenRA.Mods.RA2 in Debug configuration with analyzers.",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "all",
-        "CONFIGURATION=Debug"
-      ],
+      "command": "make",
+      "args": ["all", "CONFIGURATION=Debug"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "all",
+          "CONFIGURATION=Debug"
+        ]
+      },
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Run Unit Tests (OpenRA.Test)",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "tests"
-      ],
+      "command": "make",
+      "args": ["tests"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "tests"
+        ]
+      },
       "group": "test",
       "problemMatcher": []
     },
     {
       "label": "Run Static Checks",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "check"
-      ],
+      "command": "make",
+      "args": ["check"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "check"
+        ]
+      },
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Check RA2 MiniYAML",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "test"
-      ],
+      "command": "make",
+      "args": ["test"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "test"
+        ]
+      },
       "problemMatcher": []
     },
     {
       "label": "Check Roadmap & Docs",
       "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\make.ps1",
-        "docs"
-      ],
+      "command": "make",
+      "args": ["docs"],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\make.ps1",
+          "docs"
+        ]
+      },
       "problemMatcher": []
     }
   ]

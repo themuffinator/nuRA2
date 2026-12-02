@@ -43,6 +43,8 @@ jobs:
             rid: linux-x64
           - os: windows-latest
             rid: win-x64
+          - os: macos-15
+            rid: osx-arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,15 +53,12 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-          dotnet-quality: preview
 
-      - name: Build solution (Release)
-        run: dotnet build nuRA2.slnx -c Release --nologo -p:TargetPlatform=${{ matrix.rid }}
+      - name: Build solution (Debug + Analyzers)
+        run: dotnet build nuRA2.slnx -c Debug -warnaserror --nologo -p:TargetPlatform=${{ matrix.rid }}
 
       - name: Run unit tests (OpenRA.Test)
-        run: |
-          dotnet build OpenRA.Test/OpenRA.Test.csproj -c Debug --nologo -p:TargetPlatform=${{ matrix.rid }}
-          dotnet test bin/OpenRA.Test.dll --test-adapter-path:. --nologo
+        run: dotnet test bin/OpenRA.Test.dll --test-adapter-path:. --nologo
 
       - name: Run OpenRA.Utility static and YAML checks
         env:
@@ -73,9 +72,18 @@ jobs:
           dotnet bin/OpenRA.Utility.dll ra2-content --check-yaml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $out = dotnet bin/OpenRA.Utility.dll ra2 --check-yaml 2>&1
-          $errors = $out | Where-Object { $_ -match "^Error:" }
-          Write-Host "ra2 --check-yaml errors: $($errors.Count)"
-          if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Host $_ }
+          $rc = $LASTEXITCODE
+          $errors = @($out | Where-Object { $_ -match "^Error:" })
+          $warnings = @($out | Where-Object { $_ -match "^Warning:" })
+          Write-Host "ra2 --check-yaml: $($errors.Count) errors, $($warnings.Count) warnings"
+          if ($rc -ne 0 -or $errors.Count -gt 0) {
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Host $_ }
+            } else {
+              $out | ForEach-Object { Write-Host $_ }
+            }
             exit 1
           }
+
+      - name: Build solution (Release)
+        run: dotnet build nuRA2.slnx -c Release --nologo -p:TargetPlatform=${{ matrix.rid }}

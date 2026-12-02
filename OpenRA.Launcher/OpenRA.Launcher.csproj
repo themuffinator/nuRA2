@@ -5,21 +5,9 @@
 		<IsPublishable Condition="'$(CopyGenericLauncher)' == 'False'">false</IsPublishable>
 	</PropertyGroup>
 
-	<PropertyGroup Condition="'$(RunConfiguration)' == 'Red Alert'">
+	<PropertyGroup Condition="'$(RunConfiguration)' == 'nuRA2 (Red Alert 2)'">
 		<StartAction>Project</StartAction>
-		<StartArguments>Engine.EngineDir=".." Game.Mod=ra</StartArguments>
-	</PropertyGroup>
-	<PropertyGroup Condition="'$(RunConfiguration)' == 'Dune 2000'">
-		<StartAction>Project</StartAction>
-		<StartArguments>Engine.EngineDir=".." Game.Mod=d2k</StartArguments>
-	</PropertyGroup>
-	<PropertyGroup Condition="'$(RunConfiguration)' == 'Tiberian Dawn'">
-		<StartAction>Project</StartAction>
-		<StartArguments>Engine.EngineDir=".." Game.Mod=cnc</StartArguments>
-	</PropertyGroup>
-	<PropertyGroup Condition="'$(RunConfiguration)' == 'Tiberian Sun'">
-		<StartAction>Project</StartAction>
-		<StartArguments>Engine.EngineDir=".." Game.Mod=ts</StartArguments>
+		<StartArguments>Engine.EngineDir=".." Engine.SupportDir="../.home" Game.Mod=ra2</StartArguments>
 	</PropertyGroup>
 
 	<ItemGroup>

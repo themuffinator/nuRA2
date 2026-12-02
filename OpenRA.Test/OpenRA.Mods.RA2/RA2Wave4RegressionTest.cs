@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -18,7 +17,7 @@ using OpenRA.Server;
 namespace OpenRA.Test
 {
 	[TestFixture]
-	public class RA2Wave4RegressionTest
+	sealed class RA2Wave4RegressionTest
 	{
 		static string RepoRoot => Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, ".."));
 

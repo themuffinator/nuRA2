@@ -49,6 +49,11 @@ namespace OpenRA.Mods.Common.Installer
 							if (CryptoUtil.SHA1Hash(data) != kv.Value.Value)
 								return false;
 						}
+						else if (string.IsNullOrEmpty(kv.Value.Value))
+						{
+							if (fileStream.Length == 0)
+								return false;
+						}
 						else if (CryptoUtil.SHA1Hash(fileStream) != kv.Value.Value)
 							return false;
 					}

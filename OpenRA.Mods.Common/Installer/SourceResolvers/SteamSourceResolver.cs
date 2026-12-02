@@ -81,6 +81,9 @@ namespace OpenRA.Mods.Common.Installer
 							candidatePaths.Add(path);
 					}
 
+					if (Registry.GetValue("HKEY_CURRENT_USER\\Software\\Valve\\Steam", "SteamPath", null) is string userPath)
+						candidatePaths.Add(userPath);
+
 					break;
 				}
 
@@ -107,6 +110,13 @@ namespace OpenRA.Mods.Common.Installer
 						".steam",
 						"root"));
 
+					// ... or in ~/.local/share/Steam
+					candidatePaths.Add(Path.Combine(
+						Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+						".local",
+						"share",
+						"Steam"));
+
 					// Flatpak installed via Flathub
 					candidatePaths.Add(Path.Combine(
 						Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -115,6 +125,16 @@ namespace OpenRA.Mods.Common.Installer
 						"com.valvesoftware.Steam",
 						".steam",
 						"root"));
+
+					// Snap package
+					candidatePaths.Add(Path.Combine(
+						Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+						"snap",
+						"steam",
+						"common",
+						".local",
+						"share",
+						"Steam"));
 
 					break;
 			}

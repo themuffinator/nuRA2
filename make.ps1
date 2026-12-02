@@ -17,10 +17,21 @@ if ($ExtraArgs -contains "CONFIGURATION=Debug" -or $ExtraArgs -contains "-Debug"
 	$configuration = "Debug"
 }
 
-$arch = $env:PROCESSOR_ARCHITECTURE
-$rid = if ($arch -eq "ARM64") { "win-arm64" } else { "win-x64" }
+function Get-DefaultRid {
+	$osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+	$archSuffix = if ($osArch -eq "arm64") { "arm64" } else { "x64" }
+	if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) {
+		return "osx-$archSuffix"
+	}
+	if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Linux)) {
+		return "linux-$archSuffix"
+	}
+	return "win-$archSuffix"
+}
+
+$rid = Get-DefaultRid
 $env:ENGINE_DIR = ".."
-$utilityDll = Join-Path $rootDir "bin\OpenRA.Utility.dll"
+$utilityDll = Join-Path (Join-Path $rootDir "bin") "OpenRA.Utility.dll"
 
 function Assert-Dotnet {
 	if (-not (Get-Command "dotnet" -ErrorAction SilentlyContinue)) {
@@ -51,16 +62,16 @@ function Invoke-Clean {
 function Invoke-Tests {
 	Assert-Dotnet
 	Write-Host "Running OpenRA unit tests..." -ForegroundColor Cyan
-	dotnet build OpenRA.Test\OpenRA.Test.csproj -c Debug --nologo -p:TargetPlatform=$rid
+	dotnet build OpenRA.Test/OpenRA.Test.csproj -c Debug --nologo -p:TargetPlatform=$rid
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-	dotnet test bin\OpenRA.Test.dll --test-adapter-path:. --nologo
+	dotnet test bin/OpenRA.Test.dll --test-adapter-path:. --nologo
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 function Invoke-Check {
 	Assert-Dotnet
-	Write-Host "Running Debug build with analyzers and static interface checks..." -ForegroundColor Cyan
-	dotnet build nuRA2.slnx -c Debug --nologo -p:TargetPlatform=$rid
+	Write-Host "Running Debug build with analyzers (-warnaserror) and static interface checks..." -ForegroundColor Cyan
+	dotnet build nuRA2.slnx -c Debug -warnaserror --nologo -p:TargetPlatform=$rid
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 	dotnet $utilityDll all --check-explicit-interfaces
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -78,12 +89,23 @@ function Invoke-YamlCheck {
 	if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 	Write-Host "Checking ra2 MiniYAML..." -ForegroundColor Cyan
-	$out = dotnet $utilityDll ra2 --check-yaml 2>&1
-	$errors = $out | Where-Object { $_ -match "^Error:" }
-	$warnings = $out | Where-Object { $_ -match "^Warning:" }
+	$prevPref = $ErrorActionPreference
+	$ErrorActionPreference = "Continue"
+	try {
+		$out = dotnet $utilityDll ra2 --check-yaml 2>&1
+		$rc = $LASTEXITCODE
+	} finally {
+		$ErrorActionPreference = $prevPref
+	}
+	$errors = @($out | Where-Object { $_ -match "^Error:" })
+	$warnings = @($out | Where-Object { $_ -match "^Warning:" })
 	Write-Host ("ra2 --check-yaml: {0} errors, {1} warnings" -f $errors.Count, $warnings.Count) -ForegroundColor Cyan
-	if ($LASTEXITCODE -ne 0 -or $errors.Count -gt 0) {
-		$errors | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+	if ($rc -ne 0 -or $errors.Count -gt 0) {
+		if ($errors.Count -gt 0) {
+			$errors | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+		} else {
+			$out | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+		}
 		exit 1
 	}
 }
@@ -114,8 +136,8 @@ if ([string]::IsNullOrWhiteSpace($Command)) {
 	Write-Host "  all, a          Build engine, tools, and OpenRA.Mods.RA2"
 	Write-Host "  clean, c        Remove bin/ and obj/ directories"
 	Write-Host "  tests, ut       Run .NET unit test suite (OpenRA.Test)"
-	Write-Host "  check, ck       Debug build + explicit interface / conditional trait checks"
-	Write-Host "  test, t         Run OpenRA.Utility ra2 --check-yaml"
+	Write-Host "  check, ck       Debug build (-warnaserror) + explicit interface / conditional trait checks"
+	Write-Host "  test, t         Run OpenRA.Utility ra2-content and ra2 --check-yaml"
 	Write-Host "  docs            Run roadmap contract and docs link integrity checks"
 	Write-Host "  version, v      Update VERSION file"
 	exit 0
