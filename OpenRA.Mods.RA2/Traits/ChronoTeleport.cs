@@ -238,16 +238,14 @@ namespace OpenRA.Mods.RA2.Traits
 				self.QueueActivity(new ChronoTeleportActivity(this, cell));
 				self.ShowTargetLines();
 			}
-			else if (order.OrderString == "Move" && CanTeleport)
+			else if (order.OrderString == "Move" && !order.Queued && CanTeleport)
 			{
 				var cell = self.World.Map.CellContaining(order.Target.CenterPosition);
 				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
 					&& self.Owner.Shroud.IsExplored(cell)
 					&& self.Trait<IPositionable>().CanEnterCell(cell))
 				{
-					if (!order.Queued)
-						self.CancelActivity();
-
+					self.CancelActivity();
 					self.QueueActivity(new ChronoTeleportActivity(this, cell));
 					self.ShowTargetLines();
 				}
@@ -364,7 +362,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override void Tick(World world)
 			{
-				if (chrono.IsTraitDisabled || chrono.IsTraitPaused)
+				if (!self.IsInWorld || self.IsDead || self.Disposed || chrono.IsTraitDisabled || chrono.IsTraitPaused)
 					world.CancelInputMode();
 			}
 

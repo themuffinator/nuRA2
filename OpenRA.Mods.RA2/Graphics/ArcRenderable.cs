@@ -38,7 +38,7 @@ namespace OpenRA.Mods.RA2.Graphics
 		public int ZOffset { get; }
 		public bool IsDecoration => true;
 
-		public IRenderable WithZOffset(int newOffset) { return new ArcRenderable(Pos, end, ZOffset, angle, color, width, segments); }
+		public IRenderable WithZOffset(int newOffset) { return new ArcRenderable(Pos, end, newOffset, angle, color, width, segments); }
 		public IRenderable OffsetBy(in WVec vec) { return new ArcRenderable(Pos + vec, end + vec, ZOffset, angle, color, width, segments); }
 		public IRenderable AsDecoration() { return this; }
 

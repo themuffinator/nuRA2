@@ -14,7 +14,6 @@ using OpenRA.Activities;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Traits;
-using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Activities
 {
@@ -27,6 +26,7 @@ namespace OpenRA.Mods.RA2.Activities
 		readonly Actor parent;
 		readonly CarrierParent spawnerParent;
 		readonly Aircraft aircraft;
+		bool pickupPending;
 
 		public EnterCarrierParent(Actor self, Actor parent, CarrierParent spawnerParent)
 		{
@@ -37,6 +37,9 @@ namespace OpenRA.Mods.RA2.Activities
 
 		public override bool Tick(Actor self)
 		{
+			if (pickupPending)
+				return !self.IsInWorld || self.IsDead || parent.IsDead || !parent.IsInWorld;
+
 			if (IsCanceling || self.IsDead || parent.IsDead || !parent.IsInWorld)
 				return true;
 
@@ -47,8 +50,9 @@ namespace OpenRA.Mods.RA2.Activities
 
 			if (horizontalDist <= PickupHorizontalRange.Length && dat.Length <= PickupAltitudeRange.Length)
 			{
+				pickupPending = true;
 				CompletePickup(self);
-				return true;
+				return false;
 			}
 
 			var desiredFacing = horizontalDist > 0 ? delta.Yaw : aircraft.Facing;

@@ -9,6 +9,7 @@
  */
 #endregion
 
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Activities;
 using OpenRA.Traits;
 
@@ -23,7 +24,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new CarrierChild(this); }
 	}
 
-	public class CarrierChild : BaseSpawnerChild, INotifyIdle
+	public class CarrierChild : BaseSpawnerChild, INotifyIdle, INotifyExperienceGained
 	{
 		public readonly CarrierChildInfo Info;
 
@@ -33,6 +34,15 @@ namespace OpenRA.Mods.RA2.Traits
 			: base(info)
 		{
 			Info = info;
+		}
+
+		void INotifyExperienceGained.ExperienceGained(Actor self, int amount, bool silent)
+		{
+			// Forward uncapped kill XP directly to parent carrier/destroyer so parent veterancy never stalls at child XP caps
+			if (silent || amount <= 0 || Parent == null || Parent.IsDead || Parent.Disposed)
+				return;
+
+			Parent.TraitOrDefault<GainsExperience>()?.GiveExperience(amount);
 		}
 
 		public void EnterSpawner(Actor self)

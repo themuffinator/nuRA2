@@ -59,6 +59,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly Actor self;
 		Animation bombAnim;
 		WeaponInfo detonationWeapon;
+		Player bomberOwner;
 		int[] bomberDamageModifiers = [];
 		TemporalErasable temporal;
 		int soundCooldown;
@@ -91,6 +92,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return false;
 
 			Bomber = attacker;
+			bomberOwner = attacker?.Owner;
 			bomberDamageModifiers = attacker != null && !attacker.Disposed
 				? attacker.TraitsImplementing<IFirepowerModifier>().Select(m => m.GetFirepowerModifier()).ToArray()
 				: [];
@@ -128,6 +130,7 @@ namespace OpenRA.Mods.RA2.Traits
 			totalTicks = 0;
 			detonationWeapon = null;
 			Bomber = null;
+			bomberOwner = null;
 			bomberDamageModifiers = [];
 			bombAnim = null;
 		}
@@ -138,7 +141,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			var weapon = detonationWeapon;
-			var sourceActor = Bomber != null && !Bomber.Disposed ? Bomber : self;
+			var sourceActor = Bomber != null && !Bomber.Disposed ? Bomber : bomberOwner?.PlayerActor ?? self;
 			var modifiers = bomberDamageModifiers;
 			var pos = self.CenterPosition;
 
@@ -165,7 +168,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			// Temporal stasis freezes the bomb timer just like retail RA2
-			if (temporal != null && temporal.IsErasing)
+			if (temporal != null && temporal.IsFrozen)
 				return;
 
 			if (bombAnim != null)

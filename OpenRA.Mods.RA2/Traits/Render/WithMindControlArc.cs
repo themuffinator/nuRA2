@@ -72,14 +72,22 @@ namespace OpenRA.Mods.RA2.Traits
 			if (mindController != null)
 			{
 				foreach (var s in mindController.Slaves)
+				{
+					if (s.IsDead || s.Disposed || !s.IsInWorld || wr.World.FogObscures(s))
+						continue;
+
 					yield return new ArcRenderable(
 						self.CenterPosition + info.Offset,
 						s.CenterPosition + info.Offset,
 						info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+				}
+
 				yield break;
 			}
 
-			if (mindControllable == null || mindControllable.Master == null || !mindControllable.Master.IsInWorld)
+			if (mindControllable == null || mindControllable.Master == null || mindControllable.Master.IsDead
+				|| mindControllable.Master.Disposed || !mindControllable.Master.IsInWorld
+				|| wr.World.FogObscures(mindControllable.Master))
 				yield break;
 
 			yield return new ArcRenderable(

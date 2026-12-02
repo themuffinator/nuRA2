@@ -9,8 +9,11 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Linq;
+using OpenRA.Effects;
 using OpenRA.GameRules;
+using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
 
@@ -66,58 +69,36 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		}
 	}
 
-	public class WeatherControlSupportPower : SupportPower, ITick, ISync
+	public class WeatherControlSupportPower : SupportPower
 	{
 		readonly WeatherControlSupportPowerInfo info;
+		WeatherControlStormEffect activeStorm;
 
-		[VerifySync]
-		int deferment;
-
-		[VerifySync]
-		int hitDelay;
-
-		[VerifySync]
-		int scatterDelay;
-
-		[VerifySync]
-		int duration;
-
-		[VerifySync]
-		public bool IsStormActive { get; private set; }
-
-		[VerifySync]
-		WPos targetPos;
+		public bool IsStormActive => activeStorm != null && activeStorm.IsActive;
 
 		public WeatherControlSupportPower(Actor self, WeatherControlSupportPowerInfo info)
 			: base(self, info)
 		{
 			this.info = info;
-			hitDelay = info.HitDelay;
-			scatterDelay = info.ScatterDelay;
-		}
-
-		WVec RandomOffset(World world)
-		{
-			var x = world.SharedRandom.Next(info.OffsetsX.X, info.OffsetsX.Y);
-			var y = world.SharedRandom.Next(info.OffsetsY.X, info.OffsetsY.Y);
-			return new WVec(x, y, 0);
 		}
 
 		public override void Activate(Actor self, Order order, SupportPowerManager manager)
 		{
+			if (order.Target.Type == TargetType.Invalid)
+				return;
+
 			base.Activate(self, order, manager);
 
-			targetPos = order.Target.CenterPosition;
+			var targetPos = order.Target.CenterPosition;
+			var owner = self.Owner;
 
 			self.World.AddFrameEndTask(w =>
 			{
 				PlayLaunchSounds();
 
-				IsStormActive = true;
-				deferment = info.Deferment;
-				duration = info.Duration;
-				hitDelay = 0;
-				scatterDelay = 0;
+				var storm = new WeatherControlStormEffect(self, owner, info, targetPos);
+				activeStorm = storm;
+				w.Add(storm);
 
 				if (!string.IsNullOrEmpty(info.PaletteEffectType))
 				{
@@ -129,62 +110,108 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			});
 		}
 
-		void ITick.Tick(Actor self)
+		sealed class WeatherControlStormEffect : IEffect, ISync
 		{
-			if (!IsStormActive)
-				return;
+			readonly Actor sourceActor;
+			readonly Player owner;
+			readonly WeatherControlSupportPowerInfo info;
 
-			if (deferment > 0)
+			[VerifySync]
+			readonly WPos targetPos;
+
+			[VerifySync]
+			int deferment;
+
+			[VerifySync]
+			int hitDelay;
+
+			[VerifySync]
+			int scatterDelay;
+
+			[VerifySync]
+			int duration;
+
+			public bool IsActive { get; private set; } = true;
+
+			public WeatherControlStormEffect(Actor sourceActor, Player owner, WeatherControlSupportPowerInfo info, WPos targetPos)
 			{
-				deferment--;
-				return;
+				this.sourceActor = sourceActor;
+				this.owner = owner;
+				this.info = info;
+				this.targetPos = targetPos;
+				deferment = info.Deferment;
+				duration = info.Duration;
 			}
 
-			if (--duration < 0)
+			WVec RandomOffset(World world)
 			{
-				IsStormActive = false;
-				return;
+				var x = world.SharedRandom.Next(info.OffsetsX.X, info.OffsetsX.Y);
+				var y = world.SharedRandom.Next(info.OffsetsY.X, info.OffsetsY.Y);
+				return new WVec(x, y, 0);
 			}
 
-			var struck = false;
-			if (--hitDelay < 0)
+			void Strike(WPos pos)
 			{
-				hitDelay = info.HitDelay;
-				struck = true;
-
+				var actor = sourceActor != null && !sourceActor.Disposed ? sourceActor : owner.PlayerActor;
+				var target = Target.FromPos(pos);
 				var warheadArgs = new WarheadArgs
 				{
-					SourceActor = self
+					Weapon = info.WeaponInfo,
+					Source = pos,
+					SourceActor = actor,
+					WeaponTarget = target,
+					ImpactPosition = pos
 				};
 
-				info.WeaponInfo.Impact(Target.FromPos(targetPos), warheadArgs);
+				info.WeaponInfo.Impact(target, warheadArgs);
 			}
 
-			if (--scatterDelay < 0)
+			public void Tick(World world)
 			{
-				scatterDelay = info.ScatterDelay;
-				struck = true;
+				if (!IsActive)
+					return;
 
-				for (var i = 0; i < info.ScatterCount; i++)
+				if (deferment > 0)
 				{
-					var offset = RandomOffset(self.World);
-					var newPos = targetPos + offset;
-					var scatterTarget = Target.FromPos(newPos);
+					deferment--;
+					return;
+				}
 
-					var warheadArgs = new WarheadArgs
-					{
-						SourceActor = self
-					};
+				if (--duration < 0)
+				{
+					IsActive = false;
+					world.AddFrameEndTask(w => w.Remove(this));
+					return;
+				}
 
-					info.WeaponInfo.Impact(scatterTarget, warheadArgs);
+				var struck = false;
+				if (--hitDelay < 0)
+				{
+					hitDelay = info.HitDelay;
+					struck = true;
+					Strike(targetPos);
+				}
+
+				if (--scatterDelay < 0)
+				{
+					scatterDelay = info.ScatterDelay;
+					struck = true;
+
+					for (var i = 0; i < info.ScatterCount; i++)
+						Strike(targetPos + RandomOffset(world));
+				}
+
+				if (struck && !string.IsNullOrEmpty(info.PaletteEffectType))
+				{
+					foreach (var paletteEffect in world.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
+						if (paletteEffect.Info.Type == info.PaletteEffectType)
+							paletteEffect.Flash(3);
 				}
 			}
 
-			if (struck && !string.IsNullOrEmpty(info.PaletteEffectType))
+			public IEnumerable<IRenderable> Render(WorldRenderer wr)
 			{
-				foreach (var paletteEffect in self.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
-					if (paletteEffect.Info.Type == info.PaletteEffectType)
-						paletteEffect.Flash(3);
+				yield break;
 			}
 		}
 	}

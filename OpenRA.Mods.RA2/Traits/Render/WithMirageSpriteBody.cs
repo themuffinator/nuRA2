@@ -57,8 +57,8 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				var withSpriteBody = disguiseActor.TraitInfoOrDefault<WithSpriteBodyInfo>();
 				if (withSpriteBody != null && disguiseImage != null)
 				{
-					DefaultAnimation.PlayRepeating(NormalizeSequence(self, withSpriteBody.Sequence));
 					DefaultAnimation.ChangeImage(disguiseImage, withSpriteBody.Sequence);
+					DefaultAnimation.PlayRepeating(NormalizeSequence(self, withSpriteBody.Sequence));
 				}
 
 				renderSprites.UpdatePalette();

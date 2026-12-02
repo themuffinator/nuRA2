@@ -93,6 +93,7 @@ namespace OpenRA.Mods.RA2.Traits
 		TintedCellsLayer radiationLayer;
 		Player originalOwner;
 		Player occupantOwner;
+		Player pendingOwner;
 		int garrisonedToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
@@ -122,7 +123,33 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (occupants.Count == 0 || radiationLayer == null || Info.RadiationClearThreshold <= 0 || self.IsDead || self.Disposed)
+			if (occupants.Count == 0 || self.IsDead || self.Disposed)
+				return;
+
+			// Evict any occupant whose ownership diverged (e.g. mind control revoked while inside)
+			if (occupantOwner != null && occupants.Any(u => u.IsDead || u.Disposed || u.Owner != occupantOwner))
+			{
+				var diverged = occupants.Where(u => u.IsDead || u.Disposed || u.Owner != occupantOwner).ToArray();
+				var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
+				var spawnPos = self.CenterPosition;
+				foreach (var unit in diverged)
+				{
+					occupants.Remove(unit);
+					foreach (var n in notifyGarrisonChanged)
+						n.OnOccupantExited(self, unit);
+					unit.TraitOrDefault<Garrisoner>()?.OnExitedGarrison(unit);
+					if (!unit.Disposed && !unit.IsDead)
+						QueueEvacuateUnit(unit, adjacentCells, spawnPos);
+				}
+
+				if (occupants.Count == 0)
+				{
+					ResetEmptyState();
+					return;
+				}
+			}
+
+			if (radiationLayer == null || Info.RadiationClearThreshold <= 0)
 				return;
 
 			// Clear occupants when deployed Desolator or Nuclear radiation blankets the building
@@ -147,7 +174,10 @@ namespace OpenRA.Mods.RA2.Traits
 				return false;
 
 			if (occupants.Count == 0)
-				return self.Owner.NonCombatant || self.Owner == unit.Owner;
+			{
+				var effectiveOwner = pendingOwner ?? self.Owner;
+				return effectiveOwner.NonCombatant || effectiveOwner == unit.Owner;
+			}
 
 			return (occupantOwner ?? self.Owner) == unit.Owner;
 		}
@@ -175,8 +205,11 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				originalOwner ??= self.Owner;
 				occupantOwner = unit.Owner;
-				if (self.Owner != unit.Owner)
+				if ((pendingOwner ?? self.Owner) != unit.Owner)
+				{
+					pendingOwner = unit.Owner;
 					self.ChangeOwner(unit.Owner);
+				}
 
 				if (garrisonedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.GarrisonedCondition))
 					garrisonedToken = self.GrantCondition(Info.GarrisonedCondition);
@@ -213,6 +246,8 @@ namespace OpenRA.Mods.RA2.Traits
 			var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
 			var spawnPos = self.CenterPosition;
 
+			var previousOwner = occupantOwner ?? self.Owner;
+
 			foreach (var unit in exiting)
 			{
 				foreach (var n in notifyGarrisonChanged)
@@ -224,31 +259,9 @@ namespace OpenRA.Mods.RA2.Traits
 				if (unit.Disposed || unit.IsDead)
 					continue;
 
-				var pos = unit.TraitOrDefault<IPositionable>();
-				var exitLocation = ChooseExitSubCell(pos, adjacentCells);
-
-				self.World.AddFrameEndTask(w =>
-				{
-					if (unit.Disposed || unit.IsDead)
-						return;
-
-					unit.CancelActivity();
-
-					if (pos != null && exitLocation != null)
-					{
-						pos.SetPosition(unit, exitLocation.Value.Cell, exitLocation.Value.SubCell);
-						pos.SetCenterPosition(unit, spawnPos);
-					}
-
-					w.Add(unit);
-
-					var move = unit.TraitOrDefault<IMove>();
-					if (move != null)
-						unit.QueueActivity(move.ReturnToCell(unit));
-				});
+				QueueEvacuateUnit(unit, adjacentCells, spawnPos);
 			}
 
-			var previousOwner = self.Owner;
 			ResetEmptyState();
 
 			if (!string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
@@ -256,6 +269,32 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (!string.IsNullOrEmpty(Info.ExitSound))
 				Game.Sound.Play(SoundType.World, Info.ExitSound, self.CenterPosition);
+		}
+
+		void QueueEvacuateUnit(Actor unit, List<CPos> adjacentCells, WPos spawnPos)
+		{
+			var pos = unit.TraitOrDefault<IPositionable>();
+			self.World.AddFrameEndTask(w =>
+			{
+				if (unit.Disposed || unit.IsDead)
+					return;
+
+				unit.CancelActivity();
+
+				// Choose exit subcell at FrameEnd after earlier evacuees are added to ActorMap so occupants never stack on the same subcell
+				var exitLocation = ChooseExitSubCell(pos, adjacentCells);
+				if (pos != null && exitLocation != null)
+				{
+					pos.SetPosition(unit, exitLocation.Value.Cell, exitLocation.Value.SubCell);
+					pos.SetCenterPosition(unit, spawnPos);
+				}
+
+				w.Add(unit);
+
+				var move = unit.TraitOrDefault<IMove>();
+				if (move != null)
+					unit.QueueActivity(move.ReturnToCell(unit));
+			});
 		}
 
 		public void KillOccupants(Actor attacker, BitSet<DamageType> damageTypes)
@@ -290,8 +329,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.CancelActivity();
 
-			if (!self.IsDead && !self.Disposed && originalOwner != null && self.Owner != originalOwner)
+			if (!self.IsDead && !self.Disposed && originalOwner != null && (pendingOwner ?? self.Owner) != originalOwner)
+			{
+				pendingOwner = originalOwner;
 				self.ChangeOwner(originalOwner);
+			}
 		}
 
 		(CPos Cell, SubCell SubCell)? ChooseExitSubCell(IPositionable pos, List<CPos> adjacentCells)
@@ -307,14 +349,14 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			// Fallback: search a wider ring around the building if all adjacent tiles are occupied
-			foreach (var c in self.World.Map.FindTilesInAnnulus(self.Location, 1, 6))
+			foreach (var c in self.World.Map.FindTilesInAnnulus(self.Location, 1, 10))
 			{
 				var sub = pos.GetAvailableSubCell(c);
 				if (sub != SubCell.Invalid)
 					return (c, sub);
 			}
 
-			return (self.Location, SubCell.Any);
+			return adjacentCells.Count > 0 ? (adjacentCells[0], SubCell.Any) : (self.Location, SubCell.Any);
 		}
 
 		IEnumerable<IOrderTargeter> IIssueOrder.Orders
@@ -387,6 +429,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
+			if (pendingOwner == newOwner)
+				pendingOwner = null;
+
 			if (occupants.Count == 0)
 				return;
 

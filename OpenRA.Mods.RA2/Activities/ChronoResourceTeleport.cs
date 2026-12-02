@@ -20,15 +20,31 @@ namespace OpenRA.Mods.RA2.Activities
 	{
 		readonly CPos destination;
 		readonly ChronoResourceDeliveryInfo info;
+		readonly Actor refinery;
 
-		public ChronoResourceTeleport(CPos destination, ChronoResourceDeliveryInfo info)
+		public ChronoResourceTeleport(CPos destination, ChronoResourceDeliveryInfo info, Actor refinery = null)
 		{
 			this.destination = destination;
 			this.info = info;
+			this.refinery = refinery;
 		}
 
 		public override bool Tick(Actor self)
 		{
+			if (IsCanceling || self.IsDead || self.Disposed || !self.IsInWorld)
+				return true;
+
+			if (refinery != null && (refinery.IsDead || refinery.Disposed || !refinery.IsInWorld || refinery.Owner != self.Owner))
+				return true;
+
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && (temporal.IsErasing || temporal.IsTemporallyErased))
+				return true;
+
+			var pos = self.Trait<IPositionable>();
+			if (!pos.CanEnterCell(destination))
+				return true;
+
 			var image = info.Image ?? self.Info.Name;
 
 			var sourcepos = self.CenterPosition;
@@ -39,7 +55,7 @@ namespace OpenRA.Mods.RA2.Activities
 			if (info.WarpInSound != null)
 				Game.Sound.Play(SoundType.World, info.WarpInSound, self.CenterPosition);
 
-			self.Trait<IPositionable>().SetPosition(self, destination);
+			pos.SetPosition(self, destination);
 			self.Generation++;
 
 			var destinationpos = self.CenterPosition;

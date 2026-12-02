@@ -236,10 +236,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				var cell = unit.Location;
 				var score = 0;
 				var wouldFryFriendlyOrganic = false;
+				var seen = new HashSet<Actor>();
 
 				for (var dx = -1; dx <= 1 && !wouldFryFriendlyOrganic; dx++)
 				{
-					for (var dy = -1; dy <= 1; dy++)
+					for (var dy = -1; dy <= 1 && !wouldFryFriendlyOrganic; dy++)
 					{
 						var c = cell + new CVec(dx, dy);
 						if (!world.Map.Contains(c))
@@ -247,7 +248,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 						foreach (var a in world.ActorMap.GetActorsAt(c))
 						{
-							if (a.IsDead || a.Disposed)
+							if (a.IsDead || a.Disposed || !seen.Add(a))
 								continue;
 
 							if (a.Owner.IsAlliedWith(player))
@@ -326,12 +327,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			foreach (var anchor in ownArmor)
 			{
 				var cluster = new List<Actor>();
+				var seen = new HashSet<Actor>();
 				var score = 0;
-				var hasOrganic = false;
+				var hasUnsafeUnit = false;
 
-				for (var dx = -1; dx <= 1 && !hasOrganic; dx++)
+				for (var dx = -1; dx <= 1 && !hasUnsafeUnit; dx++)
 				{
-					for (var dy = -1; dy <= 1; dy++)
+					for (var dy = -1; dy <= 1 && !hasUnsafeUnit; dy++)
 					{
 						var c = anchor.Location + new CVec(dx, dy);
 						if (!world.Map.Contains(c))
@@ -339,29 +341,40 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 						foreach (var a in world.ActorMap.GetActorsAt(c))
 						{
-							if (a.IsDead || a.Disposed || a.Owner != player)
+							if (a.IsDead || a.Disposed || !seen.Add(a))
 								continue;
 
 							var cs = a.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
 							if (cs == null)
 								continue;
 
-							if (cs.Info.ExplodeInstead || a.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes))
+							if (a.Owner.IsAlliedWith(player))
 							{
-								hasOrganic = true;
-								break;
-							}
+								if (cs.Info.ExplodeInstead || a.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes))
+								{
+									hasUnsafeUnit = true;
+									break;
+								}
 
-							if (!Info.ExcludedChronoshiftActors.Contains(a.Info.Name) && a.Info.HasTraitInfo<AttackBaseInfo>())
-							{
-								cluster.Add(a);
-								score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 700;
+								// Never warp own/allied MCVs, harvesters, or naval units into an inland enemy base
+								if (Info.ExcludedChronoshiftActors.Contains(a.Info.Name)
+									|| a.TraitOrDefault<Mobile>()?.Locomotor.Info.Name == "naval")
+								{
+									hasUnsafeUnit = true;
+									break;
+								}
+
+								if (a.Owner == player && a.Info.HasTraitInfo<AttackBaseInfo>())
+								{
+									cluster.Add(a);
+									score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 700;
+								}
 							}
 						}
 					}
 				}
 
-				if (hasOrganic || cluster.Count < Info.MinimumChronoshiftUnits)
+				if (hasUnsafeUnit || cluster.Count < Info.MinimumChronoshiftUnits)
 					continue;
 
 				if (score > bestScore)
@@ -443,6 +456,32 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					continue;
 
 				var isNaval = mobile.Locomotor.Info.Name == "naval";
+
+				// Ensure no friendly or allied chronoshiftable units are caught in the 3x3 lethal footprint
+				var hasFriendlyInFootprint = false;
+				for (var dx = -1; dx <= 1 && !hasFriendlyInFootprint; dx++)
+				{
+					for (var dy = -1; dy <= 1 && !hasFriendlyInFootprint; dy++)
+					{
+						var c = enemy.Actor.Location + new CVec(dx, dy);
+						if (!world.Map.Contains(c))
+							continue;
+
+						foreach (var a in world.ActorMap.GetActorsAt(c))
+						{
+							if (!a.IsDead && !a.Disposed && a.Owner.IsAlliedWith(player)
+								&& a.TraitsImplementing<Chronoshiftable>().Any(cs => !cs.IsTraitDisabled))
+							{
+								hasFriendlyInFootprint = true;
+								break;
+							}
+						}
+					}
+				}
+
+				if (hasFriendlyInFootprint)
+					continue;
+
 				var lethalCell = FindExploredTerrainCell(isNaval ? "Clear" : "Water");
 				if (lethalCell == null)
 					continue;

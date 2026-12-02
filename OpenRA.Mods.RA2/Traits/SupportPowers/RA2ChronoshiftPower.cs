@@ -104,6 +104,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 		public override void Activate(Actor self, Order order, SupportPowerManager manager)
 		{
+			if (order.Target.Type == TargetType.Invalid)
+				return;
+
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
@@ -124,7 +127,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				});
 			}
 
-			foreach (var target in UnitsInRange(order.ExtraLocation))
+			var batch = UnitsInRange(order.ExtraLocation).Where(t => !t.IsDead && !t.Disposed).ToList();
+			var batchSet = batch.ToHashSet();
+
+			foreach (var target in batch)
 			{
 				var cs = target.TraitsImplementing<Chronoshiftable>()
 					.FirstEnabledConditionalTraitOrDefault();
@@ -143,7 +149,14 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					continue;
 				}
 
-				if (cs.CanChronoshiftTo(target, targetCell))
+				var canShift = cs.CanChronoshiftTo(target, targetCell);
+				if (!canShift && target.OccupiesSpace is IPositionable pos && pos.CanEnterCell(targetCell, check: BlockedByActor.Immovable))
+				{
+					// Destination terrain is passable; allow shifting onto cells occupied solely by units shifting out in the same batch.
+					canShift = self.World.ActorMap.GetActorsAt(targetCell).All(a => a == target || batchSet.Contains(a));
+				}
+
+				if (canShift)
 				{
 					cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
 				}
@@ -375,10 +388,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			bool IsValidTarget(CPos xy)
 			{
-				if (!manager.Self.World.Map.Contains(xy) || !manager.Self.Owner.Shroud.IsExplored(xy))
+				var world = manager.Self.World;
+				if (!world.Map.Contains(xy) || !manager.Self.Owner.Shroud.IsExplored(xy))
 					return false;
 
-				return power.UnitsInRange(sourceLocation).Any();
+				return power.UnitsInRange(sourceLocation)
+					.Any(a => !world.FogObscures(a) && a.CanBeViewedByPlayer(manager.Self.Owner));
 			}
 
 			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)

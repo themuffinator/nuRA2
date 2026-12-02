@@ -474,8 +474,8 @@ Container@PLAYER_WIDGETS:
 							ImageCollection: sidebar
 							ImageName: background-bottom
 				PowerMeter:
-					X: WINDOW_WIDTH - 230
-					Y: 270
+					X: 4
+					Y: -5
 					MeterAlongside: ROW_TEMPLATE
 					ParentContainer: PALETTE_BACKGROUND
 					MeterHeight: 3

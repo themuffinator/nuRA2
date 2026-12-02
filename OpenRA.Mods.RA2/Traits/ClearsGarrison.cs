@@ -10,7 +10,9 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Activities;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -73,7 +75,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (order.OrderString != ClearOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor)
 				return;
 
-			self.QueueActivity(order.Queued, new ClearGarrisonActivity(order.Target, Info));
+			self.QueueActivity(order.Queued, new ClearGarrisonActivity(this, order.Target, Info));
 			self.ShowTargetLines();
 		}
 
@@ -104,28 +106,36 @@ namespace OpenRA.Mods.RA2.Traits
 
 		sealed class ClearGarrisonActivity : Activity
 		{
+			readonly ClearsGarrison trait;
 			readonly Target target;
 			readonly ClearsGarrisonInfo info;
+			CPos? lastAttemptedCell;
 
-			public ClearGarrisonActivity(in Target target, ClearsGarrisonInfo info)
+			public ClearGarrisonActivity(ClearsGarrison trait, in Target target, ClearsGarrisonInfo info)
 			{
+				this.trait = trait;
 				this.target = target;
 				this.info = info;
 			}
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling || !target.IsValidFor(self) || target.Type != TargetType.Actor)
+				if (IsCanceling || trait.IsTraitDisabled || !target.IsValidFor(self) || target.Type != TargetType.Actor)
 					return true;
 
 				var garrisonable = target.Actor.TraitOrDefault<Garrisonable>();
 				if (garrisonable == null || garrisonable.IsEmpty || self.Owner.RelationshipWith(target.Actor.Owner) != PlayerRelationship.Enemy)
 					return true;
 
-				if (!target.IsInRange(self.CenterPosition, info.Range))
+				var adjacent = Common.Util.AdjacentCells(self.World, target).Contains(self.Location);
+				if (!adjacent && !target.IsInRange(self.CenterPosition, info.Range))
 				{
-					var move = self.Trait<IMove>();
-					QueueChild(move.MoveWithinRange(target, info.Range, targetLineColor: info.TargetLineColor));
+					var targetCell = target.Actor.Location;
+					if (lastAttemptedCell == targetCell)
+						return true;
+
+					lastAttemptedCell = targetCell;
+					QueueChild(new MoveAdjacentTo(self, target, targetLineColor: info.TargetLineColor));
 					return false;
 				}
 

@@ -10,7 +10,9 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Activities;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -67,7 +69,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (order.OrderString != DefuseOrderID || IsTraitDisabled || order.Target.Type != TargetType.Actor)
 				return;
 
-			self.QueueActivity(order.Queued, new DefuseIvanBombActivity(order.Target, Info.Range, Info.TargetLineColor));
+			self.QueueActivity(order.Queued, new DefuseIvanBombActivity(this, order.Target, Info.Range, Info.TargetLineColor));
 			self.ShowTargetLines();
 		}
 
@@ -98,12 +100,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		sealed class DefuseIvanBombActivity : Activity
 		{
+			readonly DefusesIvanBomb trait;
 			readonly Target target;
 			readonly WDist range;
 			readonly Color targetLineColor;
+			CPos? lastAttemptedCell;
 
-			public DefuseIvanBombActivity(in Target target, WDist range, Color targetLineColor)
+			public DefuseIvanBombActivity(DefusesIvanBomb trait, in Target target, WDist range, Color targetLineColor)
 			{
+				this.trait = trait;
 				this.target = target;
 				this.range = range;
 				this.targetLineColor = targetLineColor;
@@ -111,17 +116,32 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling || !target.IsValidFor(self) || target.Type != TargetType.Actor)
+				if (IsCanceling || trait.IsTraitDisabled || !target.IsValidFor(self) || target.Type != TargetType.Actor)
 					return true;
 
 				var bombable = target.Actor.TraitOrDefault<IvanBombable>();
 				if (bombable == null || !bombable.HasBomb)
 					return true;
 
-				if (!target.IsInRange(self.CenterPosition, range))
+				var isBuilding = target.Actor.Info.HasTraitInfo<BuildingInfo>();
+				var inRange = target.IsInRange(self.CenterPosition, range)
+					|| (isBuilding && Common.Util.AdjacentCells(self.World, target).Contains(self.Location));
+
+				if (!inRange)
 				{
-					var move = self.Trait<IMove>();
-					QueueChild(move.MoveWithinRange(target, range, targetLineColor: targetLineColor));
+					var targetCell = target.Actor.Location;
+					if (lastAttemptedCell == targetCell)
+						return true;
+
+					lastAttemptedCell = targetCell;
+					if (isBuilding)
+						QueueChild(new MoveAdjacentTo(self, target, targetLineColor: targetLineColor));
+					else
+					{
+						var move = self.Trait<IMove>();
+						QueueChild(move.MoveWithinRange(target, range, targetLineColor: targetLineColor));
+					}
+
 					return false;
 				}
 

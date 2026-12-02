@@ -65,7 +65,7 @@ namespace OpenRA.Mods.RA2.Widgets
 			}
 
 			// Sweeping horizontal CRT interference bar
-			var sweepY = rb.Top + ((tick * 5) % Math.Max(1, rb.Height));
+			var sweepY = rb.Top + tick * 5 % Math.Max(1, rb.Height);
 			var sweepBottom = Math.Min(rb.Bottom, sweepY + 6);
 			cr.FillRect(new Vector3(rb.Left, sweepY, 0), new Vector3(rb.Right, sweepBottom, 0), Color.FromArgb(70, 160, 185, 200));
 		}

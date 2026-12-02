@@ -50,15 +50,19 @@ namespace OpenRA.Mods.RA2.Traits
 		}
 	}
 
-	public class PeriodicExplosion : ConditionalTrait<PeriodicExplosionInfo>, ITick, INotifyCreated
+	public class PeriodicExplosion : ConditionalTrait<PeriodicExplosionInfo>, ITick, ISync
 	{
 		readonly PeriodicExplosionInfo info;
 		readonly WeaponInfo weapon;
 		readonly BodyOrientation body;
-		readonly List<(int Ticks, Action Action)> delayedActions = new();
+		readonly List<(int Ticks, Action Action)> delayedActions = [];
 
+		[VerifySync]
 		int fireDelay;
+
+		[VerifySync]
 		int burst;
+
 		AmmoPool ammoPool;
 
 		public PeriodicExplosion(Actor self, PeriodicExplosionInfo info)
@@ -74,6 +78,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			ammoPool = self.TraitsImplementing<AmmoPool>().FirstOrDefault(la => la.Info.Name == Info.AmmoPoolName);
+			base.Created(self);
 		}
 
 		void ITick.Tick(Actor self)
@@ -120,10 +125,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 				if (--burst > 0)
 				{
-					if (weapon.BurstDelays.Length == 1)
+					if (weapon.BurstDelays.Length == 0)
+						fireDelay = 0;
+					else if (weapon.BurstDelays.Length == 1)
 						fireDelay = weapon.BurstDelays[0];
 					else
-						fireDelay = weapon.BurstDelays[weapon.Burst - (burst + 1)];
+						fireDelay = weapon.BurstDelays[Math.Min(weapon.Burst - (burst + 1), weapon.BurstDelays.Length - 1)];
 				}
 				else
 				{

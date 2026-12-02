@@ -48,14 +48,17 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public override bool Teleport(Actor self, CPos targetLocation, int duration, bool killCargo, Actor chronosphere)
 		{
+			var cachedSourcePosition = self.CenterPosition;
+			var cachedTargetPosition = self.World.Map.CenterOfCell(targetLocation);
+
+			if (!base.Teleport(self, targetLocation, duration, killCargo, chronosphere))
+				return false;
+
 			var parasiteable = self.TraitOrDefault<Parasiteable>();
 			if (parasiteable != null && parasiteable.IsParasitized)
 				parasiteable.PurgeParasite(killParasite: true, purgedBy: chronosphere ?? self);
 
 			var image = info.Image ?? self.Info.Name;
-
-			var cachedSourcePosition = self.CenterPosition;
-			var cachedTargetPosition = self.World.Map.CenterOfCell(targetLocation);
 
 			self.World.AddFrameEndTask(w =>
 			{
@@ -66,7 +69,7 @@ namespace OpenRA.Mods.RA2.Traits
 					w.Add(new SpriteEffect(cachedTargetPosition, w, image, info.WarpOutSequence, info.Palette));
 			});
 
-			return base.Teleport(self, targetLocation, duration, killCargo, chronosphere);
+			return true;
 		}
 	}
 }

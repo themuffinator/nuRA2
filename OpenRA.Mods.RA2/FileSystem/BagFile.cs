@@ -67,7 +67,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 						totalSamples += 2 * (remainder / channels - 4) + 1;
 
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("RIFF"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(entry.Length + 52)));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length + 52));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(20u));
@@ -81,7 +81,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(samplesPerChunk));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fact"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(4u));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)totalSamples));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(totalSamples));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
 				}
@@ -89,10 +89,10 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				{
 					// 16-bit PCM
 					var blockAlign = (ushort)(2 * channels);
-					var byteRate = (uint)(blockAlign * entry.SampleRate);
+					var byteRate = blockAlign * entry.SampleRate;
 
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("RIFF"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((uint)(entry.Length + 36)));
+					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length + 36));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
 					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
 					waveHeaderMemoryStream.Write(BitConverter.GetBytes(16u));

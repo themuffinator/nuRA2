@@ -99,7 +99,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 			else
 			{
 				Log.Write("debug",
-					$"nuRA2 could not locate a retail Red Alert 2 installation (checked NURA2_RETAIL_DIR/RA2_PATH, " +
+					"nuRA2 could not locate a retail Red Alert 2 installation (checked NURA2_RETAIL_DIR/RA2_PATH, " +
 					$"'{resolvedSupportContent}', Steam AppId {RetailInstallLocator.SteamAppId}, registry, and common paths).");
 				isContentAvailable = false;
 			}
@@ -108,7 +108,20 @@ namespace OpenRA.Mods.RA2.FileSystem
 			{
 				try
 				{
-					fileSystem.Mount(kv.Key, kv.Value);
+					var mountName = kv.Key;
+					if (DiscoveredInstall != null)
+					{
+						var optional = mountName.StartsWith('~');
+						var bareName = optional ? mountName[1..] : mountName;
+						if (!bareName.Contains('|') && !bareName.Contains('/') && !bareName.Contains('\\'))
+						{
+							var resolved = RetailInstallLocator.FindFileCaseInsensitive(DiscoveredInstall.RootDirectory, bareName);
+							if (resolved != null)
+								mountName = (optional ? "~" : "") + System.IO.Path.GetFileName(resolved);
+						}
+					}
+
+					fileSystem.Mount(mountName, kv.Value);
 				}
 				catch (System.Exception ex)
 				{

@@ -40,7 +40,8 @@ namespace OpenRA.Mods.RA2.Graphics
 		public int ZOffset { get; }
 		public bool IsDecoration => true;
 
-		public IRenderable WithZOffset(int newOffset) => new RadBeamRenderable(Pos, ZOffset, sourceToTarget, width, color, amplitude, wavelength, quantizationCount);
+		public IRenderable WithZOffset(int newOffset) =>
+			new RadBeamRenderable(Pos, newOffset, sourceToTarget, width, color, amplitude, wavelength, quantizationCount);
 
 		public IRenderable OffsetBy(in WVec vec) => new RadBeamRenderable(Pos + vec, ZOffset, sourceToTarget, width, color, amplitude, wavelength, quantizationCount);
 
@@ -61,7 +62,7 @@ namespace OpenRA.Mods.RA2.Graphics
 
 			var cycleCount = sourceToTarget.Length / wavelength.Length;
 			if (sourceToTarget.Length % wavelength.Length != 0)
-				cycleCount += 1; // I'm emulating Math.Ceil
+				cycleCount++; // I'm emulating Math.Ceil
 
 			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
 

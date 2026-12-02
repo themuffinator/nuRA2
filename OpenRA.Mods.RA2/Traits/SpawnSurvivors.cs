@@ -9,10 +9,8 @@
  */
 #endregion
 
-using System;
-using System.Collections.Generic;
 using System.Linq;
-using OpenRA.Mods.Common.Activities;
+using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -25,7 +23,7 @@ namespace OpenRA.Mods.RA2.Traits
 		[ActorReference]
 		[FieldLoader.Require]
 		[Desc("The actors spawned.")]
-		public readonly string[] Actors = Array.Empty<string>();
+		public readonly string[] Actors = [];
 
 		[Desc("DeathType(s) that trigger spawning. Leave empty to always spawn.")]
 		public readonly BitSet<DamageType> DeathTypes = default;
@@ -33,7 +31,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer actor) { return new SpawnSurvivors(this); }
 	}
 
-	public class SpawnSurvivors : ConditionalTrait<SpawnSurvivorsInfo>, INotifyKilled
+	public class SpawnSurvivors : ConditionalTrait<SpawnSurvivorsInfo>, INotifyKilled, INotifySold
 	{
 		public SpawnSurvivors(SpawnSurvivorsInfo info)
 			: base(info) { }
@@ -49,24 +47,54 @@ namespace OpenRA.Mods.RA2.Traits
 			Spawn(self);
 		}
 
+		void INotifySold.Selling(Actor self) { }
+
+		void INotifySold.Sold(Actor self)
+		{
+			if (IsTraitDisabled)
+				return;
+
+			Spawn(self);
+		}
+
 		void Spawn(Actor self)
 		{
 			var buildingInfo = self.Info.TraitInfoOrDefault<BuildingInfo>();
-			var eligibleLocations = buildingInfo != null
+			var candidateCells = buildingInfo != null
 				? buildingInfo.Tiles(self.Location).ToList()
-				: new List<CPos>() { self.World.Map.CellContaining(self.CenterPosition) };
+				: [self.World.Map.CellContaining(self.CenterPosition)];
+			var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
 
 			self.World.AddFrameEndTask(w =>
 			{
 				foreach (var actorType in Info.Actors)
 				{
+					var typeName = actorType.ToLowerInvariant();
+					if (!w.Map.Rules.Actors.TryGetValue(typeName, out var actorInfo))
+						continue;
+
+					var mobileInfo = actorInfo.TraitInfoOrDefault<MobileInfo>();
+					var locomotor = mobileInfo != null
+						? w.WorldActor.TraitsImplementing<Locomotor>().FirstOrDefault(l => l.Info.Name == mobileInfo.Locomotor)
+						: null;
+
+					var validCells = locomotor != null
+						? candidateCells.Where(c => w.Map.Contains(c) && locomotor.MovementCostForCell(c) != short.MaxValue).ToList()
+						: candidateCells.Where(w.Map.Contains).ToList();
+
+					if (validCells.Count == 0 && locomotor != null)
+						validCells = adjacentCells.Where(c => w.Map.Contains(c) && locomotor.MovementCostForCell(c) != short.MaxValue).ToList();
+
+					if (validCells.Count == 0)
+						continue;
+
 					var td = new TypeDictionary
 					{
 						new OwnerInit(self.Owner),
-						new LocationInit(eligibleLocations.Random(w.SharedRandom))
+						new LocationInit(validCells.Random(w.SharedRandom))
 					};
 
-					var unit = w.CreateActor(true, actorType.ToLowerInvariant(), td);
+					var unit = w.CreateActor(true, typeName, td);
 					if (unit.TraitOrDefault<Mobile>() != null)
 						unit.QueueActivity(false, new Nudge(unit));
 				}

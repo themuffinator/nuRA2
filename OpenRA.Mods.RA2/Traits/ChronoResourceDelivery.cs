@@ -114,6 +114,16 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
+			if (refinery == null || refinery.IsDead || refinery.Disposed || !refinery.IsInWorld || refinery.Owner != self.Owner)
+			{
+				Reset();
+				return;
+			}
+
+			var temporal = self.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && (temporal.IsErasing || temporal.IsTemporallyErased))
+				return;
+
 			// HACK: Cancelling the current activity will call Reset, so cache the destination here
 			var dest = destination.Value;
 			var hostActor = refinery;
@@ -122,7 +132,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (pos.CanEnterCell(dest))
 			{
 				self.CancelActivity();
-				self.QueueActivity(new ChronoResourceTeleport(dest, info));
+				self.QueueActivity(new ChronoResourceTeleport(dest, info, hostActor));
 
 				// HACK: Manually queue a delivery and new find since we just cancelled all activities
 				self.QueueActivity(new MoveToDock(self, hostActor, host));

@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
-using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
@@ -47,8 +46,8 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly int InitialActorCount = -1;
 
 		[Desc("Name of the armaments that grants the LaunchingCondition.",
-		"The rate of fire of the dummy weapon determines the launch cycle as each shot.")]
-		public readonly HashSet<string> ArmamentNames = new() { "primary" };
+			"The rate of fire of the dummy weapon determines the launch cycle as each shot.")]
+		public readonly HashSet<string> ArmamentNames = ["primary"];
 
 		[Desc("What happens to the children when the parent is killed?")]
 		public readonly SpawnerChildDisposal ChildDisposalOnKill = SpawnerChildDisposal.KillChildren;
@@ -155,7 +154,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			// Some members are missing. Create a new one.
 			var child = self.World.CreateActor(false, entry.ActorName,
-				new TypeDictionary { new OwnerInit(self.Owner) });
+				[new OwnerInit(self.Owner)]);
 
 			InitializeChildEntry(child, entry);
 			entry.SpawnerChild.LinkParent(entry.Actor, self, this);
@@ -174,8 +173,8 @@ namespace OpenRA.Mods.RA2.Traits
 		protected BaseSpawnerChildEntry SelectEntryToSpawn(BaseSpawnerChildEntry[] childEntries)
 		{
 			// If any thing is marked dead or null, that's a candidate.
-			var candidates = childEntries.Where(m => !m.IsValid);
-			if (!candidates.Any())
+			var candidates = childEntries.Where(m => !m.IsValid).ToList();
+			if (candidates.Count == 0)
 				return null;
 
 			return candidates.Random(self.World.SharedRandom);
@@ -193,10 +192,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
-			// Just dispose them regardless of child disposal options.
+			// Dispose unlaunched children (not in world) and any remaining children unless ChildDisposalOnKill preserved them.
 			foreach (var childEntry in ChildEntries)
-				if (childEntry.IsValid)
+			{
+				if (!childEntry.IsValid)
+					continue;
+
+				if (!childEntry.Actor.IsInWorld || Info.ChildDisposalOnKill == SpawnerChildDisposal.KillChildren)
 					childEntry.Actor.Dispose();
+			}
 		}
 
 		public virtual void SpawnIntoWorld(Actor self, Actor child, WPos centerPosition)

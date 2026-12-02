@@ -67,7 +67,7 @@ namespace OpenRA.Mods.RA2.Warheads
 				var devMode = world.LocalPlayer.PlayerActor.TraitOrDefault<DebugVisualizations>();
 				if (devMode != null && devMode.CombatGeometry)
 				{
-					var range = Exts.MakeArray(Range.Length, i => WDist.FromCells(Range[i].Length)).ToImmutableArray();
+					var range = Range.ToImmutableArray();
 					world.WorldActor.Trait<WarheadDebugOverlay>().AddImpact(pos, range, DebugOverlayColor);
 				}
 			}
@@ -96,12 +96,23 @@ namespace OpenRA.Mods.RA2.Warheads
 
 		public int GetIntensityFalloff(int distance)
 		{
+			if (Range.Length == 0 || Falloff.Length == 0)
+				return 0;
+
 			var inner = Range[0].Length;
+			if (distance <= inner)
+				return Falloff[0];
+
 			for (var i = 1; i < Range.Length; i++)
 			{
 				var outer = Range[i].Length;
 				if (outer > distance)
+				{
+					if (outer == inner)
+						return Falloff[i];
+
 					return int2.Lerp(Falloff[i - 1], Falloff[i], distance - inner, outer - inner);
+				}
 
 				inner = outer;
 			}

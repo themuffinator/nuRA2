@@ -88,6 +88,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public bool IsTemporallyErased { get; private set; }
 
 		public bool IsErasing => activeBeams.Count > 0 && !IsTemporallyErased;
+		public bool IsFrozen => IsErasing || IsTemporallyErased;
 
 		public TemporalErasable(Actor self, TemporalErasableInfo info)
 			: base(info)
@@ -216,7 +217,6 @@ namespace OpenRA.Mods.RA2.Traits
 
 			IsTemporallyErased = true;
 			activeBeams.Clear();
-			ExitTemporalStasis();
 
 			// Credit experience to the killer without invoking INotifyKilled death effects
 			if (killer != null && !killer.Disposed && killer.Owner.RelationshipWith(self.Owner) != PlayerRelationship.Ally)
@@ -278,8 +278,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int IDamageModifier.GetDamageModifier(Actor attacker, Damage damage)
 		{
-			// Temporally frozen targets cannot be damaged by conventional weapons
-			if (IsErasing && (damage == null || damage.Value > 0))
+			// Temporally frozen or erasing targets cannot be damaged by conventional weapons
+			if (IsFrozen && (damage == null || damage.Value > 0))
 				return 0;
 
 			return 100;
@@ -287,7 +287,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int ISpeedModifier.GetSpeedModifier()
 		{
-			return IsErasing ? 0 : 100;
+			return IsFrozen ? 0 : 100;
 		}
 
 		IEnumerable<IRenderable> IRenderModifier.ModifyRender(Actor self, WorldRenderer wr, IEnumerable<IRenderable> r)

@@ -12,12 +12,19 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
 {
+	[RequireExplicitImplementation]
+	public interface INotifyExperienceGained
+	{
+		void ExperienceGained(Actor self, int amount, bool silent);
+	}
+
 	[IncludeStaticFluentReferences(typeof(GainsExperience))]
 	[Desc("This actor's experience increases when it has killed a GivesExperience actor.")]
 	public class GainsExperienceInfo : TraitInfo
@@ -70,6 +77,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly int initialExperience;
 
 		readonly List<(int RequiredExperience, string Condition)> nextLevel = [];
+		INotifyExperienceGained[] notifyExperienceGained;
 
 		// Stored as a percentage of our value
 		[VerifySync]
@@ -91,6 +99,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCreated.Created(Actor self)
 		{
+			notifyExperienceGained = self.TraitsImplementing<INotifyExperienceGained>().ToArray();
 			var valued = self.Info.TraitInfoOrDefault<ValuedInfo>();
 			var requiredExperience = info.ExperienceModifier < 0 ? (valued != null ? valued.Cost : 1) : info.ExperienceModifier;
 			foreach (var kv in info.Conditions)
@@ -120,6 +129,10 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			Experience = (Experience + amount).Clamp(0, nextLevel[MaxLevel - 1].RequiredExperience);
+
+			if (amount > 0 && notifyExperienceGained != null)
+				foreach (var n in notifyExperienceGained)
+					n.ExperienceGained(self, amount, silent);
 
 			while (Level < MaxLevel && Experience >= nextLevel[Level].RequiredExperience)
 			{

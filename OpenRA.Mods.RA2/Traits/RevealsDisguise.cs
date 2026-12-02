@@ -27,8 +27,9 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new RevealsDisguise(this); }
 	}
 
-	public class RevealsDisguise : PausableConditionalTrait<RevealsDisguiseInfo>, ITick
+	public class RevealsDisguise : PausableConditionalTrait<RevealsDisguiseInfo>, ITick, ISync
 	{
+		[VerifySync]
 		int scanTicks;
 
 		public RevealsDisguise(RevealsDisguiseInfo info)

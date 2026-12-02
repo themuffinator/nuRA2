@@ -67,6 +67,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		readonly ProjectileArgs args;
 		readonly RadBeamInfo info;
 		readonly Animation hitanim;
+		readonly Color color;
 		int ticks = 0;
 		bool doneDamage;
 		bool animationComplete;
@@ -76,6 +77,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		{
 			this.args = args;
 			this.info = info;
+			color = info.UsePlayerColor ? args.SourceActor.Owner.Color : info.Color;
 			target = args.PassiveTarget;
 
 			if (!string.IsNullOrEmpty(info.HitAnim))
@@ -95,7 +97,10 @@ namespace OpenRA.Mods.RA2.Projectiles
 				else
 					animationComplete = true;
 
-				args.Weapon.Impact(Target.FromPos(target), new WarheadArgs(args));
+				var impactTarget = args.GuidedTarget.Type == TargetType.Actor && args.GuidedTarget.IsValidFor(args.SourceActor)
+					? args.GuidedTarget
+					: Target.FromPos(target);
+				args.Weapon.Impact(impactTarget, new WarheadArgs(args));
 				doneDamage = true;
 			}
 
@@ -117,10 +122,10 @@ namespace OpenRA.Mods.RA2.Projectiles
 					? info.Amplitude * ticks / info.BeamDuration
 					: info.Amplitude;
 
-				yield return new RadBeamRenderable(args.Source, info.ZOffset, target - args.Source, info.Thickness, info.Color, amp, info.WaveLength, info.QuantizationCount);
+				yield return new RadBeamRenderable(args.Source, info.ZOffset, target - args.Source, info.Thickness, color, amp, info.WaveLength, info.QuantizationCount);
 			}
 
-			if (hitanim != null)
+			if (hitanim != null && doneDamage && !animationComplete)
 				foreach (var r in hitanim.Render(target, wr.Palette(info.HitAnimPalette)))
 					yield return r;
 		}

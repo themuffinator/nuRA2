@@ -109,12 +109,18 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		public void CheckBarNumber()
 		{
 			var meterDistance = MeterHeight;
-			var numberOfBars = decimal.Floor(barHeight / meterDistance);
+			if (meterDistance <= 0 || barHeight <= 0)
+			{
+				RemoveChildren();
+				return;
+			}
+
+			var numberOfBars = barHeight / meterDistance;
 
 			if (Children.Count == numberOfBars)
 				return;
 
-			Children.Clear();
+			RemoveChildren();
 
 			// Create a list of new bars
 			for (var i = 0; i < numberOfBars; i++)
@@ -125,11 +131,10 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 					ImageName = NoPowerImage
 				};
 
-				// AddFactionSuffixLogic could be added here
-				newPower.Bounds.Y = -(i * meterDistance) + barHeight + Bounds.Y;
-				newPower.Bounds.X = Bounds.X;
+				newPower.Bounds.Y = -(i * meterDistance) + barHeight;
+				newPower.Bounds.X = 0;
 				newPower.GetImageName = () => newPower.ImageName;
-				Children.Add(newPower);
+				AddChild(newPower);
 			}
 		}
 
@@ -164,32 +169,37 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 			// Number of power units represent each bar
 			var stepSize = PowerUnitsPerBar;
+			if (stepSize <= 0 || Children.Count == 0 || World.LocalPlayer == null)
+				return;
 
-			var powerManager = World.LocalPlayer.PlayerActor.Trait<PowerManager>();
-			var totalPowerDisplay = Math.Max(powerManager.PowerProvided, powerManager.PowerDrained);
+			var powerManager = World.LocalPlayer.PlayerActor.TraitOrDefault<PowerManager>();
+			if (powerManager == null)
+				return;
 
-			var totalPowerStep = decimal.Floor(totalPowerDisplay / stepSize);
-			var powerUsedStep = decimal.Floor(powerManager.PowerDrained / stepSize);
-			var powerAvailableStep = decimal.Floor(powerManager.PowerProvided / stepSize);
+			var rawTotalPower = Math.Max(powerManager.PowerProvided, powerManager.PowerDrained);
+			CheckFlash(powerManager, rawTotalPower);
+
+			var totalPowerStep = rawTotalPower / stepSize;
+			var powerUsedStep = powerManager.PowerDrained / stepSize;
+			var powerAvailableStep = powerManager.PowerProvided / stepSize;
 
 			// Display a percentage if the bar is maxed out
 			if (totalPowerStep > Children.Count)
 			{
 				var powerFraction = Children.Count / (float)totalPowerStep;
-				totalPowerDisplay = (int)(totalPowerDisplay * powerFraction);
-				totalPowerStep = (int)((float)totalPowerStep * powerFraction);
-				powerUsedStep = (int)((float)powerUsedStep * powerFraction);
-				powerAvailableStep = (int)((float)powerAvailableStep * powerFraction);
+				totalPowerStep = Children.Count;
+				powerUsedStep = (int)(powerUsedStep * powerFraction);
+				powerAvailableStep = (int)(powerAvailableStep * powerFraction);
 			}
 
-			CheckFlash(powerManager, totalPowerDisplay);
+			var topBarIndex = Math.Min(Children.Count - 1, totalPowerStep - 1);
 
 			for (var i = 0; i < Children.Count; i++)
 			{
 				if (Children[i] is not ImageWidget image)
 					continue;
 
-				if (i > totalPowerStep || totalPowerStep == 0)
+				if (i >= totalPowerStep || totalPowerStep <= 0)
 				{
 					image.ImageName = NoPowerImage;
 					continue;
@@ -200,14 +210,14 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				if (i < powerUsedStep)
 					targetIcon = UsedPowerImage;
 
-				if (i > powerAvailableStep)
+				if (i >= powerAvailableStep)
 					targetIcon = OverUsedPowerImage;
 
-				if (i == totalPowerStep && powerManager.PowerState == PowerState.Low)
+				if (i == topBarIndex && powerManager.PowerState == PowerState.Low)
 					targetIcon = OverUsedPowerImage;
 
 				// Flash the top bar if something is wrong
-				if (i == totalPowerStep)
+				if (i == topBarIndex)
 				{
 					if (warningFlash % 2 != 0)
 						targetIcon = FlashPowerImage;

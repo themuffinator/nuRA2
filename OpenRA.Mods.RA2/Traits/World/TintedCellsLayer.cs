@@ -70,6 +70,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		// Dirty, as in cache dirty bits.
 		readonly HashSet<CPos> dirty = [];
+		Player lastRenderPlayer;
 
 		// Half-life decay constants computed once at init.
 		public readonly int FalloutScale;
@@ -125,6 +126,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
 		{
+			if (lastRenderPlayer != self.World.RenderPlayer)
+			{
+				lastRenderPlayer = self.World.RenderPlayer;
+				foreach (var c in tiles.Keys)
+					dirty.Add(c);
+				foreach (var c in renderedTiles.Keys)
+					dirty.Add(c);
+			}
+
 			var remove = new List<CPos>();
 			foreach (var c in dirty)
 			{
@@ -171,7 +181,6 @@ namespace OpenRA.Mods.RA2.Traits
 				tiles[cell] = new TintedCell(this, cell, world.Map.CenterOfCell(cell));
 
 			var existing = tiles[cell];
-			existing.Ticks = Info.UpdateDelay;
 			var newLevel = existing.Level + level;
 			if (newLevel > maxLevel)
 				newLevel = maxLevel;
@@ -180,6 +189,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (existing.Level >= newLevel)
 				return;
 
+			existing.Ticks = Info.UpdateDelay;
 			TotalLevel += newLevel - existing.Level;
 			existing.SetLevel(newLevel);
 

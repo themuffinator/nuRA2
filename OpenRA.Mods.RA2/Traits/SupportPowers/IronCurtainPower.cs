@@ -80,6 +80,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 		public override void Activate(Actor self, Order order, SupportPowerManager manager)
 		{
+			if (order.Target.Type == TargetType.Invalid)
+				return;
+
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
@@ -165,10 +168,16 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				alpha = sequence.GetAlpha(0);
 			}
 
+			bool HasVisibleTarget(World world, CPos cell)
+			{
+				return power.ActorsInFootprint(cell)
+					.Any(a => !world.FogObscures(a) && a.CanBeViewedByPlayer(manager.Self.Owner));
+			}
+
 			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 			{
 				world.CancelInputMode();
-				if (power.ActorsInFootprint(cell).Any())
+				if (HasVisibleTarget(world, cell))
 					yield return new Order(order, manager.Self, Target.FromCell(world, cell), false) { SuppressVisualFeedback = true };
 			}
 
@@ -206,7 +215,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
 			{
-				return power.ActorsInFootprint(cell).Any() ? power.info.Cursor : power.info.BlockedCursor;
+				return HasVisibleTarget(world, cell) ? power.info.Cursor : power.info.BlockedCursor;
 			}
 		}
 	}

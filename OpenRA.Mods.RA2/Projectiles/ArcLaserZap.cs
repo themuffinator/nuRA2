@@ -143,7 +143,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 				yield return new ArcRenderable(args.Source, target, info.ZOffset, info.Angle, rc, info.Width, info.QuantizedSegments);
 			}
 
-			if (hitanim != null)
+			if (hitanim != null && doneDamage && !animationComplete)
 				foreach (var r in hitanim.Render(target, wr.Palette(info.HitAnimPalette)))
 					yield return r;
 		}

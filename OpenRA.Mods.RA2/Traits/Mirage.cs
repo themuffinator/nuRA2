@@ -47,7 +47,9 @@ namespace OpenRA.Mods.RA2.Traits
 				if (!mirage.IsMirage || self.Owner.IsAlliedWith(self.World.RenderPlayer))
 					return self.Owner;
 
-				return self.World.Players.First(p => p.InternalName == mirage.Info.EffectiveOwner);
+				return self.World.Players.FirstOrDefault(p => p.InternalName == mirage.Info.EffectiveOwner)
+					?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
+					?? self.Owner;
 			}
 		}
 	}
@@ -110,7 +112,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public ActorInfo ActorType { get; }
 
-		public Player Owner => IsMirage ? self.World.Players.First(p => p.InternalName == Info.EffectiveOwner) : null;
+		public Player Owner => IsMirage
+			? self.World.Players.FirstOrDefault(p => p.InternalName == Info.EffectiveOwner)
+				?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
+			: null;
 
 		public Mirage(ActorInitializer init, MirageInfo info)
 			: base(info)
@@ -129,14 +134,14 @@ namespace OpenRA.Mods.RA2.Traits
 
 		protected override void Created(Actor self)
 		{
+			base.Created(self);
+
 			if (IsMirage)
 			{
 				wasMirage = true;
 				if (mirageToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.MirageCondition))
 					mirageToken = self.GrantCondition(Info.MirageCondition);
 			}
-
-			base.Created(self);
 		}
 
 		public bool IsMirage => !IsTraitDisabled && !IsTraitPaused && remainingTime <= 0;
@@ -198,7 +203,13 @@ namespace OpenRA.Mods.RA2.Traits
 			remainingTime = Info.InitialDelay;
 		}
 
-		protected override void TraitDisabled(Actor self) { Reveal(); }
+		protected override void TraitDisabled(Actor self)
+		{
+			Reveal();
+			wasMirage = false;
+			if (mirageToken != Actor.InvalidConditionToken)
+				mirageToken = self.RevokeCondition(mirageToken);
+		}
 
 		void INotifyDemolition.Demolishing(Actor self)
 		{

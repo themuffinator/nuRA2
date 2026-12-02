@@ -51,6 +51,16 @@ namespace OpenRA.Mods.RA2.Traits.Render
 
 		void INotifyDeployTriggered.Deploy(Actor self, bool skipMakeAnim)
 		{
+			if (IsTraitDisabled)
+				return;
+
+			if (skipMakeAnim || string.IsNullOrEmpty(Info.DeploySequence))
+			{
+				foreach (var n in notifiers)
+					n.FinishedDeploy(self);
+				return;
+			}
+
 			wst.PlayCustomAnimation(self, Info.DeploySequence, () =>
 			{
 				foreach (var n in notifiers)
@@ -60,6 +70,16 @@ namespace OpenRA.Mods.RA2.Traits.Render
 
 		void INotifyDeployTriggered.Undeploy(Actor self, bool skipMakeAnim)
 		{
+			if (IsTraitDisabled)
+				return;
+
+			if (skipMakeAnim || string.IsNullOrEmpty(Info.UndeploySequence))
+			{
+				foreach (var n in notifiers)
+					n.FinishedUndeploy(self);
+				return;
+			}
+
 			wst.PlayCustomAnimation(self, Info.UndeploySequence, () =>
 			{
 				foreach (var n in notifiers)

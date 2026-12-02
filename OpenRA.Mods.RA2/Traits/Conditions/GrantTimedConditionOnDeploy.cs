@@ -53,7 +53,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly string UndeployAnimation = null;
 
 		[Desc("Apply (un)deploy animations to sprite bodies with these names.")]
-		public readonly string[] BodyNames = { "body" };
+		public readonly string[] BodyNames = ["body"];
 
 		[Desc("Facing that the actor must face before deploying. Set to null to deploy regardless of facing.")]
 		public readonly WAngle? Facing = null;
@@ -87,6 +87,8 @@ namespace OpenRA.Mods.RA2.Traits
 		int deployingToken = Actor.InvalidConditionToken;
 
 		WithSpriteBody[] wsbs;
+
+		[VerifySync]
 		TimedDeployState deployState;
 
 		[VerifySync]
@@ -144,7 +146,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString != "GrantTimedConditionOnDeploy" || deployState != TimedDeployState.Ready)
+			if (IsTraitDisabled || IsTraitPaused || order.OrderString != "GrantTimedConditionOnDeploy" || deployState != TimedDeployState.Ready)
 				return;
 
 			if (!order.Queued)
@@ -256,6 +258,18 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		protected override void TraitDisabled(Actor self)
+		{
+			if (deployedToken != Actor.InvalidConditionToken)
+				deployedToken = self.RevokeCondition(deployedToken);
+
+			if (deployingToken != Actor.InvalidConditionToken)
+				deployingToken = self.RevokeCondition(deployingToken);
+
+			deployState = TimedDeployState.Charging;
+			ticks = Info.CooldownTicks;
+		}
+
 		float ISelectionBar.GetValue()
 		{
 			if (IsTraitDisabled || !Info.ShowSelectionBar || deployState == TimedDeployState.Undeploying)
@@ -264,9 +278,10 @@ namespace OpenRA.Mods.RA2.Traits
 			if (deployState == TimedDeployState.Deploying || deployState == TimedDeployState.Ready)
 				return 1f;
 
-			return deployState == TimedDeployState.Charging
-				? (float)(Info.CooldownTicks - ticks) / Info.CooldownTicks
-				: (float)ticks / Info.DeployedTicks;
+			if (deployState == TimedDeployState.Charging)
+				return Info.CooldownTicks > 0 ? (float)(Info.CooldownTicks - ticks) / Info.CooldownTicks : 1f;
+
+			return Info.DeployedTicks > 0 ? (float)ticks / Info.DeployedTicks : 0f;
 		}
 
 		bool ISelectionBar.DisplayWhenEmpty => !IsTraitDisabled && Info.ShowSelectionBar;

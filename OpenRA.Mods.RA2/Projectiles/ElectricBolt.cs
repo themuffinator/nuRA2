@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using OpenRA.GameRules;
 using OpenRA.Graphics;
@@ -34,11 +35,11 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 		[Desc("Colors of the zaps. The amount of zaps are the amount of colors listed here and PlayerColorZaps.")]
 		public readonly Color[] Colors =
-		{
+		[
 			Color.FromArgb(80, 80, 255),
 			Color.FromArgb(80, 80, 255),
 			Color.FromArgb(255, 255, 255)
-		};
+		];
 
 		[Desc("Additional zaps colored with the player's color.")]
 		public readonly int PlayerColorZaps = 0;
@@ -77,7 +78,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		readonly WVec upVector;
 		readonly MersenneTwister random;
 		readonly bool hasLaunchEffect;
-		readonly HashSet<(Color Color, WPos[] Offsets)> zaps;
+		readonly List<(Color Color, WPos[] BasePoints, WPos[] RenderPoints)> zaps;
 
 		[VerifySync]
 		readonly WPos target, source;
@@ -88,10 +89,11 @@ namespace OpenRA.Mods.RA2.Projectiles
 		{
 			this.args = args;
 			this.info = info;
-			var playerColors = args.SourceActor.Owner.Color;
-			var colors = info.Colors;
+			var playerColor = args.SourceActor.Owner.Color;
+			var colors = new List<Color>(info.Colors.Length + Math.Max(0, info.PlayerColorZaps));
+			colors.AddRange(info.Colors);
 			for (var i = 0; i < info.PlayerColorZaps; i++)
-				colors.Append(playerColors);
+				colors.Add(playerColor);
 
 			target = args.PassiveTarget;
 			source = args.Source;
@@ -103,34 +105,71 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 			if (info.Distortion != 0)
 			{
-				leftVector = new WVec(direction.Y, -direction.X, 0);
-				if (leftVector.Length != 0)
-					leftVector = 1024 * leftVector / leftVector.Length;
+				leftVector = NormalizeScaled(direction.Y, -direction.X, 0, 1024);
 
-				upVector = leftVector.Length != 0
-					? new WVec(
-					-direction.X * direction.Z,
-					-direction.Z * direction.Y,
-					direction.X * direction.X + direction.Y * direction.Y)
-					: new WVec(direction.Z, direction.Z, 0);
-				if (upVector.Length != 0)
-					upVector = 1024 * upVector / upVector.Length;
+				if (leftVector != WVec.Zero)
+				{
+					var ux = -(long)direction.X * direction.Z;
+					var uy = -(long)direction.Z * direction.Y;
+					var uz = (long)direction.X * direction.X + (long)direction.Y * direction.Y;
+					upVector = NormalizeScaled(ux, uy, uz, 1024);
+				}
+				else
+					upVector = NormalizeScaled(direction.Z, direction.Z, 0, 1024);
 			}
 
-			zaps = new HashSet<(Color, WPos[])>();
+			zaps = new List<(Color, WPos[], WPos[])>(colors.Count);
 			foreach (var c in colors)
 			{
-				var numSegments = (direction.Length - 1) / info.SegmentLength.Length + 1;
-				var offsets = new WPos[numSegments + 1];
-				offsets[0] = args.Source;
-				offsets[^1] = args.PassiveTarget;
+				var numSegments = Math.Max(1, (direction.Length - 1) / Math.Max(1, info.SegmentLength.Length) + 1);
+				var basePoints = new WPos[numSegments + 1];
+				var renderPoints = new WPos[numSegments + 1];
+				basePoints[0] = args.Source;
+				basePoints[^1] = args.PassiveTarget;
 
-				var angle = new WAngle(-info.Angle.Angle / 2 + random.Next(info.Angle.Angle));
+				var angle = new WAngle(-info.Angle.Angle / 2 + random.Next(Math.Max(1, info.Angle.Angle)));
 
 				for (var i = 1; i < numSegments; i++)
-					offsets[i] = WPos.LerpQuadratic(source, target, angle, i, numSegments);
+					basePoints[i] = WPos.LerpQuadratic(source, target, angle, i, numSegments);
 
-				zaps.Add((c, offsets));
+				Array.Copy(basePoints, renderPoints, basePoints.Length);
+				zaps.Add((c, basePoints, renderPoints));
+			}
+
+			UpdateDistortion();
+		}
+
+		public static WVec NormalizeScaled(long x, long y, long z, long scale)
+		{
+			var len = Math.Sqrt((double)x * x + (double)y * y + (double)z * z);
+			if (len <= 0.0)
+				return WVec.Zero;
+
+			return new WVec(
+				(int)Math.Round(x * scale / len),
+				(int)Math.Round(y * scale / len),
+				(int)Math.Round(z * scale / len));
+		}
+
+		void UpdateDistortion()
+		{
+			if (info.Distortion <= 0)
+				return;
+
+			foreach (var (_, basePoints, renderPoints) in zaps)
+			{
+				renderPoints[0] = basePoints[0];
+				renderPoints[^1] = basePoints[^1];
+				for (var i = 1; i < basePoints.Length - 1; i++)
+				{
+					var angle = WAngle.FromDegrees(random.Next(360));
+					var distortion = random.Next(info.Distortion);
+
+					var offset = distortion * angle.Cos() * leftVector / (1024 * 1024)
+						+ distortion * angle.Sin() * upVector / (1024 * 1024);
+
+					renderPoints[i] = basePoints[i] + offset;
+				}
 			}
 		}
 
@@ -142,6 +181,8 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 			if (ticks == 0)
 				args.Weapon.Impact(Target.FromPos(target), new WarheadArgs(args));
+
+			UpdateDistortion();
 
 			if (++ticks >= info.Duration)
 				world.AddFrameEndTask(w => w.Remove(this));
@@ -156,21 +197,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 			if (ticks < info.Duration)
 			{
 				foreach (var zap in zaps)
-				{
-					var offsets = zap.Offsets;
-					for (var i = 1; i < offsets.Length - 1; i++)
-					{
-						var angle = WAngle.FromDegrees(random.Next(360));
-						var distortion = random.Next(info.Distortion);
-
-						var offset = distortion * angle.Cos() * leftVector / (1024 * 1024)
-							+ distortion * angle.Sin() * upVector / (1024 * 1024);
-
-						offsets[i] += offset;
-					}
-
-					yield return new ElectricBoltRenderable(offsets, info.ZOffset, info.Width, zap.Color);
-				}
+					yield return new ElectricBoltRenderable(zap.RenderPoints, info.ZOffset, info.Width, zap.Color);
 			}
 		}
 	}

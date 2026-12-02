@@ -337,12 +337,12 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 		};
 
 		static readonly string[] LampActors =
-		{
+		[
 			"GALITE", "INGALITE", "NEGLAMP", "REDLAMP", "NEGRED", "GRENLAMP", "BLUELAMP", "YELWLAMP",
 			"INYELWLAMP", "PURPLAMP", "INPURPLAMP", "INORANLAMP", "INGRNLMP", "INREDLMP", "INBLULMP",
 			"TEMMORLAMP", "TEMDAYLAMP", "TEMDUSLAMP", "TEMNITLAMP",
 			"SNOMORLAMP", "SNODAYLAMP", "SNODUSLAMP", "SNONITLAMP"
-		};
+		];
 
 		static readonly Dictionary<string, string> ReplaceActors = new()
 		{
@@ -373,15 +373,19 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				throw new InvalidDataException("Usage: --import-ra2-map FILENAME");
 
 			var filename = args[1];
-			var file = new IniFile(File.Open(args[1], FileMode.Open));
+			IniFile file;
+			using (var stream = File.OpenRead(args[1]))
+				file = new IniFile(stream);
 			var basic = file.GetSection("Basic", true);
 			var mapSection = file.GetSection("Map", true);
 			if (mapSection == null || !mapSection.Any())
 				throw new InvalidDataException($"Missing [Map] section in `{filename}`.");
 
 			var tileset = mapSection.GetValue("Theater", "");
-			var iniSize = mapSection.GetValue("Size", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.Parse(s.Trim())).ToArray();
-			var iniBounds = mapSection.GetValue("LocalSize", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => int.Parse(s.Trim())).ToArray();
+			var iniSize = mapSection.GetValue("Size", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+				.Select(s => Exts.ParseInt32Invariant(s.Trim())).ToArray();
+			var iniBounds = mapSection.GetValue("LocalSize", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+				.Select(s => Exts.ParseInt32Invariant(s.Trim())).ToArray();
 			if (iniSize.Length != 4 || iniSize[2] <= 0 || iniSize[3] <= 0)
 				throw new InvalidDataException($"Invalid [Map] Size in `{filename}`.");
 			if (iniBounds.Length != 4 || iniBounds[2] <= 0 || iniBounds[3] <= 0)
@@ -431,11 +435,14 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var srcOffset = 0U;
 			var destOffset = 0U;
 
-			while (destOffset < dest.Length && srcOffset < src.Length)
+			while (destOffset < dest.Length && srcOffset + 4 <= src.Length)
 			{
 				var srcLength = BitConverter.ToUInt16(src, (int)srcOffset);
 				var destLength = (uint)BitConverter.ToUInt16(src, (int)srcOffset + 2);
 				srcOffset += 4;
+				if (srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length)
+					break;
+
 				LZOCompression.DecodeInto(src, srcOffset, srcLength, dest, destOffset, ref destLength);
 				srcOffset += srcLength;
 				destOffset += destLength;
@@ -447,11 +454,14 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var srcOffset = 0;
 			var destOffset = 0;
 
-			while (destOffset < dest.Length)
+			while (destOffset < dest.Length && srcOffset + 4 <= src.Length)
 			{
 				var srcLength = BitConverter.ToUInt16(src, srcOffset);
 				var destLength = BitConverter.ToUInt16(src, srcOffset + 2);
 				srcOffset += 4;
+				if (srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length || destLength > temp.Length)
+					break;
+
 				LCWCompression.DecodeInto(src, temp, srcOffset);
 				Array.Copy(temp, 0, dest, destOffset, destLength);
 				srcOffset += srcLength;
@@ -476,10 +486,10 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				var rx = mf.ReadUInt16();
 				var ry = mf.ReadUInt16();
 				var tilenum = mf.ReadUInt16();
-				/*var zero1 = */mf.ReadInt16();
+				mf.ReadInt16(); // zero1
 				var subtile = mf.ReadUInt8();
 				var z = mf.ReadUInt8();
-				/*var zero2 = */mf.ReadUInt8();
+				mf.ReadUInt8(); // zero2
 
 				var mapCell = ToMPos(rx, ry, fullSize.X);
 				var cell = mapCell.ToCPos(map);
@@ -614,7 +624,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var waypointsSection = file.GetSection("Waypoints", true);
 			foreach (var kv in waypointsSection)
 			{
-				var pos = int.Parse(kv.Value);
+				var pos = Exts.ParseInt32Invariant(kv.Value);
 				var ry = pos / 1000;
 				var rx = pos - ry * 1000;
 				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
@@ -642,7 +652,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var terrainSection = file.GetSection("Terrain", true);
 			foreach (var kv in terrainSection)
 			{
-				var pos = int.Parse(kv.Key);
+				var pos = Exts.ParseInt32Invariant(kv.Key);
 				var ry = pos / 1000;
 				var rx = pos - ry * 1000;
 				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
@@ -678,15 +688,16 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 			var structuresSection = file.GetSection(type, true);
 			foreach (var kv in structuresSection)
 			{
-				var isDeployed = false;
 				var entries = kv.Value.Split(',');
 
 				var name = entries[1].ToLowerInvariant();
+				if (ReplaceActors.TryGetValue(name, out var replacedName))
+					name = replacedName;
 
-				var health = short.Parse(entries[2]);
-				var rx = int.Parse(entries[3]);
-				var ry = int.Parse(entries[4]);
-				var facing = (byte)(224 - byte.Parse(entries[type == "Infantry" ? 7 : 5]));
+				var health = short.Parse(entries[2], System.Globalization.CultureInfo.InvariantCulture);
+				var rx = int.Parse(entries[3], System.Globalization.CultureInfo.InvariantCulture);
+				var ry = int.Parse(entries[4], System.Globalization.CultureInfo.InvariantCulture);
+				var facing = (byte)(224 - byte.Parse(entries[type == "Infantry" ? 7 : 5], System.Globalization.CultureInfo.InvariantCulture));
 
 				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(map);
 				if (!map.Tiles.Contains(cell))
@@ -704,7 +715,7 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				if (type == "Infantry")
 				{
 					var subcell = 0;
-					switch (byte.Parse(entries[5]))
+					switch (byte.Parse(entries[5], System.Globalization.CultureInfo.InvariantCulture))
 					{
 						case 2: subcell = 3; break;
 						case 3: subcell = 1; break;
@@ -716,12 +727,9 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				}
 
 				if (health != 256)
-					ar.Add(new HealthInit(100 * health / 256));
+					ar.Add(new HealthInit(Math.Max(1, 100 * health / 256)));
 
 				ar.Add(new FacingInit(WAngle.FromFacing(facing)));
-
-				if (isDeployed)
-					ar.Add(new DeployStateInit(DeployState.Deployed));
 
 				if (!map.Rules.Actors.ContainsKey(name))
 					Console.WriteLine($"Ignoring unknown actor type: `{name}`");
@@ -744,7 +752,10 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 				{ "Ground", null }
 			};
 
-			var lightingSection = file.GetSection("Lighting");
+			var lightingSection = file.GetSection("Lighting", true);
+			if (lightingSection == null || !lightingSection.Any())
+				return;
+
 			var parsed = new Dictionary<string, float>();
 			var lightingNodes = new List<MiniYamlNode>();
 
@@ -772,10 +783,10 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 			if (lightingNodes.Count > 0)
 			{
-				map.RuleDefinitions.Nodes.Add(new MiniYamlNode("^BaseWorld", new MiniYaml("", new List<MiniYamlNode>()
-				{
+				map.RuleDefinitions.Nodes.Add(new MiniYamlNode("^BaseWorld", new MiniYaml("",
+				[
 					new("TerrainLighting", new MiniYaml("", lightingNodes))
-				})));
+				])));
 			}
 		}
 
@@ -812,10 +823,10 @@ namespace OpenRA.Mods.RA2.UtilityCommands
 
 				if (lightingNodes.Count > 0)
 				{
-					map.RuleDefinitions.Nodes.Add(new MiniYamlNode(lamp, new MiniYaml("", new List<MiniYamlNode>()
-					{
+					map.RuleDefinitions.Nodes.Add(new MiniYamlNode(lamp, new MiniYaml("",
+					[
 						new("TerrainLightSource", new MiniYaml("", lightingNodes))
-					})));
+					])));
 				}
 			}
 		}

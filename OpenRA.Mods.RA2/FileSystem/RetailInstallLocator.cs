@@ -221,9 +221,34 @@ namespace OpenRA.Mods.RA2.FileSystem
 			return path != null && IsValidMixHeader(path);
 		}
 
+		static StringComparer PathComparer =>
+			RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+		static string FindSubdirectoryCaseInsensitive(string directory, string name)
+		{
+			var direct = Path.Combine(directory, name);
+			if (Directory.Exists(direct))
+				return direct;
+
+			try
+			{
+				foreach (var entry in Directory.EnumerateDirectories(directory))
+				{
+					if (string.Equals(Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase))
+						return entry;
+				}
+			}
+			catch
+			{
+				return null;
+			}
+
+			return null;
+		}
+
 		static IEnumerable<(string Path, string SourceName)> EnumerateCandidates(string supportContentDir, IEnumerable<string> extraSearchDirectories)
 		{
-			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var seen = new HashSet<string>(PathComparer);
 
 			IEnumerable<(string Path, string SourceName)> YieldUnique(IEnumerable<(string Path, string SourceName)> items)
 			{
@@ -276,8 +301,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				candidates.Add((steamInstall, $"Steam (AppId {SteamAppId})"));
 
 			// 5. Windows Registry (EA App / Origin / The First Decade / Retail Disc)
-			foreach (var regInstall in FindWindowsRegistryDirectories())
-				candidates.Add(regInstall);
+			candidates.AddRange(FindWindowsRegistryDirectories());
 
 			// 6. Common local paths
 			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -290,6 +314,7 @@ namespace OpenRA.Mods.RA2.FileSystem
 				var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 				if (!string.IsNullOrWhiteSpace(home))
 				{
+					candidates.Add((Path.Combine(home, "Games", "Red Alert 2"), "Common User Path"));
 					candidates.Add((Path.Combine(home, "Games", "RA2"), "Common User Path"));
 					candidates.Add((Path.Combine(home, "Games", "ra2"), "Common User Path"));
 				}
@@ -303,13 +328,20 @@ namespace OpenRA.Mods.RA2.FileSystem
 			var results = new List<string>();
 			foreach (var steamRoot in EnumerateSteamLibraries())
 			{
-				var manifestPath = Path.Combine(steamRoot, "steamapps", $"appmanifest_{SteamAppId}.acf");
-				if (!File.Exists(manifestPath))
+				var steamAppsDir = FindSubdirectoryCaseInsensitive(steamRoot, "steamapps");
+				if (steamAppsDir == null)
+					continue;
+
+				var manifestPath = FindFileCaseInsensitive(steamAppsDir, $"appmanifest_{SteamAppId}.acf");
+				if (manifestPath == null)
 					continue;
 
 				var kv = ParseKeyValueManifest(manifestPath);
 				if (kv.TryGetValue("installdir", out var installDir) && !string.IsNullOrWhiteSpace(installDir))
-					results.Add(Path.Combine(steamRoot, "steamapps", "common", installDir));
+				{
+					var commonDir = FindSubdirectoryCaseInsensitive(steamAppsDir, "common") ?? Path.Combine(steamAppsDir, "common");
+					results.Add(Path.Combine(commonDir, installDir));
+				}
 			}
 
 			return results;
@@ -322,8 +354,26 @@ namespace OpenRA.Mods.RA2.FileSystem
 			{
 				foreach (var prefix in WindowsRegistryPrefixes)
 				{
-					if (Registry.GetValue($"{prefix}Valve\\Steam", "InstallPath", null) is string path && !string.IsNullOrWhiteSpace(path))
-						roots.Add(path);
+					try
+					{
+						if (Registry.GetValue($"{prefix}Valve\\Steam", "InstallPath", null) is string path && !string.IsNullOrWhiteSpace(path))
+							roots.Add(path);
+					}
+					catch
+					{
+						// Ignore inaccessible registry hives
+					}
+				}
+
+				try
+				{
+					if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string userSteamPath
+						&& !string.IsNullOrWhiteSpace(userSteamPath))
+						roots.Add(userSteamPath);
+				}
+				catch
+				{
+					// Ignore inaccessible registry hives
 				}
 			}
 			else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
@@ -337,20 +387,28 @@ namespace OpenRA.Mods.RA2.FileSystem
 				var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 				if (!string.IsNullOrWhiteSpace(home))
 				{
+					roots.Add(Path.Combine(home, ".local", "share", "Steam"));
 					roots.Add(Path.Combine(home, ".steam", "steam"));
 					roots.Add(Path.Combine(home, ".steam", "root"));
+					roots.Add(Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"));
 					roots.Add(Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".steam", "root"));
+					roots.Add(Path.Combine(home, "snap", "steam", "common", ".local", "share", "Steam"));
+					roots.Add(Path.Combine(home, "snap", "steam", "common", ".steam", "steam"));
 				}
 			}
 
-			var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var libraries = new HashSet<string>(PathComparer);
 			foreach (var root in roots.Where(Directory.Exists))
 			{
 				if (libraries.Add(root))
 					yield return root;
 
-				var vdfPath = Path.Combine(root, "steamapps", "libraryfolders.vdf");
-				if (!File.Exists(vdfPath))
+				var steamAppsDir = FindSubdirectoryCaseInsensitive(root, "steamapps");
+				if (steamAppsDir == null)
+					continue;
+
+				var vdfPath = FindFileCaseInsensitive(steamAppsDir, "libraryfolders.vdf");
+				if (vdfPath == null)
 					continue;
 
 				foreach (var path in ParseLibraryFolderPaths(vdfPath))
@@ -366,14 +424,14 @@ namespace OpenRA.Mods.RA2.FileSystem
 			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				yield break;
 
-			foreach (var entry in WindowsRegistryLocations)
+			foreach (var (keyPath, valueName, subDirectory, label) in WindowsRegistryLocations)
 			{
 				foreach (var prefix in WindowsRegistryPrefixes)
 				{
 					string value;
 					try
 					{
-						value = Registry.GetValue(prefix + entry.KeyPath, entry.ValueName, null) as string;
+						value = Registry.GetValue(prefix + keyPath, valueName, null) as string;
 					}
 					catch
 					{
@@ -384,11 +442,11 @@ namespace OpenRA.Mods.RA2.FileSystem
 						continue;
 
 					var dir = File.Exists(value) ? Path.GetDirectoryName(value) : value;
-					if (!string.IsNullOrWhiteSpace(entry.SubDirectory) && !string.IsNullOrWhiteSpace(dir))
-						dir = Path.Combine(dir, entry.SubDirectory);
+					if (!string.IsNullOrWhiteSpace(subDirectory) && !string.IsNullOrWhiteSpace(dir))
+						dir = Path.Combine(dir, subDirectory);
 
 					if (!string.IsNullOrWhiteSpace(dir))
-						yield return (dir, entry.Label);
+						yield return (dir, label);
 				}
 			}
 		}

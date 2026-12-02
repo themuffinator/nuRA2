@@ -48,11 +48,9 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			public int RearmTicks = 0;
 			public bool IsLaunched = false;
-			public int SyncedExperience = 0;
 			public new CarrierChild SpawnerChild;
 		}
 
-		readonly Dictionary<string, Stack<int>> spawnContainTokens = new();
 		readonly CarrierParentInfo info;
 		readonly Stack<int> loadedTokens = new();
 
@@ -78,6 +76,9 @@ namespace OpenRA.Mods.RA2.Traits
 			var burst = Info.InitialActorCount == -1 ? Info.Actors.Length : Info.InitialActorCount;
 			for (var i = 0; i < burst; i++)
 				Replenish(self, ChildEntries);
+
+			if (!Info.NoRegeneration && SelectEntryToSpawn(childEntries) != null)
+				respawnTicks = Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
 		}
 
 		public override BaseSpawnerChildEntry[] CreateChildEntries(BaseSpawnerParentInfo info)
@@ -97,7 +98,6 @@ namespace OpenRA.Mods.RA2.Traits
 
 			carrierChildEntry.RearmTicks = 0;
 			carrierChildEntry.IsLaunched = false;
-			carrierChildEntry.SyncedExperience = 0;
 			carrierChildEntry.SpawnerChild = child.Trait<CarrierChild>();
 			SyncChildRank(carrierChildEntry);
 		}
@@ -111,20 +111,9 @@ namespace OpenRA.Mods.RA2.Traits
 			if (childExp == null)
 				return;
 
-			// Forward newly earned child XP back to parent carrier
-			if (childExp.Experience > entry.SyncedExperience)
-			{
-				var delta = childExp.Experience - entry.SyncedExperience;
-				entry.SyncedExperience = childExp.Experience;
-				parentExperience.GiveExperience(delta);
-			}
-
 			// Propagate parent carrier veterancy rank to its spawned aircraft (e.g. Elite Hornets)
 			if (childExp.Level < parentExperience.Level)
-			{
 				childExp.GiveLevels(parentExperience.Level - childExp.Level, silent: true);
-				entry.SyncedExperience = childExp.Experience;
-			}
 		}
 
 		public int GetChildrenInsideCount()
@@ -163,15 +152,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 			SpawnIntoWorld(self, carrierChildEntry.Actor, self.CenterPosition);
 
-			if (spawnContainTokens.TryGetValue(a.Info.Name, out var spawnContainToken) && spawnContainToken.Count != 0)
-				self.RevokeCondition(spawnContainToken.Pop());
-
 			if (loadedTokens.Count != 0)
 				self.RevokeCondition(loadedTokens.Pop());
 
 			var localTarget = target;
 			self.World.AddFrameEndTask(w =>
 			{
+				if (self.IsDead || self.Disposed || !carrierChildEntry.IsValid || !carrierChildEntry.Actor.IsInWorld)
+					return;
+
 				// The actor might had been trying to do something before entering the carrier.
 				// Cancel whatever it was trying to do.
 				carrierChildEntry.SpawnerChild.Stop(carrierChildEntry.Actor);
@@ -194,9 +183,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public override void OnChildKilled(Actor self, Actor child)
 		{
+			if (Info.NoRegeneration)
+				return;
+
 			// Set clock so that regeneration happens.
 			if (respawnTicks <= 0)
-				respawnTicks = Info.RespawnTicks;
+				respawnTicks = Util.ApplyPercentageModifiers(Info.RespawnTicks, reloadModifiers.Select(rm => rm.GetReloadModifier()));
 		}
 
 		CarrierChildEntry GetLaunchable()

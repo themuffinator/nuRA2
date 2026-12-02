@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
 
@@ -24,7 +23,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly string Condition = null;
 
 		[Desc("The sound played when the mindcontrol is revoked.")]
-		public readonly string[] RevokeControlSounds = Array.Empty<string>();
+		public readonly string[] RevokeControlSounds = [];
 
 		[Desc("Map player to transfer this actor to if the owner lost the game.")]
 		public readonly string FallbackOwner = "Creeps";
@@ -32,15 +31,17 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new MindControllable(this); }
 	}
 
-	public class MindControllable : PausableConditionalTrait<MindControllableInfo>, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged
+	public class MindControllable : PausableConditionalTrait<MindControllableInfo>, ISync, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged
 	{
 		readonly MindControllableInfo info;
-		Player creatorOwner;
-		bool controlChanging;
+		int pendingControlChanges;
 
 		int token = Actor.InvalidConditionToken;
 
+		[VerifySync]
 		public Actor Master { get; private set; }
+
+		public Player CreatorOwner { get; private set; }
 
 		public MindControllable(MindControllableInfo info)
 			: base(info)
@@ -48,28 +49,36 @@ namespace OpenRA.Mods.RA2.Traits
 			this.info = info;
 		}
 
+		public bool WillRevertToCreator(Player newMasterOwner)
+		{
+			return Master != null && CreatorOwner != null && newMasterOwner == CreatorOwner;
+		}
+
 		public void LinkMaster(Actor self, Actor master)
 		{
 			self.CancelActivity();
 
 			if (Master == null)
-				creatorOwner = self.Owner;
+				CreatorOwner = self.Owner;
 
-			controlChanging = true;
+			var previousMaster = Master;
+			UnlinkMaster(self, previousMaster);
 
-			var oldOwner = self.Owner;
+			pendingControlChanges++;
 			self.ChangeOwner(master.Owner);
 
-			UnlinkMaster(self, Master);
-			Master = master;
+			if (master.Owner == CreatorOwner)
+			{
+				Master = null;
+			}
+			else
+			{
+				Master = master;
+				if (token == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.Condition))
+					token = self.GrantCondition(Info.Condition);
+			}
 
-			if (token == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.Condition))
-				token = self.GrantCondition(Info.Condition);
-
-			if (master.Owner == creatorOwner)
-				UnlinkMaster(self, master);
-
-			self.World.AddFrameEndTask(_ => controlChanging = false);
+			self.World.AddFrameEndTask(_ => pendingControlChanges = Math.Max(0, pendingControlChanges - 1));
 		}
 
 		public void UnlinkMaster(Actor self, Actor master)
@@ -77,17 +86,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (master == null)
 				return;
 
-			self.World.AddFrameEndTask(_ =>
-			{
-				if (master.IsDead || master.Disposed)
-					return;
+			if (Master == master)
+				Master = null;
 
-				master.Trait<MindController>().UnlinkSlave(master, self);
-			});
+			if (!master.IsDead && !master.Disposed)
+				master.TraitOrDefault<MindController>()?.UnlinkSlave(master, self);
 
-			Master = null;
-
-			if (token != Actor.InvalidConditionToken)
+			if (Master == null && token != Actor.InvalidConditionToken)
 				token = self.RevokeCondition(token);
 		}
 
@@ -95,9 +100,9 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			self.CancelActivity();
 
-			controlChanging = true;
+			pendingControlChanges++;
 
-			if (creatorOwner.WinState == WinState.Lost)
+			if (CreatorOwner == null || CreatorOwner.WinState == WinState.Lost)
 			{
 				var fallback = self.World.Players.FirstOrDefault(p => p.InternalName == info.FallbackOwner)
 					?? self.World.Players.FirstOrDefault(p => p.NonCombatant)
@@ -105,14 +110,14 @@ namespace OpenRA.Mods.RA2.Traits
 				self.ChangeOwner(fallback);
 			}
 			else
-				self.ChangeOwner(creatorOwner);
+				self.ChangeOwner(CreatorOwner);
 
 			UnlinkMaster(self, Master);
 
 			if (info.RevokeControlSounds.Length != 0)
 				Game.Sound.Play(SoundType.World, info.RevokeControlSounds.Random(self.World.SharedRandom), self.CenterPosition);
 
-			self.World.AddFrameEndTask(_ => controlChanging = false);
+			self.World.AddFrameEndTask(_ => pendingControlChanges = Math.Max(0, pendingControlChanges - 1));
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
@@ -127,7 +132,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
 		{
-			if (!controlChanging)
+			if (pendingControlChanges <= 0)
 				UnlinkMaster(self, Master);
 		}
 

@@ -14,6 +14,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Activities;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits.BotModules
@@ -49,7 +50,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 	{
 		readonly World world;
 		readonly Player player;
-		readonly Dictionary<Actor, Actor> assignedUnits = [];
+		readonly Dictionary<Actor, (Actor Building, int AssignedTick)> assignedUnits = [];
 
 		CPos baseCenter;
 		int scanTicks;
@@ -87,11 +88,15 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void AssignGarrisons(IBot bot)
 		{
-			// Clean dead, already-garrisoned, or stale assignments
+			// Clean dead, already-garrisoned, interrupted, or stale assignments
 			foreach (var unit in assignedUnits.Keys.ToList())
 			{
-				var building = assignedUnits[unit];
-				if (unit.IsDead || !unit.IsInWorld || unit.Owner != player || building == null || building.IsDead || !building.IsInWorld)
+				var (building, assignedTick) = assignedUnits[unit];
+				var garrison = building != null && !building.IsDead && !building.Disposed ? building.TraitOrDefault<Garrisonable>() : null;
+				var orderDropped = world.WorldTick - assignedTick > 10 && unit.CurrentActivity is not EnterGarrison;
+				if (unit.IsDead || !unit.IsInWorld || unit.Owner != player
+					|| building == null || building.IsDead || !building.IsInWorld
+					|| garrison == null || !garrison.CanEnter(unit) || orderDropped)
 					assignedUnits.Remove(unit);
 			}
 
@@ -188,7 +193,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						SuppressVisualFeedback = true
 					});
 
-					assignedUnits[unit] = target.Actor;
+					assignedUnits[unit] = (target.Actor, world.WorldTick);
 					needed--;
 					spareInfantry--;
 				}
@@ -198,8 +203,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		int CountPendingFor(Actor building)
 		{
 			var count = 0;
-			foreach (var b in assignedUnits.Values)
-				if (b == building)
+			foreach (var entry in assignedUnits.Values)
+				if (entry.Building == building)
 					count++;
 
 			return count;

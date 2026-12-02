@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
@@ -20,7 +19,7 @@ namespace OpenRA.Mods.RA2.Traits
 	public class MindControllerInfo : PausableConditionalTraitInfo, Requires<ArmamentInfo>, Requires<HealthInfo>
 	{
 		[Desc("Name of the armaments that grant this condition.")]
-		public readonly HashSet<string> ArmamentNames = new() { "primary" };
+		public readonly HashSet<string> ArmamentNames = ["primary"];
 
 		[Desc("Up to how many units can this unit control?",
 			"Use 0 or negative numbers for infinite.")]
@@ -30,24 +29,28 @@ namespace OpenRA.Mods.RA2.Traits
 			"If false, controlling new units is forbidden after capacity is reached.")]
 		public readonly bool DiscardOldest = true;
 
-		[Desc("Condition to grant to self when controlling actors. Can stack up by the number of enslaved actors. You can use this to forbid firing of the dummy MC weapon.")]
+		[Desc("Condition to grant to self when controlling actors. Can stack up by the number of enslaved actors.",
+			"You can use this to forbid firing of the dummy MC weapon.")]
 		[GrantedConditionReference]
 		[FieldLoader.Require]
 		public readonly string ControllingCondition = null;
 
 		[Desc("The sound played when the unit is mindcontrolled.")]
-		public readonly string[] Sounds = Array.Empty<string>();
+		public readonly string[] Sounds = [];
 
 		public override object Create(ActorInitializer init) { return new MindController(this); }
 	}
 
-	public class MindController : PausableConditionalTrait<MindControllerInfo>, INotifyAttack, INotifyKilled, INotifyActorDisposing
+	public class MindController : PausableConditionalTrait<MindControllerInfo>, ISync, INotifyAttack, INotifyKilled, INotifyActorDisposing
 	{
-		readonly List<Actor> slaves = new();
+		readonly List<Actor> slaves = [];
 
 		readonly Stack<int> controllingTokens = new();
 
 		public IEnumerable<Actor> Slaves => slaves;
+
+		[VerifySync]
+		public int SlaveCount => slaves.Count;
 
 		public MindController(MindControllerInfo info)
 			: base(info) { }
@@ -62,7 +65,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void UnstackControllingCondition(Actor self, string condition)
 		{
-			if (string.IsNullOrEmpty(condition))
+			if (string.IsNullOrEmpty(condition) || controllingTokens.Count == 0)
 				return;
 
 			self.RevokeCondition(controllingTokens.Pop());
@@ -70,11 +73,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void UnlinkSlave(Actor self, Actor slave)
 		{
-			if (slaves.Contains(slave))
-			{
-				slaves.Remove(slave);
+			if (slaves.Remove(slave))
 				UnstackControllingCondition(self, Info.ControllingCondition);
-			}
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
@@ -100,33 +100,47 @@ namespace OpenRA.Mods.RA2.Traits
 			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused)
 				return;
 
-			if (Info.Capacity > 0 && !Info.DiscardOldest && slaves.Count >= Info.Capacity)
+			if (mindControllable.Master == self || slaves.Contains(target.Actor))
 				return;
 
-			slaves.Add(target.Actor);
-			StackControllingCondition(self, Info.ControllingCondition);
+			var revertsToCreator = mindControllable.WillRevertToCreator(self.Owner);
+			if (!revertsToCreator && Info.Capacity > 0 && !Info.DiscardOldest && slaves.Count >= Info.Capacity)
+				return;
+
+			if (!revertsToCreator)
+			{
+				slaves.Add(target.Actor);
+				StackControllingCondition(self, Info.ControllingCondition);
+			}
+
 			mindControllable.LinkMaster(target.Actor, self);
 
 			if (Info.Sounds.Length != 0)
 				Game.Sound.Play(SoundType.World, Info.Sounds.Random(self.World.SharedRandom), self.CenterPosition);
 
 			if (Info.Capacity > 0 && Info.DiscardOldest && slaves.Count > Info.Capacity)
-				slaves[0].Trait<MindControllable>().RevokeMindControl(slaves[0]);
+			{
+				var oldest = slaves[0];
+				oldest.Trait<MindControllable>().RevokeMindControl(oldest);
+			}
 		}
 
 		void ReleaseSlaves(Actor self)
 		{
-			foreach (var s in slaves)
+			var currentSlaves = slaves.ToArray();
+			slaves.Clear();
+			while (controllingTokens.Count != 0)
+				UnstackControllingCondition(self, Info.ControllingCondition);
+
+			foreach (var s in currentSlaves)
 			{
 				if (s.IsDead || s.Disposed)
 					continue;
 
-				s.Trait<MindControllable>().RevokeMindControl(s);
+				var mc = s.TraitOrDefault<MindControllable>();
+				if (mc != null && mc.Master == self)
+					mc.RevokeMindControl(s);
 			}
-
-			slaves.Clear();
-			while (controllingTokens.Count != 0)
-				UnstackControllingCondition(self, Info.ControllingCondition);
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
