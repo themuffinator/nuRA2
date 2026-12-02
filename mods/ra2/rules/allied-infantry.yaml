@@ -594,7 +594,7 @@ jumpjet:
 	-WithDeathAnimation@normal:
 	-WithDeathAnimation@effect:
 	Targetable@airborne:
-		TargetTypes: Air, Disguise
+		TargetTypes: Air
 		RequiresCondition: airborne
 	WithSpriteBody@shadow:
 		Name: shadow
@@ -607,7 +607,7 @@ jumpjet:
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 	Targetable@ground:
-		TargetTypes: Ground, Infantry, DetonateAttack, Disguise
+		TargetTypes: Ground, Infantry, DetonateAttack
 		RequiresCondition: !airborne
 	DamagedByTintedCells:
 		RequiresCondition: !airborne

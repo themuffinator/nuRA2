@@ -332,7 +332,9 @@ namespace OpenRA.Mods.Common.Activities
 					var newCell = path[^1];
 					path.RemoveAt(path.Count - 1);
 
-					return ((newCell, mobile.GetAvailableSubCell(nextCell, mobile.FromSubCell, ignoreActor)), true);
+					var subCell = mobile.GetAvailableSubCell(newCell, mobile.FromSubCell, ignoreActor);
+					if (subCell != SubCell.Invalid)
+						return ((newCell, subCell), true);
 				}
 				else if (mobile.IsBlocking)
 				{
@@ -356,7 +358,12 @@ namespace OpenRA.Mods.Common.Activities
 			var adjacent = mobile.GetAdjacentEnterableCell(self.Location);
 			if (adjacent == null)
 				return null;
-			return (adjacent.Value, mobile.GetAvailableSubCell(adjacent.Value, mobile.FromSubCell, ignoreActor));
+
+			var subCell = mobile.GetAvailableSubCell(adjacent.Value, mobile.FromSubCell, ignoreActor);
+			if (subCell == SubCell.Invalid)
+				return null;
+
+			return (adjacent.Value, subCell);
 		}
 
 		protected override void OnLastRun(Actor self)

@@ -73,15 +73,13 @@ namespace OpenRA.Mods.Common
 		}
 
 		/// <summary>
-		/// Calculate the frame index (between 0..numFrames) that
+		/// Calculate the frame index (between 0..numFrames - 1) that
 		/// should be used for the given facing value.
 		/// </summary>
 		public static int IndexFacing(WAngle facing, int numFrames)
 		{
-			// 1024 here is the max angle, so we divide the max angle by the total number of facings (numFrames)
-			var step = 1024 / numFrames;
-			var a = (facing.Angle + step / 2) & 1023;
-			return a / step;
+			// 1024 here is the max angle; scale and round to nearest frame without overflowing numFrames
+			return (facing.Angle * numFrames + 512) / 1024 % numFrames;
 		}
 
 		/// <summary>

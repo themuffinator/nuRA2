@@ -482,7 +482,8 @@ namespace OpenRA.Mods.Common.Projectiles
 
 		void ChangeSpeed(int sign = 1)
 		{
-			speed = (speed + sign * info.Acceleration.Length).Clamp(0, maxSpeed);
+			var minSpeed = maxSpeed > 0 ? System.Math.Min(maxSpeed, System.Math.Max(1, info.Acceleration.Length)) : 0;
+			speed = (speed + sign * info.Acceleration.Length).Clamp(minSpeed, maxSpeed);
 
 			// Compute the vertical loop radius
 			loopRadius = LoopRadius(speed, info.VerticalRateOfTurn.Facing);
@@ -581,6 +582,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			// Attained height after ascent as predicted from upper part of incline surmounting manoeuvre
 			var predAttHght = loopRadius * (1024 - WAngle.FromFacing(vFacing).Cos()) / 1024 - diffClfMslHgt;
+			var clampedAttHght = predAttHght.Clamp(0, 2 * loopRadius);
 
 			// Should the missile be slowed down in order to make it more maneuverable
 			var slowDown = info.Acceleration.Length != 0 // Possible to decelerate
@@ -595,7 +597,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 					|| (desiredVFacing == 0 // Upper part of incline surmounting manoeuvre
 						&& relTarHorDist <= loopRadius * WAngle.FromFacing(vFacing).Sin() / 1024
-							+ Exts.ISqrt(predAttHght * (2 * loopRadius - predAttHght)))); // Target too close to hit at current speed
+							+ (int)Exts.ISqrt(clampedAttHght * (2L * loopRadius - clampedAttHght)))); // Target too close to hit at current speed
 
 			if (slowDown)
 				ChangeSpeed(-1);
@@ -693,10 +695,13 @@ namespace OpenRA.Mods.Common.Projectiles
 
 							// Find critical height at which the missile must be once it is at one loopRadius
 							// away from the target
-							var h1 = loopRadius - Exts.ISqrt(d1 * (2 * loopRadius - d1)) - (pos.Z - lastHt);
+							var h1 = loopRadius - (int)Exts.ISqrt(d1 * (2L * loopRadius - d1)) - (pos.Z - lastHt);
 
 							if (h1 > loopRadius * (1024 - WAngle.FromFacing(vFacing).Cos()) / 1024)
-								desiredVFacing = WAngle.ArcTan(Exts.ISqrt(h1 * (2 * loopRadius - h1)), loopRadius - h1).Angle >> 2;
+							{
+								var clampedH1 = h1.Clamp(0, 2 * loopRadius);
+								desiredVFacing = WAngle.ArcTan((int)Exts.ISqrt(clampedH1 * (2L * loopRadius - clampedH1)), loopRadius - clampedH1).Angle >> 2;
+							}
 							else
 								desiredVFacing = 0;
 

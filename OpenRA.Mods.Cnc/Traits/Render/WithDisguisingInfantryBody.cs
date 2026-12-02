@@ -43,6 +43,9 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 
 		protected override void Tick(Actor self)
 		{
+			if (IsTraitDisabled)
+				return;
+
 			if (disguise.AsActor != disguiseActor || disguise.AsPlayer != disguisePlayer)
 			{
 				// Force actor back to the stand state to avoid mismatched sequences
@@ -53,6 +56,7 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 				disguiseImage = null;
 				disguiseInfantryBody = null;
 
+				RenderSpritesInfo disguiseRenderSprites = null;
 				if (disguisePlayer != null)
 				{
 					var renderSprites = disguiseActor.TraitInfoOrDefault<RenderSpritesInfo>();
@@ -62,12 +66,29 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 					{
 						disguiseImage = renderSprites.GetImage(disguiseActor, disguisePlayer.Faction.InternalName);
 						disguiseInfantryBody = infantryBody;
+						disguiseRenderSprites = renderSprites;
 					}
 				}
 
-				var sequence = DefaultAnimation.GetRandomExistingSequence(GetDisplayInfo().StandSequences, Game.CosmeticRandom);
+				var targetImage = (disguiseImage ?? rs.GetImage(self)).ToLowerInvariant();
+				var displayInfo = GetDisplayInfo();
+				var sequence = displayInfo.StandSequences
+					.Where(s => self.World.Map.Sequences.HasSequence(targetImage, s))
+					.RandomOrDefault(Game.CosmeticRandom);
 				if (sequence != null)
-					DefaultAnimation.ChangeImage(disguiseImage ?? rs.GetImage(self), sequence);
+				{
+					DefaultAnimation.ChangeImage(targetImage, sequence);
+					PlayStandAnimation(self);
+				}
+
+				if (disguiseRenderSprites != null)
+				{
+					var palette = displayInfo.Palette ?? disguiseRenderSprites.Palette ?? disguiseRenderSprites.PlayerPalette;
+					var isPlayerPalette = displayInfo.Palette != null ? displayInfo.IsPlayerPalette : disguiseRenderSprites.Palette == null;
+					rs.UpdatePalette(DefaultAnimationWithOffset, palette, isPlayerPalette);
+				}
+				else
+					rs.UpdatePalette(DefaultAnimationWithOffset, Info.Palette, Info.IsPlayerPalette);
 
 				rs.UpdatePalette();
 			}

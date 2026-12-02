@@ -665,8 +665,18 @@ namespace OpenRA
 
 			// Saving to a new package: copy over all the content from the map
 			if (Package != null && toPackage != Package)
+			{
 				foreach (var file in Package.Contents)
-					toPackage.Update(file, Package.GetStream(file).ReadAllBytes());
+				{
+					// Skip hidden IDE/VCS files and directory entries (whose streams are null)
+					if (file.StartsWith('.'))
+						continue;
+
+					using var stream = Package.GetStream(file);
+					if (stream != null)
+						toPackage.Update(file, stream.ReadAllBytes());
+				}
+			}
 
 			void UpdatePackage(string filename, byte[] data)
 			{

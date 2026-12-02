@@ -44,8 +44,8 @@ namespace OpenRA.Mods.Common.Warheads
 					throw new YamlException("Number of range values must be 1 or equal to the number of Falloff values.");
 
 				for (var i = 0; i < Range.Length - 1; i++)
-					if (Range[i] > Range[i + 1])
-						throw new YamlException("Range values must be specified in an increasing order.");
+					if (Range[i] >= Range[i + 1])
+						throw new YamlException("Range values must be specified in a strictly increasing order.");
 
 				effectiveRange = Range;
 			}
@@ -132,7 +132,7 @@ namespace OpenRA.Mods.Common.Warheads
 			{
 				var outer = effectiveRange[i].Length;
 				if (outer > distance)
-					return int2.Lerp(Falloff[i - 1], Falloff[i], distance - inner, outer - inner);
+					return outer == inner ? Falloff[i] : int2.Lerp(Falloff[i - 1], Falloff[i], distance - inner, outer - inner);
 
 				inner = outer;
 			}

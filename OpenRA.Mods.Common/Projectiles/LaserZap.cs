@@ -143,6 +143,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			{
 				hitanim = new Animation(args.SourceActor.World, info.HitAnim);
 				showHitAnim = true;
+				hitanim.PlayThen(info.HitAnimSequence, () => showHitAnim = false);
 			}
 
 			hasLaunchEffect = !string.IsNullOrEmpty(info.LaunchEffectImage) && !string.IsNullOrEmpty(info.LaunchEffectSequence);
@@ -179,12 +180,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			}
 
 			if (showHitAnim)
-			{
-				if (ticks == 0)
-					hitanim.PlayThen(info.HitAnimSequence, () => showHitAnim = false);
-
 				hitanim.Tick();
-			}
 
 			if (++ticks >= info.Duration && !showHitAnim)
 				world.AddFrameEndTask(w => w.Remove(this));
@@ -209,7 +205,7 @@ namespace OpenRA.Mods.Common.Projectiles
 				}
 			}
 
-			if (showHitAnim)
+			if (showHitAnim && hitanim.CurrentSequence != null)
 				foreach (var r in hitanim.Render(target, wr.Palette(info.HitAnimPalette)))
 					yield return r;
 		}

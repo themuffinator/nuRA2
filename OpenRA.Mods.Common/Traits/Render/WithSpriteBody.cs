@@ -76,7 +76,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 			var rs = self.Trait<RenderSprites>();
 
-			bool Paused() => IsTraitPaused &&
+			bool Paused() => IsTraitPaused && !IsTraitDisabled &&
+				DefaultAnimation.CurrentSequence != null &&
 				DefaultAnimation.CurrentSequence.Name == NormalizeSequence(self, Info.Sequence);
 
 			Func<WVec> subtractDAT = null;

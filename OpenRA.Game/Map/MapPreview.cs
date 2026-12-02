@@ -210,17 +210,19 @@ namespace OpenRA
 
 		public string Path { get; private set; }
 
-		void LoadPackage()
-		{
-			if (package == null && parentPackage != null)
-				package = parentPackage.OpenPackage(Path, modData.ModFiles);
-		}
-
 		public Map ToMap()
 		{
-			LoadPackage();
+			IReadOnlyPackage mapPackage;
+			lock (syncRoot)
+			{
+				if (parentPackage != null)
+					mapPackage = parentPackage.OpenPackage(Path, modData.ModFiles);
+				else
+					mapPackage = package;
+			}
+
 			using (new PerfTimer("Map"))
-				return new Map(modData, package);
+				return new Map(modData, mapPackage);
 		}
 
 		IReadOnlyPackage parentPackage;
@@ -352,9 +354,18 @@ namespace OpenRA
 		public void UpdateFromMapWithoutOwningPackage(IReadOnlyPackage p, IReadOnlyPackage parent, MapClassification classification,
 			MapGridType? gridType = null, MiniYamlNode[][] modDataRules = null)
 		{
-			UpdateFromMap(p, classification, gridType, modDataRules);
-			parentPackage = parent;
-			package = null;
+			try
+			{
+				UpdateFromMap(p, classification, gridType, modDataRules);
+			}
+			finally
+			{
+				lock (syncRoot)
+				{
+					parentPackage = parent;
+					package = null;
+				}
+			}
 		}
 
 		/// <summary>
@@ -569,7 +580,7 @@ namespace OpenRA
 					innerData = newData;
 		}
 
-		public void CompleteRemoteSearch(MiniYaml yaml, Action<MapPreview> parseMetadata = null)
+		public void CompleteRemoteSearch(MiniYaml yaml, Action<MapPreview> parseMetadata = null, Action<MapPreview> queryFailed = null)
 		{
 			var newData = innerData.Clone();
 			newData.Class = MapClassification.Remote;
@@ -648,7 +659,10 @@ namespace OpenRA
 				if (innerData.Preview != null)
 					cache.CacheMinimap(this);
 
-				parseMetadata?.Invoke(this);
+				if (yaml != null && innerData.Status == MapStatus.Unavailable)
+					queryFailed?.Invoke(this);
+				else
+					parseMetadata?.Invoke(this);
 			}
 		}
 
@@ -731,8 +745,11 @@ namespace OpenRA
 
 		public void Dispose()
 		{
-			package?.Dispose();
-			package = null;
+			lock (syncRoot)
+			{
+				package?.Dispose();
+				package = null;
+			}
 		}
 
 		public void Delete()
@@ -744,9 +761,17 @@ namespace OpenRA
 		Stream IReadOnlyFileSystem.Open(string filename)
 		{
 			// Explicit package paths never refer to a map
-			LoadPackage();
-			if (!filename.Contains('|') && package.Contains(filename))
-				return package.GetStream(filename);
+			if (!filename.Contains('|'))
+			{
+				lock (syncRoot)
+				{
+					if (package == null && parentPackage != null)
+						package = parentPackage.OpenPackage(Path, modData.ModFiles);
+
+					if (package != null && package.Contains(filename))
+						return package.GetStream(filename);
+				}
+			}
 
 			return modData.DefaultFileSystem.Open(filename);
 		}
@@ -762,10 +787,18 @@ namespace OpenRA
 			// Explicit package paths never refer to a map
 			if (!filename.Contains('|'))
 			{
-				LoadPackage();
-				s = package.GetStream(filename);
-				if (s != null)
-					return true;
+				lock (syncRoot)
+				{
+					if (package == null && parentPackage != null)
+						package = parentPackage.OpenPackage(Path, modData.ModFiles);
+
+					if (package != null)
+					{
+						s = package.GetStream(filename);
+						if (s != null)
+							return true;
+					}
+				}
 			}
 
 			return modData.DefaultFileSystem.TryOpen(filename, out s);
@@ -774,9 +807,17 @@ namespace OpenRA
 		bool IReadOnlyFileSystem.Exists(string filename)
 		{
 			// Explicit package paths never refer to a map
-			LoadPackage();
-			if (!filename.Contains('|') && package.Contains(filename))
-				return true;
+			if (!filename.Contains('|'))
+			{
+				lock (syncRoot)
+				{
+					if (package == null && parentPackage != null)
+						package = parentPackage.OpenPackage(Path, modData.ModFiles);
+
+					if (package != null && package.Contains(filename))
+						return true;
+				}
+			}
 
 			return modData.DefaultFileSystem.Exists(filename);
 		}

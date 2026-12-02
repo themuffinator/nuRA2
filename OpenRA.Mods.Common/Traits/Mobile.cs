@@ -400,7 +400,7 @@ namespace OpenRA.Mods.Common.Traits
 				foreach (var direction in CVec.Directions)
 				{
 					var p = ToCell + direction;
-					if (p != nextCell && p != ToCell)
+					if (p != nextCell && p != ToCell && CanEnterCell(p, null, BlockedByActor.None) && CanStayInCell(p))
 						notStupidCells.Add(p);
 				}
 

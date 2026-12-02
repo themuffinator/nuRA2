@@ -61,7 +61,13 @@ namespace OpenRA.Mods.Common.Scripting
 
 		public static void PlayFMVInRadar(string videoFileName, Action onComplete)
 		{
-			var player = Ui.Root.Get<VideoPlayerWidget>("PLAYER");
+			var player = Ui.Root.GetOrNull<VideoPlayerWidget>("PLAYER");
+			if (player == null)
+			{
+				onComplete?.Invoke();
+				return;
+			}
+
 			player.LoadAndPlayAsync(videoFileName, onComplete);
 		}
 	}

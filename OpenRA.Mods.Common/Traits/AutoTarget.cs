@@ -296,18 +296,21 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if ((ignoreScanInterval || nextScanTime <= 0) && ActiveAttackBases.Any())
 			{
+				if (!ignoreScanInterval)
+					nextScanTime = self.World.SharedRandom.Next(Info.MinimumScanTimeInterval, Info.MaximumScanTimeInterval);
+
+				if (!ActiveAttackBases.Any(ab => ab.Armaments.Any(a => !a.IsTraitDisabled && !a.IsTraitPaused)))
+					return Target.Invalid;
+
 				foreach (var oat in overrideAutoTarget)
 					if (oat.TryGetAutoTargetOverride(self, out var existingTarget))
 						return existingTarget;
-
-				if (!ignoreScanInterval)
-					nextScanTime = self.World.SharedRandom.Next(Info.MinimumScanTimeInterval, Info.MaximumScanTimeInterval);
 
 				foreach (var ab in ActiveAttackBases)
 				{
 					// If we can't attack right now, there's no need to try and find a target.
 					var attackStances = ab.UnforcedAttackTargetStances();
-					if (attackStances != PlayerRelationship.None)
+					if (attackStances != PlayerRelationship.None && ab.Armaments.Any(a => !a.IsTraitDisabled && !a.IsTraitPaused))
 					{
 						var range = Info.ScanRadius > 0 ? WDist.FromCells(Info.ScanRadius) : ab.GetMaximumRange();
 						var target = ChooseTarget(self, ab, attackStances, range, allowMove, allowTurn);

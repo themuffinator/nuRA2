@@ -176,7 +176,8 @@ namespace OpenRA.Mods.Common.Traits
 			viewportSize = new Size(s.X, s.Y);
 
 			// Randomly distribute particles within the initial viewport
-			var particleCount = viewportSize.Width * viewportSize.Height * Info.ParticleDensityFactor / 10000;
+			const int MaxParticleCount = 100000;
+			var particleCount = (int)System.Math.Clamp((long)viewportSize.Width * viewportSize.Height * Info.ParticleDensityFactor / 10000, 0, MaxParticleCount);
 			particles = new Particle[particleCount];
 			var rect = new Rectangle(int2.Zero, viewportSize);
 			for (var i = 0; i < particles.Length; i++)

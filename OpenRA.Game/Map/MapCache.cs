@@ -248,7 +248,7 @@ namespace OpenRA
 						{
 							var result = await client.GetStreamAsync(url);
 							foreach (var kv in MiniYaml.FromStream(result, url, stringPool: stringPool))
-								previews[kv.Key].CompleteRemoteSearch(kv.Value, mapDetailsReceived);
+								previews[kv.Key].CompleteRemoteSearch(kv.Value, mapDetailsReceived, mapQueryFailed);
 						}
 						catch (Exception e)
 						{

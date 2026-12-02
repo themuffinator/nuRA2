@@ -333,6 +333,9 @@ namespace OpenRA
 
 		public void Add(Actor a)
 		{
+			if (Disposing)
+				return;
+
 			a.IsInWorld = true;
 			actors.Add(a.ActorID, a);
 			ActorAdded(a);
@@ -353,6 +356,9 @@ namespace OpenRA
 
 		public void Add(IEffect e)
 		{
+			if (Disposing)
+				return;
+
 			effects.Add(e);
 
 			if (e is not ISpatiallyPartitionable)

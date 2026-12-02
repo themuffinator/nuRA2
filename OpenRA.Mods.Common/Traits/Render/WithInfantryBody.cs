@@ -71,6 +71,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 	{
 		readonly IMove move;
 		protected readonly Animation DefaultAnimation;
+		protected readonly AnimationWithOffset DefaultAnimationWithOffset;
 
 		bool dirty;
 		string idleSequence;
@@ -94,7 +95,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 			var rs = self.Trait<RenderSprites>();
 
 			DefaultAnimation = new Animation(init.World, rs.GetImage(self), RenderSprites.MakeFacingFunc(self));
-			rs.Add(new AnimationWithOffset(DefaultAnimation, null, () => IsTraitDisabled), info.Palette, info.IsPlayerPalette);
+			DefaultAnimationWithOffset = new AnimationWithOffset(DefaultAnimation, null, () => IsTraitDisabled);
+			rs.Add(DefaultAnimationWithOffset, info.Palette, info.IsPlayerPalette);
 			PlayStandAnimation(self);
 
 			move = init.Self.Trait<IMove>();
@@ -128,7 +130,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 		{
 			state = AnimationState.Waiting;
 
-			var sequence = DefaultAnimation.GetRandomExistingSequence(Info.StandSequences, Game.CosmeticRandom);
+			var sequence = DefaultAnimation.GetRandomExistingSequence(GetDisplayInfo().StandSequences, Game.CosmeticRandom);
 			if (sequence != null)
 			{
 				var normalized = NormalizeInfantrySequence(self, sequence);
@@ -138,6 +140,9 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		protected virtual void Attacking(Actor self, Armament a, Barrel barrel)
 		{
+			if (IsTraitDisabled)
+				return;
+
 			var info = GetDisplayInfo();
 			var sequence = info.DefaultAttackSequence;
 
@@ -175,6 +180,9 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		protected virtual void Tick(Actor self)
 		{
+			if (IsTraitDisabled)
+				return;
+
 			if (rsm != null)
 			{
 				if (wasModifying != rsm.IsModifyingSequence)
@@ -197,7 +205,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		void INotifyIdle.TickIdle(Actor self)
 		{
-			if (!AllowIdleAnimation(self))
+			if (IsTraitDisabled || !AllowIdleAnimation(self))
 				return;
 
 			if (state == AnimationState.Waiting)

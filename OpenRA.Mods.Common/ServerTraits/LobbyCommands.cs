@@ -583,6 +583,12 @@ namespace OpenRA.Mods.Common.Server
 						if (server.LobbyInfo.GlobalSettings.Map != lastMap)
 							return;
 
+						if (map == null || map.Status == MapStatus.Unavailable || map.Players == null || map.WorldActorInfo == null || map.PlayerActorInfo == null)
+						{
+							QueryFailed();
+							return;
+						}
+
 						server.LobbyInfo.GlobalSettings.Map = map.Uid;
 
 						var oldSlots = server.LobbyInfo.Slots.Keys.ToArray();
@@ -615,13 +621,13 @@ namespace OpenRA.Mods.Common.Server
 						//  - Bots who are not defined in the map rules are dropped
 						var botTypes = server.Map.PlayerActorInfo.TraitInfos<IBotInfo>().Select(t => t.Type);
 						var slots = server.LobbyInfo.Slots.Keys.ToArray();
+						var oldSlotClients = oldSlots
+							.Select(server.LobbyInfo.ClientInSlot)
+							.Where(c => c != null)
+							.ToArray();
 						var i = 0;
-						foreach (var os in oldSlots)
+						foreach (var c in oldSlotClients)
 						{
-							var c = server.LobbyInfo.ClientInSlot(os);
-							if (c == null)
-								continue;
-
 							c.SpawnPoint = 0;
 							c.Slot = i < slots.Length ? slots[i++] : null;
 							if (c.Slot != null)

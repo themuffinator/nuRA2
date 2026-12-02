@@ -93,8 +93,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 		sealed class AnimationWrapper
 		{
 			public readonly AnimationWithOffset Animation;
-			public readonly string Palette;
-			public readonly bool IsPlayerPalette;
+			public string Palette { get; private set; }
+			public bool IsPlayerPalette { get; private set; }
 			public PaletteReference PaletteReference { get; private set; }
 
 			bool cachedVisible;
@@ -118,6 +118,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 				// Update the palette reference next time we draw
 				if (IsPlayerPalette)
 					PaletteReference = null;
+			}
+
+			public void SetPalette(string palette, bool isPlayerPalette)
+			{
+				Palette = palette;
+				IsPlayerPalette = isPlayerPalette;
+				PaletteReference = null;
 			}
 
 			public bool IsVisible => Animation.DisableFunc == null || !Animation.DisableFunc();
@@ -177,6 +184,20 @@ namespace OpenRA.Mods.Common.Traits.Render
 			shouldRefreshPalettes = true;
 			foreach (var anim in anims)
 				anim.OwnerChanged();
+		}
+
+		public void UpdatePalette(AnimationWithOffset anim, string palette = null, bool isPlayerPalette = false)
+		{
+			if (palette == null)
+			{
+				palette = Info.Palette ?? Info.PlayerPalette;
+				isPlayerPalette = Info.Palette == null;
+			}
+
+			shouldRefreshPalettes = true;
+			foreach (var a in anims)
+				if (a.Animation == anim)
+					a.SetPalette(palette, isPlayerPalette);
 		}
 
 		public virtual void OnOwnerChanged(Actor self, Player oldOwner, Player newOwner) { UpdatePalette(); }
