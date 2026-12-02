@@ -9,11 +9,13 @@ cabhut:
 		Footprint: x
 		Dimensions: 1, 1
 	BridgeHut:
-		NeighbourOffsets: -2,-2, -2,-1, -2,0, -2,1, -2,2, -1,-2, -1,-1, -1,0, -1,1, -1,2, 0,-2, 0,-1, 0,1, 0,2, 1,-2, 1,-1, 1,0, 1,1, 1,2, 2,-2, 2,-1, 2,0, 2,1, 2,2
+		Types: GroundLevelBridge, ElevatedBridge
+		NeighbourOffsets: -3,-3, -3,-2, -3,-1, -3,0, -3,1, -3,2, -3,3, -2,-3, -2,-2, -2,-1, -2,0, -2,1, -2,2, -2,3, -1,-3, -1,-2, -1,-1, -1,0, -1,1, -1,2, -1,3, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3, 1,-3, 1,-2, 1,-1, 1,0, 1,1, 1,2, 1,3, 2,-3, 2,-2, 2,-1, 2,0, 2,1, 2,2, 2,3, 3,-3, 3,-2, 3,-1, 3,0, 3,1, 3,2, 3,3
 	RenderSprites:
 		Palette: player
 	Targetable:
 		TargetTypes: C4
+	HitShape:
 	MapEditorData:
 		Categories: Bridge
 	Interactable:
@@ -44,6 +46,8 @@ cabhut:
 	Armor:
 		Type: Concrete
 	HitShape:
+	FireWarheadsOnDeath:
+		Weapon: BridgeExplode
 
 lobrdb_a:
 	Inherits: ^LowBridge
@@ -54,6 +58,7 @@ lobrdb_a:
 		Dimensions: 3, 1
 	GroundLevelBridge:
 		NeighbourOffsets: 1,-1, 1,1
+		DemolishWeapon: BridgeExplode
 	SpawnActorOnDeath:
 		Actor: lobrdb_a_d
 	-WithSpriteBody:
@@ -74,6 +79,13 @@ lobrdb_a_d:
 		Name: Dead Bridge
 	-GroundLevelBridge:
 	-AppearsOnRadar:
+	-Targetable:
+	-Health:
+	-Armor:
+	-HitShape:
+	-FireWarheadsOnDeath:
+	-SpawnActorOnDeath:
+	-ShakeOnDeath:
 	BridgePlaceholder:
 		DamageState: Dead
 		ReplaceWithActor: lobrdb_a
@@ -85,9 +97,6 @@ lobrdb_a_d:
 		BOffset: 1,1
 	Interactable:
 		Bounds: 2316, 2316
-	ShakeOnDeath:
-		Duration: 15
-		Intensity: 6
 
 lobrdb_b:
 	Inherits: ^LowBridge
@@ -98,6 +107,7 @@ lobrdb_b:
 		Dimensions: 1, 3
 	GroundLevelBridge:
 		NeighbourOffsets: -1,1, 1,1
+		DemolishWeapon: BridgeExplode
 	SpawnActorOnDeath:
 		Actor: lobrdb_b_d
 	-WithSpriteBody:
@@ -118,6 +128,13 @@ lobrdb_b_d:
 		Name: Dead Bridge
 	-GroundLevelBridge:
 	-AppearsOnRadar:
+	-Targetable:
+	-Health:
+	-Armor:
+	-HitShape:
+	-FireWarheadsOnDeath:
+	-SpawnActorOnDeath:
+	-ShakeOnDeath:
 	BridgePlaceholder:
 		DamageState: Dead
 		ReplaceWithActor: lobrdb_b
@@ -129,9 +146,6 @@ lobrdb_b_d:
 		BOffset: -1,1
 	Interactable:
 		Bounds: 2316, 2316
-	ShakeOnDeath:
-		Duration: 15
-		Intensity: 6
 
 lobrdb_r_se:
 	Inherits: ^LowBridgeRamp
@@ -180,6 +194,7 @@ lobrdg_a:
 		Dimensions: 3, 1
 	GroundLevelBridge:
 		NeighbourOffsets: 1,-1, 1,1
+		DemolishWeapon: BridgeExplode
 	SpawnActorOnDeath:
 		Actor: lobrdg_a_d
 	-WithSpriteBody:
@@ -200,6 +215,13 @@ lobrdg_a_d:
 		Name: Dead Bridge
 	-GroundLevelBridge:
 	-AppearsOnRadar:
+	-Targetable:
+	-Health:
+	-Armor:
+	-HitShape:
+	-FireWarheadsOnDeath:
+	-SpawnActorOnDeath:
+	-ShakeOnDeath:
 	BridgePlaceholder:
 		DamageState: Dead
 		ReplaceWithActor: lobrdg_a
@@ -211,9 +233,6 @@ lobrdg_a_d:
 		BOffset: 1,1
 	Interactable:
 		Bounds: 2316, 2316
-	ShakeOnDeath:
-		Duration: 15
-		Intensity: 6
 
 lobrdg_b:
 	Inherits: ^LowBridge
@@ -222,6 +241,7 @@ lobrdg_b:
 		Dimensions: 1, 3
 	GroundLevelBridge:
 		NeighbourOffsets: -1,1, 1,1
+		DemolishWeapon: BridgeExplode
 	SpawnActorOnDeath:
 		Actor: lobrdg_b_d
 	-WithSpriteBody:
@@ -242,6 +262,13 @@ lobrdg_b_d:
 		Name: Dead Bridge
 	-GroundLevelBridge:
 	-AppearsOnRadar:
+	-Targetable:
+	-Health:
+	-Armor:
+	-HitShape:
+	-FireWarheadsOnDeath:
+	-SpawnActorOnDeath:
+	-ShakeOnDeath:
 	BridgePlaceholder:
 		DamageState: Dead
 		ReplaceWithActor: lobrdg_b
@@ -253,9 +280,6 @@ lobrdg_b_d:
 		BOffset: -1,1
 	Interactable:
 		Bounds: 2316, 2316
-	ShakeOnDeath:
-		Duration: 15
-		Intensity: 6
 
 lobrdg_r_se:
 	Inherits: ^LowBridgeRamp
@@ -318,18 +342,156 @@ lobrdg_r_sw:
 	Interactable:
 		Bounds: 2316, 6950
 
-bridge1:
+^ElevatedBridge:
 	Inherits: ^ElevatedBridgePlaceholder
+	Targetable:
+		TargetTypes: Ground, Building, Bridge
+		RequiresForceFire: true
+	Health:
+		HP: 500
+	Armor:
+		Type: Concrete
+	HitShape:
+		Type: Circle
+			Radius: 1280
+	FireWarheadsOnDeath:
+		Weapon: BridgeExplode
+	ShakeOnDeath:
+		Duration: 15
+		Intensity: 6
+
+^DeadElevatedBridge:
+	BodyOrientation:
+		UseClassicPerspectiveFudge: false
+		QuantizedFacings: 1
+	Immobile:
+		OccupiesSpace: false
+	RenderSpritesEditorOnly:
+		Palette: terrainalpha
+	WithSpriteBody:
+	EditorOnlyTooltip:
+		Name: actor-dead-elevated-bridge.name
+	MapEditorData:
+		Categories: Bridge
+	Interactable:
+		Bounds: 2316, 2316
+
+bridge1:
+	Inherits: ^ElevatedBridge
+	ElevatedBridgeSegment:
+		FootprintOffsets: 0,-1, 0,0, 0,1
+		NeighbourOffsets: -1,0, 1,0
+		DemolishWeapon: BridgeExplode
+	SpawnActorOnDeath:
+		Actor: bridge1_d
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		Type: ElevatedBridge
+		AOffset: -1,0
+		BOffset: 1,0
+		Sequences: idle, idle2, idle3, idle4
+		ADestroyedSequences: adead
+		BDestroyedSequences: bdead
+		ABDestroyedSequences: abdead
+
+bridge1_d:
+	Inherits: ^DeadElevatedBridge
+	RenderSpritesEditorOnly:
+		Image: bridge1
+	ElevatedBridgeSegment:
+		IsDead: true
+		ReplaceWithActor: bridge1
+		FootprintOffsets: 0,-1, 0,0, 0,1
+		NeighbourOffsets: -1,0, 1,0
 
 bridge2:
-	Inherits: ^ElevatedBridgePlaceholder
+	Inherits: ^ElevatedBridge
+	ElevatedBridgeSegment:
+		FootprintOffsets: -1,0, 0,0, 1,0
+		NeighbourOffsets: 0,-1, 0,1
+		DemolishWeapon: BridgeExplode
+	SpawnActorOnDeath:
+		Actor: bridge2_d
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		Type: ElevatedBridge
+		AOffset: 0,-1
+		BOffset: 0,1
+		Sequences: idle, idle2, idle3, idle4
+		ADestroyedSequences: adead
+		BDestroyedSequences: bdead
+		ABDestroyedSequences: abdead
+
+bridge2_d:
+	Inherits: ^DeadElevatedBridge
+	RenderSpritesEditorOnly:
+		Image: bridge2
+	ElevatedBridgeSegment:
+		IsDead: true
+		ReplaceWithActor: bridge2
+		FootprintOffsets: -1,0, 0,0, 1,0
+		NeighbourOffsets: 0,-1, 0,1
 
 bridgb1:
-	Inherits: ^ElevatedBridgePlaceholder
+	Inherits: ^ElevatedBridge
 	Tooltip:
 		Name: Wooden Bridge
+	Armor:
+		Type: Wood
+	ElevatedBridgeSegment:
+		FootprintOffsets: 0,-1, 0,0, 0,1
+		NeighbourOffsets: -1,0, 1,0
+		DemolishWeapon: BridgeExplode
+	SpawnActorOnDeath:
+		Actor: bridgb1_d
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		Type: ElevatedBridge
+		AOffset: -1,0
+		BOffset: 1,0
+		Sequences: idle, idle2, idle3, idle4
+		ADestroyedSequences: adead
+		BDestroyedSequences: bdead
+		ABDestroyedSequences: abdead
+
+bridgb1_d:
+	Inherits: ^DeadElevatedBridge
+	RenderSpritesEditorOnly:
+		Image: bridgb1
+	ElevatedBridgeSegment:
+		IsDead: true
+		ReplaceWithActor: bridgb1
+		FootprintOffsets: 0,-1, 0,0, 0,1
+		NeighbourOffsets: -1,0, 1,0
 
 bridgb2:
-	Inherits: ^ElevatedBridgePlaceholder
+	Inherits: ^ElevatedBridge
 	Tooltip:
 		Name: Wooden Bridge
+	Armor:
+		Type: Wood
+	ElevatedBridgeSegment:
+		FootprintOffsets: -1,0, 0,0, 1,0
+		NeighbourOffsets: 0,-1, 0,1
+		DemolishWeapon: BridgeExplode
+	SpawnActorOnDeath:
+		Actor: bridgb2_d
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		Type: ElevatedBridge
+		AOffset: 0,-1
+		BOffset: 0,1
+		Sequences: idle, idle2, idle3, idle4
+		ADestroyedSequences: adead
+		BDestroyedSequences: bdead
+		ABDestroyedSequences: abdead
+
+bridgb2_d:
+	Inherits: ^DeadElevatedBridge
+	RenderSpritesEditorOnly:
+		Image: bridgb2
+	ElevatedBridgeSegment:
+		IsDead: true
+		ReplaceWithActor: bridgb2
+		FootprintOffsets: -1,0, 0,0, 1,0
+		NeighbourOffsets: 0,-1, 0,1

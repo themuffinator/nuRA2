@@ -367,47 +367,93 @@ lobrdg_r_sw:
 			URBAN: lobrdg26.urb
 
 bridge1:
-	idle:
+	Defaults:
 		TilesetFilenames:
 			TEMPERATE: bridge.tem
 			SNOW: bridge.sno
 			URBAN: bridge.urb
-		# Disabled to avoid glitches until shadow rendering is fixed
-		# ShadowStart: 18
 		ZRamp: 1
 		Offset: 0, -16, 12
+	idle:
+		Start: 0
+	idle2:
+		Start: 1
+	idle3:
+		Start: 2
+	idle4:
+		Start: 3
+	adead:
+		Start: 4
+	bdead:
+		Start: 5
+	abdead:
+		Start: 6
 
 bridge2:
-	idle:
+	Defaults:
 		TilesetFilenames:
 			TEMPERATE: bridge.tem
 			SNOW: bridge.sno
 			URBAN: bridge.urb
-		Start: 9
-		# Disabled to avoid glitches until shadow rendering is fixed
-		# ShadowStart: 27
 		ZRamp: 1
 		Offset: 0, -31, 12
+	idle:
+		Start: 9
+	idle2:
+		Start: 10
+	idle3:
+		Start: 11
+	idle4:
+		Start: 12
+	adead:
+		Start: 13
+	bdead:
+		Start: 14
+	abdead:
+		Start: 15
 
 bridgb1:
-	idle:
+	Defaults:
 		TilesetFilenames:
 			TEMPERATE: bridgb.tem
 			SNOW: bridgb.sno
 			URBAN: bridgb.urb
-		# Disabled to avoid glitches until shadow rendering is fixed
-		# ShadowStart: 18
 		ZRamp: 1
 		Offset: 0, -16, 12
+	idle:
+		Start: 0
+	idle2:
+		Start: 1
+	idle3:
+		Start: 2
+	idle4:
+		Start: 3
+	adead:
+		Start: 4
+	bdead:
+		Start: 5
+	abdead:
+		Start: 6
 
 bridgb2:
-	idle:
+	Defaults:
 		TilesetFilenames:
 			TEMPERATE: bridgb.tem
 			SNOW: bridgb.sno
 			URBAN: bridgb.urb
-		Start: 9
-		# Disabled to avoid glitches until shadow rendering is fixed
-		# ShadowStart: 27
 		ZRamp: 1
 		Offset: 0, -31, 12
+	idle:
+		Start: 9
+	idle2:
+		Start: 10
+	idle3:
+		Start: 11
+	idle4:
+		Start: 12
+	adead:
+		Start: 13
+	bdead:
+		Start: 14
+	abdead:
+		Start: 15

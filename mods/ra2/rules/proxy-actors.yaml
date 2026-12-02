@@ -9,3 +9,35 @@ allies.tech.infiltrated:
 
 soviets.tech.infiltrated:
 	ProvidesPrerequisite:
+
+crate.nuke:
+	NukePower:
+		OrderName: CrateNukePower
+		Cursor: nuke
+		Icon: abomb
+		ChargeInterval: 0
+		OneShot: true
+		AllowMultiple: true
+		StartFullyCharged: true
+		SkipAscent: true
+		Name: actor-crate-nuke.name
+		Description: actor-crate-nuke.description
+		LaunchSound: snuklaun.wav
+		LaunchSpeechNotification: AtomBombLaunchDetected
+		SelectTargetSpeechNotification: SelectTarget
+		MissileWeapon: atomic
+		MissileImage: atomic
+		MissilePalette: player
+		IsPlayerPalette: true
+		FlightDelay: 200
+		DisplayBeacon: true
+		DisplayRadarPing: true
+		CameraRange: 10c0
+		CameraRemoveDelay: 70
+		ArrowSequence: arrow
+		TrailImage: nukesmoke
+		TrailPalette: effect
+		TrailSequences: idle
+		TrailDelay: 0
+		TrailInterval: 2
+		CircleRanges: 9c0, 8c0, 7c0, 6c0, 5c0, 4c0, 3c0, 2c0, 1c0

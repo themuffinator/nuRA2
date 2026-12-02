@@ -25,6 +25,15 @@ sapc:
 		PauseOnCondition: notmobile || chronodisable
 	RevealsShroud:
 		Range: 6c0
+	GrantConditionOnTerrain@Water:
+		TerrainTypes: Water
+		Condition: on-water
+	Targetable:
+		RequiresCondition: on-water
+		TargetTypes: Ground, Water, DetonateAttack
+	Targetable@LAND:
+		RequiresCondition: !on-water
+		TargetTypes: Ground, Vehicle, DetonateAttack
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -33,8 +42,8 @@ sapc:
 		UnloadVoice: Move
 		LoadingCondition: notmobile
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	HitShape:
@@ -108,8 +117,8 @@ sub:
 		Range: 4c0
 	RenderDetectionCircle:
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	-MustBeDestroyed:
 	WithVoxelBody:
 	RenderSprites:
@@ -157,8 +166,8 @@ hyd:
 		MuzzleSequence: muzzle
 	WithMuzzleOverlay:
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	HitShape:
@@ -167,6 +176,7 @@ sqd:
 	Inherits@1: ^ExistsInWorld
 	Inherits@2: ^SpriteActor
 	Inherits@3: ^GainsExperience
+	Inherits@5: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Buildable:
 		Queue: Ship

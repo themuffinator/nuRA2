@@ -26,7 +26,7 @@ namespace OpenRA.Mods.RA2.Warheads
 		public readonly WDist Spread = new(1024);
 
 		[Desc("Level percentage at each range step.")]
-		public readonly int[] Falloff = { 100, 37, 14, 5, 0 };
+		public readonly int[] Falloff = [100, 37, 14, 5, 0];
 
 		[Desc("The name of the layer we want to increase the level of.")]
 		public readonly string LayerName = "radioactivity";
@@ -73,30 +73,28 @@ namespace OpenRA.Mods.RA2.Warheads
 			}
 
 			var targetTile = world.Map.CellContaining(pos);
-			for (var i = 0; i < Range.Length; i++)
+			var maxRange = Range[^1];
+			var affectedCells = world.Map.FindTilesInCircle(targetTile, (int)Math.Ceiling((decimal)maxRange.Length / 1024));
+			var raLayer = world.WorldActor.TraitsImplementing<TintedCellsLayer>()
+				.First(l => l.Info.Name == LayerName);
+
+			foreach (var cell in affectedCells)
 			{
-				var affectedCells = world.Map.FindTilesInCircle(targetTile, (int)Math.Ceiling((decimal)Range[i].Length / 1024));
-
-				var raLayer = world.WorldActor.TraitsImplementing<TintedCellsLayer>()
-					.First(l => l.Info.Name == LayerName);
-
-				foreach (var cell in affectedCells)
-				{
-					var mul = GetIntensityFalloff((pos - world.Map.CenterOfCell(cell)).Length);
-					IncreaseTintedCellLevel(cell, mul, Falloff[i], raLayer);
-				}
+				var mul = GetIntensityFalloff((pos - world.Map.CenterOfCell(cell)).Length);
+				if (mul > 0)
+					IncreaseTintedCellLevel(cell, mul, raLayer);
 			}
 		}
 
-		void IncreaseTintedCellLevel(CPos pos, int mul, int foff, TintedCellsLayer tcLayer)
+		void IncreaseTintedCellLevel(CPos pos, int mul, TintedCellsLayer tcLayer)
 		{
 			if (ApplyFalloffToLevel)
-				tcLayer.IncreaseLevel(pos, Level * mul / 100, MaxLevel * foff / 100);
+				tcLayer.IncreaseLevel(pos, Level * mul / 100, MaxLevel * mul / 100);
 			else
 				tcLayer.IncreaseLevel(pos, Level * mul / 100, MaxLevel);
 		}
 
-		int GetIntensityFalloff(int distance)
+		public int GetIntensityFalloff(int distance)
 		{
 			var inner = Range[0].Length;
 			for (var i = 1; i < Range.Length; i++)

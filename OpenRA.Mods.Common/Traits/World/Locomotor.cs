@@ -434,6 +434,14 @@ namespace OpenRA.Mods.Common.Traits
 			dirtyCells.Add(cell);
 		}
 
+		public void RefreshCustomLayerCell(CPos cell)
+		{
+			if (cell.Layer == 0 || cellsCost == null || cell.Layer >= cellsCost.Length || cellsCost[cell.Layer] == null)
+				return;
+
+			UpdateCellCost(cell);
+		}
+
 		void UpdateCellCost(CPos cell)
 		{
 			var index = cell.Layer == 0

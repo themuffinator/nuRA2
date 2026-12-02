@@ -46,6 +46,11 @@ Terrain:
 		AcceptsSmudgeType: SmallCrater, MediumCrater, LargeCrater, SmallScorch, MediumScorch, LargeScorch
 		Color: 745537
 		TargetTypes: Ground
+	TerrainType@Beach:
+		Type: Beach
+		AcceptsSmudgeType: SmallCrater, MediumCrater, LargeCrater, SmallScorch, MediumScorch, LargeScorch
+		Color: 9C8C60
+		TargetTypes: Ground
 	TerrainType@Cliff:
 		Type: Cliff
 		Color: 745537

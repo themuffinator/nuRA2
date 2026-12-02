@@ -9,8 +9,8 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Traits;
 using Color = OpenRA.Primitives.Color;
@@ -19,20 +19,38 @@ namespace OpenRA.Mods.RA2.Traits
 {
 	using Util = OpenRA.Graphics.Util;
 
-	[Desc("Global palette effect with a fixed color.")]
+	[Desc("Global palette effect for atmospheric weather darkening with smooth fade-in, fade-out, and lightning flash pulses.")]
 	public class WeatherPaletteEffectInfo : TraitInfo
 	{
-		public readonly string[] ExcludePalette = { "cursor", "chrome", "colorpicker", "fog", "shroud", "effect" };
+		public readonly string[] ExcludePalette =
+		[
+			"cursor", "chrome", "ts-chrome", "cameo-chevron", "colorpicker", "pips",
+			"fog", "shroud", "effect", "effect50alpha", "effect75alpha", "ra",
+			"mouse", "ts-mouse", "shadow", "invuln", "highlight", "moveflash",
+			"disabled", "normals", "ts-normals"
+		];
 
-		[Desc("Used to pre-multiply colors.")]
-		public readonly float Ratio = 0.6f;
+		[Desc("Target blend ratio for storm darkening (0 to 1).")]
+		public readonly float Ratio = 0.55f;
 
-		[Desc("Measured in ticks.")]
-		public readonly int Length = 40;
+		[Desc("Default duration in ticks when activated with -1.")]
+		public readonly int Length = 260;
 
-		public readonly Color Color = Color.LightGray;
+		[Desc("Ticks to smoothly ramp darkening in.")]
+		public readonly int FadeInTicks = 35;
 
-		[Desc("Set this when using multiple independent flash effects.")]
+		[Desc("Ticks to smoothly ramp darkening out.")]
+		public readonly int FadeOutTicks = 45;
+
+		public readonly Color Color = Color.FromArgb(255, 8, 17, 46);
+
+		[Desc("Brief lightning flash color overlaid when a bolt strikes.")]
+		public readonly Color FlashColor = Color.FromArgb(255, 196, 224, 255);
+
+		[Desc("Blend ratio for a lightning bolt flash pulse.")]
+		public readonly float FlashRatio = 0.28f;
+
+		[Desc("Set this when using multiple independent weather effects.")]
 		public readonly string Type = null;
 
 		public override object Create(ActorInitializer init) { return new WeatherPaletteEffect(this); }
@@ -41,45 +59,126 @@ namespace OpenRA.Mods.RA2.Traits
 	public class WeatherPaletteEffect : IPaletteModifier, ITick
 	{
 		public readonly WeatherPaletteEffectInfo Info;
+		readonly HashSet<string> excludedPalettes;
 
+		int totalFrames;
 		int remainingFrames;
+		int flashFrames;
+		int flashTotalFrames;
+
+		public bool IsActive => remainingFrames > 0 || flashFrames > 0;
+
+		public float CurrentIntensity
+		{
+			get
+			{
+				if (remainingFrames <= 0)
+					return 0f;
+
+				var intensity = 1f;
+				var elapsed = totalFrames - remainingFrames;
+				if (Info.FadeInTicks > 0 && elapsed < Info.FadeInTicks)
+					intensity = Math.Min(intensity, (float)(elapsed + 1) / Info.FadeInTicks);
+
+				if (Info.FadeOutTicks > 0 && remainingFrames < Info.FadeOutTicks)
+					intensity = Math.Min(intensity, (float)remainingFrames / Info.FadeOutTicks);
+
+				return intensity.Clamp(0f, 1f) * Info.Ratio;
+			}
+		}
 
 		public WeatherPaletteEffect(WeatherPaletteEffectInfo info)
 		{
 			Info = info;
+			excludedPalettes = [.. info.ExcludePalette];
 		}
 
 		public void Enable(int ticks)
 		{
-			if (ticks == -1)
-				remainingFrames = Info.Length;
+			var duration = ticks == -1 ? Info.Length : Math.Max(0, ticks);
+			if (duration <= 0)
+			{
+				totalFrames = 0;
+				remainingFrames = 0;
+				return;
+			}
+
+			// If already active, extend duration cleanly without restarting fade-in.
+			if (remainingFrames > 0)
+			{
+				var elapsed = totalFrames - remainingFrames;
+				remainingFrames = Math.Max(remainingFrames, duration);
+				totalFrames = elapsed + remainingFrames;
+			}
 			else
-				remainingFrames = ticks;
+			{
+				totalFrames = duration;
+				remainingFrames = duration;
+			}
+		}
+
+		public void Flash(int ticks = 3)
+		{
+			if (ticks <= 0)
+				return;
+
+			flashTotalFrames = Math.Max(flashTotalFrames, ticks);
+			flashFrames = Math.Max(flashFrames, ticks);
+		}
+
+		public void Tick()
+		{
+			if (remainingFrames > 0)
+				remainingFrames--;
+
+			if (flashFrames > 0)
+			{
+				flashFrames--;
+				if (flashFrames == 0)
+					flashTotalFrames = 0;
+			}
 		}
 
 		void ITick.Tick(Actor self)
 		{
-			if (remainingFrames > 0)
-				remainingFrames--;
+			Tick();
 		}
 
 		void IPaletteModifier.AdjustPalette(IReadOnlyDictionary<string, MutablePalette> palettes)
 		{
-			if (remainingFrames == 0)
+			var darkRatio = CurrentIntensity;
+			var flashRatio = flashFrames > 0 && flashTotalFrames > 0
+				? Info.FlashRatio * flashFrames / flashTotalFrames
+				: 0f;
+
+			if (darkRatio <= 0f && flashRatio <= 0f)
 				return;
 
 			foreach (var palette in palettes)
 			{
-				if (Info.ExcludePalette.Contains(palette.Key))
+				if (excludedPalettes.Contains(palette.Key))
 					continue;
 
 				for (var x = 0; x < Palette.Size; x++)
 				{
 					var orig = palette.Value.GetColor(x);
-					var c = Info.Color;
-					var color = Color.FromArgb(orig.A, ((int)c.R).Clamp(0, 255), ((int)c.G).Clamp(0, 255), ((int)c.B).Clamp(0, 255));
-					var final = Util.PremultipliedColorLerp(Info.Ratio, orig, Util.PremultiplyAlpha(Color.FromArgb(orig.A, color)));
-					palette.Value.SetColor(x, final);
+					if (orig.A == 0)
+						continue;
+
+					var adjusted = orig;
+					if (darkRatio > 0f)
+					{
+						var tintTarget = Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.Color.R, Info.Color.G, Info.Color.B));
+						adjusted = Util.PremultipliedColorLerp(darkRatio, adjusted, tintTarget);
+					}
+
+					if (flashRatio > 0f)
+					{
+						var flashTarget = Util.PremultiplyAlpha(Color.FromArgb(orig.A, Info.FlashColor.R, Info.FlashColor.G, Info.FlashColor.B));
+						adjusted = Util.PremultipliedColorLerp(flashRatio, adjusted, flashTarget);
+					}
+
+					palette.Value.SetColor(x, adjusted);
 				}
 			}
 		}

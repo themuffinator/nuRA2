@@ -74,7 +74,7 @@ civsfm:
 civsf:
 	Inherits: ^CivilianInfantry
 	Tooltip:
-		Name: Snow Fat Male
+		Name: actor-civsf.name
 	Voiced:
 		VoiceSet: CivilianSovietFemaleVoice
 

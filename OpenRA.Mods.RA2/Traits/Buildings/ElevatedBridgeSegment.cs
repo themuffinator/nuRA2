@@ -1,0 +1,149 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using OpenRA.GameRules;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Mods.RA2.Traits
+{
+	[Desc("Elevated bridge segment supporting destruction and BridgeHut repair without obstructing the ground/water layer underneath.")]
+	public sealed class ElevatedBridgeSegmentInfo : TraitInfo, IRulesetLoaded
+	{
+		[Desc("Bridge type identifier matched by BridgeHut and WithBridgeSpriteBody.")]
+		public readonly string Type = "ElevatedBridge";
+
+		[Desc("Offsets relative to this actor's Location covered by this bridge slice on BridgeLayer and ElevatedBridgeLayer.")]
+		public readonly ImmutableArray<CVec> FootprintOffsets = [];
+
+		[Desc("Offsets to adjacent elevated bridge segments along the span.")]
+		public readonly ImmutableArray<CVec> NeighbourOffsets = [];
+
+		[Desc("True if this actor represents a destroyed elevated bridge gap awaiting repair.")]
+		public readonly bool IsDead = false;
+
+		[ActorReference]
+		[Desc("Live bridge segment actor to spawn when repairing a destroyed segment.")]
+		public readonly string ReplaceWithActor = null;
+
+		[WeaponReference]
+		[Desc("Weapon fired when this segment is demolished via a BridgeHut.")]
+		public readonly string DemolishWeapon = "BridgeExplode";
+
+		[Desc("Damage types inflicted on units falling off this bridge segment when destroyed.")]
+		public readonly BitSet<DamageType> DamageTypes = default;
+
+		public WeaponInfo DemolishWeaponInfo { get; private set; }
+
+		public void RulesetLoaded(Ruleset rules, ActorInfo ai)
+		{
+			if (!IsDead && !string.IsNullOrEmpty(DemolishWeapon))
+			{
+				var weaponToLower = DemolishWeapon.ToLowerInvariant();
+				if (!rules.Weapons.TryGetValue(weaponToLower, out var weapon))
+					throw new YamlException($"Weapons Ruleset does not contain an entry '{weaponToLower}'");
+
+				DemolishWeaponInfo = weapon;
+			}
+		}
+
+		public override object Create(ActorInitializer init) { return new ElevatedBridgeSegment(init.Self, this); }
+	}
+
+	public sealed class ElevatedBridgeSegment : IBridgeSegment, INotifyAddedToWorld, INotifyRemovedFromWorld
+	{
+		public readonly ElevatedBridgeSegmentInfo Info;
+		readonly Actor self;
+		readonly BridgeLayer bridgeLayer;
+		readonly ElevatedBridgeLayer elevatedBridgeLayer;
+		readonly IHealth health;
+		readonly CPos[] cells;
+
+		public ElevatedBridgeSegment(Actor self, ElevatedBridgeSegmentInfo info)
+		{
+			Info = info;
+			this.self = self;
+			health = self.TraitOrDefault<IHealth>();
+			bridgeLayer = self.World.WorldActor.Trait<BridgeLayer>();
+			elevatedBridgeLayer = self.World.WorldActor.TraitOrDefault<ElevatedBridgeLayer>();
+
+			cells = info.FootprintOffsets.Length > 0
+				? info.FootprintOffsets.Select(o => self.Location + o).ToArray()
+				: [self.Location];
+		}
+
+		void INotifyAddedToWorld.AddedToWorld(Actor self)
+		{
+			bridgeLayer.Add(self, cells);
+			elevatedBridgeLayer?.SetCellsDestroyed(cells, Info.IsDead);
+		}
+
+		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
+		{
+			bridgeLayer.Remove(self, cells);
+
+			if (!Info.IsDead)
+				elevatedBridgeLayer?.SetCellsDestroyed(cells, true, self, Info.DamageTypes);
+		}
+
+		void IBridgeSegment.Repair(Actor repairer)
+		{
+			if (Info.IsDead)
+			{
+				if (string.IsNullOrEmpty(Info.ReplaceWithActor))
+					return;
+
+				self.World.AddFrameEndTask(w =>
+				{
+					if (self.Disposed)
+						return;
+
+					self.Dispose();
+					w.CreateActor(Info.ReplaceWithActor,
+					[
+						new LocationInit(self.Location),
+						new OwnerInit(self.Owner),
+					]);
+				});
+
+				return;
+			}
+
+			health?.InflictDamage(self, repairer, new Damage(-health.MaxHP), true);
+		}
+
+		void IBridgeSegment.Demolish(Actor saboteur, BitSet<DamageType> damageTypes)
+		{
+			if (Info.IsDead)
+				return;
+
+			self.World.AddFrameEndTask(w =>
+			{
+				if (self.IsDead)
+					return;
+
+				Info.DemolishWeaponInfo?.Impact(Target.FromPos(self.CenterPosition), saboteur);
+				self.Kill(saboteur, damageTypes);
+			});
+		}
+
+		string IBridgeSegment.Type => Info.Type;
+		DamageState IBridgeSegment.DamageState => Info.IsDead ? DamageState.Dead : self.GetDamageState();
+		bool IBridgeSegment.Valid => self.IsInWorld;
+		ImmutableArray<CVec> IBridgeSegment.NeighbourOffsets => Info.NeighbourOffsets;
+		CPos IBridgeSegment.Location => self.Location;
+		public IReadOnlyList<CPos> FootprintCells => cells;
+	}
+}

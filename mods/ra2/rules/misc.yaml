@@ -32,31 +32,194 @@ crate:
 		Duration: 6000
 	GiveCashCrateAction@500:
 		Amount: 500
-		SelectionShares: 10
+		SelectionShares: 5
 		UseCashTick: true
+		Sequence: dollar
+		Sound: ubonus.wav
 	GiveCashCrateAction@1000:
 		Amount: 1000
-		SelectionShares: 20
+		SelectionShares: 7
 		UseCashTick: true
+		Sequence: dollar
+		Sound: ubonus.wav
 	GiveCashCrateAction@1500:
 		Amount: 1500
-		SelectionShares: 10
+		SelectionShares: 7
 		UseCashTick: true
-	RevealMapCrateAction:
-		SelectionShares: 2
-		Sequence: reveal-map
+		Sequence: dollar
+		Sound: ubonus.wav
+	GiveCashCrateAction@2000:
+		Amount: 2000
+		SelectionShares: 5
+		UseCashTick: true
+		Sequence: dollar
+		Sound: ubonus.wav
 	LevelUpCrateAction:
-		SelectionShares: 25
+		SelectionShares: 20
+		Levels: 1
+		Range: 3c0
+		Sequence: levelup
+		Sound: gcraprom.wav
+		Notification: UnitPromoted
+	HealActorsCrateAction:
+		SelectionShares: 10
+		Sequence: heal
+		Sound: gcraheal.wav
+		Notification: UnitRepaired
+	GrantExternalConditionCrateAction@armor:
+		SelectionShares: 10
+		Condition: crate-damage
+		Range: 3c0
+		Sequence: armor
+		Sound: gcraarmo.wav
+		Notification: UnitArmorUpgraded
+	GrantExternalConditionCrateAction@firepower:
+		SelectionShares: 10
+		Condition: crate-firepower
+		Range: 3c0
+		Sequence: fpower
+		Sound: gcrafire.wav
+		Notification: UnitFirepowerUpgraded
+	GrantExternalConditionCrateAction@speed:
+		SelectionShares: 10
+		Condition: crate-speed
+		Range: 3c0
+		Sequence: speed
+		Sound: gcraspee.wav
+		Notification: UnitSpeedUpgraded
+	RevealMapCrateAction:
+		SelectionShares: 10
+		Sequence: reveal-map
+		Sound: bspyon.wav
+	HideMapCrateAction:
+		SelectionShares: 3
+		Sequence: hide-map
+		Sound: uradarof.wav
+	SupportPowerCrateAction@nuke:
+		SelectionShares: 2
+		Proxy: crate.nuke
+		Sequence: nuke
+		Sound: snukread.wav
+		Notification: AtomBombReady
+	ExplodeCrateAction@explosion:
+		SelectionShares: 2
+		Weapon: CrateExplosion
+	GiveUnitCrateAction@allied-mtnk:
+		SelectionShares: 6
+		ValidFactions: america, germany, england, france, korea
+		Units: mtnk
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-fv:
+		SelectionShares: 4
+		ValidFactions: america, germany, england, france, korea
+		Units: fv
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-sref:
+		SelectionShares: 3
+		ValidFactions: america, germany, england, france, korea
+		Units: sref
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-mgtk:
+		SelectionShares: 3
+		ValidFactions: america, germany, england, france, korea
+		Units: mgtk
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-tnkd:
+		SelectionShares: 3
+		ValidFactions: america, germany, england, france, korea
+		Units: tnkd
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-cmin:
+		SelectionShares: 3
+		ValidFactions: america, germany, england, france, korea
+		Units: cmin
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-htnk:
+		SelectionShares: 6
+		ValidFactions: cuba, libya, iraq, russia
+		Units: htnk
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-htk:
+		SelectionShares: 4
+		ValidFactions: cuba, libya, iraq, russia
+		Units: htk
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-ttnk:
+		SelectionShares: 3
+		ValidFactions: cuba, libya, iraq, russia
+		Units: ttnk
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-apoc:
+		SelectionShares: 3
+		ValidFactions: cuba, libya, iraq, russia
+		Units: apoc
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-harv:
+		SelectionShares: 3
+		ValidFactions: cuba, libya, iraq, russia
+		Units: harv
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-dest:
+		SelectionShares: 10
+		ValidFactions: america, germany, england, france, korea
+		Units: dest
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-aegis:
+		SelectionShares: 6
+		ValidFactions: america, germany, england, france, korea
+		Units: aegis
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@allied-lcrf:
+		SelectionShares: 4
+		ValidFactions: america, germany, england, france, korea
+		Units: lcrf
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-sub:
+		SelectionShares: 10
+		ValidFactions: cuba, libya, iraq, russia
+		Units: sub
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-hyd:
+		SelectionShares: 6
+		ValidFactions: cuba, libya, iraq, russia
+		Units: hyd
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
+	GiveUnitCrateAction@soviet-sapc:
+		SelectionShares: 4
+		ValidFactions: cuba, libya, iraq, russia
+		Units: sapc
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
 	GiveBaseBuilderCrateAction@soviets:
 		SelectionShares: 0
 		NoBaseSelectionShares: 150
 		ValidFactions: cuba, libya, iraq, russia
 		Units: smcv
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
 	GiveBaseBuilderCrateAction@allied:
 		SelectionShares: 0
 		NoBaseSelectionShares: 150
 		ValidFactions: america, germany, england, france, korea
 		Units: amcv
+		Sound: gcrafree.wav
+		Notification: ReinforcementsArrived
 
 amcv.colorpicker:
 	Inherits: amcv
@@ -237,3 +400,91 @@ INBLULMP:
 		RedTint: 0.01
 		GreenTint: 0.01
 		BlueTint: 0.7
+
+TEMMORLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-temmorlamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.01
+		RedTint: 0.78
+		GreenTint: 0.4
+		BlueTint: 0.01
+
+TEMDAYLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-temdaylamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.01
+		RedTint: 0.7
+		GreenTint: 0.3
+		BlueTint: 0.01
+
+TEMDUSLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-temduslamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.01
+		RedTint: 0.78
+		GreenTint: 0.4
+		BlueTint: 0.01
+
+TEMNITLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-temnitlamp.name
+	TerrainLightSource:
+		Range: 13c688
+		Intensity: 0.01
+		RedTint: 0.7
+		GreenTint: 0.6
+		BlueTint: 0.01
+
+SNOMORLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-snomorlamp.name
+	TerrainLightSource:
+		Range: 13c688
+		Intensity: 0.01
+		RedTint: 0.3
+		GreenTint: 0.4
+		BlueTint: -0.1
+
+SNODAYLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-snodaylamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.005
+		RedTint: 0.1
+		GreenTint: 0.1
+		BlueTint: 0.0
+
+SNODUSLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-snoduslamp.name
+	TerrainLightSource:
+		Range: 13c688
+		Intensity: 0.005
+		RedTint: 0.25
+		GreenTint: 0.35
+		BlueTint: -0.2
+
+SNONITLAMP:
+	Inherits: INGALITE
+	EditorOnlyTooltip:
+		Name: actor-snonitlamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.01
+		RedTint: 0.15
+		GreenTint: 0.25
+		BlueTint: 0.05

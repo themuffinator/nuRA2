@@ -218,7 +218,7 @@ RadEruptionWeapon:
 	Warhead@1Radiation: CreateTintedCells
 		Spread: 2c0
 		Falloff: 100, 75, 50, 25, 0
-		Level: 250
+		Level: 500
 		MaxLevel: 500
 
 NeutronRifle:

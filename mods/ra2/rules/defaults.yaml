@@ -229,16 +229,19 @@
 		Modifier: 200
 	DamageMultiplier@CRATES:
 		RequiresCondition: crate-damage
-		Modifier: 50
+		Modifier: 67
 	SpeedMultiplier@CRATES:
 		RequiresCondition: crate-speed
-		Modifier: 170
+		Modifier: 120
 	ExternalCondition@CRATE-FIREPOWER:
 		Condition: crate-firepower
+		TotalCap: 1
 	ExternalCondition@CRATE-DAMAGE:
 		Condition: crate-damage
+		TotalCap: 1
 	ExternalCondition@CRATE-SPEED:
 		Condition: crate-speed
+		TotalCap: 1
 
 ^IronCurtainable:
 	WithColoredOverlay@ironcurtain:
@@ -385,6 +388,18 @@
 		Sequence: repair
 		Position: Center
 		Palette: mouse
+	WithDamageOverlay@smoke:
+		Image: smallsmoke
+		LoopSequence: idle
+		Palette: effect
+		MinimumDamageState: Heavy
+		LoopCount: 2, 4
+	WithDamageOverlay@fire:
+		Image: mediumfire
+		LoopSequence: idle
+		Palette: effect
+		MinimumDamageState: Critical
+		LoopCount: 2, 4
 	CaptureManager:
 	FootprintPlaceBuildingPreview:
 		Palette: effect75alpha
@@ -590,9 +605,23 @@
 
 ^DamagedByRadiation:
 	DamagedByTintedCells:
-		Damage: 200
-		DamageLevel: 1
+		Damage: 20
+		DamageLevel: 100
+		DamageInterval: 16
 		DamageTypes: RadiationDeath, DefaultDeath
+		InvalidTargets: ImmuneToRadiation
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 50
+			Medium: 10
+			Heavy: 10
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 0
+			Rocket: 100
 
 ^Infantry:
 	Inherits@1: ^ExistsInWorld
@@ -767,8 +796,14 @@
 			PsychicDeath: 2
 			ElectroDeath: 1
 	Targetable@WaterBorne:
-		TargetTypes: Underwater
+		TargetTypes: Water, Underwater
 		RequiresCondition: swimming
+	LeavesTrails@Water:
+		Image: wake
+		Palette: effect50alpha
+		TerrainTypes: Water
+		StationaryInterval: 20
+		MovingInterval: 8
 
 ^CivilianInfantry:
 	Inherits: ^Infantry
@@ -861,6 +896,7 @@
 	Inherits@4: ^ChronoDisable
 	Inherits@5: ^CrateStatModifiers
 	Inherits@6: ^ParachutableVehicle
+	Inherits@7: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
 	OwnerLostAction:
 		Action: Kill
@@ -1115,8 +1151,8 @@
 	Tooltip:
 		GenericName: Ship
 	FireWarheadsOnDeath:
-		Weapon: UnitExplodeSmall
-		EmptyWeapon: UnitExplodeSmall
+		Weapon: ShipExplodeSmall
+		EmptyWeapon: ShipExplodeSmall
 	RenderVoxels:
 		Scale: 11.7
 		LightYaw: 800
@@ -1255,7 +1291,7 @@
 		Name: Crate
 		GenericName: Crate
 	Crate:
-		TerrainTypes: Clear, Rough, Road, Ore, Gems
+		TerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems, Water
 	RenderSprites:
 		Palette: terrain
 		Image: crate

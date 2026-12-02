@@ -103,10 +103,12 @@
 	PaletteFromFile@mousepal:
 		Name: mouse
 		Filename: mousepal.pal
+		AllowModifiers: false
 		CursorPalette: true
 	PaletteFromFile@ts-mousepal:
 		Name: ts-mouse
 		Filename: ts-mousepal.pal
+		AllowModifiers: false
 	ColorPickerPalette@colorpicker:
 		Name: colorpicker
 		BasePalette: player
@@ -122,6 +124,7 @@
 		G: 0
 		B: 0
 		A: 140
+		AllowModifiers: false
 	PaletteFromPlayerPaletteWithAlpha@cloak:
 		BaseName: cloak
 		BasePalette: player
@@ -132,24 +135,28 @@
 		G: 0
 		B: 0
 		A: 128
+		AllowModifiers: false
 	PaletteFromRGBA@highlight:
 		Name: highlight
 		R: 255
 		G: 255
 		B: 255
 		A: 128
+		AllowModifiers: false
 	PaletteFromRGBA@moveflash:
 		Name: moveflash
 		R: 255
 		G: 255
 		B: 255
 		A: 64
+		AllowModifiers: false
 	PaletteFromRGBA@disabled:
 		Name: disabled
 		R: 0
 		G: 0
 		B: 0
 		A: 180
+		AllowModifiers: false
 	TSShroudPalette@shroud:
 		Name: shroud
 	ShroudRenderer:
@@ -173,5 +180,8 @@
 		Length: 90
 	WeatherPaletteEffect@LIGHTNINGSTORM:
 		Type: LightningStorm
-		Color: 08112e50
-		Length: 300
+		Color: 08112E
+		Ratio: 0.55
+		Length: 260
+		FadeInTicks: 35
+		FadeOutTicks: 45

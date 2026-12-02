@@ -10,8 +10,10 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Pathfinder;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -25,25 +27,37 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new ElevatedBridgeLayer(init.Self, this); }
 	}
 
-	// For now this is mostly copies TerrainTunnelLayer. This will change once bridge destruction is implemented
 	public class ElevatedBridgeLayer : ICustomMovementLayer, IWorldLoaded
 	{
+		readonly World world;
 		readonly Map map;
+		readonly byte impassableTerrainIndex;
 		readonly CellLayer<WPos> cellCenters;
 		readonly CellLayer<byte> terrainIndices;
+		readonly CellLayer<byte> baseTerrainIndices;
 		readonly HashSet<CPos> ends = [];
+		readonly HashSet<MPos> destroyedCells = [];
+		Locomotor[] locomotors;
 		bool enabled;
+
+		public bool IsEnabled => enabled;
 
 		public ElevatedBridgeLayer(Actor self, ElevatedBridgeLayerInfo info)
 		{
+			world = self.World;
 			map = self.World.Map;
+			impassableTerrainIndex = map.Rules.TerrainInfo.GetTerrainIndex(info.ImpassableTerrainType);
 			cellCenters = new CellLayer<WPos>(map);
 			terrainIndices = new CellLayer<byte>(map);
-			terrainIndices.Clear(map.Rules.TerrainInfo.GetTerrainIndex(info.ImpassableTerrainType));
+			baseTerrainIndices = new CellLayer<byte>(map);
+			terrainIndices.Clear(impassableTerrainIndex);
+			baseTerrainIndices.Clear(impassableTerrainIndex);
 		}
 
 		public void WorldLoaded(World world, WorldRenderer wr)
 		{
+			locomotors = world.WorldActor.TraitsImplementing<Locomotor>().ToArray();
+
 			var cellHeight = world.Map.CellHeightStep.Length;
 			foreach (var tti in world.WorldActor.Info.TraitInfos<ElevatedBridgePlaceholderInfo>())
 			{
@@ -53,7 +67,11 @@ namespace OpenRA.Mods.Common.Traits
 				foreach (var c in tti.BridgeCells())
 				{
 					var uv = c.ToMPos(map);
-					terrainIndices[uv] = terrain;
+					if (!terrainIndices.Contains(uv))
+						continue;
+
+					baseTerrainIndices[uv] = terrain;
+					terrainIndices[uv] = destroyedCells.Contains(uv) ? impassableTerrainIndex : terrain;
 
 					var pos = map.CenterOfCell(c);
 					cellCenters[uv] = pos - new WVec(0, 0, pos.Z - cellHeight * tti.Height);
@@ -62,9 +80,42 @@ namespace OpenRA.Mods.Common.Traits
 				var end = tti.EndCells();
 				foreach (var c in end)
 				{
-					// Need to explicitly set both default and tunnel layers, otherwise the .Contains check will fail
+					// Need to explicitly set both default and elevated bridge layers, otherwise the .Contains check will fail
 					ends.Add(new CPos(c.X, c.Y, 0));
 					ends.Add(new CPos(c.X, c.Y, CustomMovementLayerType.ElevatedBridge));
+				}
+			}
+		}
+
+		public void SetCellsDestroyed(IEnumerable<CPos> groundCells, bool destroyed, Actor killer = null, BitSet<DamageType> damageTypes = default)
+		{
+			foreach (var c in groundCells)
+			{
+				var uv = c.ToMPos(map);
+				if (!terrainIndices.Contains(uv))
+					continue;
+
+				if (destroyed)
+				{
+					destroyedCells.Add(uv);
+					terrainIndices[uv] = impassableTerrainIndex;
+				}
+				else
+				{
+					destroyedCells.Remove(uv);
+					terrainIndices[uv] = baseTerrainIndices[uv];
+				}
+
+				var elevatedCell = new CPos(c.X, c.Y, CustomMovementLayerType.ElevatedBridge);
+				if (locomotors != null)
+					foreach (var l in locomotors)
+						l.RefreshCustomLayerCell(elevatedCell);
+
+				if (destroyed)
+				{
+					foreach (var a in world.ActorMap.GetActorsAt(elevatedCell).ToArray())
+						if (!a.IsDead && a.Info.HasTraitInfo<IPositionableInfo>())
+							a.Kill(killer ?? world.WorldActor, damageTypes);
 				}
 			}
 		}

@@ -1671,8 +1671,82 @@ galite:
 		UseClassicPerspectiveFudge: False
 		QuantizedFacings: 1
 	FrozenUnderFog:
+	TerrainLightSource:
+		Range: 19c544
+		Intensity: 0.2
+		RedTint: 0.05
+		GreenTint: 0.05
+		BlueTint: 0.01
 	MapEditorData:
 		Categories: Decoration
+
+redlamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-redlamp.name
+	TerrainLightSource:
+		Range: 15c640
+		Intensity: 0.01
+		RedTint: 1.5
+		GreenTint: 0.01
+		BlueTint: 0.01
+
+negred:
+	Inherits: galite
+	Tooltip:
+		Name: actor-negred.name
+	Health:
+		HP: 6000
+	TerrainLightSource:
+		Range: 15c640
+		Intensity: -0.05
+		RedTint: -1.5
+		GreenTint: 0.01
+		BlueTint: 0.01
+
+grenlamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-grenlamp.name
+	TerrainLightSource:
+		Range: 15c640
+		Intensity: 0.01
+		RedTint: 0.01
+		GreenTint: 1.5
+		BlueTint: 0.01
+
+bluelamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-bluelamp.name
+	TerrainLightSource:
+		Range: 15c640
+		Intensity: 0.01
+		RedTint: 0.01
+		GreenTint: 0.01
+		BlueTint: 0.7
+
+yelwlamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-yelwlamp.name
+	TerrainLightSource:
+		Range: 15c640
+		Intensity: 0.01
+		RedTint: 1.5
+		GreenTint: 1.5
+		BlueTint: 0.01
+
+purplamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-purplamp.name
+	TerrainLightSource:
+		Range: 11c736
+		Intensity: 0.01
+		RedTint: 2.0
+		GreenTint: 0.01
+		BlueTint: 2.0
 
 cacity01:
 	Inherits: ^GarrisonableCivBuilding

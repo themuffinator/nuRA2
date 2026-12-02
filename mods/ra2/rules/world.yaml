@@ -32,6 +32,7 @@
 			Road: 100
 			Bridge: 100
 			DirtRoad: 100
+			Beach: 100
 			Ore: 90
 			Gems: 80
 	Locomotor@SWIMSUIT:
@@ -45,6 +46,7 @@
 			Road: 100
 			Bridge: 100
 			DirtRoad: 100
+			Beach: 100
 			Ore: 90
 			Gems: 80
 			Water: 70
@@ -112,6 +114,7 @@
 			Rough: 80
 			Rail: 50
 			Road: 100
+			Bridge: 100
 			DirtRoad: 100
 			Beach: 60
 			Ore: 50
@@ -251,10 +254,16 @@ World:
 				MaxDensity: 12
 	ResourceClaimLayer:
 	BridgeLayer:
+	ElevatedBridgeLayer:
 	WarheadDebugOverlay:
 	CustomTerrainDebugOverlay:
 	TintedCellsLayer@radiation:
-		Darkest: 32
+		Color: 00FF00
+		MaxLevel: 500
+		UpdateDelay: 15
+		FadeoutDelay: 250
+		FadeoutType: Linear
+		Darkest: 24
 		Brightest: 128
 	SpawnMapActors:
 	MapBuildRadius:
@@ -341,7 +350,9 @@ World:
 		Minimum: 1
 		Maximum: 3
 		SpawnInterval: 3000
-		WaterChance: 25
+		ValidGround: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
+		ValidWater: Water
+		WaterChance: 20
 		InitialSpawnDelay: 1000
 		CheckboxDisplayOrder: 1
 	MapStartingLocations:

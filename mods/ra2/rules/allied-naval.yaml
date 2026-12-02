@@ -25,6 +25,15 @@ lcrf:
 		PauseOnCondition: notmobile || chronodisable
 	RevealsShroud:
 		Range: 6c0
+	GrantConditionOnTerrain@Water:
+		TerrainTypes: Water
+		Condition: on-water
+	Targetable:
+		RequiresCondition: on-water
+		TargetTypes: Ground, Water, DetonateAttack
+	Targetable@LAND:
+		RequiresCondition: !on-water
+		TargetTypes: Ground, Vehicle, DetonateAttack
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -33,8 +42,8 @@ lcrf:
 		UnloadVoice: Move
 		LoadingCondition: notmobile
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:
@@ -116,8 +125,8 @@ dest:
 		Range: 4c0
 	RenderDetectionCircle:
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody@FULL:
 		RequiresCondition: loaded
 	WithVoxelBody@EMPTY:
@@ -161,8 +170,8 @@ aegis:
 		FacingTolerance: 512
 	AutoTarget:
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:
@@ -286,8 +295,8 @@ carrier:
 		Voice: Attack
 		FacingTolerance: 512
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		EmptyWeapon: UnitExplode
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:

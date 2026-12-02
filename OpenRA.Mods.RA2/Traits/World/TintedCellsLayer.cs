@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using OpenRA.Graphics;
 using OpenRA.Mods.RA2.Graphics;
@@ -29,7 +30,7 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Color of cells")]
 		public readonly Color Color = Color.FromArgb(0, 255, 0);
 
-		[Desc("Maximum radiation allowable in a cell.The cell can actually have more radiation but it will only damage as if it had the maximum level.")]
+		[Desc("Maximum radiation allowable in a cell. The cell can actually have more radiation but it will only damage as if it had the maximum level.")]
 		public readonly int MaxLevel = 500;
 
 		[Desc("Delay in ticks between level decrements. The level updates this often, although the whole lifetime will be as defined by half-life.")]
@@ -56,56 +57,61 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new TintedCellsLayer(init.Self, this); }
 	}
 
-	public class TintedCellsLayer : INotifyActorDisposing, ITick, ITickRender
+	public class TintedCellsLayer : INotifyActorDisposing, ITick, ITickRender, ISync
 	{
 		readonly World world;
 		public readonly TintedCellsLayerInfo Info;
 
-		// In the following, I think dictionary is better than array, as radioactivity has similar affecting area as smudges.
-
 		// Tiles without considering fog of war.
-		readonly Dictionary<CPos, TintedCell> tiles = new();
+		readonly Dictionary<CPos, TintedCell> tiles = [];
 
 		// What's visible to the player.
-		readonly Dictionary<CPos, TintedCell> renderedTiles = new();
+		readonly Dictionary<CPos, TintedCell> renderedTiles = [];
 
 		// Dirty, as in cache dirty bits.
-		readonly HashSet<CPos> dirty = new();
+		readonly HashSet<CPos> dirty = [];
 
-		// There's LERP function but the problem is, it is better to reuse these constants than computing
-		// related constants (in LERP) every time.
-		// half life constant, to be computed at init.
+		// Half-life decay constants computed once at init.
 		public readonly int FalloutScale;
+		public readonly int LinearDecayStep;
 		public readonly int TintLevel;
+
+		[VerifySync]
+		public int TotalLevel { get; private set; }
 
 		public TintedCellsLayer(Actor self, TintedCellsLayerInfo info)
 		{
-			world = self.World;
+			world = self?.World;
 			Info = info;
 
 			switch (info.FadeoutType)
 			{
 				case FadeoutType.Linear:
-					FalloutScale = info.UpdateDelay * 500 / info.FadeoutDelay;
+					FalloutScale = info.UpdateDelay * 500 / Math.Max(1, info.FadeoutDelay);
+					LinearDecayStep = Math.Max(1, info.MaxLevel * info.UpdateDelay / Math.Max(1, info.FadeoutDelay * 2));
 					break;
 				case FadeoutType.Logarithmic:
 					// (693 is 1000*ln(2) so we must divide by 1000 later on.)
-					FalloutScale = info.UpdateDelay * 693 / info.FadeoutDelay;
+					FalloutScale = info.UpdateDelay * 693 / Math.Max(1, info.FadeoutDelay);
+					LinearDecayStep = 1;
 					break;
 			}
 
-			TintLevel = 255 * (info.Brightest - info.Darkest) / (info.MaxLevel - 1);
+			TintLevel = 255 * (info.Brightest - info.Darkest) / Math.Max(1, info.MaxLevel - 1);
 		}
 
 		void ITick.Tick(Actor self)
 		{
 			var remove = new List<CPos>();
 
-			// Apply half life to each cell.
+			// Apply decay to each active cell.
 			foreach (var kv in tiles)
 			{
+				var prevLevel = kv.Value.Level;
 				if (!Decay(kv.Value, Info.UpdateDelay))
 					continue;
+
+				TotalLevel += kv.Value.Level - prevLevel;
 
 				if (kv.Value.Level <= 0)
 					remove.Add(kv.Key);
@@ -152,28 +158,30 @@ namespace OpenRA.Mods.RA2.Traits
 
 			// The damage is constrained by MaxLevel
 			var level = tile.Level;
-			if (level > Info.MaxLevel)
-				return Info.MaxLevel;
-			else
-				return level;
+			return level > Info.MaxLevel ? Info.MaxLevel : level;
 		}
 
 		public void IncreaseLevel(CPos cell, int level, int maxLevel)
 		{
-			// Initialize, on fresh impact.
+			if (level <= 0 || maxLevel <= 0)
+				return;
+
+			// Initialize on fresh impact.
 			if (!tiles.ContainsKey(cell))
 				tiles[cell] = new TintedCell(this, cell, world.Map.CenterOfCell(cell));
 
-			tiles[cell].Ticks = Info.UpdateDelay;
-			var newLevel = tiles[cell].Level + level;
+			var existing = tiles[cell];
+			existing.Ticks = Info.UpdateDelay;
+			var newLevel = existing.Level + level;
 			if (newLevel > maxLevel)
 				newLevel = maxLevel;
 
-			// the given weapon can't saturate the cell anymore.
-			if (tiles[cell].Level > newLevel)
+			// The given weapon can't saturate the cell anymore.
+			if (existing.Level >= newLevel)
 				return;
 
-			tiles[cell].SetLevel(newLevel);
+			TotalLevel += newLevel - existing.Level;
+			existing.SetLevel(newLevel);
 
 			dirty.Add(cell);
 		}
@@ -187,13 +195,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			tintedCell.Ticks = updateDelay;
 
-			var decreaseLevel = FalloutScale * tintedCell.Level / 1000;
+			var decreaseLevel = Info.FadeoutType == FadeoutType.Linear
+				? LinearDecayStep
+				: Math.Max(1, FalloutScale * tintedCell.Level / 1000);
 
-			// has to be decreased by at least 1 so that it disappears eventually.
-			if (decreaseLevel < 1)
-				decreaseLevel = 1;
-
-			tintedCell.SetLevel(tintedCell.Level - decreaseLevel);
+			tintedCell.SetLevel(Math.Max(0, tintedCell.Level - decreaseLevel));
 			return true;
 		}
 
@@ -203,6 +209,16 @@ namespace OpenRA.Mods.RA2.Traits
 			if (disposed)
 				return;
 
+			if (world != null)
+			{
+				foreach (var tile in renderedTiles.Values)
+					world.Remove(tile);
+			}
+
+			renderedTiles.Clear();
+			tiles.Clear();
+			dirty.Clear();
+			TotalLevel = 0;
 			disposed = true;
 		}
 	}

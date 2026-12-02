@@ -105,7 +105,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				{
 					var paletteEffects = w.WorldActor.TraitsImplementing<WeatherPaletteEffect>().Where(p => p.Info.Type == info.PaletteEffectType);
 					foreach (var paletteEffect in paletteEffects)
-						paletteEffect.Enable(-1);
+						paletteEffect.Enable(info.Duration + 80);
 				}
 			});
 		}
@@ -118,9 +118,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (--duration < 0)
 				launched = false;
 
+			var struck = false;
+
 			if (--hitDelay < 0)
 			{
 				hitDelay = info.HitDelay;
+				struck = true;
 
 				var warheadArgs = new WarheadArgs()
 				{
@@ -133,6 +136,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (--scatterDelay < 0)
 			{
 				scatterDelay = info.ScatterDelay;
+				struck = true;
 
 				for (var i = 0; i < info.ScatterCount; i++)
 				{
@@ -149,8 +153,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				}
 			}
 
-			if (info.WeaponInfo.Report != null && info.WeaponInfo.Report.Length != 0)
-				Game.Sound.Play(SoundType.World, info.WeaponInfo.Report.Random(self.World.LocalRandom), targetPos);
+			if (struck && !string.IsNullOrEmpty(info.PaletteEffectType))
+			{
+				var paletteEffects = self.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>()
+					.Where(p => p.Info.Type == info.PaletteEffectType);
+				foreach (var paletteEffect in paletteEffects)
+					paletteEffect.Flash(3);
+			}
 		}
 	}
 }

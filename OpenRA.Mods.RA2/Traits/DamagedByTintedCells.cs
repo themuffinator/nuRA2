@@ -10,7 +10,9 @@
 #endregion
 
 using System;
+using System.Collections.Frozen;
 using System.Linq;
+using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -35,6 +37,12 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Apply the damage using these damagetypes.")]
 		public readonly BitSet<DamageType> DamageTypes = default;
 
+		[Desc("Target types that grant immunity to this tinted cell damage.")]
+		public readonly BitSet<TargetableType> InvalidTargets = new("ImmuneToRadiation");
+
+		[Desc("Damage percentage multipliers per armor type (e.g. Light: 20, Medium: 15, Heavy: 10).")]
+		public readonly FrozenDictionary<string, int> Versus = FrozenDictionary<string, int>.Empty;
+
 		public override object Create(ActorInitializer init) { return new DamagedByTintedCells(init.Self, this); }
 
 		public override void RulesetLoaded(Ruleset rules, ActorInfo info)
@@ -44,14 +52,14 @@ namespace OpenRA.Mods.RA2.Traits
 			if (DamageLevel == 0)
 				throw new YamlException("DamageLevel of DamagedByTintedCells of actor \"" + info.Name + "\" cannot be 0.");
 
-			var layers = rules.Actors["world"].TraitInfos<TintedCellsLayerInfo>()
-				.Where(l => l.Name == LayerName);
+			var layerCount = rules.Actors["world"].TraitInfos<TintedCellsLayerInfo>()
+				.Count(l => l.Name == LayerName);
 
-			if (!layers.Any())
+			if (layerCount == 0)
 				throw new InvalidOperationException("There is no TintedCellsLayer named \""
 					+ LayerName + "\" to match DamagedByTintedCells of actor \"" + info.Name + "\"");
 
-			if (layers.Count() > 1)
+			if (layerCount > 1)
 				throw new InvalidOperationException("There are multiple TintedCellsLayers named \""
 					+ LayerName + "\" to match DamagedByTintedCells of actor \"" + info.Name + "\"");
 		}
@@ -80,11 +88,25 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!self.IsInWorld)
 				return;
 
+			if (!Info.InvalidTargets.IsEmpty && self.GetEnabledTargetTypes().Overlaps(Info.InvalidTargets))
+				return;
+
 			var level = tintedCellLayer.GetLevel(self.Location);
 			if (level <= 0)
 				return;
 
-			var damage = level / Info.DamageLevel * Info.Damage;
+			var damage = level * Info.Damage / Info.DamageLevel;
+			if (Info.Versus.Count > 0)
+			{
+				var armor = self.TraitsImplementing<Armor>()
+					.FirstOrDefault(a => !a.IsTraitDisabled);
+				if (armor != null && Info.Versus.TryGetValue(armor.Info.Type, out var mod))
+					damage = Util.ApplyPercentageModifiers(damage, [mod]);
+			}
+
+			if (damage <= 0)
+				return;
+
 			self.InflictDamage(self.World.WorldActor, new Damage(damage, Info.DamageTypes));
 
 			damageTicks = Info.DamageInterval;

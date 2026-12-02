@@ -106,11 +106,15 @@ namespace OpenRA.Mods.Common.Traits
 			// Update any dead segments
 			dirtyLocations.Clear();
 			foreach (var kv in segments)
-				if (!kv.Value.Valid)
+				if (kv.Value == null || !kv.Value.Valid)
 					dirtyLocations.Add(kv.Key);
 
 			foreach (var c in dirtyLocations)
-				segments[c] = bridgeLayer[c].TraitOrDefault<IBridgeSegment>();
+			{
+				var replacement = bridgeLayer[c]?.TraitOrDefault<IBridgeSegment>();
+				if (replacement != null)
+					segments[c] = replacement;
+			}
 
 			if (repairStep < segmentLocations.Count && --repairDelay <= 0)
 				RepairStep();

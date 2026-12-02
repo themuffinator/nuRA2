@@ -538,8 +538,10 @@ cakrmw:
 	-LineBuildNode:
 	Tooltip:
 		Name: Kremlin Walls
+	Valued:
+		Cost: 25
 	Armor:
-		Type: Concrete
+		Type: Wood
 	WithWallSpriteBody:
 		Type: cakrmw
 

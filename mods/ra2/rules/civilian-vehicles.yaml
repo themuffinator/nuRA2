@@ -81,11 +81,27 @@ trucka:
 	Inherits: ^CivVehicle
 	Tooltip:
 		Name: Truck
+	Valued:
+		Cost: 500
+	Health:
+		HP: 200
+	RevealsShroud:
+		Range: 5c0
 
 truckb:
 	Inherits: ^CivVehicle
 	Tooltip:
 		Name: Truck
+	Valued:
+		Cost: 500
+	Health:
+		HP: 200
+	RevealsShroud:
+		Range: 5c0
+	SpawnActorOnDeath:
+		Actor: crate
+		OwnerType: InternalName
+		InternalOwner: Neutral
 
 suvb:
 	Inherits: ^CivVehicle

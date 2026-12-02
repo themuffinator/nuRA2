@@ -9,13 +9,14 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
 {
-	interface IBridgeSegment
+	public interface IBridgeSegment
 	{
 		void Repair(Actor repairer);
 		void Demolish(Actor saboteur, BitSet<DamageType> damageTypes);
@@ -28,12 +29,12 @@ namespace OpenRA.Mods.Common.Traits
 	}
 
 	[TraitLocation(SystemActors.World)]
-	sealed class BridgeLayerInfo : TraitInfo
+	public sealed class BridgeLayerInfo : TraitInfo
 	{
 		public override object Create(ActorInitializer init) { return new BridgeLayer(init.World); }
 	}
 
-	sealed class BridgeLayer
+	public sealed class BridgeLayer
 	{
 		readonly CellLayer<Actor> bridges;
 
@@ -42,20 +43,31 @@ namespace OpenRA.Mods.Common.Traits
 			bridges = new CellLayer<Actor>(world.Map);
 		}
 
-		public Actor this[CPos cell] => bridges[cell];
+		public Actor this[CPos cell] => bridges.Contains(cell) ? bridges[cell] : null;
 
 		public void Add(Actor b)
 		{
 			var buildingInfo = b.Info.TraitInfo<BuildingInfo>();
-			foreach (var c in buildingInfo.PathableTiles(b.Location))
-				bridges[c] = b;
+			Add(b, buildingInfo.PathableTiles(b.Location));
+		}
+
+		public void Add(Actor b, IEnumerable<CPos> cells)
+		{
+			foreach (var c in cells)
+				if (bridges.Contains(c))
+					bridges[c] = b;
 		}
 
 		public void Remove(Actor b)
 		{
 			var buildingInfo = b.Info.TraitInfo<BuildingInfo>();
-			foreach (var c in buildingInfo.PathableTiles(b.Location))
-				if (bridges[c] == b)
+			Remove(b, buildingInfo.PathableTiles(b.Location));
+		}
+
+		public void Remove(Actor b, IEnumerable<CPos> cells)
+		{
+			foreach (var c in cells)
+				if (bridges.Contains(c) && bridges[c] == b)
 					bridges[c] = null;
 		}
 	}
