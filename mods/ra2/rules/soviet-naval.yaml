@@ -1,5 +1,7 @@
 sapc:
-	Inherits: ^Ship
+	WithMoveSound:
+		SoundFiles: vlanstaa.wav, vlanstab.wav, vlanstac.wav
+	Inherits: ^NonTrainableShip
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Ship
@@ -131,6 +133,8 @@ sub:
 	HitShape:
 
 hyd:
+	WithMoveSound:
+		SoundFiles: vseastaa.wav, vseastab.wav, vseastac.wav, vseastad.wav
 	Inherits: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
@@ -291,6 +295,8 @@ sqd:
 		Action: Kill
 
 dred:
+	WithMoveSound:
+		SoundFiles: vdrestaa.wav, vdrestab.wav, vdrestac.wav
 	Inherits: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable

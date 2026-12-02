@@ -349,11 +349,17 @@ chrono:
 	warpin:
 		Filename: warpin.shp
 		Length: *
-		ZOffset: -2047
+		ZOffset: 1024
 	warpout:
 		Filename: warpout.shp
 		Length: *
-		ZOffset: -2047
+		ZOffset: 1024
+	chronobubble:
+		Filename: chronobm.shp
+		Length: *
+		Tick: 60
+		ZOffset: 2048
+		BlendMode: Additive
 
 discus:
 	idle:

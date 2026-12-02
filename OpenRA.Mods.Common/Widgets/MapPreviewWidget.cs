@@ -148,12 +148,14 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			var preview = Preview();
 			var point = cell.ToMPos(gridType);
+			var height = preview != null && preview.SpawnPointHeights != null && preview.SpawnPointHeights.TryGetValue(cell, out var h) ? h : 0;
+			var projectedV = point.V - height;
 			var cellWidth = gridType == MapGridType.RectangularIsometric ? 2 : 1;
 			var dx = (int)(previewScale * cellWidth * (point.U - preview.Bounds.Left));
-			var dy = (int)(previewScale * (point.V - preview.Bounds.Top));
+			var dy = (int)(previewScale * (projectedV - preview.Bounds.Top));
 
 			// Odd rows are shifted right by 1px
-			if ((point.V & 1) == 1)
+			if ((projectedV & 1) == 1)
 				dx++;
 
 			return new int2(mapRect.X + dx, mapRect.Y + dy);

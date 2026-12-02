@@ -26,14 +26,19 @@ namespace OpenRA.Mods.Common.Orders
 
 		protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
-			var underCursor = world.ScreenMap.ActorsAtMouse(mi)
+			var candidates = world.ScreenMap.ActorsAtMouse(mi)
 				.Select(a => a.Actor)
-				.FirstOrDefault(a => a.AppearsFriendlyTo(world.LocalPlayer.PlayerActor) && !world.FogObscures(a));
+				.Where(a => a.AppearsFriendlyTo(world.LocalPlayer.PlayerActor) && !world.FogObscures(a)
+					&& a.GetDamageState() != DamageState.Undamaged
+					&& (a.Info.HasTraitInfo<RepairableBuildingInfo>()
+						|| (a.Owner == world.LocalPlayer && (a.Info.HasTraitInfo<RepairableInfo>() || a.Info.HasTraitInfo<RepairableNearInfo>()))))
+				.ToList();
+
+			// Prefer damaged units (e.g. an aircraft parked on an undamaged airfield) before buildings.
+			var underCursor = candidates.FirstOrDefault(a => !a.Info.HasTraitInfo<BuildingInfo>())
+				?? candidates.FirstOrDefault();
 
 			if (underCursor == null)
-				yield break;
-
-			if (underCursor.GetDamageState() == DamageState.Undamaged)
 				yield break;
 
 			// Repair a building.

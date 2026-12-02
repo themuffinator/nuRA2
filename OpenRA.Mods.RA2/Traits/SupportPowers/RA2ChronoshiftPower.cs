@@ -73,6 +73,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
 		public readonly string WarpOutSequence = "warpout";
 
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("3x3 chronosphere bubble dome animation spawned at source and destination.")]
+		public readonly string ChronoBubbleSequence = "chronobubble";
+
 		[PaletteReference]
 		public readonly string EffectPalette = "effect";
 
@@ -105,6 +109,20 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			var destinationOrigin = self.World.Map.CellContaining(order.Target.CenterPosition);
 			var targetDelta = destinationOrigin - order.ExtraLocation;
+
+			if (!string.IsNullOrEmpty(info.EffectImage) && !string.IsNullOrEmpty(info.ChronoBubbleSequence))
+			{
+				var sourceCenter = self.World.Map.CenterOfCell(order.ExtraLocation);
+				var destCenter = self.World.Map.CenterOfCell(destinationOrigin);
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBubbleSequence))
+					{
+						w.Add(new SpriteEffect(sourceCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
+						w.Add(new SpriteEffect(destCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
+					}
+				});
+			}
 
 			foreach (var target in UnitsInRange(order.ExtraLocation))
 			{

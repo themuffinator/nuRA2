@@ -44,13 +44,6 @@ gacnst:
 		Start: 20
 		Length: 20
 		Tick: 150
-	dead: # SHP broken & unused
-		Filename: ggcnstdm.shp
-		TilesetFilenames:
-			SNOW: gacnstdm.shp
-		Length: 30
-		ShadowStart: 30
-		Tick: 100
 	icon:
 		Filename: acnsicon.shp
 
@@ -116,13 +109,6 @@ gapile:
 		Start: 16
 		Length: 16
 		ShadowStart: 48
-	dead: # SHP broken & unused
-		Filename: ggpiledm.shp
-		TilesetFilenames:
-			SNOW: gapiledm.shp
-		Length: 25
-		ShadowStart: 25
-		Tick: 100
 	make:
 		TilesetFilenames:
 			TEMPERATE: gtpilemk.shp
@@ -811,13 +797,6 @@ gacsph:
 		Start: 1
 		ShadowStart: 3
 		ZOffset: 128
-	dead: # SHP broken & unused
-		Filename: ggcsphdm.shp
-		TilesetFilenames:
-			SNOW: gacsphdm.shp
-		Length: 25
-		ShadowStart: 25
-		Tick: 50
 	make:
 		TilesetFilenames:
 			TEMPERATE: gtcsphmk.shp
@@ -870,13 +849,6 @@ atesla:
 		Length: 10
 		Tick: 100
 		ShadowStart: 30
-	dead: # SHP broken & unused
-		Filename: ggprisdm.shp
-		TilesetFilenames:
-			SNOW: gaprisdm.shp
-		Length: 21
-		ShadowStart: 21
-		Tick: 100
 	icon:
 		Filename: prisicon.shp
 	make:

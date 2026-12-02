@@ -505,7 +505,19 @@ namespace OpenRA.Mods.Common.Widgets
 			DisplayedIconCount = 0;
 
 			var rb = RenderBounds;
-			var faction = producer.Trait.Faction;
+			var defaultFaction = producer.Trait.Faction;
+			var owner = producer.Actor.Owner;
+			var ownerFaction = owner.Faction.InternalName;
+			var isSharedQueue = CurrentQueue is ClassicProductionQueue;
+			var playerProducers = isSharedQueue
+				? World.ActorsWithTrait<Production>()
+					.Where(x => x.Actor.Owner == owner && !x.Trait.IsTraitDisabled)
+					.OrderBy(x => x.Trait.IsTraitPaused)
+					.ThenByDescending(x => x.Actor.IsPrimaryBuilding())
+					.ThenByDescending(x => x.Trait.Faction == ownerFaction)
+					.ThenByDescending(x => x.Actor.ActorID)
+					.ToArray()
+				: null;
 
 			foreach (var item in AllBuildables.Skip(IconRowOffset * Columns).Take(MaxIconRowOffset * Columns))
 			{
@@ -513,9 +525,19 @@ namespace OpenRA.Mods.Common.Widgets
 				var y = DisplayedIconCount / Columns;
 				var rect = new Rectangle(rb.X + x * (IconSize.X + IconMargin.X), rb.Y + y * (IconSize.Y + IconMargin.Y), IconSize.X, IconSize.Y);
 
-				var rsi = item.TraitInfo<RenderSpritesInfo>();
-				var icon = new Animation(World, rsi.GetImage(item, faction));
 				var bi = item.TraitInfo<BuildableInfo>();
+				var producerFaction = defaultFaction;
+				if (playerProducers != null)
+				{
+					var productionType = bi.BuildAtProductionType ?? CurrentQueue.Info.Type;
+					var matchingProducer = playerProducers.FirstOrDefault(p => p.Trait.Info.Produces.Contains(productionType));
+					if (matchingProducer.Trait != null)
+						producerFaction = matchingProducer.Trait.Faction;
+				}
+
+				var itemFaction = BuildableInfo.GetInitialFaction(item, producerFaction);
+				var rsi = item.TraitInfo<RenderSpritesInfo>();
+				var icon = new Animation(World, rsi.GetImage(item, itemFaction));
 				icon.Play(bi.Icon);
 
 				var palette = bi.IconPaletteIsPlayerPalette ? bi.IconPalette + producer.Actor.Owner.InternalName : bi.IconPalette;

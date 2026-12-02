@@ -223,6 +223,38 @@
 		Position: BottomRight
 		RequiresCondition: rank-elite
 
+^NonTrainableVehicle:
+	Inherits: ^Vehicle
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
+
+^NonTrainableShip:
+	Inherits: ^Ship
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
+
 ^CrateStatModifiers:
 	FirepowerMultiplier@CRATES:
 		RequiresCondition: crate-firepower
@@ -541,10 +573,10 @@
 	Inherits: ^SupportBuilding
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 
 ^Wall:
 	Inherits@1: ^ExistsInWorld
@@ -973,10 +1005,10 @@
 		EmptyWeapon: UnitExplodeSmall
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 	MustBeDestroyed:
 	Voiced:
 		VoiceSet: AlliedVehicleVoice
@@ -1045,10 +1077,10 @@
 	MustBeDestroyed:
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 	Targetable@ground:
 		RequiresCondition: !airborne
 		TargetTypes: Ground, Vehicle, Aircraft
@@ -1098,10 +1130,10 @@
 ^Husk:
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 	WithVoxelBody:
 	BodyOrientation:
 		QuantizedFacings: 0
@@ -1201,10 +1233,10 @@
 		EmptyWeapon: ShipExplodeSmall
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 	MustBeDestroyed:
 	Voiced:
 		VoiceSet: SovietNavalVoice

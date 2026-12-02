@@ -1,5 +1,7 @@
 amcv:
-	Inherits: ^Vehicle
+	WithMoveSound:
+		SoundFiles: vmcvstaa.wav
+	Inherits: ^NonTrainableVehicle
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Vehicle
@@ -41,7 +43,7 @@ amcv:
 	HitShape:
 
 cmin:
-	Inherits: ^Vehicle
+	Inherits: ^NonTrainableVehicle
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 10
@@ -81,8 +83,6 @@ cmin:
 	WithHarvestOverlay:
 		LocalOffset: 121,0,0
 		Palette: effect
-	GainsExperience: # can get experience, i.e. speed
-		LevelUpImage: crate-effects
 	RenderSprites: # TODO: WithHarvestOverlay relies on this, but it should actually be removed
 	RenderVoxels:
 	WithVoxelUnloadBody:
@@ -105,6 +105,8 @@ cmin:
 		AllowUnreachableDocks: true
 
 mtnk:
+	WithMoveSound:
+		SoundFiles: vgristaa.wav, vgristab.wav, vgristac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -211,6 +213,8 @@ tnkd:
 	HitShape:
 
 fv:
+	WithMoveSound:
+		SoundFiles: vifvstaa.wav, vifvstab.wav, vifvstac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
@@ -387,6 +391,8 @@ fv:
 			red: pip-red
 
 sref:
+	WithMoveSound:
+		SoundFiles: vpristaa.wav, vpristab.wav, vpristac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -460,6 +466,8 @@ sref:
 	HitShape:
 
 mgtk:
+	WithMoveSound:
+		SoundFiles: vmirstaa.wav, vmirstab.wav, vmirstac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable

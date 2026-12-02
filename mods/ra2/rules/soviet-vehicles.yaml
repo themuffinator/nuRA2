@@ -1,5 +1,7 @@
 smcv:
-	Inherits: ^Vehicle
+	WithMoveSound:
+		SoundFiles: vmcvstaa.wav
+	Inherits: ^NonTrainableVehicle
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Vehicle
@@ -121,7 +123,9 @@ harv:
 		Voice: Move
 
 dron:
-	Inherits: ^Vehicle
+	WithMoveSound:
+		SoundFiles: vterlo2a.wav, vterlo2b.wav, vterlo2c.wav
+	Inherits: ^NonTrainableVehicle
 	Valued:
 		Cost: 500
 	UpdatesPlayerStatistics:
@@ -261,6 +265,8 @@ htk:
 			red: pip-red
 
 htnk:
+	WithMoveSound:
+		SoundFiles: vrhistaa.wav, vrhistab.wav, vrhistac.wav, vrhistad.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -316,6 +322,8 @@ htnk:
 	HitShape:
 
 apoc:
+	WithMoveSound:
+		SoundFiles: vapostaa.wav, vapostab.wav, vapostac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
@@ -381,6 +389,8 @@ apoc:
 	HitShape:
 
 ttnk:
+	WithMoveSound:
+		SoundFiles: vtesstaa.wav, vtesstab.wav, vtesstac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -430,7 +440,9 @@ ttnk:
 	HitShape:
 
 dtruck:
-	Inherits: ^Vehicle
+	WithMoveSound:
+		SoundFiles: vdemstaa.wav, vdemstab.wav, vdemstac.wav
+	Inherits: ^NonTrainableVehicle
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Vehicle
@@ -482,6 +494,8 @@ dtruck:
 	HitShape:
 
 v3:
+	WithMoveSound:
+		SoundFiles: vv3lstaa.wav, vv3lstab.wav, vv3lstac.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable

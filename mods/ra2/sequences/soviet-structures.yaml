@@ -61,13 +61,6 @@ nacnst:
 		Start: 21
 		Length: 21
 		Tick: 150
-	dead: # SHP broken & unused
-		Filename: ngcnstdm.shp
-		TilesetFilenames:
-			SNOW: nacnstdm.shp
-		Length: 25
-		ShadowStart: 25
-		Tick: 100
 	icon:
 		Filename: scnsicon.shp
 
@@ -814,13 +807,6 @@ tesla:
 		Length: 10
 		Tick: 100
 		ZOffset: 10
-	dead: # SHP broken & unused
-		Filename: ngtsladm.shp
-		TilesetFilenames:
-			SNOW: natsladm.shp
-		Length: 20
-		ShadowStart: 20
-		Tick: 100
 	make:
 		TilesetFilenames:
 			TEMPERATE: nttslamk.shp

@@ -250,7 +250,13 @@ namespace OpenRA.Platforms.Default
 			slot.FrameStarted = currFrame;
 			slot.IsRelative = relative;
 			slot.SoundSource = alSoundSource;
-			slot.Sound = new OpenAlSound(source, loop, relative, pos, volume * atten, alSoundSource.SampleRate, alSoundSource.Buffer);
+			var master = currentMasterVolume > 0.0001f ? currentMasterVolume : (Game.Settings?.Sound.SoundVolume ?? 1f);
+			var finalVolume = volume * atten;
+			var relativeModifier = master > 0.0001f ? finalVolume / master : atten;
+			slot.Sound = new OpenAlSound(source, loop, relative, pos, finalVolume, alSoundSource.SampleRate, alSoundSource.Buffer)
+			{
+				RelativeVolumeModifier = relativeModifier
+			};
 			return slot.Sound;
 		}
 
@@ -310,18 +316,24 @@ namespace OpenRA.Platforms.Default
 				AL10.alSourcePlay(source);
 		}
 
+		float currentMasterVolume = 1f;
+
 		public void SetSoundVolume(float volume, ISound music, ISound video)
 		{
-			var sounds = sourcePool.Keys.Where(key =>
+			currentMasterVolume = volume;
+			foreach (var kv in sourcePool)
 			{
+				var key = kv.Key;
+				var slot = kv.Value;
 				AL10.alGetSourcei(key, AL10.AL_SOURCE_STATE, out var state);
-				return (state == AL10.AL_PLAYING || state == AL10.AL_PAUSED) &&
-					   (music == null || key != ((OpenAlSound)music).Source) &&
-					   (video == null || key != ((OpenAlSound)video).Source);
-			});
-
-			foreach (var s in sounds)
-				AL10.alSourcef(s, AL10.AL_GAIN, volume);
+				if ((state == AL10.AL_PLAYING || state == AL10.AL_PAUSED) &&
+					(music == null || key != ((OpenAlSound)music).Source) &&
+					(video == null || key != ((OpenAlSound)video).Source))
+				{
+					var mod = slot.Sound != null ? slot.Sound.RelativeVolumeModifier : 1f;
+					AL10.alSourcef(key, AL10.AL_GAIN, volume * mod);
+				}
+			}
 		}
 
 		public void StopSound(ISound sound)
@@ -430,6 +442,7 @@ namespace OpenRA.Platforms.Default
 	class OpenAlSound : ISound
 	{
 		internal uint Source { get; private set; }
+		internal float RelativeVolumeModifier = 1f;
 		protected readonly float SampleRate;
 
 		bool done;

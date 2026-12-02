@@ -547,7 +547,17 @@ namespace OpenRA.Server
 					lock (LobbyInfoLock)
 					{
 						client.Slot = LobbyInfo.FirstEmptySlot();
-						client.IsAdmin = !LobbyInfo.Clients.Any(c => c.IsAdmin);
+						var isLoopback = newConn.EndPoint is IPEndPoint ep && IPAddress.IsLoopback(ep.Address);
+						if (Type == ServerType.Dedicated)
+							client.IsAdmin = !LobbyInfo.Clients.Any(c => c.IsAdmin);
+						else
+						{
+							// Reserve initial host admin for the local loopback host client in player-hosted servers.
+							if (!isLoopback && LobbyInfo.Clients.Count == 0)
+								client.IsAdmin = false;
+							else
+								client.IsAdmin = !LobbyInfo.Clients.Any(c => c.IsAdmin);
+						}
 
 						if (client.IsObserver && !LobbyInfo.GlobalSettings.AllowSpectators)
 						{

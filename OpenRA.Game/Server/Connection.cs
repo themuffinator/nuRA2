@@ -23,7 +23,7 @@ namespace OpenRA.Server
 {
 	public sealed class Connection : IDisposable
 	{
-		public const int MaxOrderLength = 131072;
+		public const int MaxOrderLength = 1048576;
 
 		// Cap ping history at 15 seconds as a balance between expiring stale state and having enough data for decent statistics
 		const int MaxPingSamples = 15;

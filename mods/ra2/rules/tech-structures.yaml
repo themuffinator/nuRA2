@@ -193,10 +193,10 @@ caoutp:
 		CameraPitch: 85
 	RenderVoxels:
 		Scale: 11.7
-		LightYaw: 800
-		LightPitch: 150
-		LightAmbientColor: -0.5,-0.5,-0.5
-		LightDiffuseColor: 1.4,1.4,1.4
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
 	WithVoxelTurret:
 		ShowShadow: false
 	WithRangeCircle:

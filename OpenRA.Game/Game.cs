@@ -727,7 +727,8 @@ namespace OpenRA
 				if (worldRenderer != null && !worldRenderer.World.IsLoadingGameSave)
 				{
 					Renderer.BeginWorld(worldRenderer.Viewport.CenterLocation, worldRenderer.Viewport.ViewportSize);
-					Sound.SetListenerPosition(worldRenderer.Viewport.CenterPosition);
+					var zoomElevation = (int)(2133f / Math.Max(0.25f, worldRenderer.Viewport.Zoom));
+					Sound.SetListenerPosition(worldRenderer.Viewport.CenterPosition + new WVec(0, 0, zoomElevation - 2133));
 					using (new PerfSample("render_world"))
 						worldRenderer.Draw();
 				}

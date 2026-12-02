@@ -11,6 +11,7 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using OpenRA.Graphics;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.Sound
@@ -32,18 +33,21 @@ namespace OpenRA.Mods.Common.Traits.Sound
 		public override object Create(ActorInitializer init) { return new AmbientSound(init.Self, this); }
 	}
 
-	sealed class AmbientSound : ConditionalTrait<AmbientSoundInfo>, ITick, INotifyRemovedFromWorld
+	sealed class AmbientSound : ConditionalTrait<AmbientSoundInfo>, ITick, ITickRender, INotifyRemovedFromWorld
 	{
 		readonly bool loop;
+		readonly bool cycleMultipleFiles;
 		readonly HashSet<ISound> currentSounds = [];
 		WPos cachedPosition;
 		int delay;
+		bool wasPaused;
 
 		public AmbientSound(Actor self, AmbientSoundInfo info)
 			: base(info)
 		{
 			delay = Util.RandomInRange(self.World.SharedRandom, info.Delay);
 			loop = Info.Interval.Length == 0 || (Info.Interval.Length == 1 && Info.Interval[0] == 0);
+			cycleMultipleFiles = loop && Info.SoundFiles.Length > 1;
 		}
 
 		void ITick.Tick(Actor self)
@@ -66,7 +70,13 @@ namespace OpenRA.Mods.Common.Traits.Sound
 			}
 
 			if (delay < 0)
+			{
+				// When cycling across multiple files continuously, start the next clip once the previous finishes.
+				if (cycleMultipleFiles && currentSounds.Count == 0)
+					StartSound(self);
+
 				return;
+			}
 
 			if (--delay < 0)
 			{
@@ -76,22 +86,40 @@ namespace OpenRA.Mods.Common.Traits.Sound
 			}
 		}
 
+		void ITickRender.TickRender(WorldRenderer wr, Actor self)
+		{
+			var paused = self.World.Paused;
+			if (paused != wasPaused)
+			{
+				wasPaused = paused;
+				foreach (var s in currentSounds)
+					Game.Sound.PauseSound(s, paused);
+			}
+		}
+
 		void StartSound(Actor self)
 		{
 			var sound = Info.SoundFiles.RandomOrDefault(Game.CosmeticRandom);
+			var playNativeLoop = loop && !cycleMultipleFiles;
 
 			ISound s;
 			if (self.OccupiesSpace != null)
 			{
 				cachedPosition = self.CenterPosition;
-				s = loop ? Game.Sound.PlayLooped(SoundType.World, sound, cachedPosition) :
+				s = playNativeLoop ? Game.Sound.PlayLooped(SoundType.World, sound, cachedPosition) :
 					Game.Sound.Play(SoundType.World, sound, self.CenterPosition);
 			}
 			else
-				s = loop ? Game.Sound.PlayLooped(SoundType.World, sound) :
+				s = playNativeLoop ? Game.Sound.PlayLooped(SoundType.World, sound) :
 					Game.Sound.Play(SoundType.World, sound);
 
-			currentSounds.Add(s);
+			if (s != null)
+			{
+				if (self.World.Paused)
+					Game.Sound.PauseSound(s, true);
+
+				currentSounds.Add(s);
+			}
 		}
 
 		void StopSound()

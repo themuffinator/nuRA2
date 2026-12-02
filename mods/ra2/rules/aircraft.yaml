@@ -42,6 +42,10 @@ shad:
 		CruisingCondition: cruising
 		IdleBehavior: Land
 		Crushes: crate
+	AmbientSound@ROTOR:
+		SoundFiles: vblhlo2a.wav, vblhlo2b.wav, vblhlo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
 	RenderSprites:
 	WithVoxelHelicopterBody:
 		TickRate: 1
@@ -109,6 +113,10 @@ zep:
 		TakeOffOnResupply: true
 		VTOL: true
 		CanSlide: True
+	AmbientSound@ENGINE:
+		SoundFiles: vkirlo2a.wav, vkirlo2b.wav, vkirlo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
 	Health:
 		HP: 2000
 	ChangesHealth@SELFHEAL:
@@ -185,6 +193,14 @@ orca:
 	Aircraft:
 		TurnSpeed: 12
 		Speed: 210
+		CanHover: false
+		CanSlide: false
+		VTOL: true
+	-Hovers@CRUISING:
+	AmbientSound@JET:
+		SoundFiles: vintlo2a.wav, vintlo2b.wav, vintlo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
 	Selectable:
 		Bounds: 724, 1158
 	Health:
@@ -205,6 +221,8 @@ orca:
 	AttackAircraft:
 		FacingTolerance: 80
 		Voice: Attack
+		AttackType: Strafe
+		AbortOnResupply: true
 	Voiced:
 		VoiceSet: HarrierVoice
 	AmmoPool:

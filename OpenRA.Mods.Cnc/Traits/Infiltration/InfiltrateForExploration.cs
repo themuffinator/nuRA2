@@ -41,6 +41,12 @@ namespace OpenRA.Mods.Cnc.Traits
 		[Desc("Text notification the perpetrator will see after successful infiltration.")]
 		public readonly string InfiltrationTextNotification = null;
 
+		[Desc("Optional external condition granted to victim actors (such as Spy Satellites) to suspend map reveal.")]
+		public readonly string SabotageCondition = null;
+
+		[Desc("Duration (in ticks) of the sabotage condition.")]
+		public readonly int SabotageDuration = 750;
+
 		public override object Create(ActorInitializer init) { return new InfiltrateForExploration(this); }
 	}
 
@@ -73,7 +79,19 @@ namespace OpenRA.Mods.Cnc.Traits
 			var preventReset = self.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
 				.Any(p => p.PreventShroudReset(self));
 			if (!preventReset)
+			{
+				if (!string.IsNullOrEmpty(info.SabotageCondition) && info.SabotageDuration > 0)
+				{
+					foreach (var a in self.World.ActorsHavingTrait<ExternalCondition>().Where(a => a.Owner == self.Owner && !a.IsDead))
+					{
+						var ec = a.TraitsImplementing<ExternalCondition>()
+							.FirstOrDefault(t => t.Info.Condition == info.SabotageCondition && t.CanGrantCondition(infiltrator));
+						ec?.GrantCondition(a, infiltrator, info.SabotageDuration);
+					}
+				}
+
 				self.Owner.Shroud.ResetExploration();
+			}
 		}
 	}
 }

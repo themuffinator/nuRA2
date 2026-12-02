@@ -349,6 +349,8 @@ gaairc:
 		Types: SpyInfiltrate
 		InfiltrationNotification: BuildingInfiltratedRadarSabotaged
 		InfiltratedNotification: RadarSabotaged
+		SabotageCondition: sabotaged
+		SabotageDuration: 750
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e1, e1
@@ -944,11 +946,14 @@ gaspysat:
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: -100
+	ExternalCondition@SABOTAGED:
+		Condition: sabotaged
 	ProvidesRadar:
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !sabotaged
 	RevealsMap:
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !sabotaged
 		RevealGeneratedShroud: false
+		RespectFogOfWar: true
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical

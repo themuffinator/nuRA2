@@ -113,7 +113,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 			// Hide decorations for spectators that zoom out further than the normal minimum level
 			// This avoids graphical glitches with pip rows and icons overlapping the selection box
-			if (wr.Viewport.Zoom < wr.Viewport.MinZoom)
+			if (wr.Viewport.Zoom < wr.Viewport.MinZoom - 0.0001f)
 				yield break;
 
 			var renderDecorations = selected ? selectedDecorations : decorations;

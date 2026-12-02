@@ -282,6 +282,12 @@ namespace OpenRA
 				soundEngine.StopSound(sound);
 		}
 
+		public void PauseSound(ISound sound, bool paused)
+		{
+			if (sound != null)
+				soundEngine.PauseSound(sound, paused);
+		}
+
 		public void StopMusic()
 		{
 			if (music != null)

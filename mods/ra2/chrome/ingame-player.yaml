@@ -373,7 +373,7 @@ Container@PLAYER_WIDGETS:
 									Y: 7
 									ImageCollection: order-icons
 				Container@RADAR:
-					Logic: IngameRadarDisplayLogic
+					Logic: RA2RadarDisplayLogic
 					Children:
 						LogicTicker@RADAR_TICKER:
 						Image@INSIGNIA:
@@ -382,6 +382,11 @@ Container@PLAYER_WIDGETS:
 							Y: 49
 							ImageCollection: radar
 							ImageName: insignia
+						RadarStaticOverlay@RADAR_OFFLINE_STATIC:
+							X: 15
+							Y: 49
+							Width: 202
+							Height: 157
 						ColorBlock@RADAR_FADETOBLACK:
 							X: 15
 							Y: 49

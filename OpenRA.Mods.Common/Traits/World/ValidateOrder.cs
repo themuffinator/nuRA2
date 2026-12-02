@@ -36,12 +36,14 @@ namespace OpenRA.Mods.Common.Traits
 				return false;
 			}
 
+			if (order.Subject.Disposed || !order.Subject.IsInWorld)
+				return false;
+
 			var isBotOrder = subjectClient.Bot != null && clientId == subjectClient.BotControllerClientIndex;
 
-			// Drop orders from players who shouldn't be able to control this actor
-			// This may be because the owner changed within the last net tick,
-			// or, less likely, the client may be trying to do something malicious.
-			if (subjectClientId != clientId && !isBotOrder)
+			// Drop orders from players who shouldn't be able to control this actor,
+			// or observers attempting to issue orders for combatant actors.
+			if ((subjectClientId != clientId && !isBotOrder) || (subjectClient.IsObserver && !order.Subject.Owner.NonCombatant))
 				return false;
 
 			return order.Subject.AcceptsOrder(order.OrderString);

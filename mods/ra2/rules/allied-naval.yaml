@@ -1,5 +1,7 @@
 lcrf:
-	Inherits: ^Ship
+	WithMoveSound:
+		SoundFiles: vlanstaa.wav, vlanstab.wav, vlanstac.wav
+	Inherits: ^NonTrainableShip
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Ship
@@ -63,6 +65,8 @@ lcrf:
 			red: pip-red
 
 dest:
+	WithMoveSound:
+		SoundFiles: vdesstaa.wav, vdesstab.wav
 	Inherits: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -141,6 +145,8 @@ dest:
 	HitShape:
 
 aegis:
+	WithMoveSound:
+		SoundFiles: vaegstaa.wav, vaegstab.wav
 	Inherits: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetAir
 	Inherits@MC: ^MindControllable
@@ -283,6 +289,8 @@ dlph:
 		Action: Kill
 
 carrier:
+	WithMoveSound:
+		SoundFiles: vaccstaa.wav, vaccstab.wav
 	Inherits: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable

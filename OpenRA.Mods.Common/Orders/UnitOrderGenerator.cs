@@ -12,6 +12,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Orders;
 using OpenRA.Traits;
 using OpenRA.Widgets;
@@ -183,6 +184,16 @@ namespace OpenRA.Mods.Common.Orders
 				.SelectMany(trait => trait.Orders.Select(x => new { Trait = trait, Order = x }))
 				.OrderByDescending(x => x.Order.OrderPriority)
 				.ToList();
+
+			// When force-attacking a cell outside an allied production building's solid footprint (e.g. a War Factory exit cell),
+			// target the ground cell directly instead of accidentally shooting the friendly factory.
+			if (modifiers.HasModifier(TargetModifiers.ForceAttack)
+				&& target.Type == TargetType.Actor
+				&& target.Actor.Owner.IsAlliedWith(self.Owner)
+				&& target.Actor.Info.HasTraitInfo<ProductionInfo>()
+				&& target.Actor.OccupiesSpace != null
+				&& !target.Actor.OccupiesSpace.OccupiedCells().Any(c => c.Cell == xy))
+				target = Target.FromCell(self.World, xy);
 
 			for (var i = 0; i < 2; i++)
 			{

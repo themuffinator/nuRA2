@@ -79,6 +79,7 @@ namespace OpenRA
 			public MapPlayers Players;
 			public int PlayerCount;
 			public ImmutableArray<CPos> SpawnPoints;
+			public ImmutableDictionary<CPos, byte> SpawnPointHeights;
 			public bool HideSpawnPreviews;
 			public MapGridType GridType;
 			public Rectangle Bounds;
@@ -237,6 +238,7 @@ namespace OpenRA
 		public MapPlayers Players => innerData.Players;
 		public int PlayerCount => innerData.PlayerCount;
 		public ImmutableArray<CPos> SpawnPoints => innerData.SpawnPoints;
+		public ImmutableDictionary<CPos, byte> SpawnPointHeights => innerData.SpawnPointHeights;
 		public bool HideSpawnPreviews => innerData.HideSpawnPreviews;
 		public MapGridType GridType => innerData.GridType;
 		public Rectangle Bounds => innerData.Bounds;
@@ -443,6 +445,43 @@ namespace OpenRA
 					}
 
 					newData.SpawnPoints = spawns.ToImmutableArray();
+
+					// Read spawn terrain heights from map.bin so isometric lobby previews project spawn markers accurately.
+					if (spawns.Count > 0 && gridType == MapGridType.RectangularIsometric && package.Contains("map.bin"))
+					{
+						var heights = ImmutableDictionary.CreateBuilder<CPos, byte>();
+						try
+						{
+							using var binStream = package.GetStream("map.bin");
+							using var reader = new BinaryReader(binStream);
+							var format = reader.ReadByte();
+							if (format == 2)
+							{
+								var width = reader.ReadUInt16();
+								var height = reader.ReadUInt16();
+								_ = reader.ReadUInt32(); // tilesOffset
+								var heightsOffset = reader.ReadUInt32();
+								if (heightsOffset > 0 && heightsOffset + width * height <= binStream.Length)
+								{
+									foreach (var sp in spawns)
+									{
+										var uv = sp.ToMPos(gridType.Value);
+										if (uv.U >= 0 && uv.U < width && uv.V >= 0 && uv.V < height)
+										{
+											binStream.Position = heightsOffset + uv.U * height + uv.V;
+											heights[sp] = reader.ReadByte();
+										}
+									}
+								}
+							}
+						}
+						catch
+						{
+							// Ignore malformed binary streams; fall back to unprojected spawn coordinates.
+						}
+
+						newData.SpawnPointHeights = heights.ToImmutable();
+					}
 				}
 				else
 					newData.SpawnPoints = [];
