@@ -10,7 +10,12 @@
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=ra2",
-        "Expansion.ActiveMode=ra2"
+        "Expansion.ActiveMode=ra2",
+        "Debug.LogTimestamps=True",
+        "Debug.LogToConsole=True",
+        "Debug.EnableSimulationPerfLogging=True",
+        "Debug.LongTickThresholdMs=5",
+        "Server.EnableSyncReports=True"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.exe",
@@ -18,7 +23,12 @@
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
           "Game.Mod=ra2",
-          "Expansion.ActiveMode=ra2"
+          "Expansion.ActiveMode=ra2",
+          "Debug.LogTimestamps=True",
+          "Debug.LogToConsole=True",
+          "Debug.EnableSimulationPerfLogging=True",
+          "Debug.LongTickThresholdMs=5",
+          "Server.EnableSyncReports=True"
         ]
       },
       "cwd": "${workspaceFolder}",
@@ -34,7 +44,12 @@
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=yr",
-        "Expansion.ActiveMode=yr"
+        "Expansion.ActiveMode=yr",
+        "Debug.LogTimestamps=True",
+        "Debug.LogToConsole=True",
+        "Debug.EnableSimulationPerfLogging=True",
+        "Debug.LongTickThresholdMs=5",
+        "Server.EnableSyncReports=True"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.exe",
@@ -42,7 +57,12 @@
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
           "Game.Mod=yr",
-          "Expansion.ActiveMode=yr"
+          "Expansion.ActiveMode=yr",
+          "Debug.LogTimestamps=True",
+          "Debug.LogToConsole=True",
+          "Debug.EnableSimulationPerfLogging=True",
+          "Debug.LongTickThresholdMs=5",
+          "Server.EnableSyncReports=True"
         ]
       },
       "cwd": "${workspaceFolder}",
@@ -58,7 +78,10 @@
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=ra2",
-        "Server.Name=nuRA2 Local Dev (RA2)"
+        "Server.Name=nuRA2 Local Dev (RA2)",
+        "Debug.LogTimestamps=True",
+        "Debug.LogToConsole=True",
+        "Server.EnableSyncReports=True"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe",
@@ -66,7 +89,10 @@
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
           "Game.Mod=ra2",
-          "Server.Name=nuRA2 Local Dev (RA2)"
+          "Server.Name=nuRA2 Local Dev (RA2)",
+          "Debug.LogTimestamps=True",
+          "Debug.LogToConsole=True",
+          "Server.EnableSyncReports=True"
         ]
       },
       "cwd": "${workspaceFolder}",
@@ -82,7 +108,10 @@
         "Engine.EngineDir=..",
         "Engine.SupportDir=${workspaceFolder}/.home",
         "Game.Mod=yr",
-        "Server.Name=nuRA2 Local Dev (YR)"
+        "Server.Name=nuRA2 Local Dev (YR)",
+        "Debug.LogTimestamps=True",
+        "Debug.LogToConsole=True",
+        "Server.EnableSyncReports=True"
       ],
       "windows": {
         "program": "${workspaceFolder}\\bin\\OpenRA.Server.exe",
@@ -90,7 +119,10 @@
           "Engine.EngineDir=..",
           "Engine.SupportDir=${workspaceFolder}\\.home",
           "Game.Mod=yr",
-          "Server.Name=nuRA2 Local Dev (YR)"
+          "Server.Name=nuRA2 Local Dev (YR)",
+          "Debug.LogTimestamps=True",
+          "Debug.LogToConsole=True",
+          "Server.EnableSyncReports=True"
         ]
       },
       "cwd": "${workspaceFolder}",

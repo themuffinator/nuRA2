@@ -979,6 +979,32 @@ namespace OpenRA.Test
 			Assert.That(hp.HP, Is.GreaterThan(hpAtVeteran), "Elite tank MUST self-heal via ChangesHealth@ELITE");
 		}
 
+		[TestCase(TestName = "Simulation: CarrierParent replenishes destroyed child aircraft during ITick without crashing TraitDictionary")]
+		public void Sim_CarrierParent_ReplenishDuringTickDoesNotCrash()
+		{
+			using var sim = new HeadlessSim(modData, headlessMapDir);
+			var carrier = sim.Spawn("sim_carrier", sim.Allies, sim.Cell(18, 10));
+			var carrierParent = carrier.Trait<CarrierParent>();
+			Assert.That(carrierParent.GetChildrenInsideCount(), Is.EqualTo(3), "Carrier should start with 3 child aircraft inside");
+
+			var childEntriesField = typeof(BaseSpawnerParent).GetField("ChildEntries", BindingFlags.Instance | BindingFlags.NonPublic);
+			Assert.That(childEntriesField, Is.Not.Null);
+			var childEntries = (BaseSpawnerChildEntry[])childEntriesField.GetValue(carrierParent);
+			Assert.That(childEntries, Is.Not.Null);
+			Assert.That(childEntries.Length, Is.EqualTo(3));
+
+			// Destroy one child aircraft so CarrierParent schedules regeneration on ITick.
+			var firstChild = childEntries[0].Actor;
+			Assert.That(firstChild, Is.Not.Null);
+			firstChild.Kill(carrier);
+			sim.Tick(1);
+			Assert.That(carrierParent.GetChildrenInsideCount(), Is.EqualTo(2));
+
+			// Advance past RespawnTicks (15) so CarrierParent.Tick -> Replenish -> World.CreateActor(false, ...) executes mid-ITick.
+			Assert.DoesNotThrow(() => sim.Tick(25));
+			Assert.That(carrierParent.GetChildrenInsideCount(), Is.EqualTo(3), "Carrier must replenish destroyed child aircraft cleanly during ITick");
+		}
+
 		// Minimal Zero-Asset Headless Simulation Harness
 		sealed class HeadlessSim : IDisposable
 		{
@@ -1399,6 +1425,43 @@ sim_dmisl:
 		Speed: 280
 		CruiseAltitude: 4608
 		TrailImage:
+
+sim_carrier:
+	Health:
+		HP: 800
+	Armor:
+		Type: Heavy
+	BodyOrientation:
+		QuantizedFacings: 0
+	HitShape:
+	Mobile:
+		Speed: 60
+		Locomotor: naval
+	Targetable:
+		TargetTypes: Ground, Water
+	CarrierParent:
+		Actors: sim_hornet, sim_hornet, sim_hornet
+		RespawnTicks: 15
+		RearmTicks: 10
+		LoadedCondition: loaded
+
+sim_hornet:
+	Health:
+		HP: 100
+	Armor:
+		Type: Light
+	BodyOrientation:
+		QuantizedFacings: 0
+	HitShape:
+	Aircraft:
+		CruiseAltitude: 2560
+		Speed: 200
+		TurnSpeed: 60
+		IdleBehavior: None
+		TakeOffOnCreation: false
+	Targetable:
+		TargetTypes: Air
+	CarrierChild:
 
 sim_ironcurtain:
 	Building:

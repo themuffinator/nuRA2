@@ -24,6 +24,17 @@ namespace OpenRA.Server
 	{
 		static void Main(string[] args)
 		{
+			AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+			{
+				if (e.ExceptionObject is Exception ex)
+					ExceptionHandler.HandleFatalError(ex);
+
+				if (e.IsTerminating)
+					Log.Dispose();
+				else
+					Log.Flush();
+			};
+
 			try
 			{
 				Run(args);

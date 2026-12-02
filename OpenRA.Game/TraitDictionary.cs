@@ -201,9 +201,6 @@ namespace OpenRA
 
 			public void Add(Actor actor, object trait)
 			{
-				if (iterationDepth > 0)
-					throw new InvalidOperationException($"Cannot add trait of type `{typeof(T)}` while iterating over traits.");
-
 				var count = actors.Count;
 				if (count == 0 || actors[count - 1].ActorID <= actor.ActorID)
 				{
@@ -211,6 +208,9 @@ namespace OpenRA
 					traits.Add((T)trait);
 					return;
 				}
+
+				if (iterationDepth > 0)
+					throw new InvalidOperationException($"Cannot insert trait of type `{typeof(T)}` out of order while iterating over traits.");
 
 				var actorsSpan = CollectionsMarshal.AsSpan(actors);
 				var insertIndex = actorsSpan.BinarySearchMany(actor.ActorID + 1);
@@ -369,11 +369,12 @@ namespace OpenRA
 				iterationDepth++;
 				try
 				{
-					var actorsSpan = CollectionsMarshal.AsSpan(actors);
-					var traitsSpan = CollectionsMarshal.AsSpan(traits);
-
-					for (var i = 0; i < actorsSpan.Length; i++)
-						action(actorsSpan[i], traitsSpan[i]);
+					// Snapshot count and index the lists directly rather than holding CollectionsMarshal.AsSpan
+					// across callbacks: CreateActor(false, ...) legitimately appends new actors (higher ActorID)
+					// during ITick (e.g. CarrierParent.Replenish, Lua Actor.Create, Airstrike/Paratroopers).
+					var count = actors.Count;
+					for (var i = 0; i < count; i++)
+						action(actors[i], traits[i]);
 				}
 				finally
 				{
@@ -387,13 +388,12 @@ namespace OpenRA
 				try
 				{
 					var start = PerfTickLogger.GetTimestamp();
-					var actorsSpan = CollectionsMarshal.AsSpan(actors);
-					var traitsSpan = CollectionsMarshal.AsSpan(traits);
+					var count = actors.Count;
 
-					for (var i = 0; i < actorsSpan.Length; i++)
+					for (var i = 0; i < count; i++)
 					{
-						var actor = actorsSpan[i];
-						var trait = traitsSpan[i];
+						var actor = actors[i];
+						var trait = traits[i];
 						action(actor, trait);
 
 						start = PerfTickLogger.LogLongTick(start, text, trait);
@@ -411,13 +411,12 @@ namespace OpenRA
 				try
 				{
 					var start = PerfTickLogger.GetTimestamp();
-					var actorsSpan = CollectionsMarshal.AsSpan(actors);
-					var traitsSpan = CollectionsMarshal.AsSpan(traits);
+					var count = actors.Count;
 
-					for (var i = 0; i < actorsSpan.Length; i++)
+					for (var i = 0; i < count; i++)
 					{
-						var actor = actorsSpan[i];
-						var trait = traitsSpan[i];
+						var actor = actors[i];
+						var trait = traits[i];
 						action(actor, trait, state);
 
 						start = PerfTickLogger.LogLongTick(start, text, trait);

@@ -26,7 +26,7 @@ namespace OpenRA
 		public TextWriter Writer;
 	}
 
-	readonly record struct ChannelData(string Channel, string Text);
+	readonly record struct ChannelData(string Channel, string Text, ManualResetEventSlim FlushSignal = null);
 
 	public static class Log
 	{
@@ -102,7 +102,7 @@ namespace OpenRA
 				while (reader.WaitToReadAsync(token).AsTask().GetAwaiter().GetResult())
 				{
 					while (reader.TryRead(out var item))
-						WriteValue(item);
+						ProcessItem(item);
 				}
 			}
 			catch (OperationCanceledException)
@@ -110,9 +110,29 @@ namespace OpenRA
 			}
 
 			while (reader.TryRead(out var item))
-				WriteValue(item);
+				ProcessItem(item);
 
 			FlushToDisk();
+		}
+
+		static void ProcessItem(ChannelData item)
+		{
+			if (item.FlushSignal != null)
+			{
+				FlushToDisk();
+				item.FlushSignal.Set();
+				return;
+			}
+
+			WriteValue(item);
+		}
+
+		static bool SupportsTimestampAndConsoleMirror(string channelName)
+		{
+			return channelName != "exception"
+				&& channelName != "perf"
+				&& channelName != "traitreport"
+				&& channelName != "sync";
 		}
 
 		static void WriteValue(ChannelData item)
@@ -126,13 +146,24 @@ namespace OpenRA
 
 			try
 			{
-				if (!channel.IsTimestamped)
-					writer.WriteLine(item.Text);
+				var debugSettings = Game.Settings?.Debug;
+				var allowEnhancements = SupportsTimestampAndConsoleMirror(item.Channel);
+				var useTimestamp = channel.IsTimestamped || (allowEnhancements && (debugSettings?.LogTimestamps ?? false));
+
+				string line;
+				if (!useTimestamp)
+					line = item.Text;
 				else
 				{
-					var timestamp = DateTime.Now.ToString(Game.Settings.Server.TimestampFormat, CultureInfo.CurrentCulture);
-					writer.WriteLine("[{0}] {1}", timestamp, item.Text);
+					var format = Game.Settings?.Server?.TimestampFormat ?? "yyyy-MM-ddTHH:mm:ss";
+					var timestamp = DateTime.Now.ToString(format, CultureInfo.CurrentCulture);
+					line = $"[{timestamp}] {item.Text}";
 				}
+
+				writer.WriteLine(line);
+
+				if (allowEnhancements && (debugSettings?.LogToConsole ?? false))
+					Console.WriteLine($"[{item.Channel}] {line}");
 			}
 			catch (Exception)
 			{
@@ -180,6 +211,25 @@ namespace OpenRA
 				}
 				catch (IOException) { }
 			}
+		}
+
+		public static bool IsDisposed => Volatile.Read(ref disposed) != 0;
+
+		public static string GetChannelFilename(string channelName)
+		{
+			return Channels.TryGetValue(channelName, out var channel) ? channel.Filename : null;
+		}
+
+		public static void Flush()
+		{
+			if (Volatile.Read(ref disposed) != 0)
+				return;
+
+			using var signal = new ManualResetEventSlim(false);
+			if (!ChannelWriter.TryWrite(new ChannelData(null, null, signal)))
+				return;
+
+			signal.Wait(2000);
 		}
 
 		public static void Write(string channelName, string value)

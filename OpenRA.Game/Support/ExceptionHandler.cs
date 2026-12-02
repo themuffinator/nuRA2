@@ -12,44 +12,97 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace OpenRA
 {
 	public static class ExceptionHandler
 	{
+		static readonly Lock ReportLock = new();
+		static Exception lastHandledException;
+
 		public static void HandleFatalError(Exception ex)
 		{
+			if (ex == null)
+				return;
+
+			lock (ReportLock)
+			{
+				if (ReferenceEquals(lastHandledException, ex))
+					return;
+
+				lastHandledException = ex;
+			}
+
 			var exceptionName = "exception-" + DateTime.UtcNow.ToString("yyyy-MM-ddTHHmmssZ", CultureInfo.InvariantCulture) + ".log";
-			Log.AddChannel("exception", exceptionName);
+			var header = BuildHeader();
+			var rpt = BuildExceptionReport(ex).ToString();
+			string logPath;
+
+			if (!Log.IsDisposed)
+			{
+				Log.AddChannel("exception", exceptionName);
+				logPath = Log.GetChannelFilename("exception");
+
+				if (header.Length > 0)
+					Log.Write("exception", header.TrimEnd());
+
+				Log.Write("exception", rpt);
+				Log.Flush();
+			}
+			else
+			{
+				try
+				{
+					var logsDir = Path.Combine(Platform.SupportDir, "Logs");
+					Directory.CreateDirectory(logsDir);
+					logPath = Path.Combine(logsDir, exceptionName);
+					File.WriteAllText(logPath, header + rpt);
+				}
+				catch
+				{
+					logPath = null;
+				}
+			}
+
+			if (!string.IsNullOrEmpty(logPath))
+				Console.Error.WriteLine($"Crash log written to: {logPath}");
+
+			Console.Error.WriteLine(rpt);
+		}
+
+		static string BuildHeader()
+		{
+			var sb = new StringBuilder();
 
 			if (Game.EngineVersion != null)
-				Log.Write("exception", $"OpenRA engine version {Game.EngineVersion}");
+				sb.AppendLine(CultureInfo.InvariantCulture, $"OpenRA engine version {Game.EngineVersion}");
 
 			if (Game.ModData != null)
 			{
 				var manifest = Game.ModData.Manifest;
-				Log.Write("exception", $"{manifest.Id} mod version {manifest.Metadata.Version}");
+				sb.AppendLine(CultureInfo.InvariantCulture, $"{manifest.Id} mod version {manifest.Metadata.Version}");
 			}
 
-			if (Game.OrderManager != null && Game.OrderManager.World != null && Game.OrderManager.World.Map != null)
+			var world = Game.OrderManager?.World;
+			if (world?.Map != null)
 			{
-				var map = Game.OrderManager.World.Map;
-				Log.Write("exception", $"on map {map.Uid} ({map.Title} by {map.Author}).");
+				var map = world.Map;
+				sb.AppendLine(CultureInfo.InvariantCulture, $"on map {map.Uid} ({map.Title} by {map.Author}) at tick {world.WorldTick}.");
 			}
 
-			Log.Write("exception", $"Date: {DateTime.UtcNow:u}");
-			Log.Write("exception", $"Operating System: {Platform.CurrentPlatform} ({Platform.CurrentArchitecture}, {Environment.OSVersion})");
-			Log.Write("exception", $"Runtime Version: {Platform.RuntimeVersion}");
-			Log.Write("exception",
+			sb.AppendLine(CultureInfo.InvariantCulture, $"Date: {DateTime.UtcNow:u}");
+			sb.AppendLine(CultureInfo.InvariantCulture, $"Operating System: {Platform.CurrentPlatform} ({Platform.CurrentArchitecture}, {Environment.OSVersion})");
+			sb.AppendLine(CultureInfo.InvariantCulture, $"Runtime Version: {Platform.RuntimeVersion}");
+			sb.AppendLine(
 				"Installed Language: " +
 				$"{CultureInfo.InstalledUICulture.TwoLetterISOLanguageName} (Installed) " +
 				$"{CultureInfo.CurrentCulture.TwoLetterISOLanguageName} (Current) " +
 				$"{CultureInfo.CurrentUICulture.TwoLetterISOLanguageName} (Current UI)");
 
-			var rpt = BuildExceptionReport(ex).ToString();
-			Log.Write("exception", rpt);
-			Console.Error.WriteLine(rpt);
+			return sb.ToString();
 		}
 
 		static StringBuilder BuildExceptionReport(Exception ex)

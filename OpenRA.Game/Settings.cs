@@ -226,6 +226,12 @@ namespace OpenRA
 		[Desc("Amount of time required for triggering perf.log output.")]
 		public float LongTickThresholdMs = 1;
 
+		[Desc("Include timestamps on debug, graphics, sound, client, lua, and network log entries.")]
+		public bool LogTimestamps = false;
+
+		[Desc("Mirror debug, graphics, sound, client, lua, and network log entries to standard output.")]
+		public bool LogToConsole = false;
+
 		[Desc("Throw an exception if the world sync hash changes while evaluating user input.")]
 		public bool SyncCheckUnsyncedCode = false;
 

@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace OpenRA.Launcher
 {
@@ -57,14 +58,33 @@ namespace OpenRA.Launcher
 				}
 			};
 
+			AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+			{
+				if (e.ExceptionObject is Exception ex)
+					ExceptionHandler.HandleFatalError(ex);
+
+				if (e.IsTerminating)
+					Log.Dispose();
+				else
+					Log.Flush();
+			};
+
+			TaskScheduler.UnobservedTaskException += (_, e) =>
+			{
+				Log.Write("debug", $"Unobserved task exception: {e.Exception}");
+				Log.Flush();
+			};
+
 			if (Debugger.IsAttached || args.Contains("--just-die"))
 			{
 				try
 				{
 					return (int)Game.InitializeAndRun(args);
 				}
-				catch
+				catch (Exception e)
 				{
+					ExceptionHandler.HandleFatalError(e);
+
 					// Flush logs before rethrowing, i.e. allowing the exception to go unhandled.
 					// try-finally won't work - an unhandled exception kills our process without running the finally block!
 					Log.Dispose();
@@ -75,8 +95,6 @@ namespace OpenRA.Launcher
 					Log.Dispose();
 				}
 			}
-
-			AppDomain.CurrentDomain.UnhandledException += (_, e) => ExceptionHandler.HandleFatalError((Exception)e.ExceptionObject);
 
 			try
 			{
