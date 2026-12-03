@@ -867,9 +867,10 @@ mirror-mode =
 notification-edited-actor = Edited { $name } ({ $id })
 notification-edited-actor-id = Edited { $name } ({ $old-id }-> { $new-id })
 
-## ConquestVictoryConditions, StrategicVictoryConditions
+## ConquestVictoryConditions, StrategicVictoryConditions, MissionObjectives
 notification-player-is-victorious = { $player } is victorious.
 notification-player-is-defeated = { $player } is defeated.
+notification-player-has-surrendered = { $player } has surrendered.
 
 ## OrderManager
 notification-desync-compare-logs = Out of sync in frame { $frame }.

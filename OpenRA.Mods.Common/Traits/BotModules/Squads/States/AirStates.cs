@@ -20,7 +20,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	abstract class AirStateBase : StateBase
 	{
 		protected const int MissileUnitMultiplier = 3;
-		static readonly BitSet<TargetableType> DrainPriorityTargets = new("Drainable", "DrainCash", "DrainDisable");
+		protected static readonly BitSet<TargetableType> DrainPriorityTargets = new("Drainable", "DrainCash", "DrainDisable");
 
 		protected static bool IsHeavyAssaultAir(Squad owner)
 		{
@@ -46,6 +46,15 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			return false;
 		}
 
+		protected static bool HasDrainWeapon(Actor unit)
+		{
+			foreach (var arm in unit.TraitsImplementing<Armament>())
+				if (!arm.IsTraitDisabled && arm.Weapon.IsValidTarget(DrainPriorityTargets))
+					return true;
+
+			return false;
+		}
+
 		protected static int ScoreAirTarget(Squad owner, Actor target)
 		{
 			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
@@ -56,16 +65,58 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			else if (target.Info.HasTraitInfo<BaseBuildingInfo>() || target.Info.HasTraitInfo<SupportPowerInfo>())
 				score += 1200;
 			else if (target.Info.HasTraitInfo<PowerInfo>())
-				score += 600;
+				score += 700;
 			else if (target.Info.HasTraitInfo<BuildingInfo>())
 				score += 400;
 
+			// Focus-fire already wounded high-value threats.
+			var health = target.TraitOrDefault<IHealth>();
+			if (health != null && health.MaxHP > 0 && health.HP * 2 < health.MaxHP)
+				score += 450;
+
 			// Bonus for drainable targets when the air wing has a drain-capable unit (e.g. Floating Disc).
-			if (target.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets)
-				&& owner.Units.Any(u => u.TraitsImplementing<Armament>().Any(arm => !arm.IsTraitDisabled && arm.Weapon.IsValidTarget(DrainPriorityTargets))))
-				score += 1000;
+			var targetTypes = target.GetEnabledTargetTypes();
+			if (targetTypes.Overlaps(DrainPriorityTargets) && owner.Units.Any(HasDrainWeapon))
+			{
+				score += 1200;
+				if (target.Info.HasTraitInfo<PowerInfo>() || target.Info.HasTraitInfo<RefineryInfo>())
+					score += 600;
+			}
 
 			return score;
+		}
+
+		protected static Actor FindBestDrainTarget(Squad owner, Actor disc)
+		{
+			var pos = disc.CenterPosition;
+			Actor best = null;
+			var bestScore = long.MinValue;
+			foreach (var a in owner.World.Actors)
+			{
+				if (!owner.SquadManager.IsPreferredEnemyUnit(a) || !a.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
+					continue;
+
+				if (!CanAttackTarget(disc, a))
+					continue;
+
+				var score = (long)(a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 300);
+				if (a.Info.HasTraitInfo<PowerInfo>())
+					score += 1800;
+				else if (a.Info.HasTraitInfo<RefineryInfo>())
+					score += 1500;
+				else if (a.Info.HasTraitInfo<SupportPowerInfo>() || a.Info.HasTraitInfo<AttackBaseInfo>())
+					score += 1400;
+
+				var distCells = (a.CenterPosition - pos).HorizontalLength / 1024;
+				score -= distCells * 25L;
+				if (score > bestScore)
+				{
+					bestScore = score;
+					best = a;
+				}
+			}
+
+			return best;
 		}
 
 		protected static int CountAntiAirUnits(Squad owner, IReadOnlyCollection<Actor> units)
@@ -170,7 +221,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		// Checks the number of anti air enemies around units
 		protected virtual bool ShouldFlee(Squad owner)
 		{
-			if (IsHeavyAssaultAir(owner))
+			if (owner.SquadManager.IsLastStandActive || IsHeavyAssaultAir(owner))
 				return false;
 
 			return ShouldFlee(owner, enemies => CountAntiAirUnits(owner, enemies) * MissileUnitMultiplier > owner.Units.Count);
@@ -331,6 +382,18 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				{
 					owner.Bot.QueueOrder(new Order("ReturnToBase", a, false));
 					continue;
+				}
+
+				if (HasDrainWeapon(a) && !owner.TargetActor.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
+				{
+					// Drain-capable raiders (e.g. Floating Disc) prefer draining enemy Power Plants, Refineries, or Tech structures
+					// rather than idling over minor non-drainable targets.
+					var drainTarget = FindBestDrainTarget(owner, a);
+					if (drainTarget != null)
+					{
+						owner.Bot.QueueOrder(new Order("Attack", a, Target.FromActor(drainTarget), false));
+						continue;
+					}
 				}
 
 				if (CanAttackTarget(a, owner.TargetActor))

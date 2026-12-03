@@ -93,6 +93,7 @@ Player:
 		TargetOccupantsPerBuilding: 3
 		MaxSearchRadius: 20
 		MinIdleInfantryReserve: 3
+		EnableProactiveEvacuation: false
 	GarrisonBotModule@medium:
 		RequiresCondition: enable-medium-ai
 		GarrisonerTypes: e1, e2
@@ -101,6 +102,7 @@ Player:
 		TargetOccupantsPerBuilding: 4
 		MaxSearchRadius: 28
 		MinIdleInfantryReserve: 2
+		EnableProactiveEvacuation: true
 	GarrisonBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
 		GarrisonerTypes: e1, e2
@@ -109,6 +111,61 @@ Player:
 		TargetOccupantsPerBuilding: 6
 		MaxSearchRadius: 36
 		MinIdleInfantryReserve: 2
+		EnableProactiveEvacuation: true
+	ForfeitBotModule@easy:
+		RequiresCondition: enable-easy-ai
+		ScanInterval: 150
+		MinimumMatchTicks: 3000
+		ConfirmationScans: 2
+		EnableLastStand: true
+		EnableFireSale: false
+		LastStandDurationTicks: 250
+		RespectAlliedTeammates: true
+		ConstructionYardTypes: gacnst, nacnst
+		McvTypes: amcv, smcv
+		McvFactoryTypes: gaweap, naweap
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
+		LastStandMaxArmyRatioPercent: 75
+		OverwhelmingEnemyArmyValue: 3500
+	ForfeitBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		ScanInterval: 150
+		MinimumMatchTicks: 3750
+		ConfirmationScans: 2
+		EnableLastStand: true
+		EnableFireSale: true
+		LastStandDurationTicks: 500
+		RespectAlliedTeammates: true
+		ConstructionYardTypes: gacnst, nacnst
+		McvTypes: amcv, smcv
+		McvFactoryTypes: gaweap, naweap
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
+		LastStandMaxArmyRatioPercent: 65
+		OverwhelmingEnemyArmyValue: 4500
+	ForfeitBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		ScanInterval: 150
+		MinimumMatchTicks: 4500
+		ConfirmationScans: 3
+		EnableLastStand: true
+		EnableFireSale: true
+		LastStandDurationTicks: 750
+		RespectAlliedTeammates: true
+		ConstructionYardTypes: gacnst, nacnst
+		McvTypes: amcv, smcv
+		McvFactoryTypes: gaweap, naweap
+		HarvesterTypes: cmin, harv
+		RefineryTypes: garefn, narefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
+		LastStandMaxArmyRatioPercent: 55
+		OverwhelmingEnemyArmyValue: 6000
 	RA2SuperweaponBotModule@easy:
 		RequiresCondition: enable-easy-ai
 		ScanInterval: 150
@@ -168,9 +225,15 @@ Player:
 		EnableBioReactorGarrison: true
 		EnableBattleFortressLoading: false
 		EnableTankBunkerLoading: false
+		EnableIfvTactics: false
+		EnableTeslaCoilCharging: false
+		EnableChronoTeleportTactics: false
+		EnableTacticalRetreat: false
+		EnableAdaptiveCounters: false
 		EnableServiceDepotRepair: false
 		EnableGrinderRecycling: false
 		EnableSpyInfiltration: false
+		EnableEmergencySalvage: false
 		SubFactionRequestInterval: 2400
 	RA2TacticsBotModule@medium:
 		RequiresCondition: enable-medium-ai
@@ -186,10 +249,17 @@ Player:
 		EnableBioReactorGarrison: true
 		EnableBattleFortressLoading: true
 		EnableTankBunkerLoading: true
+		EnableIfvTactics: true
+		EnableTeslaCoilCharging: true
+		EnableChronoTeleportTactics: true
+		EnableTacticalRetreat: true
+		EnableAdaptiveCounters: true
+		CounterResponseInterval: 450
 		EnableServiceDepotRepair: true
 		EnableGrinderRecycling: true
 		EnableSpyInfiltration: true
 		MaxSpies: 1
+		EnableEmergencySalvage: false
 		SubFactionRequestInterval: 1200
 	RA2TacticsBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
@@ -205,10 +275,17 @@ Player:
 		EnableBioReactorGarrison: true
 		EnableBattleFortressLoading: true
 		EnableTankBunkerLoading: true
+		EnableIfvTactics: true
+		EnableTeslaCoilCharging: true
+		EnableChronoTeleportTactics: true
+		EnableTacticalRetreat: true
+		EnableAdaptiveCounters: true
+		CounterResponseInterval: 300
 		EnableServiceDepotRepair: true
 		EnableGrinderRecycling: true
 		EnableSpyInfiltration: true
 		MaxSpies: 2
+		EnableEmergencySalvage: true
 		SubFactionRequestInterval: 750
 	BaseBuilderBotModule@easy:
 		RequiresCondition: enable-easy-ai

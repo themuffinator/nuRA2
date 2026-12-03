@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -22,10 +23,11 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits.BotModules
 {
 	[TraitLocation(SystemActors.Player)]
-	[Desc("Coordinates RA2 and Yuri's Revenge AI tactics: Engineer requests for Oil Derricks & Tech Buildings, " +
+	[Desc("Coordinates RA2 and Yuri's Revenge AI tactics: adaptive counter-building, Engineer requests, " +
 		"GI/GGI/Desolator/Siege Chopper deployment, Yuri/Chaos timed abilities, Yuri Slave Miner lifecycle, " +
-		"Bio Reactor/Battle Fortress/Tank Bunker loading, Service Depot repairs, Grinder recycling, Spy raids, " +
-		"and sub-faction unique production.")]
+		"Bio Reactor/Battle Fortress/Tank Bunker/IFV crew loading, Repair IFV support, Tesla Trooper coil charging, " +
+		"Chrono Legionnaire blinking, Mastermind overload protection, glass-cannon tactical retreat, Service Depot repairs, " +
+		"Grinder recycling, Spy raids, emergency salvage, and sub-faction unique production.")]
 	public sealed class RA2TacticsBotModuleInfo : ConditionalTraitInfo
 	{
 		[Desc("Ticks between tactical evaluation scans.")]
@@ -77,6 +79,24 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Allow Yuri AI to load nearby tanks into empty Tank Bunkers.")]
 		public readonly bool EnableTankBunkerLoading = true;
 
+		[Desc("Allow Allied AI to load Engineers/specialists into empty IFVs and dispatch Repair IFVs to damaged vehicles.")]
+		public readonly bool EnableIfvTactics = true;
+
+		[Desc("Allow Soviet AI to send nearby Tesla Troopers to power or overcharge friendly Tesla Coils.")]
+		public readonly bool EnableTeslaCoilCharging = true;
+
+		[Desc("Allow Allied Chrono Legionnaires and Chrono Commandos to teleport-ambush high-value targets and blink away when wounded.")]
+		public readonly bool EnableChronoTeleportTactics = true;
+
+		[Desc("Pull critically wounded glass-cannon and hero units back toward friendly base, Service Depots, or Hospitals.")]
+		public readonly bool EnableTacticalRetreat = true;
+
+		[Desc("Analyze visible enemy forces and dynamically request counter units and base defenses.")]
+		public readonly bool EnableAdaptiveCounters = true;
+
+		[Desc("Ticks between adaptive counter-building responses.")]
+		public readonly int CounterResponseInterval = 375;
+
 		[Desc("Send heavily damaged idle friendly vehicles near base to Service Depots for repair.")]
 		public readonly bool EnableServiceDepotRepair = true;
 
@@ -88,6 +108,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		[Desc("Maximum simultaneous active Spies for infiltration raids.")]
 		public readonly int MaxSpies = 1;
+
+		[Desc("Allow emergency salvage selling of doomed non-essential structures right before destruction.")]
+		public readonly bool EnableEmergencySalvage = false;
 
 		[Desc("Ticks between sub-faction unique unit production nudges (0 disables).")]
 		public readonly int SubFactionRequestInterval = 1200;
@@ -109,25 +132,87 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			{ "russia", "ttnk" }
 		};
 
+		static readonly string[] AntiAirDefenseTypes = ["nasam", "naflak", "yaggun"];
+		static readonly string[] AntiAirUnitTypes = ["fv", "ggi", "htk", "flakt", "ytnk"];
+		static readonly string[] AntiArmorDefenseTypes = ["atesla", "tesla", "gtgcan", "yapsyt"];
+		static readonly string[] AntiArmorUnitTypes = ["tnkd", "ggi", "apoc", "htnk", "mtnk", "ltnk", "yuri"];
+		static readonly string[] AntiInfantryDefenseTypes = ["gapill", "nalasr", "yaggun"];
+		static readonly string[] AntiInfantryUnitTypes = ["snipe", "deso", "virus", "htk", "ytnk", "dog"];
+		static readonly string[] AntiSubUnitTypes = ["dest", "dlph", "sub", "bsub"];
+
 		static readonly BitSet<TargetableType> InfantryTargetType = new("Infantry");
 		static readonly BitSet<TargetableType> VehicleOrAirTargetType = new("Vehicle", "Air");
+		static readonly BitSet<TargetableType> RepairTargetType = new("Repair");
 
 		readonly World world;
 		readonly Player player;
 
+		// Reusable single-pass snapshot buffers to eliminate per-scan GC allocations.
+		readonly List<(Actor Actor, SlaveMiner Miner)> ownDeployedMiners = [];
+		readonly List<Actor> ownMobileMiners = [];
+		readonly List<(Actor Actor, GrantConditionOnDeploy Deploy)> ownDesolators = [];
+		readonly List<(Actor Actor, GrantConditionOnDeploy Deploy)> ownDeployableGIs = [];
+		readonly List<(Actor Actor, GrantConditionOnDeploy Deploy)> ownSiegeChoppers = [];
+		readonly List<(Actor Actor, GrantTimedConditionOnDeploy Timed)> ownTimedDeployers = [];
+		readonly List<(Actor Actor, Cargo Cargo)> ownBioReactors = [];
+		readonly List<(Actor Actor, Cargo Cargo)> ownBattleFortresses = [];
+		readonly List<(Actor Actor, Cargo Cargo)> ownTankBunkers = [];
+		readonly List<(Actor Actor, Cargo Cargo)> ownEmptyIfvs = [];
+		readonly List<Actor> ownRepairIfvs = [];
+		readonly List<(Actor Actor, TeslaChargeable Chargeable)> ownTeslaCoils = [];
+		readonly List<Actor> ownTeslaTroopers = [];
+		readonly List<(Actor Actor, MindController Controller)> ownMasterminds = [];
+		readonly List<(Actor Actor, ChronoTeleport Chrono)> ownChronoUnits = [];
+		readonly List<(Actor Actor, IHealth Health)> ownRetreatCandidates = [];
+		readonly List<(Actor Actor, Repairable Repairable, IHealth Health)> ownDamagedVehicles = [];
+		readonly List<Actor> ownDepots = [];
+		readonly List<Actor> ownHospitals = [];
+		readonly List<(Actor Actor, Grinder Grinder)> ownGrinders = [];
+		readonly List<(Actor Actor, MindControllable MindControllable)> ownMindControlledSlaves = [];
+		readonly List<(Actor Actor, Infiltrates Infiltrates, Disguise Disguise)> ownSpies = [];
+		readonly List<(Actor Actor, Passenger Passenger)> ownIdlePassengers = [];
+		readonly List<Actor> ownSalvageCandidates = [];
+		readonly List<Actor> enemyBuildings = [];
+		readonly List<Actor> enemyInfantry = [];
+		readonly List<Actor> visibleEnemyTargets = [];
+		readonly HashSet<Actor> usedActors = [];
+		readonly HashSet<CPos> reservedDeploySpots = [];
+		readonly List<(CPos Cell, int Score)> candidateMinerCenters = [];
+		readonly Dictionary<Actor, int> retreatCooldownUntil = [];
+		readonly List<Actor> staleCooldownKeys = [];
+		readonly HashSet<Actor> salvagedBuildings = [];
+
 		IBotRequestUnitProduction[] requestUnitProduction;
+		IBotRequestBuildingProduction[] requestBuildingProduction;
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
 		PlayerResources playerResources;
 		PowerManager powerManager;
 		IResourceLayer resourceLayer;
 		IPathFinder pathFinder;
 		ResourceMapBotModule resourceMapModule;
+		bool shortGame;
 
 		CPos baseCenter;
 		int scanTicks;
 		int subFactionTicks;
 		int spyRequestCooldownTicks;
+		int counterCooldownTicks;
 		int scanCount;
 		bool firstTick = true;
+
+		// Single-pass summary counters refreshed each tactical scan.
+		bool hasNeutralTech;
+		bool hasNavalYard;
+		int ownEngineerCount;
+		int ownRequiredShortGameBuildings;
+		int ownAntiAirCount;
+		int ownAntiArmorCount;
+		int ownAntiInfantryCount;
+		int ownAntiSubCount;
+		int visibleEnemyAirThreat;
+		int visibleEnemyArmorThreat;
+		int visibleEnemyInfantryThreat;
+		int visibleEnemySubThreat;
 
 		public RA2TacticsBotModule(Actor self, RA2TacticsBotModuleInfo info)
 			: base(info)
@@ -139,10 +224,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		protected override void Created(Actor self)
 		{
 			requestUnitProduction = self.TraitsImplementing<IBotRequestUnitProduction>().ToArray();
+			requestBuildingProduction = self.TraitsImplementing<IBotRequestBuildingProduction>().ToArray();
+			pauseBaseBuilding = self.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
 			playerResources = self.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
 			powerManager = self.Owner.PlayerActor.TraitOrDefault<PowerManager>();
 			resourceLayer = world.WorldActor.TraitOrDefault<IResourceLayer>();
 			pathFinder = world.WorldActor.TraitOrDefault<IPathFinder>();
+			shortGame = world.WorldActor.TraitOrDefault<MapOptions>()?.ShortGame ?? false;
 			base.Created(self);
 		}
 
@@ -153,6 +241,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				? world.LocalRandom.Next(Info.SubFactionRequestInterval / 2, Info.SubFactionRequestInterval)
 				: 0;
 			spyRequestCooldownTicks = 2500;
+			counterCooldownTicks = Info.CounterResponseInterval > 0
+				? world.LocalRandom.Next(0, Info.CounterResponseInterval)
+				: 0;
 		}
 
 		void IBotPositionsUpdated.UpdatedBaseCenter(CPos newLocation)
@@ -161,6 +252,18 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		}
 
 		void IBotPositionsUpdated.UpdatedDefenseCenter(CPos newLocation) { }
+
+		bool IsLastStandActive()
+		{
+			if (pauseBaseBuilding == null)
+				return false;
+
+			for (var i = 0; i < pauseBaseBuilding.Length; i++)
+				if (pauseBaseBuilding[i].PauseBaseBuilding)
+					return true;
+
+			return false;
+		}
 
 		void IBotTick.BotTick(IBot bot)
 		{
@@ -179,42 +282,71 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			scanTicks = Math.Max(1, Info.ScanInterval);
 			scanCount++;
 
-			ManageTechEngineers(bot);
+			var lastStand = IsLastStandActive();
+			CollectTacticalSnapshot();
 
-			if (Info.EnableSlaveMinerManagement)
+			if (!lastStand)
+				ManageTechEngineers(bot);
+
+			if (Info.EnableSlaveMinerManagement && !lastStand)
 				ManageSlaveMiners(bot);
 
-			if (Info.EnableDesolatorDeploy)
+			if (Info.EnableDesolatorDeploy && ownDesolators.Count > 0)
 				ManageDesolatorDeployment(bot);
 
-			if (Info.EnableGIDeploy)
+			if (Info.EnableGIDeploy && ownDeployableGIs.Count > 0)
 				ManageGIDeployment(bot);
 
-			if (Info.EnableSiegeChopperDeploy)
+			if (Info.EnableSiegeChopperDeploy && ownSiegeChoppers.Count > 0)
 				ManageSiegeChoppers(bot);
 
-			if (Info.EnableTimedDeployAbilities)
+			if (Info.EnableTimedDeployAbilities && ownTimedDeployers.Count > 0)
 				ManageTimedDeployAbilities(bot);
 
-			if (Info.EnableBioReactorGarrison)
+			if (Info.EnableBioReactorGarrison && ownBioReactors.Count > 0 && !lastStand)
 				ManageBioReactors(bot);
 
-			if (Info.EnableBattleFortressLoading)
+			if (Info.EnableBattleFortressLoading && ownBattleFortresses.Count > 0)
 				ManageBattleFortresses(bot);
 
-			if (Info.EnableTankBunkerLoading)
+			if (Info.EnableTankBunkerLoading && ownTankBunkers.Count > 0 && !lastStand)
 				ManageTankBunkers(bot);
 
-			if (Info.EnableServiceDepotRepair && (scanCount & 1) == 0)
+			if (Info.EnableIfvTactics && (ownEmptyIfvs.Count > 0 || ownRepairIfvs.Count > 0))
+				ManageIfvTactics(bot);
+
+			if (Info.EnableTeslaCoilCharging && ownTeslaCoils.Count > 0 && ownTeslaTroopers.Count > 0)
+				ManageTeslaCoilCharging(bot);
+
+			if (Info.EnableChronoTeleportTactics && ownChronoUnits.Count > 0)
+				ManageChronoTeleportTactics(bot);
+
+			if (Info.EnableTacticalRetreat && ownRetreatCandidates.Count > 0 && !lastStand)
+				ManageTacticalRetreat(bot);
+
+			if (Info.EnableServiceDepotRepair && (scanCount & 1) == 0 && ownDepots.Count > 0 && ownDamagedVehicles.Count > 0 && !lastStand)
 				ManageServiceDepotRepairs(bot);
 
-			if (Info.EnableGrinderRecycling)
-				ManageGrinderRecycling(bot);
+			if (Info.EnableGrinderRecycling && (ownGrinders.Count > 0 || ownMasterminds.Count > 0))
+				ManageGrinderAndMastermindSafety(bot);
 
-			if (Info.EnableSpyInfiltration)
+			if (Info.EnableSpyInfiltration && !lastStand)
 				ManageSpies(bot);
 
-			if (Info.SubFactionRequestInterval > 0)
+			if (Info.EnableEmergencySalvage && ownSalvageCandidates.Count > 0 && !lastStand)
+				ManageEmergencySalvage(bot);
+
+			if (Info.EnableAdaptiveCounters && !lastStand)
+			{
+				counterCooldownTicks -= Info.ScanInterval;
+				if (counterCooldownTicks <= 0)
+				{
+					counterCooldownTicks = Math.Max(Info.ScanInterval, Info.CounterResponseInterval);
+					ManageAdaptiveCounters(bot);
+				}
+			}
+
+			if (Info.SubFactionRequestInterval > 0 && !lastStand)
 			{
 				subFactionTicks -= Info.ScanInterval;
 				if (subFactionTicks <= 0)
@@ -225,9 +357,345 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
+		void CollectTacticalSnapshot()
+		{
+			ownDeployedMiners.Clear();
+			ownMobileMiners.Clear();
+			ownDesolators.Clear();
+			ownDeployableGIs.Clear();
+			ownSiegeChoppers.Clear();
+			ownTimedDeployers.Clear();
+			ownBioReactors.Clear();
+			ownBattleFortresses.Clear();
+			ownTankBunkers.Clear();
+			ownEmptyIfvs.Clear();
+			ownRepairIfvs.Clear();
+			ownTeslaCoils.Clear();
+			ownTeslaTroopers.Clear();
+			ownMasterminds.Clear();
+			ownChronoUnits.Clear();
+			ownRetreatCandidates.Clear();
+			ownDamagedVehicles.Clear();
+			ownDepots.Clear();
+			ownHospitals.Clear();
+			ownGrinders.Clear();
+			ownMindControlledSlaves.Clear();
+			ownSpies.Clear();
+			ownIdlePassengers.Clear();
+			ownSalvageCandidates.Clear();
+			enemyBuildings.Clear();
+			enemyInfantry.Clear();
+			visibleEnemyTargets.Clear();
+
+			hasNeutralTech = false;
+			hasNavalYard = false;
+			ownEngineerCount = 0;
+			ownRequiredShortGameBuildings = 0;
+			ownAntiAirCount = 0;
+			ownAntiArmorCount = 0;
+			ownAntiInfantryCount = 0;
+			ownAntiSubCount = 0;
+			visibleEnemyAirThreat = 0;
+			visibleEnemyArmorThreat = 0;
+			visibleEnemyInfantryThreat = 0;
+			visibleEnemySubThreat = 0;
+
+			foreach (var a in world.Actors)
+			{
+				if (a.IsDead || !a.IsInWorld || a.Owner == null || a.OccupiesSpace == null)
+					continue;
+
+				var name = a.Info.Name;
+				if (a.Owner == player)
+				{
+					CollectOwnActor(a, name);
+					continue;
+				}
+
+				if (a.Owner.NonCombatant)
+				{
+					if (!hasNeutralTech && Info.TechBuildingTypes.Contains(name) && a.Info.HasTraitInfo<CapturableInfo>())
+						hasNeutralTech = true;
+
+					continue;
+				}
+
+				if (player.RelationshipWith(a.Owner) != PlayerRelationship.Enemy)
+					continue;
+
+				CollectEnemyActor(a, name);
+			}
+		}
+
+		void CollectOwnActor(Actor a, string name)
+		{
+			var isBuilding = a.Info.HasTraitInfo<BuildingInfo>();
+			if (isBuilding)
+			{
+				if (a.Info.TraitInfoOrDefault<MustBeDestroyedInfo>()?.RequiredForShortGame == true)
+					ownRequiredShortGameBuildings++;
+
+				if (name is "gayard" or "nayard" or "yayard")
+					hasNavalYard = true;
+
+				if (name is "nasam" or "naflak" or "yaggun")
+					ownAntiAirCount += 2;
+
+				if (name is "gapill" or "nalasr" or "yaggun")
+					ownAntiInfantryCount += 2;
+
+				if (name is "atesla" or "tesla" or "gtgcan" or "yapsyt")
+					ownAntiArmorCount += 2;
+
+				if (name == "yarefn")
+				{
+					var miner = a.TraitOrDefault<SlaveMiner>();
+					if (miner != null)
+						ownDeployedMiners.Add((a, miner));
+				}
+				else if (name == "yapowr")
+				{
+					var cargo = a.TraitOrDefault<Cargo>();
+					if (cargo != null && !cargo.IsTraitDisabled && cargo.HasSpace(1))
+						ownBioReactors.Add((a, cargo));
+				}
+				else if (name == "natbnk")
+				{
+					var cargo = a.TraitOrDefault<Cargo>();
+					if (cargo != null && !cargo.IsTraitDisabled && cargo.IsEmpty())
+						ownTankBunkers.Add((a, cargo));
+				}
+				else if (name == "tesla")
+				{
+					var chargeable = a.TraitOrDefault<TeslaChargeable>();
+					if (chargeable != null && !chargeable.IsTraitDisabled && !chargeable.IsTraitPaused)
+						ownTeslaCoils.Add((a, chargeable));
+				}
+				else if (name is "gadept" or "nadept" or "caoutp")
+				{
+					if (a.Info.HasTraitInfo<RepairsUnitsInfo>())
+						ownDepots.Add(a);
+				}
+				else if (name is "cahosp" or "cathosp")
+				{
+					if (a.Info.HasTraitInfo<RepairsUnitsInfo>())
+						ownHospitals.Add(a);
+				}
+				else if (name == "yagrnd")
+				{
+					var grinder = a.TraitOrDefault<Grinder>();
+					if (grinder != null && !grinder.IsTraitDisabled)
+						ownGrinders.Add((a, grinder));
+				}
+
+				if (Info.EnableEmergencySalvage
+					&& !salvagedBuildings.Contains(a)
+					&& !a.Info.HasTraitInfo<BaseBuildingInfo>()
+					&& !a.Info.HasTraitInfo<SupportPowerInfo>())
+				{
+					var health = a.TraitOrDefault<IHealth>();
+					if (health != null && health.MaxHP > 0 && health.HP * 100 <= health.MaxHP * 15)
+					{
+						var sellable = a.TraitOrDefault<Sellable>();
+						if (sellable != null && !sellable.IsTraitDisabled && a.AcceptsOrder("Sell"))
+							ownSalvageCandidates.Add(a);
+					}
+				}
+
+				return;
+			}
+
+			if ((!string.IsNullOrEmpty(Info.EngineerType) && name == Info.EngineerType)
+				|| (!string.IsNullOrEmpty(Info.YuriEngineerType) && name == Info.YuriEngineerType))
+				ownEngineerCount++;
+
+			if (name == "smin")
+				ownMobileMiners.Add(a);
+
+			// Count own role capabilities for adaptive counter-building.
+			switch (name)
+			{
+				case "fv" or "ggi" or "flakt" or "htk" or "ytnk" or "aegis" or "hyd":
+					ownAntiAirCount++;
+					break;
+			}
+
+			switch (name)
+			{
+				case "ggi" or "tnkd" or "mtnk" or "htnk" or "apoc" or "ltnk" or "sref" or "yuri" or "mind" or "ttnk":
+					ownAntiArmorCount++;
+					break;
+			}
+
+			switch (name)
+			{
+				case "dog" or "snipe" or "deso" or "virus" or "htk" or "ytnk":
+					ownAntiInfantryCount++;
+					break;
+			}
+
+			switch (name)
+			{
+				case "dest" or "dlph" or "sub" or "bsub":
+					ownAntiSubCount++;
+					break;
+			}
+
+			if (name == "deso")
+			{
+				var deploy = a.TraitOrDefault<GrantConditionOnDeploy>();
+				if (deploy != null && !deploy.IsTraitDisabled && !deploy.IsTraitPaused)
+					ownDesolators.Add((a, deploy));
+			}
+			else if (name is "e1" or "ggi")
+			{
+				var deploy = a.TraitOrDefault<GrantConditionOnDeploy>();
+				if (deploy != null && !deploy.IsTraitDisabled && !deploy.IsTraitPaused)
+					ownDeployableGIs.Add((a, deploy));
+			}
+			else if (name == "schp")
+			{
+				var deploy = a.TraitOrDefault<GrantConditionOnDeploy>();
+				if (deploy != null && !deploy.IsTraitDisabled && !deploy.IsTraitPaused)
+					ownSiegeChoppers.Add((a, deploy));
+			}
+			else if (name is "yuri" or "yuripr" or "caos")
+			{
+				var timed = a.TraitOrDefault<GrantTimedConditionOnDeploy>();
+				if (timed != null && !timed.IsTraitDisabled && !timed.IsTraitPaused && timed.IsReady)
+					ownTimedDeployers.Add((a, timed));
+			}
+			else if (name == "bfrt")
+			{
+				var cargo = a.TraitOrDefault<Cargo>();
+				if (cargo != null && !cargo.IsTraitDisabled && cargo.HasSpace(1))
+					ownBattleFortresses.Add((a, cargo));
+			}
+			else if (name == "fv")
+			{
+				var cargo = a.TraitOrDefault<Cargo>();
+				if (cargo != null && !cargo.IsTraitDisabled)
+				{
+					if (cargo.IsEmpty())
+						ownEmptyIfvs.Add((a, cargo));
+					else
+					{
+						foreach (var p in cargo.Passengers)
+						{
+							if (p.Info.Name is "engineer" or "yengineer")
+							{
+								ownRepairIfvs.Add(a);
+								break;
+							}
+						}
+					}
+				}
+			}
+			else if (name == "shk")
+			{
+				ownTeslaTroopers.Add(a);
+			}
+			else if (name == "mind")
+			{
+				var mc = a.TraitOrDefault<MindController>();
+				if (mc != null && !mc.IsTraitDisabled)
+					ownMasterminds.Add((a, mc));
+			}
+			else if (name is "cleg" or "ccomand")
+			{
+				var chrono = a.TraitOrDefault<ChronoTeleport>();
+				if (chrono != null && chrono.CanTeleport)
+					ownChronoUnits.Add((a, chrono));
+			}
+
+			var infiltrates = a.TraitOrDefault<Infiltrates>();
+			if (infiltrates != null && !infiltrates.IsTraitDisabled)
+				ownSpies.Add((a, infiltrates, a.TraitOrDefault<Disguise>()));
+
+			var mcSlave = a.TraitOrDefault<MindControllable>();
+			if (mcSlave != null && mcSlave.Master != null && mcSlave.Master.Owner == player)
+				ownMindControlledSlaves.Add((a, mcSlave));
+
+			if (a.IsIdle && a.AcceptsOrder("EnterTransport"))
+			{
+				var passenger = a.TraitOrDefault<Passenger>();
+				if (passenger != null)
+					ownIdlePassengers.Add((a, passenger));
+			}
+
+			var unitHealth = a.TraitOrDefault<IHealth>();
+			var isParasitized = a.TraitOrDefault<Parasiteable>()?.IsParasitized == true;
+			if (unitHealth != null && unitHealth.MaxHP > 0 && (unitHealth.HP < unitHealth.MaxHP || isParasitized))
+			{
+				var repairable = a.TraitOrDefault<Repairable>();
+				if (repairable != null && (isParasitized || unitHealth.HP * 100 < unitHealth.MaxHP * 85))
+					ownDamagedVehicles.Add((a, repairable, unitHealth));
+
+				if (unitHealth.HP * 100 <= unitHealth.MaxHP * 35
+					&& (name is "sref" or "v3" or "mgtk" or "tele" or "mind" or "tany" or "boris" or "yuripr" or "ghost" or "cleg" or "ccomand"))
+					ownRetreatCandidates.Add((a, unitHealth));
+			}
+		}
+
+		void CollectEnemyActor(Actor a, string name)
+		{
+			if (a.Info.HasTraitInfo<BuildingInfo>())
+			{
+				enemyBuildings.Add(a);
+				if (a.CanBeViewedByPlayer(player) || player.Shroud.IsExplored(a.Location))
+					visibleEnemyTargets.Add(a);
+
+				return;
+			}
+
+			if (a.Info.HasTraitInfo<MobileInfo>() && name != "dog" && a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
+				enemyInfantry.Add(a);
+
+			// Only count fog-visible enemy combat units for adaptive counter-building (no maphacking).
+			if (!a.CanBeViewedByPlayer(player))
+				return;
+
+			visibleEnemyTargets.Add(a);
+
+			switch (name)
+			{
+				case "zep":
+					visibleEnemyAirThreat += 4;
+					break;
+				case "disk":
+					visibleEnemyAirThreat += 3;
+					break;
+				case "schp" or "beag" or "orca":
+					visibleEnemyAirThreat += 2;
+					break;
+				case "jumpjet":
+					visibleEnemyAirThreat++;
+					break;
+				case "apoc" or "bfrt" or "mind":
+					visibleEnemyArmorThreat += 3;
+					break;
+				case "sref" or "mgtk" or "tnkd" or "ttnk" or "tele":
+					visibleEnemyArmorThreat += 2;
+					break;
+				case "mtnk" or "htnk" or "ltnk" or "robo":
+					visibleEnemyArmorThreat++;
+					break;
+				case "bsub":
+					visibleEnemySubThreat += 3;
+					break;
+				case "sub" or "sqd":
+					visibleEnemySubThreat += 2;
+					break;
+				default:
+					if (a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
+						visibleEnemyInfantryThreat += name is "tany" or "boris" or "yuripr" or "deso" or "yuri" or "cleg" ? 2 : 1;
+					break;
+			}
+		}
+
 		void ManageTechEngineers(IBot bot)
 		{
-			if ((string.IsNullOrEmpty(Info.EngineerType) && string.IsNullOrEmpty(Info.YuriEngineerType)) || Info.TechBuildingTypes.Count == 0)
+			if (!hasNeutralTech || (string.IsNullOrEmpty(Info.EngineerType) && string.IsNullOrEmpty(Info.YuriEngineerType)))
 				return;
 
 			var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
@@ -239,34 +707,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (desiredEngineers <= 0)
 				return;
 
-			var hasNeutralTech = false;
-			foreach (var a in world.ActorsHavingTrait<Capturable>())
-			{
-				if (!a.IsDead && a.IsInWorld && a.Owner.NonCombatant && Info.TechBuildingTypes.Contains(a.Info.Name))
-				{
-					hasNeutralTech = true;
-					break;
-				}
-			}
-
-			if (!hasNeutralTech)
-				return;
-
-			var currentEngineers = 0;
-			foreach (var a in world.ActorsHavingTrait<Captures>())
-			{
-				if (a.Owner == player && !a.IsDead && (a.Info.Name == Info.EngineerType || a.Info.Name == Info.YuriEngineerType))
-					currentEngineers++;
-			}
-
 			var requested = (!string.IsNullOrEmpty(Info.EngineerType) ? unitBuilder.RequestedProductionCount(bot, Info.EngineerType) : 0)
 				+ (!string.IsNullOrEmpty(Info.YuriEngineerType) && Info.YuriEngineerType != Info.EngineerType
 					? unitBuilder.RequestedProductionCount(bot, Info.YuriEngineerType)
 					: 0);
-			if (currentEngineers + requested >= desiredEngineers)
+			if (ownEngineerCount + requested >= desiredEngineers)
 				return;
 
-			// Verify we have an active Infantry queue that can build either standard or Yuri engineers
 			var queues = AIUtils.FindQueuesByCategory(player)["Infantry"];
 			foreach (var q in queues)
 			{
@@ -297,28 +744,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (yarefnBi == null)
 				return;
 
-			var deployedMiners = new List<(Actor Actor, SlaveMiner Miner)>();
-			var mobileMiners = new List<Actor>();
-
-			foreach (var tp in world.ActorsWithTrait<SlaveMiner>())
-			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld)
-					deployedMiners.Add((tp.Actor, tp.Trait));
-			}
-
-			foreach (var a in world.ActorsHavingTrait<Transforms>())
-			{
-				if (a.Owner == player && !a.IsDead && a.IsInWorld && a.Info.Name == "smin")
-					mobileMiners.Add(a);
-			}
-
 			// 1. Deploy idle mobile Slave Miners (smin) near safe ore/gem patches.
-			var reservedDeploySpots = new HashSet<CPos>();
-			foreach (var dm in deployedMiners)
-				reservedDeploySpots.Add(dm.Actor.Location);
+			reservedDeploySpots.Clear();
+			for (var i = 0; i < ownDeployedMiners.Count; i++)
+				reservedDeploySpots.Add(ownDeployedMiners[i].Actor.Location);
 
-			foreach (var smin in mobileMiners)
+			for (var i = 0; i < ownMobileMiners.Count; i++)
 			{
+				var smin = ownMobileMiners[i];
 				if (!smin.IsIdle)
 					continue;
 
@@ -326,7 +759,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (transformsInfo == null)
 					continue;
 
-				// If already near ore and can deploy here safely, deploy immediately.
 				if (HasOreWithinRadius(smin.Location, 8)
 					&& world.CanPlaceBuilding(smin.Location + transformsInfo.Offset, yarefnInfo, yarefnBi, smin))
 				{
@@ -335,7 +767,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					continue;
 				}
 
-				var deployCell = FindSafeSlaveMinerDeployCell(smin, yarefnInfo, yarefnBi, transformsInfo.Offset, reservedDeploySpots);
+				var deployCell = FindSafeSlaveMinerDeployCell(smin, yarefnInfo, yarefnBi, transformsInfo.Offset);
 				if (deployCell != null)
 				{
 					bot.QueueOrder(new Order("Move", smin, Target.FromCell(world, deployCell.Value), false) { SuppressVisualFeedback = true });
@@ -345,10 +777,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 
 			// 2. Periodically relocate deployed Slave Miners whose local ore patch is completely depleted.
-			if ((scanCount & 1) == 0 && deployedMiners.Count > 0)
+			if ((scanCount & 1) == 0 && ownDeployedMiners.Count > 0)
 			{
-				foreach (var (minerActor, minerTrait) in deployedMiners)
+				for (var i = 0; i < ownDeployedMiners.Count; i++)
 				{
+					var (minerActor, minerTrait) = ownDeployedMiners[i];
 					var transforms = minerActor.TraitOrDefault<Transforms>();
 					if (transforms == null || transforms.IsTraitDisabled)
 						continue;
@@ -356,7 +789,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (HasOreWithinRadius(minerActor.Location, minerTrait.Info.ScanRadius))
 						continue;
 
-					// Do not pack up under close enemy fire.
 					var underCloseThreat = false;
 					foreach (var nearby in world.FindActorsInCircle(minerActor.CenterPosition, WDist.FromCells(8)))
 					{
@@ -370,8 +802,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (underCloseThreat)
 						continue;
 
-					// Only pack up if another safe ore field exists on the map.
-					if (FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero, reservedDeploySpots) != null)
+					if (FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero) != null)
 					{
 						bot.QueueOrder(new Order("DeployTransform", minerActor, false) { SuppressVisualFeedback = true });
 						break;
@@ -384,7 +815,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (unitBuilder == null || Info.TargetSlaveMiners <= 0)
 				return;
 
-			var totalMiners = deployedMiners.Count + mobileMiners.Count + unitBuilder.RequestedProductionCount(bot, "smin");
+			var totalMiners = ownDeployedMiners.Count + ownMobileMiners.Count + unitBuilder.RequestedProductionCount(bot, "smin");
 			if (totalMiners >= Info.TargetSlaveMiners)
 				return;
 
@@ -417,10 +848,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			return false;
 		}
 
-		CPos? FindSafeSlaveMinerDeployCell(Actor mover, ActorInfo yarefnInfo, BuildingInfo yarefnBi, CVec offset, HashSet<CPos> existingMiners)
+		CPos? FindSafeSlaveMinerDeployCell(Actor mover, ActorInfo yarefnInfo, BuildingInfo yarefnBi, CVec offset)
 		{
 			var mobile = mover.TraitOrDefault<Mobile>();
-			var candidateCenters = new List<(CPos Cell, int Score)>();
+			candidateMinerCenters.Clear();
 
 			if (resourceMapModule != null)
 			{
@@ -433,13 +864,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 					var distSq = (idx.ResourceCellsCenter - mover.Location).LengthSquared;
 					var score = idx.ResourceCellsCount * 20 - distSq / 8 - idx.EnemyUnitCount * 200;
-					candidateCenters.Add((idx.ResourceCellsCenter, score));
+					candidateMinerCenters.Add((idx.ResourceCellsCenter, score));
 				}
 			}
 
-			if (candidateCenters.Count == 0 && resourceLayer != null)
+			if (candidateMinerCenters.Count == 0 && resourceLayer != null)
 			{
-				// Fallback when ResourceMapModule is absent or has no indexed safe patch (e.g., regrown ore): sample map resources.
 				var bounds = world.Map.Bounds;
 				var stride = Math.Max(2, Math.Min(bounds.Width, bounds.Height) / 16);
 				for (var v = bounds.Top; v < bounds.Bottom; v += stride)
@@ -455,27 +885,27 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 							continue;
 
 						var distSq = (c - mover.Location).LengthSquared;
-						candidateCenters.Add((c, 1000 - distSq / 4));
+						candidateMinerCenters.Add((c, 1000 - distSq / 4));
 					}
 				}
 			}
 
-			if (candidateCenters.Count == 0)
+			if (candidateMinerCenters.Count == 0)
 				return null;
 
-			candidateCenters.Sort((a, b) => b.Score.CompareTo(a.Score));
+			candidateMinerCenters.Sort((a, b) => b.Score.CompareTo(a.Score));
 
-			var maxCenters = Math.Min(6, candidateCenters.Count);
+			var maxCenters = Math.Min(6, candidateMinerCenters.Count);
 			for (var i = 0; i < maxCenters; i++)
 			{
-				var resCenter = candidateCenters[i].Cell;
+				var resCenter = candidateMinerCenters[i].Cell;
 				foreach (var cell in world.Map.FindTilesInAnnulus(resCenter, 0, 7))
 				{
 					if (!world.Map.Contains(cell))
 						continue;
 
 					var tooCloseToMiner = false;
-					foreach (var existing in existingMiners)
+					foreach (var existing in reservedDeploySpots)
 					{
 						if ((cell - existing).LengthSquared < 16)
 						{
@@ -503,116 +933,117 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void ManageBioReactors(IBot bot)
 		{
-			// Garrison spare Initiates in Bio Reactors (+100 power each) when excess power is tight.
 			if (powerManager != null && powerManager.ExcessPower >= 200)
 				return;
 
-			var reactors = new List<(Actor Actor, Cargo Cargo)>();
-			foreach (var tp in world.ActorsWithTrait<Cargo>())
-			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld
-					&& tp.Actor.Info.Name == "yapowr" && !tp.Trait.IsTraitDisabled && tp.Trait.HasSpace(1))
-					reactors.Add((tp.Actor, tp.Trait));
-			}
+			var totalInitiates = 0;
+			for (var i = 0; i < ownIdlePassengers.Count; i++)
+				if (ownIdlePassengers[i].Actor.Info.Name == "init")
+					totalInitiates++;
 
-			if (reactors.Count == 0)
-				return;
-
-			var spareInitiates = new List<Actor>();
-			foreach (var tp in world.ActorsWithTrait<Passenger>())
-			{
-				var a = tp.Actor;
-				if (a.Owner == player && !a.IsDead && a.IsInWorld && a.Info.Name == "init"
-					&& a.IsIdle && a.AcceptsOrder("EnterTransport"))
-					spareInitiates.Add(a);
-			}
-
-			// Keep at least 2 Initiates outside for defense/garrisons unless in active low power.
 			var reserve = powerManager != null && powerManager.ExcessPower < 0 ? 0 : 2;
-			var available = spareInitiates.Count - reserve;
+			var available = totalInitiates - reserve;
 			if (available <= 0)
 				return;
 
 			var assigned = 0;
 			var maxPerScan = powerManager != null && powerManager.ExcessPower < 0 ? 3 : 1;
-			foreach (var (reactor, cargo) in reactors)
+			usedActors.Clear();
+
+			for (var r = 0; r < ownBioReactors.Count && assigned < available && assigned < maxPerScan; r++)
 			{
-				if (assigned >= available || assigned >= maxPerScan)
+				var (reactor, _) = ownBioReactors[r];
+				Actor bestInit = null;
+				var bestDistSq = long.MaxValue;
+				for (var i = 0; i < ownIdlePassengers.Count; i++)
+				{
+					var cand = ownIdlePassengers[i].Actor;
+					if (cand.Info.Name != "init" || usedActors.Contains(cand))
+						continue;
+
+					var distSq = (cand.CenterPosition - reactor.CenterPosition).HorizontalLengthSquared;
+					if (distSq < bestDistSq)
+					{
+						bestDistSq = distSq;
+						bestInit = cand;
+					}
+				}
+
+				if (bestInit == null)
 					break;
 
-				var inf = spareInitiates[assigned];
-				var mobile = inf.TraitOrDefault<Mobile>();
+				var mobile = bestInit.TraitOrDefault<Mobile>();
 				if (mobile != null && pathFinder != null
 					&& !Common.Util.AdjacentCells(world, Target.FromActor(reactor))
-						.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, inf.Location, c)))
+						.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, bestInit.Location, c)))
 					continue;
 
-				bot.QueueOrder(new Order("EnterTransport", inf, Target.FromActor(reactor), false)
+				bot.QueueOrder(new Order("EnterTransport", bestInit, Target.FromActor(reactor), false)
 				{
 					SuppressVisualFeedback = true
 				});
+				usedActors.Add(bestInit);
 				assigned++;
 			}
 		}
 
 		void ManageBattleFortresses(IBot bot)
 		{
-			var fortresses = new List<(Actor Actor, Cargo Cargo)>();
-			foreach (var tp in world.ActorsWithTrait<Cargo>())
+			var eligibleCount = 0;
+			for (var i = 0; i < ownIdlePassengers.Count; i++)
 			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld
-					&& tp.Actor.Info.Name == "bfrt" && !tp.Trait.IsTraitDisabled && tp.Trait.HasSpace(1))
-					fortresses.Add((tp.Actor, tp.Trait));
+				var n = ownIdlePassengers[i].Actor.Info.Name;
+				if (n is "ggi" or "e1" or "snipe" or "cleg" or "ghost")
+					eligibleCount++;
 			}
 
-			if (fortresses.Count == 0)
-				return;
-
-			var candidates = new List<Actor>();
-			foreach (var tp in world.ActorsWithTrait<Passenger>())
-			{
-				var a = tp.Actor;
-				if (a.Owner == player && !a.IsDead && a.IsInWorld
-					&& a.IsIdle && a.AcceptsOrder("EnterTransport")
-					&& (a.Info.Name is "ggi" or "e1" or "snipe" or "cleg" or "ghost"))
-					candidates.Add(a);
-			}
-
-			var spare = candidates.Count - 2;
+			var spare = eligibleCount - 2;
 			if (spare <= 0)
 				return;
 
 			var rangeSq = WDist.FromCells(16).LengthSquared;
-			var used = new HashSet<Actor>();
-			foreach (var (fortress, cargo) in fortresses)
+			usedActors.Clear();
+
+			for (var f = 0; f < ownBattleFortresses.Count && spare > 0; f++)
 			{
-				if (spare <= 0)
-					break;
-
-				var freeSlots = cargo.Info.MaxWeight - cargo.PassengerCount;
-				if (freeSlots <= 0)
-					continue;
-
-				// Prefer GGIs and GIs closest to the Battle Fortress.
-				var closest = candidates
-					.Where(c => !used.Contains(c)
-						&& cargo.HasSpace(c.Trait<Passenger>().Info.Weight)
-						&& (c.CenterPosition - fortress.CenterPosition).HorizontalLengthSquared <= rangeSq)
-					.OrderBy(c => c.Info.Name == "ggi" ? 0 : (c.Info.Name == "snipe" || c.Info.Name == "cleg" ? 1 : 2))
-					.ThenBy(c => (c.CenterPosition - fortress.CenterPosition).HorizontalLengthSquared)
-					.Take(Math.Min(freeSlots, 2))
-					.ToList();
-
-				foreach (var inf in closest)
+				var (fortress, cargo) = ownBattleFortresses[f];
+				var freeSlots = Math.Min(cargo.Info.MaxWeight - cargo.PassengerCount, 2);
+				for (var slot = 0; slot < freeSlots && spare > 0; slot++)
 				{
-					if (spare <= 0)
+					Actor bestInf = null;
+					var bestPriority = int.MaxValue;
+					var bestDistSq = rangeSq;
+					for (var i = 0; i < ownIdlePassengers.Count; i++)
+					{
+						var (cand, passenger) = ownIdlePassengers[i];
+						var n = cand.Info.Name;
+						if (n is not ("ggi" or "e1" or "snipe" or "cleg" or "ghost"))
+							continue;
+
+						if (usedActors.Contains(cand) || !cargo.HasSpace(passenger.Info.Weight))
+							continue;
+
+						var distSq = (cand.CenterPosition - fortress.CenterPosition).HorizontalLengthSquared;
+						if (distSq > rangeSq)
+							continue;
+
+						var prio = n == "ggi" ? 0 : (n is "snipe" or "cleg" ? 1 : 2);
+						if (prio < bestPriority || (prio == bestPriority && distSq < bestDistSq))
+						{
+							bestPriority = prio;
+							bestDistSq = distSq;
+							bestInf = cand;
+						}
+					}
+
+					if (bestInf == null)
 						break;
 
-					bot.QueueOrder(new Order("EnterTransport", inf, Target.FromActor(fortress), false)
+					bot.QueueOrder(new Order("EnterTransport", bestInf, Target.FromActor(fortress), false)
 					{
 						SuppressVisualFeedback = true
 					});
-					used.Add(inf);
+					usedActors.Add(bestInf);
 					spare--;
 				}
 			}
@@ -620,56 +1051,504 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void ManageTankBunkers(IBot bot)
 		{
-			var emptyBunkers = new List<(Actor Actor, Cargo Cargo)>();
-			foreach (var tp in world.ActorsWithTrait<Cargo>())
+			var eligibleCount = 0;
+			for (var i = 0; i < ownIdlePassengers.Count; i++)
 			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld
-					&& tp.Actor.Info.Name == "natbnk" && !tp.Trait.IsTraitDisabled && tp.Trait.IsEmpty())
-					emptyBunkers.Add((tp.Actor, tp.Trait));
+				var cand = ownIdlePassengers[i].Actor;
+				if (cand.Info.HasTraitInfo<AttackBaseInfo>()
+					&& cand.Info.Name is "ltnk" or "ytnk" or "mtnk" or "htnk" or "tnkd" or "ttnk" or "apoc" or "sref" or "mgtk" or "robo")
+					eligibleCount++;
 			}
 
-			if (emptyBunkers.Count == 0)
-				return;
-
-			var bunkerableTanks = new List<(Actor Actor, Passenger Passenger)>();
-			foreach (var tp in world.ActorsWithTrait<Passenger>())
-			{
-				var a = tp.Actor;
-				if (a.Owner == player && !a.IsDead && a.IsInWorld
-					&& a.IsIdle && a.AcceptsOrder("EnterTransport")
-					&& a.Info.HasTraitInfo<AttackBaseInfo>()
-					&& (a.Info.Name is "ltnk" or "ytnk" or "mtnk" or "htnk" or "tnkd" or "ttnk" or "apoc" or "sref" or "mgtk" or "robo"))
-					bunkerableTanks.Add((a, tp.Trait));
-			}
-
-			// Keep at least 1 mobile tank outside bunkers for mobile defense and attacks.
-			var spare = bunkerableTanks.Count - 1;
+			var spare = eligibleCount - 1;
 			if (spare <= 0)
 				return;
 
 			var rangeSq = WDist.FromCells(22).LengthSquared;
-			var used = new HashSet<Actor>();
-			foreach (var (bunker, cargo) in emptyBunkers)
+			usedActors.Clear();
+
+			for (var b = 0; b < ownTankBunkers.Count && spare > 0; b++)
 			{
-				if (spare <= 0)
-					break;
+				var (bunker, cargo) = ownTankBunkers[b];
+				Actor bestTank = null;
+				var bestDistSq = rangeSq;
 
-				var tank = bunkerableTanks
-					.Where(t => !used.Contains(t.Actor)
-						&& cargo.Info.Types.Contains(t.Passenger.Info.CargoType)
-						&& cargo.HasSpace(t.Passenger.Info.Weight)
-						&& (t.Actor.CenterPosition - bunker.CenterPosition).HorizontalLengthSquared <= rangeSq)
-					.MinByOrDefault(t => (t.Actor.CenterPosition - bunker.CenterPosition).HorizontalLengthSquared).Actor;
+				for (var i = 0; i < ownIdlePassengers.Count; i++)
+				{
+					var (cand, passenger) = ownIdlePassengers[i];
+					if (usedActors.Contains(cand)
+						|| !cand.Info.HasTraitInfo<AttackBaseInfo>()
+						|| cand.Info.Name is not ("ltnk" or "ytnk" or "mtnk" or "htnk" or "tnkd" or "ttnk" or "apoc" or "sref" or "mgtk" or "robo"))
+						continue;
 
-				if (tank == null)
+					if (!cargo.Info.Types.Contains(passenger.Info.CargoType) || !cargo.HasSpace(passenger.Info.Weight))
+						continue;
+
+					var distSq = (cand.CenterPosition - bunker.CenterPosition).HorizontalLengthSquared;
+					if (distSq <= bestDistSq)
+					{
+						bestDistSq = distSq;
+						bestTank = cand;
+					}
+				}
+
+				if (bestTank == null)
 					continue;
 
-				bot.QueueOrder(new Order("EnterTransport", tank, Target.FromActor(bunker), false)
+				bot.QueueOrder(new Order("EnterTransport", bestTank, Target.FromActor(bunker), false)
 				{
 					SuppressVisualFeedback = true
 				});
-				used.Add(tank);
+				usedActors.Add(bestTank);
 				spare--;
+			}
+		}
+
+		void ManageIfvTactics(IBot bot)
+		{
+			// 1. Dispatch active Repair IFVs to heal nearby damaged friendly vehicles.
+			if (ownRepairIfvs.Count > 0 && ownDamagedVehicles.Count > 0)
+			{
+				var repairRangeSq = WDist.FromCells(18).LengthSquared;
+				usedActors.Clear();
+
+				for (var i = 0; i < ownRepairIfvs.Count; i++)
+				{
+					var repairIfv = ownRepairIfvs[i];
+					if (!repairIfv.IsIdle)
+						continue;
+
+					Actor bestPatient = null;
+					var bestScore = long.MinValue;
+					for (var v = 0; v < ownDamagedVehicles.Count; v++)
+					{
+						var (vehicle, _, health) = ownDamagedVehicles[v];
+						if (vehicle == repairIfv || usedActors.Contains(vehicle) || vehicle.Info.HasTraitInfo<AircraftInfo>()
+							|| !vehicle.GetEnabledTargetTypes().Overlaps(RepairTargetType))
+							continue;
+
+						var distSq = (vehicle.CenterPosition - repairIfv.CenterPosition).HorizontalLengthSquared;
+						if (distSq > repairRangeSq)
+							continue;
+
+						var value = vehicle.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 400;
+						var missingPct = 100 - health.HP * 100 / Math.Max(1, health.MaxHP);
+						var parasiteBonus = vehicle.TraitOrDefault<Parasiteable>()?.IsParasitized == true ? 3000L : 0L;
+						var score = value + missingPct * 15L + parasiteBonus - distSq / (1024L * 1024L) * 10L;
+						if (score > bestScore)
+						{
+							bestScore = score;
+							bestPatient = vehicle;
+						}
+					}
+
+					if (bestPatient != null)
+					{
+						bot.QueueOrder(new Order("Attack", repairIfv, Target.FromActor(bestPatient), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						usedActors.Add(bestPatient);
+					}
+				}
+			}
+
+			// 2. Load empty idle IFVs with nearby Engineers (Repair IFV) or specialist combat crews.
+			if (ownEmptyIfvs.Count == 0 || ownIdlePassengers.Count == 0)
+				return;
+
+			var boardRangeSq = WDist.FromCells(16).LengthSquared;
+			var emptyIfvsRemaining = ownEmptyIfvs.Count;
+			var needRepairIfv = ownRepairIfvs.Count == 0 && (ownDamagedVehicles.Count > 0 || ownEngineerCount >= 2 || !hasNeutralTech);
+			var keepEmptyForAir = visibleEnemyAirThreat >= 3 ? 1 : 0;
+			usedActors.Clear();
+
+			for (var i = 0; i < ownEmptyIfvs.Count; i++)
+			{
+				if (emptyIfvsRemaining <= keepEmptyForAir)
+					break;
+
+				var (ifv, cargo) = ownEmptyIfvs[i];
+				if (!ifv.IsIdle)
+					continue;
+
+				Actor chosenPassenger = null;
+				var chosenPriority = int.MaxValue;
+				var chosenDistSq = boardRangeSq;
+
+				for (var p = 0; p < ownIdlePassengers.Count; p++)
+				{
+					var (cand, passenger) = ownIdlePassengers[p];
+					if (usedActors.Contains(cand)
+						|| !cargo.Info.Types.Contains(passenger.Info.CargoType)
+						|| !cargo.HasSpace(passenger.Info.Weight))
+						continue;
+
+					var name = cand.Info.Name;
+					int prio;
+					if (needRepairIfv && name is "engineer" or "yengineer")
+						prio = 0;
+					else if (name is "snipe" or "cleg")
+						prio = 1;
+					else if (name == "ggi")
+						prio = 2;
+					else
+						continue;
+
+					var distSq = (cand.CenterPosition - ifv.CenterPosition).HorizontalLengthSquared;
+					if (distSq > boardRangeSq)
+						continue;
+
+					if (prio < chosenPriority || (prio == chosenPriority && distSq < chosenDistSq))
+					{
+						chosenPriority = prio;
+						chosenDistSq = distSq;
+						chosenPassenger = cand;
+					}
+				}
+
+				if (chosenPassenger == null)
+					continue;
+
+				bot.QueueOrder(new Order("EnterTransport", chosenPassenger, Target.FromActor(ifv), false)
+				{
+					SuppressVisualFeedback = true
+				});
+				usedActors.Add(chosenPassenger);
+				emptyIfvsRemaining--;
+				if (chosenPassenger.Info.Name is "engineer" or "yengineer")
+					needRepairIfv = false;
+			}
+		}
+
+		void ManageTeslaCoilCharging(IBot bot)
+		{
+			var isLowPower = powerManager != null && powerManager.PowerState != PowerState.Normal;
+			var chargeRangeSq = WDist.FromCells(16).LengthSquared;
+			var threatRadius = WDist.FromCells(14);
+			usedActors.Clear();
+
+			for (var c = 0; c < ownTeslaCoils.Count; c++)
+			{
+				var (coil, chargeable) = ownTeslaCoils[c];
+				var desiredChargers = 0;
+
+				if (isLowPower)
+					desiredChargers = chargeable.Info.ChargersToPower;
+				else
+				{
+					var enemyApproaching = false;
+					foreach (var a in world.FindActorsInCircle(coil.CenterPosition, threatRadius))
+					{
+						if (!a.IsDead && a.AppearsHostileTo(coil) && !a.Info.HasTraitInfo<AircraftInfo>() && a.Info.HasTraitInfo<ITargetableInfo>())
+						{
+							enemyApproaching = true;
+							break;
+						}
+					}
+
+					if (enemyApproaching)
+						desiredChargers = chargeable.Info.ChargersToOverchargeOnline;
+				}
+
+				if (desiredChargers == 0)
+				{
+					// Release troopers that were charging this coil once power is normal and no enemies remain nearby.
+					for (var t = 0; t < ownTeslaTroopers.Count; t++)
+					{
+						var trooper = ownTeslaTroopers[t];
+						if (trooper.CurrentActivity is Attack attack && attack.CurrentTarget.Type == TargetType.Actor
+							&& attack.CurrentTarget.Actor == coil)
+						{
+							bot.QueueOrder(new Order("Stop", trooper, false)
+							{
+								SuppressVisualFeedback = true
+							});
+						}
+					}
+
+					continue;
+				}
+
+				var needed = desiredChargers - chargeable.ActiveChargerCount;
+				if (needed <= 0)
+					continue;
+
+				for (var n = 0; n < needed; n++)
+				{
+					Actor bestTrooper = null;
+					var bestDistSq = chargeRangeSq;
+
+					for (var t = 0; t < ownTeslaTroopers.Count; t++)
+					{
+						var trooper = ownTeslaTroopers[t];
+						if (usedActors.Contains(trooper) || !trooper.IsIdle || !trooper.AcceptsOrder("Attack"))
+							continue;
+
+						var distSq = (trooper.CenterPosition - coil.CenterPosition).HorizontalLengthSquared;
+						if (distSq <= bestDistSq)
+						{
+							bestDistSq = distSq;
+							bestTrooper = trooper;
+						}
+					}
+
+					if (bestTrooper == null)
+						break;
+
+					bot.QueueOrder(new Order("Attack", bestTrooper, Target.FromActor(coil), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					usedActors.Add(bestTrooper);
+				}
+			}
+		}
+
+		void ManageChronoTeleportTactics(IBot bot)
+		{
+			var safeHome = baseCenter != CPos.Zero ? baseCenter : player.HomeLocation;
+			var dangerRadius = WDist.FromCells(8);
+			var minBlinkDistSq = WDist.FromCells(9).LengthSquared;
+			var defenseCheckRadius = WDist.FromCells(7);
+
+			for (var i = 0; i < ownChronoUnits.Count; i++)
+			{
+				var (unit, chrono) = ownChronoUnits[i];
+				if (!chrono.CanTeleport)
+					continue;
+
+				var health = unit.TraitOrDefault<IHealth>();
+				var hpPct = health != null && health.MaxHP > 0 ? health.HP * 100 / health.MaxHP : 100;
+
+				// 1. Emergency defensive blink back to base when critically injured under nearby fire.
+				if (hpPct <= 35 && safeHome != CPos.Zero && (unit.Location - safeHome).LengthSquared > 36)
+				{
+					var enemyClose = false;
+					foreach (var a in world.FindActorsInCircle(unit.CenterPosition, dangerRadius))
+					{
+						if (!a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<AttackBaseInfo>())
+						{
+							enemyClose = true;
+							break;
+						}
+					}
+
+					if (enemyClose && player.Shroud.IsExplored(safeHome))
+					{
+						bot.QueueOrder(new Order(ChronoTeleport.TeleportOrderID, unit, Target.FromCell(world, safeHome), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						continue;
+					}
+				}
+
+				// 2. Offensive ambush blink for healthy idle Chrono Legionnaires / Commandos onto exposed high-value targets.
+				if (!unit.IsIdle || hpPct < 75 || visibleEnemyTargets.Count == 0)
+					continue;
+
+				Actor bestTarget = null;
+				var bestScore = int.MinValue;
+				for (var t = 0; t < visibleEnemyTargets.Count; t++)
+				{
+					var target = visibleEnemyTargets[t];
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					if ((target.CenterPosition - unit.CenterPosition).HorizontalLengthSquared < minBlinkDistSq)
+						continue;
+
+					if (target.Info.HasTraitInfo<AircraftInfo>())
+						continue;
+
+					var score = ScoreChronoTarget(target);
+					if (score <= 0)
+						continue;
+
+					var nearbyDefenses = 0;
+					foreach (var guard in world.FindActorsInCircle(target.CenterPosition, defenseCheckRadius))
+					{
+						if (!guard.IsDead && guard.AppearsHostileTo(unit) && guard.Info.HasTraitInfo<BuildingInfo>() && guard.Info.HasTraitInfo<AttackBaseInfo>())
+							nearbyDefenses++;
+					}
+
+					if (nearbyDefenses > 1)
+						continue;
+
+					score -= nearbyDefenses * 800;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = target;
+					}
+				}
+
+				if (bestTarget == null)
+					continue;
+
+				var pos = unit.TraitOrDefault<IPositionable>();
+				if (pos == null)
+					continue;
+
+				CPos? landingCell = null;
+				foreach (var tile in world.Map.FindTilesInAnnulus(bestTarget.Location, 2, 4))
+				{
+					if (!world.Map.Contains(tile) || !player.Shroud.IsExplored(tile))
+						continue;
+
+					if (pos.CanEnterCell(tile))
+					{
+						landingCell = tile;
+						break;
+					}
+				}
+
+				if (landingCell == null)
+					continue;
+
+				bot.QueueOrder(new Order(ChronoTeleport.TeleportOrderID, unit, Target.FromCell(world, landingCell.Value), false)
+				{
+					SuppressVisualFeedback = true
+				});
+				bot.QueueOrder(new Order("Attack", unit, Target.FromActor(bestTarget), true)
+				{
+					SuppressVisualFeedback = true
+				});
+			}
+		}
+
+		static int ScoreChronoTarget(Actor target)
+		{
+			if (target.Info.HasTraitInfo<SupportPowerInfo>())
+				return 4000;
+
+			if (target.Info.HasTraitInfo<BaseBuildingInfo>())
+				return 3600;
+
+			if (target.Info.HasTraitInfo<HarvesterInfo>() || target.Info.Name == "smin")
+				return 3200;
+
+			if (target.Info.HasTraitInfo<RefineryInfo>())
+				return 2800;
+
+			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+			return cost >= 1200 ? 2200 + cost / 2 : 0;
+		}
+
+		void ManageTacticalRetreat(IBot bot)
+		{
+			staleCooldownKeys.Clear();
+			foreach (var kv in retreatCooldownUntil)
+			{
+				if (kv.Key == null || kv.Key.IsDead || kv.Key.Disposed || world.WorldTick >= kv.Value)
+					staleCooldownKeys.Add(kv.Key);
+			}
+
+			for (var i = 0; i < staleCooldownKeys.Count; i++)
+				retreatCooldownUntil.Remove(staleCooldownKeys[i]);
+
+			var dangerRadius = WDist.FromCells(10);
+			var supportRangeSq = WDist.FromCells(26).LengthSquared;
+			var home = baseCenter != CPos.Zero ? baseCenter : player.HomeLocation;
+			var hasRepairCash = playerResources == null || playerResources.GetCashAndResources() >= 300;
+			var retreated = 0;
+
+			for (var i = 0; i < ownRetreatCandidates.Count && retreated < 3; i++)
+			{
+				var (unit, _) = ownRetreatCandidates[i];
+				if (retreatCooldownUntil.ContainsKey(unit) || !unit.AcceptsOrder("Move"))
+					continue;
+
+				var enemyNear = false;
+				foreach (var a in world.FindActorsInCircle(unit.CenterPosition, dangerRadius))
+				{
+					if (!a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<AttackBaseInfo>())
+					{
+						enemyNear = true;
+						break;
+					}
+				}
+
+				if (!enemyNear)
+					continue;
+
+				var repairable = unit.TraitOrDefault<Repairable>();
+				var mobile = unit.TraitOrDefault<Mobile>();
+
+				// Prefer retreating damaged vehicles directly to a friendly Service Depot.
+				if (hasRepairCash && repairable != null && ownDepots.Count > 0 && unit.AcceptsOrder("Repair"))
+				{
+					Actor bestDepot = null;
+					var bestDistSq = supportRangeSq;
+					for (var d = 0; d < ownDepots.Count; d++)
+					{
+						var depot = ownDepots[d];
+						if (!repairable.Info.RepairActors.Contains(depot.Info.Name))
+							continue;
+
+						var distSq = (unit.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
+						if (distSq <= bestDistSq)
+						{
+							bestDistSq = distSq;
+							bestDepot = depot;
+						}
+					}
+
+					if (bestDepot != null
+						&& (mobile == null || pathFinder == null
+							|| pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, world.Map.CellContaining(bestDepot.CenterPosition))))
+					{
+						bot.QueueOrder(new Order("Repair", unit, Target.FromActor(bestDepot), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						retreatCooldownUntil[unit] = world.WorldTick + 250;
+						retreated++;
+						continue;
+					}
+				}
+
+				// Prefer retreating wounded hero infantry to a captured Tech Hospital.
+				if (repairable != null && ownHospitals.Count > 0 && unit.AcceptsOrder("Repair"))
+				{
+					Actor bestHospital = null;
+					var bestDistSq = supportRangeSq;
+					for (var h = 0; h < ownHospitals.Count; h++)
+					{
+						var hosp = ownHospitals[h];
+						if (!repairable.Info.RepairActors.Contains(hosp.Info.Name))
+							continue;
+
+						var distSq = (unit.CenterPosition - hosp.CenterPosition).HorizontalLengthSquared;
+						if (distSq <= bestDistSq)
+						{
+							bestDistSq = distSq;
+							bestHospital = hosp;
+						}
+					}
+
+					if (bestHospital != null)
+					{
+						bot.QueueOrder(new Order("Repair", unit, Target.FromActor(bestHospital), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						retreatCooldownUntil[unit] = world.WorldTick + 250;
+						retreated++;
+						continue;
+					}
+				}
+
+				if (home != CPos.Zero && (unit.Location - home).LengthSquared > 36)
+				{
+					bot.QueueOrder(new Order("Move", unit, Target.FromCell(world, home), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					retreatCooldownUntil[unit] = world.WorldTick + 200;
+					retreated++;
+				}
 			}
 		}
 
@@ -679,16 +1558,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var undeployRange = WDist.FromCells(8);
 			var friendlySafeRangeSq = WDist.FromCells(4).LengthSquared;
 
-			foreach (var tp in world.ActorsWithTrait<GrantConditionOnDeploy>())
+			for (var i = 0; i < ownDesolators.Count; i++)
 			{
-				var actor = tp.Actor;
-				var deploy = tp.Trait;
-				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld || actor.Info.Name != "deso")
-					continue;
-
-				if (deploy.IsTraitDisabled || deploy.IsTraitPaused)
-					continue;
-
+				var (actor, deploy) = ownDesolators[i];
 				var isDeployed = deploy.DeployState == DeployState.Deployed;
 				var scanRange = isDeployed ? undeployRange : deployRange;
 				var enemyGroundNearby = false;
@@ -733,22 +1605,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var ggiDeployRange = WDist.FromCells(7);
 			var ggiUndeployRange = WDist.FromCells(9);
 
-			foreach (var tp in world.ActorsWithTrait<GrantConditionOnDeploy>())
+			for (var i = 0; i < ownDeployableGIs.Count; i++)
 			{
-				var actor = tp.Actor;
-				var deploy = tp.Trait;
-				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld)
-					continue;
-
+				var (actor, deploy) = ownDeployableGIs[i];
 				var isGI = actor.Info.Name == "e1";
-				var isGGI = actor.Info.Name == "ggi";
-				if (!isGI && !isGGI)
-					continue;
-
-				if (deploy.IsTraitDisabled || deploy.IsTraitPaused)
-					continue;
-
 				var isDeployed = deploy.DeployState == DeployState.Deployed;
+
 				if (isGI)
 				{
 					var nearBase = (actor.CenterPosition - basePos).HorizontalLengthSquared <= baseRangeSq;
@@ -771,7 +1633,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 				else
 				{
-					// Guardian GI: deploy to fire anti-armor & anti-air Guardian Missiles when vehicles or aircraft are in range.
 					var scanRange = isDeployed ? ggiUndeployRange : ggiDeployRange;
 					var vehicleOrAirInRange = false;
 					foreach (var a in world.FindActorsInCircle(actor.CenterPosition, scanRange))
@@ -798,16 +1659,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var artilleryKeepRange = WDist.FromCells(13);
 			var minDangerRangeSq = WDist.FromCells(4).LengthSquared;
 
-			foreach (var tp in world.ActorsWithTrait<GrantConditionOnDeploy>())
+			for (var i = 0; i < ownSiegeChoppers.Count; i++)
 			{
-				var actor = tp.Actor;
-				var deploy = tp.Trait;
-				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld || actor.Info.Name != "schp")
-					continue;
-
-				if (deploy.IsTraitDisabled || deploy.IsTraitPaused)
-					continue;
-
+				var (actor, deploy) = ownSiegeChoppers[i];
 				var isDeployed = deploy.DeployState == DeployState.Deployed;
 				var scanRange = isDeployed ? artilleryKeepRange : artilleryRange;
 				var hasArtilleryTarget = false;
@@ -843,20 +1697,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void ManageTimedDeployAbilities(IBot bot)
 		{
-			foreach (var tp in world.ActorsWithTrait<GrantTimedConditionOnDeploy>())
+			for (var i = 0; i < ownTimedDeployers.Count; i++)
 			{
-				var actor = tp.Actor;
-				var timed = tp.Trait;
-				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld)
-					continue;
-
-				if (timed.IsTraitDisabled || timed.IsTraitPaused || !timed.IsReady)
-					continue;
-
+				var (actor, _) = ownTimedDeployers[i];
 				var name = actor.Info.Name;
 				if (name == "yuri")
 				{
-					// PsiWave vaporizes ALL nearby infantry (including friendlies), so check friendly clearance.
 					var hostileInfantry = 0;
 					var friendlyInfantry = 0;
 					foreach (var a in world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(3)))
@@ -875,7 +1721,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 				else if (name == "yuripr")
 				{
-					// SuperPsiWave damages only enemies within 5 cells (safe for friendlies).
 					var hostileCount = 0;
 					foreach (var a in world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(5)))
 					{
@@ -892,7 +1737,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 				else if (name == "caos")
 				{
-					// Chaos Gas affects allies too; deploy when >= 2 berserkable enemies and 0 berserkable friendlies are in 3 cells.
 					var hostileTargets = 0;
 					var friendlyTargets = 0;
 					foreach (var a in world.FindActorsInCircle(actor.CenterPosition, WDist.FromCells(3)))
@@ -917,38 +1761,20 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (playerResources != null && playerResources.GetCashAndResources() < 400)
 				return;
 
-			var depots = new List<Actor>();
-			foreach (var tp in world.ActorsWithTrait<RepairsUnits>())
-			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld
-					&& tp.Actor.Info.HasTraitInfo<BuildingInfo>()
-					&& (tp.Actor.Info.Name is "gadept" or "nadept" or "caoutp"))
-					depots.Add(tp.Actor);
-			}
-
-			if (depots.Count == 0)
-				return;
-
 			var rangeSq = WDist.FromCells(22).LengthSquared;
 			var sent = 0;
-			foreach (var tp in world.ActorsWithTrait<Repairable>())
+			for (var i = 0; i < ownDamagedVehicles.Count && sent < 2; i++)
 			{
-				if (sent >= 2)
-					break;
-
-				var unit = tp.Actor;
-				if (unit.Owner != player || unit.IsDead || !unit.IsInWorld || !unit.IsIdle || !unit.AcceptsOrder("Repair"))
-					continue;
-
-				var health = unit.TraitOrDefault<IHealth>();
-				if (health == null || health.MaxHP <= 0 || health.HP * 100 >= health.MaxHP * 60)
+				var (unit, repairable, health) = ownDamagedVehicles[i];
+				if (!unit.IsIdle || !unit.AcceptsOrder("Repair") || health.HP * 100 >= health.MaxHP * 60)
 					continue;
 
 				Actor matchingDepot = null;
 				var bestDistSq = rangeSq;
-				foreach (var depot in depots)
+				for (var d = 0; d < ownDepots.Count; d++)
 				{
-					if (!tp.Trait.Info.RepairActors.Contains(depot.Info.Name))
+					var depot = ownDepots[d];
+					if (!repairable.Info.RepairActors.Contains(depot.Info.Name))
 						continue;
 
 					var distSq = (unit.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
@@ -976,67 +1802,95 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
-		void ManageGrinderRecycling(IBot bot)
+		void ManageGrinderAndMastermindSafety(IBot bot)
 		{
-			var grinders = new List<(Actor Actor, Grinder Grinder)>();
-			foreach (var tp in world.ActorsWithTrait<Grinder>())
+			var anyMastermindOverloaded = false;
+			var home = baseCenter != CPos.Zero ? baseCenter : player.HomeLocation;
+
+			for (var m = 0; m < ownMasterminds.Count; m++)
 			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld && !tp.Trait.IsTraitDisabled)
-					grinders.Add((tp.Actor, tp.Trait));
-			}
+				var (mindActor, controller) = ownMasterminds[m];
+				if (controller.IsOverloaded || controller.SlaveCount >= 3)
+					anyMastermindOverloaded = true;
 
-			if (grinders.Count == 0)
-				return;
-
-			var rangeSq = WDist.FromCells(18).LengthSquared;
-			var sent = 0;
-
-			// Recycle nearby mind-controlled enemy units for 100% credits and to free Mastermind/Psychic Tower MC slots.
-			foreach (var tp in world.ActorsWithTrait<MindControllable>())
-			{
-				if (sent >= 2)
-					break;
-
-				var unit = tp.Actor;
-				if (unit.Owner != player || unit.IsDead || !unit.IsInWorld || tp.Trait.Master == null || tp.Trait.Master.Owner != player)
-					continue;
-
-				var grindable = unit.TraitOrDefault<Grindable>();
-				if (grindable == null || grindable.IsTraitDisabled || !unit.AcceptsOrder(Grindable.OrderName))
-					continue;
-
-				if (!unit.IsIdle && unit.CurrentActivity?.GetType().Name == "EnterGrinder")
-					continue;
-
-				Actor bestGrinder = null;
-				var bestDistSq = rangeSq;
-				foreach (var (grinderActor, grinderTrait) in grinders)
+				// If a Mastermind is actively suffering psychic overload without a Grinder to relieve it,
+				// pull it back slightly so it does not auto-control more victims and explode.
+				if (controller.IsOverloaded && ownGrinders.Count == 0 && home != CPos.Zero
+					&& !retreatCooldownUntil.ContainsKey(mindActor)
+					&& (mindActor.Location - home).LengthSquared > 25)
 				{
-					if (!grinderTrait.CanAccept(grinderActor, unit))
-						continue;
-
-					var distSq = (unit.CenterPosition - grinderActor.CenterPosition).HorizontalLengthSquared;
-					if (distSq <= bestDistSq)
+					var health = mindActor.TraitOrDefault<IHealth>();
+					if (health != null && health.MaxHP > 0 && health.HP * 100 < health.MaxHP * 85)
 					{
-						bestDistSq = distSq;
-						bestGrinder = grinderActor;
+						bot.QueueOrder(new Order("Move", mindActor, Target.FromCell(world, home), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						retreatCooldownUntil[mindActor] = world.WorldTick + 180;
 					}
 				}
+			}
 
-				if (bestGrinder == null)
-					continue;
+			if (ownGrinders.Count == 0 || ownMindControlledSlaves.Count == 0)
+				return;
 
-				var mobile = unit.TraitOrDefault<Mobile>();
-				if (mobile != null && pathFinder != null
-					&& !Common.Util.AdjacentCells(world, Target.FromActor(bestGrinder))
-						.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, c)))
-					continue;
+			var rangeSq = WDist.FromCells(anyMastermindOverloaded ? 28 : 18).LengthSquared;
+			var maxSend = anyMastermindOverloaded ? 4 : 2;
+			var sent = 0;
 
-				bot.QueueOrder(new Order(Grindable.OrderName, unit, Target.FromActor(bestGrinder), false)
+			for (var pass = 0; pass < 2 && sent < maxSend; pass++)
+			{
+				var wantOverloaded = pass == 0;
+
+				// Pass 0 prioritizes slaves belonging to an overloaded Mastermind; Pass 1 recycles remaining slaves.
+				for (var i = 0; i < ownMindControlledSlaves.Count && sent < maxSend; i++)
 				{
-					SuppressVisualFeedback = true
-				});
-				sent++;
+					var (unit, mcTrait) = ownMindControlledSlaves[i];
+					var masterIsOverloaded = mcTrait.Master != null
+						&& mcTrait.Master.TraitOrDefault<MindController>() is { } masterMc
+						&& (masterMc.IsOverloaded || masterMc.SlaveCount >= 3);
+
+					if (wantOverloaded != masterIsOverloaded)
+						continue;
+
+					var grindable = unit.TraitOrDefault<Grindable>();
+					if (grindable == null || grindable.IsTraitDisabled || !unit.AcceptsOrder(Grindable.OrderName))
+						continue;
+
+					if (!unit.IsIdle && unit.CurrentActivity?.GetType().Name == "EnterGrinder")
+						continue;
+
+					Actor bestGrinder = null;
+					var bestDistSq = rangeSq;
+					for (var g = 0; g < ownGrinders.Count; g++)
+					{
+						var (grinderActor, grinderTrait) = ownGrinders[g];
+						if (!grinderTrait.CanAccept(grinderActor, unit))
+							continue;
+
+						var distSq = (unit.CenterPosition - grinderActor.CenterPosition).HorizontalLengthSquared;
+						if (distSq <= bestDistSq)
+						{
+							bestDistSq = distSq;
+							bestGrinder = grinderActor;
+						}
+					}
+
+					if (bestGrinder == null)
+						continue;
+
+					var mobile = unit.TraitOrDefault<Mobile>();
+					if (mobile != null && pathFinder != null
+						&& !Common.Util.AdjacentCells(world, Target.FromActor(bestGrinder))
+							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, c)))
+						continue;
+
+					bot.QueueOrder(new Order(Grindable.OrderName, unit, Target.FromActor(bestGrinder), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					sent++;
+				}
 			}
 		}
 
@@ -1045,33 +1899,21 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (Info.MaxSpies <= 0)
 				return;
 
-			var ownSpies = new List<(Actor Actor, Infiltrates Infiltrates, Disguise Disguise)>();
-			foreach (var tp in world.ActorsWithTrait<Infiltrates>())
+			for (var i = 0; i < ownSpies.Count; i++)
 			{
-				if (tp.Actor.Owner == player && !tp.Actor.IsDead && tp.Actor.IsInWorld && !tp.Trait.IsTraitDisabled)
-					ownSpies.Add((tp.Actor, tp.Trait, tp.Actor.TraitOrDefault<Disguise>()));
-			}
-
-			// 1. Direct existing Spies to disguise as enemy infantry and infiltrate high-value enemy structures.
-			foreach (var (spy, infiltrates, disguise) in ownSpies)
-			{
-				if (disguise != null && !disguise.Disguised)
+				var (spy, infiltrates, disguise) = ownSpies[i];
+				if (disguise != null && !disguise.Disguised && enemyInfantry.Count > 0)
 				{
 					Actor disguiseTarget = null;
 					var bestDistSq = long.MaxValue;
-					foreach (var a in world.ActorsHavingTrait<Mobile>())
+					for (var e = 0; e < enemyInfantry.Count; e++)
 					{
-						if (a.IsDead || !a.IsInWorld || !a.AppearsHostileTo(player.PlayerActor))
-							continue;
-
-						if (a.Info.Name == "dog" || !a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
-							continue;
-
-						var distSq = (a.CenterPosition - spy.CenterPosition).HorizontalLengthSquared;
+						var inf = enemyInfantry[e];
+						var distSq = (inf.CenterPosition - spy.CenterPosition).HorizontalLengthSquared;
 						if (distSq < bestDistSq)
 						{
 							bestDistSq = distSq;
-							disguiseTarget = a;
+							disguiseTarget = inf;
 						}
 					}
 
@@ -1084,18 +1926,16 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					}
 				}
 
-				if (!spy.IsIdle)
+				if (!spy.IsIdle || enemyBuildings.Count == 0)
 					continue;
 
 				var mobile = spy.TraitOrDefault<Mobile>();
 				Actor bestBuilding = null;
 				var bestScore = int.MinValue;
 
-				foreach (var b in world.ActorsHavingTrait<Building>())
+				for (var bIdx = 0; bIdx < enemyBuildings.Count; bIdx++)
 				{
-					if (b.IsDead || !b.IsInWorld || player.RelationshipWith(b.Owner) != PlayerRelationship.Enemy)
-						continue;
-
+					var b = enemyBuildings[bIdx];
 					var target = Target.FromActor(b);
 					if (!infiltrates.CanInfiltrateTarget(spy, target))
 						continue;
@@ -1106,8 +1946,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					var score = ScoreSpyTarget(b);
-
-					// Penalize targets guarded by enemy Attack Dogs or Psychic Sensors/Towers.
 					foreach (var guard in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(7)))
 					{
 						if (guard.IsDead || player.RelationshipWith(guard.Owner) != PlayerRelationship.Enemy)
@@ -1133,7 +1971,6 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 			}
 
-			// 2. Periodically train a Spy when Battle Lab is online and cash is healthy.
 			spyRequestCooldownTicks -= Info.ScanInterval;
 			if (spyRequestCooldownTicks > 0 || ownSpies.Count >= Info.MaxSpies)
 				return;
@@ -1153,6 +1990,133 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					unitBuilder.RequestUnitProduction(bot, "spy");
 					spyRequestCooldownTicks = 3000;
 					return;
+				}
+			}
+		}
+
+		void ManageEmergencySalvage(IBot bot)
+		{
+			var dangerRadius = WDist.FromCells(8);
+			for (var i = 0; i < ownSalvageCandidates.Count; i++)
+			{
+				var b = ownSalvageCandidates[i];
+				var isShortGameRequired = b.Info.TraitInfoOrDefault<MustBeDestroyedInfo>()?.RequiredForShortGame == true;
+				if (shortGame && isShortGameRequired && ownRequiredShortGameBuildings <= 1)
+					continue;
+
+				var underActiveThreat = false;
+				foreach (var a in world.FindActorsInCircle(b.CenterPosition, dangerRadius))
+				{
+					if (!a.IsDead && a.AppearsHostileTo(b) && a.Info.HasTraitInfo<AttackBaseInfo>())
+					{
+						underActiveThreat = true;
+						break;
+					}
+				}
+
+				if (!underActiveThreat)
+					continue;
+
+				bot.QueueOrder(new Order("Sell", b, Target.FromActor(b), false)
+				{
+					SuppressVisualFeedback = true
+				});
+				salvagedBuildings.Add(b);
+				return;
+			}
+		}
+
+		void ManageAdaptiveCounters(IBot bot)
+		{
+			if (playerResources != null && playerResources.GetCashAndResources() < 800)
+				return;
+
+			var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
+			var buildingBuilder = requestBuildingProduction.FirstEnabledTraitOrDefault();
+			if (unitBuilder == null && buildingBuilder == null)
+				return;
+
+			var queues = AIUtils.FindQueuesByCategory(player);
+
+			// 1. Urgent Anti-Air response against visible Kirovs, Rocketeers, Floating Discs, or air wings.
+			if (visibleEnemyAirThreat >= 3 && visibleEnemyAirThreat > ownAntiAirCount)
+			{
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiAirDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiAirUnitTypes);
+				return;
+			}
+
+			// 2. Anti-Submarine response on naval maps when enemy subs/squids/boomers threaten.
+			if (hasNavalYard && visibleEnemySubThreat >= 2 && visibleEnemySubThreat > ownAntiSubCount)
+			{
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiSubUnitTypes);
+				return;
+			}
+
+			// 3. Anti-Armor response when enemy fields heavy tank pushes.
+			if (visibleEnemyArmorThreat >= 6 && visibleEnemyArmorThreat > ownAntiArmorCount * 2)
+			{
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiArmorDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiArmorUnitTypes);
+				return;
+			}
+
+			// 4. Anti-Infantry response against massed enemy infantry.
+			if (visibleEnemyInfantryThreat >= 8 && visibleEnemyInfantryThreat > ownAntiInfantryCount * 2)
+			{
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiInfantryDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiInfantryUnitTypes);
+			}
+		}
+
+		static void TryRequestFirstBuildableUnit(
+			IBot bot, IBotRequestUnitProduction unitBuilder, ILookup<string, ProductionQueue> queues, string[] candidates)
+		{
+			if (unitBuilder == null)
+				return;
+
+			for (var i = 0; i < candidates.Length; i++)
+			{
+				var name = candidates[i];
+				if (unitBuilder.RequestedProductionCount(bot, name) > 0)
+					return;
+
+				foreach (var group in queues)
+				{
+					foreach (var q in group)
+					{
+						if (q.BuildableItems().Any(b => b.Name == name))
+						{
+							unitBuilder.RequestUnitProduction(bot, name);
+							return;
+						}
+					}
+				}
+			}
+		}
+
+		static void TryRequestFirstBuildableBuilding(
+			IBot bot, IBotRequestBuildingProduction buildingBuilder, ILookup<string, ProductionQueue> queues, string[] candidates)
+		{
+			if (buildingBuilder == null)
+				return;
+
+			for (var i = 0; i < candidates.Length; i++)
+			{
+				var name = candidates[i];
+				if (buildingBuilder.RequestedBuildingCount(bot, name) > 0)
+					return;
+
+				foreach (var group in queues)
+				{
+					foreach (var q in group)
+					{
+						if (q.BuildableItems().Any(b => b.Name == name))
+						{
+							buildingBuilder.RequestBuildingProduction(bot, name);
+							return;
+						}
+					}
 				}
 			}
 		}

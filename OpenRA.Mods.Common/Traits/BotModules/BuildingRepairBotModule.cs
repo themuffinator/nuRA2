@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -31,6 +32,7 @@ namespace OpenRA.Mods.Common.Traits
 	public class BuildingRepairBotModule : ConditionalTrait<BuildingRepairBotModuleInfo>, IBotTick, IBotRespondToAttack
 	{
 		readonly List<(Actor Actor, int Value)> damagedBuildings = [];
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
 		PlayerResources playerResources;
 		int prevTicks = 0;
 		int scanTicks;
@@ -44,13 +46,26 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void Created(Actor self)
 		{
+			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
 			playerResources = self.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
 			base.Created(self);
 		}
 
+		bool IsRepairPaused()
+		{
+			if (pauseBaseBuilding == null)
+				return false;
+
+			for (var i = 0; i < pauseBaseBuilding.Length; i++)
+				if (pauseBaseBuilding[i].PauseBaseBuilding)
+					return true;
+
+			return false;
+		}
+
 		void IBotTick.BotTick(IBot bot)
 		{
-			if (Info.RepairAllBuildingsCoolDown < 0 || bot.Player.WinState != WinState.Undefined)
+			if (Info.RepairAllBuildingsCoolDown < 0 || bot.Player.WinState != WinState.Undefined || IsRepairPaused())
 				return;
 
 			if (--scanTicks > 0)
@@ -96,7 +111,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (bot.Player.WinState != WinState.Undefined)
+			if (bot.Player.WinState != WinState.Undefined || IsRepairPaused())
 				return;
 
 			// Check all buildings for repair periodically.

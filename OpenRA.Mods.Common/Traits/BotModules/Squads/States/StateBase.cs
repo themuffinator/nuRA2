@@ -60,6 +60,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock || activity is Resupply)
 					return true;
 
+				// Preserve allied-support tasks such as Repair IFV field repairs and Tesla Trooper coil charging.
+				if (activity is Attack attack && attack.CurrentTarget.Type == TargetType.Actor
+					&& attack.CurrentTarget.Actor != null && !attack.CurrentTarget.Actor.IsDead
+					&& a.Owner.IsAlliedWith(attack.CurrentTarget.Actor.Owner))
+					return true;
+
 				var name = activity.GetType().Name;
 				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate")
 					return true;
@@ -147,22 +153,30 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		protected virtual bool ShouldFlee(Squad squad, Func<IReadOnlyCollection<Actor>, bool> flee)
 		{
-			if (!squad.IsValid)
+			if (!squad.IsValid || squad.SquadManager.IsLastStandActive)
 				return false;
 
 			var dangerRadius = squad.SquadManager.Info.DangerScanRadius;
-			var units = squad.World.FindActorsInCircle(squad.CenterPosition(), WDist.FromCells(dangerRadius)).ToList();
-
-			// If there are any own buildings within the DangerRadius, don't flee
-			// PERF: Avoid LINQ
-			foreach (var u in units)
+			var enemyAroundUnit = new List<Actor>();
+			foreach (var u in squad.World.FindActorsInCircle(squad.CenterPosition(), WDist.FromCells(dangerRadius)))
+			{
+				// If there are any own buildings within the DangerRadius, don't flee.
 				if (u.Owner == squad.Bot.Player && u.Info.HasTraitInfo<BuildingInfo>())
 					return false;
 
-			var enemyAroundUnit = units
-				.Where(unit => squad.SquadManager.IsPreferredEnemyUnit(unit) && unit.Info.HasTraitInfo<AttackBaseInfo>()
-					&& squad.Units.Any(su => CanAttackTarget(unit, su)))
-				.ToList();
+				if (!squad.SquadManager.IsPreferredEnemyUnit(u) || !u.Info.HasTraitInfo<AttackBaseInfo>())
+					continue;
+
+				foreach (var su in squad.Units)
+				{
+					if (CanAttackTarget(u, su))
+					{
+						enemyAroundUnit.Add(u);
+						break;
+					}
+				}
+			}
+
 			if (enemyAroundUnit.Count == 0)
 				return false;
 

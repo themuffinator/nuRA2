@@ -166,7 +166,8 @@ namespace OpenRA.Mods.Common.Traits
 	}
 
 	public class BaseBuilderBotModule : ConditionalTrait<BaseBuilderBotModuleInfo>, IGameSaveTraitData,
-		IBotTick, IBotPositionsUpdated, IBotRespondToAttack, IBotRequestPauseUnitProduction, IBotSuggestRefineryProduction, INotifyActorDisposing
+		IBotTick, IBotPositionsUpdated, IBotRespondToAttack, IBotRequestPauseUnitProduction, IBotSuggestRefineryProduction,
+		IBotRequestBuildingProduction, INotifyActorDisposing
 	{
 		public CPos GetRandomBaseCenter()
 		{
@@ -188,6 +189,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		// Actor, ActorCount.
 		public Dictionary<string, int> BuildingsBeingProduced = [];
+		public readonly List<string> RequestedBuildings = [];
 		public IBotBaseExpansion[] BaseExpansionModules;
 		public ResourceMapBotModule ResourceMapModule;
 
@@ -198,6 +200,7 @@ namespace OpenRA.Mods.Common.Traits
 		IResourceLayer resourceLayer;
 		IPathFinder pathFinder;
 		IBotPositionsUpdated[] positionsUpdatedModules;
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
 		CPos initialBaseCenter;
 		public CPos? ResourceConyardCenter;
 		public Dictionary<Actor, (CPos ConyardLoc, CPos ResourceLoc)> RequestedRefineries = [];
@@ -235,6 +238,7 @@ namespace OpenRA.Mods.Common.Traits
 			resourceLayer = self.World.WorldActor.TraitOrDefault<IResourceLayer>();
 			pathFinder = self.World.WorldActor.TraitOrDefault<IPathFinder>();
 			positionsUpdatedModules = self.Owner.PlayerActor.TraitsImplementing<IBotPositionsUpdated>().ToArray();
+			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
 			BaseExpansionModules = self.Owner.PlayerActor.TraitsImplementing<IBotBaseExpansion>().ToArray();
 
 			var i = 0;
@@ -268,6 +272,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotTick.BotTick(IBot bot)
 		{
+			if (pauseBaseBuilding != null)
+			{
+				for (var i = 0; i < pauseBaseBuilding.Length; i++)
+					if (pauseBaseBuilding[i].PauseBaseBuilding)
+						return;
+			}
+
 			if (firstTick)
 			{
 				ResourceMapModule = bot.Player.PlayerActor.TraitsImplementing<ResourceMapBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
@@ -663,6 +674,24 @@ namespace OpenRA.Mods.Common.Traits
 			var indice = ResourceMapModule?.FindClosestIndiceFromCPos(refineryLocation);
 			if (indice == null || indice.PlayerRefineryCount < Info.MaxRefineryPerIndice)
 				RequestedRefineries[expandActor] = (conyardLocation, refineryLocation);
+		}
+
+		void IBotRequestBuildingProduction.RequestBuildingProduction(IBot bot, string requestedBuilding)
+		{
+			if (string.IsNullOrEmpty(requestedBuilding) || RequestedBuildings.Count >= 8)
+				return;
+
+			RequestedBuildings.Add(requestedBuilding);
+		}
+
+		int IBotRequestBuildingProduction.RequestedBuildingCount(IBot bot, string requestedBuilding)
+		{
+			var count = BuildingsBeingProduced.GetValueOrDefault(requestedBuilding);
+			for (var i = 0; i < RequestedBuildings.Count; i++)
+				if (RequestedBuildings[i] == requestedBuilding)
+					count++;
+
+			return count;
 		}
 	}
 }

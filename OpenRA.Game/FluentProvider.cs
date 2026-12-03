@@ -67,7 +67,7 @@ namespace OpenRA
 			{
 				// By prioritizing mod-level fluent bundles we prevent maps from overwriting string keys. We do not want to
 				// allow maps to change the UI nor any other strings not exposed to the map.
-				if (modFluentBundle.TryGetMessage(key, out var message, args))
+				if (modFluentBundle != null && modFluentBundle.TryGetMessage(key, out var message, args))
 					return message;
 
 				if (mapFluentBundle != null)
@@ -83,12 +83,13 @@ namespace OpenRA
 			{
 				// By prioritizing mod-level bundle we prevent maps from overwriting string keys. We do not want to
 				// allow maps to change the UI nor any other strings not exposed to the map.
-				if (modFluentBundle.TryGetMessage(key, out message, args))
+				if (modFluentBundle != null && modFluentBundle.TryGetMessage(key, out message, args))
 					return true;
 
 				if (mapFluentBundle != null && mapFluentBundle.TryGetMessage(key, out message, args))
 					return true;
 
+				message = null;
 				return false;
 			}
 		}
@@ -98,6 +99,12 @@ namespace OpenRA
 		{
 			lock (SyncObject)
 			{
+				if (modFluentBundle == null)
+				{
+					message = null;
+					return false;
+				}
+
 				return modFluentBundle.TryGetMessage(key, out message, args);
 			}
 		}

@@ -638,6 +638,19 @@ namespace OpenRA.Mods.Common.Traits
 	}
 
 	[RequireExplicitImplementation]
+	public interface IBotRequestPauseBaseBuilding
+	{
+		bool PauseBaseBuilding { get; }
+	}
+
+	[RequireExplicitImplementation]
+	public interface IBotRequestBuildingProduction
+	{
+		void RequestBuildingProduction(IBot bot, string requestedBuilding);
+		int RequestedBuildingCount(IBot bot, string requestedBuilding);
+	}
+
+	[RequireExplicitImplementation]
 	public interface IBotBaseExpansion
 	{
 		void UpdateExpansionParams(IBot bot, bool fallback, bool undeployEvenNoBase, Actor mustUndeploy);

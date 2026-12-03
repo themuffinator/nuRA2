@@ -432,6 +432,51 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
+			// Honor tactical external building requests (e.g. adaptive AA/anti-armor defenses).
+			for (var i = 0; i < baseBuilder.RequestedBuildings.Count; i++)
+			{
+				var requestedName = baseBuilder.RequestedBuildings[i];
+				if (!world.Map.Rules.Actors.TryGetValue(requestedName, out var requestedInfo))
+				{
+					baseBuilder.RequestedBuildings.RemoveAt(i--);
+					continue;
+				}
+
+				if (baseBuilder.Info.BuildingDelays != null &&
+					baseBuilder.Info.BuildingDelays.TryGetValue(requestedName, out var reqDelay) &&
+					reqDelay > world.WorldTick)
+					continue;
+
+				var reqVariants = requestedInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors ?? [];
+				var reqCount = playerBuildings.Count(a => a.Info.Name == requestedName || reqVariants.Contains(a.Info.Name))
+					+ baseBuilder.BuildingsBeingProduced.GetValueOrDefault(requestedName);
+				if (baseBuilder.Info.BuildingLimits != null && baseBuilder.Info.BuildingLimits.TryGetValue(requestedName, out var reqLimit) && reqLimit <= reqCount)
+				{
+					baseBuilder.RequestedBuildings.RemoveAt(i--);
+					continue;
+				}
+
+				var buildableRequested = buildableThings.FirstOrDefault(b => b.Name == requestedName);
+				if (buildableRequested == null)
+					continue;
+
+				if (playerPower != null && (playerPower.ExcessPower < minimumExcessPower || !HasSufficientPowerForActor(buildableRequested)))
+				{
+					if (power != null && power.TraitInfos<PowerInfo>().Where(p => p.EnabledByDefault).Sum(p => p.Amount) > 0)
+					{
+						AIUtils.BotDebug("{0} decided to build {1}: Priority override (power for tactical request {2})",
+							queue.Actor.Owner, power.Name, requestedName);
+						return power;
+					}
+
+					continue;
+				}
+
+				baseBuilder.RequestedBuildings.RemoveAt(i);
+				AIUtils.BotDebug("{0} decided to build {1}: Tactical external request", queue.Actor.Owner, requestedName);
+				return buildableRequested;
+			}
+
 			// Build everything else
 			if (baseBuilder.Info.BuildingFractions == null)
 				return null;

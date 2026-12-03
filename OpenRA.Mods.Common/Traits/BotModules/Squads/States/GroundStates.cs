@@ -171,7 +171,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (enemyUnits.Count == 0)
 				return;
 
-			var commitMassedSquad = owner.Units.Count >= Math.Max(owner.SquadManager.Info.SquadSize * 2, 12);
+			var commitMassedSquad = owner.SquadManager.IsLastStandActive
+				|| owner.Units.Count >= Math.Max(owner.SquadManager.Info.SquadSize * 2, 12);
 			if (commitMassedSquad || AttackOrFleeFuzzy.Default.CanAttack(owner.Units, enemyUnits))
 			{
 				var orderUnits = owner.Units.Where(a => !IsExecutingDedicatedTask(a)).ToArray();
@@ -317,6 +318,18 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var scanRadius = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius);
+			var focusRangeSq = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius + 4).LengthSquared;
+			var focusMainTarget = owner.TargetActor != null
+				&& owner.Target.Type == TargetType.Actor
+				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared <= focusRangeSq
+				&& (owner.TargetActor.Info.HasTraitInfo<AttackBaseInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<BaseBuildingInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<SupportPowerInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<HarvesterInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<RefineryInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<ProductionInfo>());
+
+			var mainOrderUnits = new List<Actor>(owner.Units.Count);
 			foreach (var a in owner.Units)
 			{
 				if (BusyAttack(a) || IsExecutingDedicatedTask(a))
@@ -337,7 +350,15 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					}
 				}
 
-				owner.Bot.QueueOrder(new Order("AttackMove", a, owner.Target, false));
+				mainOrderUnits.Add(a);
+			}
+
+			if (mainOrderUnits.Count > 0)
+			{
+				// Focus-fire high-priority enemy threats and critical structures within engagement range;
+				// use AttackMove while closing from farther out so units react to ambushes en route.
+				var orderName = focusMainTarget ? "Attack" : "AttackMove";
+				owner.Bot.QueueOrder(new Order(orderName, null, owner.Target, false, groupedActors: mainOrderUnits.ToArray()));
 			}
 
 			if (ShouldFlee(owner))

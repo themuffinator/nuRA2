@@ -35,6 +35,7 @@ namespace OpenRA.Test
 		string previousSupportDir;
 		string tempSupportDir;
 		string ra2MapDir;
+		string ra2FastForfeitMapDir;
 		string yrMapDir;
 		string yrPuddleMapDir;
 		ModData ra2ModData;
@@ -80,6 +81,23 @@ namespace OpenRA.Test
 			Game.Sound.Initialize(yrModData.SoundLoaders, yrModData.DefaultFileSystem);
 
 			ra2MapDir = AIHeadlessSim.CreateMapTemplate(ra2ModData, includeOre: true, puddleOnlyWater: false);
+			ra2FastForfeitMapDir = AIHeadlessSim.CreateMapTemplate(
+				ra2ModData,
+				includeOre: true,
+				puddleOnlyWater: false,
+				extraRuleNodes:
+				[
+					new MiniYamlNode("Player", new MiniYaml("",
+					[
+						new MiniYamlNode("ForfeitBotModule@medium", new MiniYaml("",
+						[
+							new MiniYamlNode("ScanInterval", "25"),
+							new MiniYamlNode("MinimumMatchTicks", "20"),
+							new MiniYamlNode("ConfirmationScans", "2"),
+							new MiniYamlNode("LastStandDurationTicks", "100")
+						]))
+					]))
+				]);
 			yrMapDir = AIHeadlessSim.CreateMapTemplate(yrModData, includeOre: true, puddleOnlyWater: false);
 			yrPuddleMapDir = AIHeadlessSim.CreateMapTemplate(yrModData, includeOre: false, puddleOnlyWater: true);
 		}
@@ -95,7 +113,7 @@ namespace OpenRA.Test
 			Platform.SetSupportDirForTests(previousSupportDir);
 			Platform.SetEngineDirForTests(previousEngineDir);
 
-			foreach (var dir in new[] { ra2MapDir, yrMapDir, yrPuddleMapDir, tempSupportDir })
+			foreach (var dir in new[] { ra2MapDir, ra2FastForfeitMapDir, yrMapDir, yrPuddleMapDir, tempSupportDir })
 			{
 				try
 				{
@@ -946,6 +964,582 @@ namespace OpenRA.Test
 				"YR 3-faction Brutal AI soak and lockstep replay must produce bit-identical World.SyncHash() at every checkpoint.");
 		}
 
+		static void RemoveStartingActors(AIHeadlessSim sim, Player owner)
+		{
+			foreach (var a in sim.World.Actors.Where(a => a.Owner == owner && !a.IsDead && a.OccupiesSpace != null).ToList())
+				a.Dispose();
+			sim.Tick(1);
+		}
+
+		[Test]
+		public void Forfeit_CrippledBotExecutesFireSaleLastStandAndSurrenders()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2FastForfeitMapDir, ["america", "russia"], ["medium", null], options);
+			var bot = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			// Remove default starting MCV so the bot starts in a truly crippled state without ConYard/MCV.
+			RemoveStartingActors(sim, bot);
+
+			// Crippled bot: no ConYard, no MCV, no War Factory, 0 cash, two sellable buildings, and 1 tank.
+			var power = sim.Spawn("gapowr", bot, sim.Cell(6, 6));
+			var radar = sim.Spawn("gaairc", bot, sim.Cell(10, 6));
+			sim.Spawn("mtnk", bot, sim.Cell(8, 10));
+
+			// Dominant enemy with base and overwhelming armor.
+			sim.Spawn("nacnst", enemy, sim.Cell(20, 22));
+			sim.Spawn("naweap", enemy, sim.Cell(23, 22));
+			for (var i = 0; i < 6; i++)
+				sim.Spawn("htnk", enemy, sim.Cell(18 + i % 3, 18 + i / 3));
+
+			var enteredLastStand = false;
+			var fireSaleSoldBuilding = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(25);
+				var forfeitMod = bot.PlayerActor.TraitsImplementing<ForfeitBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
+				if (forfeitMod != null && forfeitMod.IsInLastStand)
+					enteredLastStand = true;
+
+				if (power.IsDead || power.Disposed || radar.IsDead || radar.Disposed)
+					fireSaleSoldBuilding = true;
+
+				if (bot.WinState == WinState.Lost)
+					break;
+			}
+
+			Assert.That(enteredLastStand, Is.True, "Hopelessly crippled Medium AI must enter Last Stand before forfeiting.");
+			Assert.That(fireSaleSoldBuilding, Is.True, "Medium AI Last Stand Fire Sale must sell off remaining base structures.");
+			Assert.That(bot.WinState, Is.EqualTo(WinState.Lost), "Crippled AI must cleanly issue Surrender and transition to WinState.Lost.");
+			Assert.That(enemy.WinState, Is.EqualTo(WinState.Won), "Surviving opponent must win automatically after AI forfeits.");
+		}
+
+		[Test]
+		public void Forfeit_HealthyOrRecoverableBotDoesNotForfeit()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "4000",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2FastForfeitMapDir, ["america", "russia"], ["medium", null], options);
+			var bot = sim.Players[0];
+			var enemy = sim.Players[1];
+			RemoveStartingActors(sim, bot);
+
+			// Bot has no ConYard yet, BUT has a War Factory + 4000 cash (can build replacement MCV!).
+			sim.Spawn("gapowr", bot, sim.Cell(6, 6));
+			sim.Spawn("gaweap", bot, sim.Cell(10, 6));
+
+			sim.Spawn("nacnst", enemy, sim.Cell(20, 22));
+			for (var i = 0; i < 5; i++)
+				sim.Spawn("htnk", enemy, sim.Cell(18 + i % 3, 18 + i / 3));
+
+			sim.Tick(350);
+
+			var forfeitMod = bot.PlayerActor.TraitsImplementing<ForfeitBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
+			Assert.That(forfeitMod?.IsInLastStand ?? false, Is.False,
+				"Bot with War Factory and cash to rebuild an MCV must NOT enter Last Stand.");
+			Assert.That(bot.WinState, Is.EqualTo(WinState.Undefined),
+				"Recoverable bot must never forfeit prematurely.");
+		}
+
+		[Test]
+		public void Forfeit_RespectsAlliedTeammateInTeamGame()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			// 2v1 team match: Bot0 + Bot1 (Team 1) vs Enemy (Team 2).
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2FastForfeitMapDir,
+				factions: ["america", "france", "russia"],
+				bots: ["medium", null, null],
+				options: options,
+				teams: [1, 1, 2]);
+			var crippledBot = sim.Players[0];
+			var strongAlly = sim.Players[1];
+			var enemy = sim.Players[2];
+			RemoveStartingActors(sim, crippledBot);
+
+			// Crippled bot lost its base, but still has 2 combat Grizzly tanks ($1400) fighting alongside a strong ally.
+			sim.Spawn("gapowr", crippledBot, sim.Cell(5, 5));
+			var tank1 = sim.Spawn("mtnk", crippledBot, sim.Cell(8, 8));
+			var tank2 = sim.Spawn("mtnk", crippledBot, sim.Cell(9, 8));
+
+			// Strong ally with full base and tanks.
+			sim.Spawn("gacnst", strongAlly, sim.Cell(6, 20));
+			sim.Spawn("gaweap", strongAlly, sim.Cell(10, 20));
+			for (var i = 0; i < 4; i++)
+				sim.Spawn("mtnk", strongAlly, sim.Cell(10 + i, 23));
+
+			// Strong enemy on opposite side.
+			sim.Spawn("nacnst", enemy, sim.Cell(21, 22));
+			for (var i = 0; i < 6; i++)
+				sim.Spawn("htnk", enemy, sim.Cell(19 + i % 3, 18 + i / 3));
+
+			sim.Tick(260);
+			Assert.That(crippledBot.WinState, Is.EqualTo(WinState.Undefined),
+				"AI must NOT forfeit while it still has combat units fighting alongside a strong allied teammate.");
+
+			// Now eliminate the crippled bot's combat tanks so only a lone Power Plant remains.
+			if (!tank1.IsDead)
+				tank1.Kill(enemy.PlayerActor);
+			if (!tank2.IsDead)
+				tank2.Kill(enemy.PlayerActor);
+
+			for (var step = 0; step < 20 && crippledBot.WinState == WinState.Undefined; step++)
+				sim.Tick(25);
+
+			Assert.That(crippledBot.WinState, Is.EqualTo(WinState.Lost),
+				"Once completely eliminated (0 production, 0 economy, 0 combat units), teammate AI should forfeit cleanly.");
+			Assert.That(strongAlly.WinState, Is.EqualTo(WinState.Undefined),
+				"Allied teammate must continue fighting normally after a wiped-out ally forfeits.");
+		}
+
+		[Test]
+		public void Forfeit_LockstepDeterministicSyncHashAcrossSurrender()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			const int TotalTicks = 350;
+			var recordingConn = new RecordingEchoConnection();
+			var run1Hashes = new List<int>();
+			WinState botState1;
+			WinState enemyState1;
+
+			using (var sim1 = new AIHeadlessSim(
+				ra2ModData,
+				ra2FastForfeitMapDir,
+				factions: ["america", "russia"],
+				bots: ["medium", null],
+				options: options,
+				connection: recordingConn))
+			{
+				var bot = sim1.Players[0];
+				var enemy = sim1.Players[1];
+				RemoveStartingActors(sim1, bot);
+				sim1.Spawn("gapowr", bot, sim1.Cell(6, 6));
+				sim1.Spawn("mtnk", bot, sim1.Cell(8, 9));
+				sim1.Spawn("nacnst", enemy, sim1.Cell(20, 22));
+				for (var i = 0; i < 6; i++)
+					sim1.Spawn("htnk", enemy, sim1.Cell(18 + i % 3, 18 + i / 3));
+
+				for (var t = 0; t < TotalTicks; t += 50)
+				{
+					sim1.Tick(50);
+					run1Hashes.Add(sim1.World.SyncHash());
+				}
+
+				botState1 = bot.WinState;
+				enemyState1 = enemy.WinState;
+			}
+
+			Assert.That(botState1, Is.EqualTo(WinState.Lost), "Bot must forfeit during determinism test run.");
+			Assert.That(enemyState1, Is.EqualTo(WinState.Won), "Opponent must win during determinism test run.");
+
+			var playbackConn = new PlaybackConnection(recordingConn.RecordedFrames);
+			var run2Hashes = new List<int>();
+			WinState botState2;
+			WinState enemyState2;
+
+			using (var sim2 = new AIHeadlessSim(
+				ra2ModData,
+				ra2FastForfeitMapDir,
+				factions: ["america", "russia"],
+				bots: ["medium", null],
+				options: options,
+				connection: playbackConn,
+				activateBots: false))
+			{
+				for (var i = 0; i < 31; i++)
+					sim2.World.LocalRandom.Next();
+
+				var bot = sim2.Players[0];
+				var enemy = sim2.Players[1];
+				RemoveStartingActors(sim2, bot);
+				sim2.Spawn("gapowr", bot, sim2.Cell(6, 6));
+				sim2.Spawn("mtnk", bot, sim2.Cell(8, 9));
+				sim2.Spawn("nacnst", enemy, sim2.Cell(20, 22));
+				for (var i = 0; i < 6; i++)
+					sim2.Spawn("htnk", enemy, sim2.Cell(18 + i % 3, 18 + i / 3));
+
+				for (var t = 0; t < TotalTicks; t += 50)
+				{
+					sim2.Tick(50);
+					run2Hashes.Add(sim2.World.SyncHash());
+				}
+
+				botState2 = bot.WinState;
+				enemyState2 = enemy.WinState;
+			}
+
+			Assert.That(botState2, Is.EqualTo(botState1), "Replay must match forfeited bot WinState.");
+			Assert.That(enemyState2, Is.EqualTo(enemyState1), "Replay must match winning opponent WinState.");
+			Assert.That(run2Hashes, Is.EqualTo(run1Hashes),
+				"Host AI Fire Sale + Last Stand + Surrender and lockstep replay must produce bit-identical World.SyncHash().");
+		}
+
+		[Test]
+		public void IfvTactics_AlliedAIBoardsEngineerAndRepairsDamagedVehicle()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(22, 22));
+
+			var ifv = sim.Spawn("fv", allies, sim.Cell(10, 8));
+			sim.Spawn("engineer", allies, sim.Cell(11, 8));
+			var tank = sim.Spawn("mtnk", allies, sim.Cell(10, 11));
+
+			var tankHealth = tank.Trait<IHealth>();
+			tank.InflictDamage(enemy.PlayerActor, new Damage(tankHealth.MaxHP / 2));
+			var damagedHp = tankHealth.HP;
+			Assert.That(damagedHp, Is.LessThan(tankHealth.MaxHP), "Test setup must damage the friendly Grizzly tank.");
+
+			var loadedEngineer = false;
+			var repairedTank = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(25);
+				if (!ifv.IsDead && ifv.Trait<Cargo>().Passengers.Any(p => p.Info.Name == "engineer"))
+					loadedEngineer = true;
+
+				if (!tank.IsDead && tankHealth.HP > damagedHp)
+				{
+					repairedTank = true;
+					break;
+				}
+			}
+
+			Assert.That(loadedEngineer, Is.True, "Allied Medium AI must load a nearby idle Engineer into an empty IFV.");
+			Assert.That(repairedTank, Is.True, "Repair IFV must actively repair nearby damaged friendly vehicles.");
+		}
+
+		[Test]
+		public void TeslaCoilCharging_SovietAISendsTeslaTroopersDuringLowPower()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "america"], ["medium", null], options);
+			var soviet = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			// No power plants => low power! Soviet AI must send 2 nearby Tesla Troopers to externally power the Tesla Coil.
+			sim.Spawn("nacnst", soviet, sim.Cell(6, 6));
+			var coil = sim.Spawn("tesla", soviet, sim.Cell(11, 10));
+			sim.Spawn("shk", soviet, sim.Cell(9, 10));
+			sim.Spawn("shk", soviet, sim.Cell(10, 12));
+			sim.Spawn("gacnst", enemy, sim.Cell(22, 22));
+
+			var chargeable = coil.Trait<TeslaChargeable>();
+			var externallyPowered = false;
+			for (var step = 0; step < 25; step++)
+			{
+				sim.Tick(25);
+				if (chargeable.IsExternallyPowered && chargeable.ActiveChargerCount >= 2)
+				{
+					externallyPowered = true;
+					break;
+				}
+			}
+
+			Assert.That(externallyPowered, Is.True,
+				$"Soviet Medium AI must dispatch nearby Tesla Troopers to power an offline Tesla Coil (chargers={chargeable.ActiveChargerCount}).");
+		}
+
+		[Test]
+		public void ChronoTeleportTactics_AlliedAIChronoLegionnaireBlinksToAmbush()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(5, 5));
+			var cleg = sim.Spawn("cleg", allies, sim.Cell(7, 7));
+			var enemyConYard = sim.Spawn("nacnst", enemy, sim.Cell(21, 22));
+			allies.Shroud.ExploreAll();
+
+			var startDistSq = (cleg.Location - enemyConYard.Location).LengthSquared;
+			var blinkedNearTarget = false;
+			for (var step = 0; step < 20; step++)
+			{
+				sim.Tick(20);
+				if (cleg.IsDead)
+					break;
+
+				var chrono = cleg.Trait<ChronoTeleport>();
+				var distSq = (cleg.Location - enemyConYard.Location).LengthSquared;
+				if (chrono.IsPhasing && distSq < startDistSq / 4)
+				{
+					blinkedNearTarget = true;
+					break;
+				}
+			}
+
+			var finalChrono = cleg.Trait<ChronoTeleport>();
+			Assert.That(blinkedNearTarget, Is.True,
+				$"Allied Medium AI must blink an idle Chrono Legionnaire across the map to ambush an undefended enemy Construction Yard (clegLoc={cleg.Location}, enemyLoc={enemyConYard.Location}, distWDist={(enemyConYard.CenterPosition - cleg.CenterPosition).HorizontalLength}, isIdle={cleg.IsIdle}, act={cleg.CurrentActivity?.GetType().Name}, phasing={finalChrono.IsPhasing}, explored={allies.Shroud.IsExplored(enemyConYard.Location)}).");
+		}
+
+		[Test]
+		public void TacticalRetreat_DamagedPrismTankRetreatsToServiceDepot()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "2000",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(5, 5));
+			sim.Spawn("gapowr", allies, sim.Cell(5, 9));
+			var depot = sim.Spawn("gadept", allies, sim.Cell(8, 7));
+			var prism = sim.Spawn("sref", allies, sim.Cell(15, 13));
+
+			// Place enemy unit nearby so tactical retreat triggers, but slightly outside instant-kill range.
+			sim.Spawn("nacnst", enemy, sim.Cell(22, 23));
+			sim.Spawn("e2", enemy, sim.Cell(19, 16));
+
+			var prismHealth = prism.Trait<IHealth>();
+			prism.InflictDamage(enemy.PlayerActor, new Damage(prismHealth.MaxHP * 72 / 100));
+			var lowHp = prismHealth.HP;
+			var startDistToDepotSq = (prism.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
+
+			var retreatedOrHealed = false;
+			for (var step = 0; step < 20; step++)
+			{
+				sim.Tick(20);
+				if (prism.IsDead)
+					break;
+
+				var distToDepotSq = (prism.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
+				if (prismHealth.HP > lowHp || distToDepotSq < startDistToDepotSq / 2)
+				{
+					retreatedOrHealed = true;
+					break;
+				}
+			}
+
+			Assert.That(retreatedOrHealed, Is.True,
+				"Critically damaged Allied Prism Tank near enemies must retreat toward its friendly Service Depot.");
+		}
+
+		[Test]
+		public void MastermindOverloadProtection_YuriAIRecyclesOverloadedSlavesIntoGrinder()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "1000",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "america"], ["medium", null], options);
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("yacnst", yuri, sim.Cell(5, 5));
+			sim.Spawn("yapowr", yuri, sim.Cell(5, 9));
+			sim.Spawn("yagrnd", yuri, sim.Cell(9, 7));
+			var mind = sim.Spawn("mind", yuri, sim.Cell(14, 11));
+			sim.Spawn("gacnst", enemy, sim.Cell(22, 22));
+
+			// Enlist 4 enemy tanks into the Mastermind via the real MindController path so it enters psychic overload (> 3 slaves).
+			var mindController = mind.Trait<MindController>();
+			var primaryArmament = mind.TraitsImplementing<Armament>().First(a => mindController.Info.ArmamentNames.Contains(a.Info.Name));
+			for (var i = 0; i < 4; i++)
+			{
+				var victim = sim.Spawn("mtnk", enemy, sim.Cell(13 + i % 2, 13 + i / 2));
+				((INotifyAttack)mindController).Attacking(mind, Target.FromActor(victim), primaryArmament, null);
+			}
+
+			sim.Tick(2);
+			Assert.That(mindController.SlaveCount, Is.EqualTo(4), "Setup must overload the Mastermind with 4 slaves.");
+
+			var reducedLoad = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(25);
+				if (!mind.IsDead && mindController.SlaveCount <= 2)
+				{
+					reducedLoad = true;
+					break;
+				}
+			}
+
+			Assert.That(reducedLoad, Is.True,
+				$"Yuri Medium AI must recycle overloaded Mastermind slaves into the Grinder to stop self-destruction (remaining slaves={mindController.SlaveCount}).");
+		}
+
+		[Test]
+		public void GarrisonEvacuation_AIEvacuatesGarrisonUnderDesolatorThreat()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "iraq"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(22, 22));
+
+			var house = sim.Spawn("cahse01", sim.Neutral, sim.Cell(12, 12));
+			var garrison = house.Trait<Garrisonable>();
+			var gi1 = sim.Spawn("e1", allies, sim.Cell(11, 12));
+			var gi2 = sim.Spawn("e1", allies, sim.Cell(11, 13));
+			Assert.That(garrison.Enter(gi1), Is.True);
+			Assert.That(garrison.Enter(gi2), Is.True);
+			Assert.That(garrison.OccupantCount, Is.EqualTo(2));
+
+			// Bring an enemy Desolator close to the garrisoned house.
+			sim.Spawn("deso", enemy, sim.Cell(14, 13));
+
+			var evacuated = false;
+			for (var step = 0; step < 20; step++)
+			{
+				sim.Tick(20);
+				if (garrison.IsEmpty)
+				{
+					evacuated = true;
+					break;
+				}
+			}
+
+			Assert.That(evacuated, Is.True, "Medium AI must proactively evacuate garrisoned infantry when an enemy Desolator approaches.");
+		}
+
+		[Test]
+		public void AdaptiveCounterBuilding_AIRequestsAntiAirAgainstVisibleKirovs()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "6000",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(7, 7));
+			sim.Spawn("gapowr", allies, sim.Cell(7, 11));
+			sim.Spawn("gapowr", allies, sim.Cell(10, 11));
+			sim.Spawn("gapile", allies, sim.Cell(11, 7));
+			sim.Spawn("gaweap", allies, sim.Cell(13, 10));
+
+			sim.Spawn("nacnst", enemy, sim.Cell(21, 22));
+			sim.Spawn("zep", enemy, sim.Cell(13, 14));
+			sim.Spawn("zep", enemy, sim.Cell(15, 14));
+
+			var requestedOrBuiltAaDefense = false;
+			var requestedOrBuiltAaUnit = false;
+			var baseBuilder = allies.PlayerActor.TraitsImplementing<BaseBuilderBotModule>().First(t => t.IsTraitEnabled());
+			var unitBuilder = allies.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().FirstEnabledTraitOrDefault();
+
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(25);
+
+				if (baseBuilder.RequestedBuildings.Contains("nasam")
+					|| baseBuilder.BuildingsBeingProduced.ContainsKey("nasam")
+					|| sim.World.Actors.Any(a => a.Owner == allies && !a.IsDead && a.Info.Name == "nasam"))
+					requestedOrBuiltAaDefense = true;
+
+				if (unitBuilder.RequestedProductionCount(null, "fv") > 0
+					|| sim.World.Actors.Any(a => a.Owner == allies && !a.IsDead && a.Info.Name == "fv"))
+					requestedOrBuiltAaUnit = true;
+
+				if (requestedOrBuiltAaDefense && requestedOrBuiltAaUnit)
+					break;
+			}
+
+			Assert.That(requestedOrBuiltAaDefense, Is.True, "Allied Medium AI must adaptively request/build Patriot AA defense against visible Kirovs.");
+			Assert.That(requestedOrBuiltAaUnit, Is.True, "Allied Medium AI must adaptively request/build IFV AA units against visible Kirovs.");
+		}
+
+		[Test]
+		public void SquadFocusFire_PrioritizesEnemyThreatAndConYardOverWalls()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(5, 5));
+			var tank = sim.Spawn("mtnk", allies, sim.Cell(10, 10));
+
+			// Place a cheap wall closer than the enemy Construction Yard and heavy Rhino tank.
+			var wall = sim.Spawn("gawall", enemy, sim.Cell(13, 10));
+			var enemyConYard = sim.Spawn("nacnst", enemy, sim.Cell(15, 11));
+			var enemyTank = sim.Spawn("htnk", enemy, sim.Cell(15, 10));
+
+			var squadManager = allies.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(t => t.IsTraitEnabled());
+			var chosen = squadManager.FindClosestEnemy(tank);
+
+			Assert.That(chosen.Actor, Is.Not.Null, "SquadManager must find a reachable enemy target.");
+			Assert.That(chosen.Actor, Is.Not.EqualTo(wall),
+				"Priority target selection must ignore a nearby cheap wall when high-value enemy threats/ConYard are present.");
+			Assert.That(chosen.Actor == enemyConYard || chosen.Actor == enemyTank, Is.True,
+				$"Expected squad to target enemy ConYard or tank over wall, got {chosen.Actor.Info.Name}.");
+		}
+
 		sealed class AIHeadlessSim : IDisposable
 		{
 			const string PlayersYaml = @"
@@ -982,7 +1576,11 @@ PlayerReference@Multi2:
 			public Player Neutral { get; }
 			public List<Player> Players { get; }
 
-			public static string CreateMapTemplate(ModData modData, bool includeOre, bool puddleOnlyWater)
+			public static string CreateMapTemplate(
+				ModData modData,
+				bool includeOre,
+				bool puddleOnlyWater,
+				List<MiniYamlNode> extraRuleNodes = null)
 			{
 				var tempDir = Path.Combine(Path.GetTempPath(), "nura2-ai-imp-map-" + Guid.NewGuid().ToString("N"));
 				Directory.CreateDirectory(tempDir);
@@ -1027,8 +1625,12 @@ PlayerReference@Multi2:
 				var spawn1 = new MPos(20, 22).ToCPos(map);
 				var spawn2 = new MPos(7, 23).ToCPos(map);
 
+				var ruleNodes = BuildHeadlessRules(modData);
+				if (extraRuleNodes != null)
+					ruleNodes.AddRange(extraRuleNodes);
+
 				map.PlayerDefinitions = MiniYaml.FromString(PlayersYaml, "ai-imp-players").ToList();
-				map.RuleDefinitions = new MiniYaml("", BuildHeadlessRules(modData));
+				map.RuleDefinitions = new MiniYaml("", ruleNodes);
 				map.WeaponDefinitions = new MiniYaml("", BuildHeadlessWeapons(modData));
 				map.ActorDefinitions =
 				[
@@ -1070,7 +1672,7 @@ PlayerReference@Multi2:
 					"garefn", "narefn", "yarefn", "cmin", "harv", "smin", "slav", "gaorep", "yagrnd", "naindp",
 					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap", "gaairc", "gayard", "nayard", "yayard",
 					"naradr", "napsis", "gadept", "nadept", "gatech", "natech", "yatech", "garobo", "naclon", "gaspysat", "gagap",
-					"gapill", "nasam", "nalasr", "naflak", "atesla", "tesla", "gtgcan", "nabnkr", "natbnk", "yaggun", "yapsyt",
+					"gapill", "nasam", "nalasr", "naflak", "atesla", "tesla", "gtgcan", "nabnkr", "natbnk", "yaggun", "yapsyt", "gawall",
 					"gaweat", "gacsph", "nairon", "namisl", "yagntc", "yappet",
 					"caoild", "caairp", "cahosp", "caoutp", "caslab", "camach", "capowr", "cahse01",
 					"e1", "e2", "dog", "engineer", "flakt", "jumpjet", "shk", "snipe", "deso", "terror",
@@ -1328,7 +1930,8 @@ PlayerReference@Multi2:
 				string[] bots,
 				Dictionary<string, string> options = null,
 				IConnection connection = null,
-				bool activateBots = true)
+				bool activateBots = true,
+				int[] teams = null)
 			{
 				var reloaded = new Map(modData, new Folder(mapDir));
 				Assert.That(reloaded.InvalidCustomRules, Is.False,
@@ -1382,7 +1985,7 @@ PlayerReference@Multi2:
 						IsAdmin = false,
 						Slot = slotName,
 						Faction = factions[i],
-						Team = 0,
+						Team = teams != null && i < teams.Length ? teams[i] : 0,
 						SpawnPoint = i + 1,
 						Bot = bots[i],
 						BotControllerClientIndex = isBot ? 1 : 0,

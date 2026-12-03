@@ -36,6 +36,7 @@ namespace OpenRA.Mods.Common.Traits
 	}
 
 	[TraitLocation(SystemActors.Player)]
+	[IncludeStaticFluentReferences(typeof(MissionObjectives))]
 	public class MissionObjectivesInfo : TraitInfo
 	{
 		[Desc("Set this to true if multiple cooperative players have a distinct set of " +
@@ -74,6 +75,9 @@ namespace OpenRA.Mods.Common.Traits
 
 	public class MissionObjectives : INotifyWinStateChanged, ISync, IResolveOrder, IWorldLoaded
 	{
+		[FluentReference("player")]
+		const string PlayerHasSurrendered = "notification-player-has-surrendered";
+
 		public readonly MissionObjectivesInfo Info;
 		readonly List<MissionObjective> objectives = [];
 		readonly Player player;
@@ -260,7 +264,12 @@ namespace OpenRA.Mods.Common.Traits
 		public void ResolveOrder(Actor self, Order order)
 		{
 			if (order.OrderString == "Surrender")
+			{
+				if (self.Owner.WinState == WinState.Undefined && !self.Owner.NonCombatant)
+					TextNotificationsManager.AddSystemLine(PlayerHasSurrendered, "player", self.Owner.ResolvedPlayerName);
+
 				ForceDefeat(self.Owner);
+			}
 		}
 	}
 

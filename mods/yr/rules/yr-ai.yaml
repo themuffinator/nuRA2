@@ -35,6 +35,30 @@ Player:
 		GarrisonerTypes: e1, e2, init
 	GarrisonBotModule@brutal:
 		GarrisonerTypes: e1, e2, init
+	ForfeitBotModule@easy:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvTypes: amcv, smcv, pcv
+		McvFactoryTypes: gaweap, naweap, yaweap
+		HarvesterTypes: cmin, harv, smin, yarefn
+		RefineryTypes: garefn, narefn, yarefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, hornet, asw, v3rocket, dmisl, cmisl, bpln, spyp, pdplane, lcrf, sapc, yhvr
+	ForfeitBotModule@medium:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvTypes: amcv, smcv, pcv
+		McvFactoryTypes: gaweap, naweap, yaweap
+		HarvesterTypes: cmin, harv, smin, yarefn
+		RefineryTypes: garefn, narefn, yarefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, hornet, asw, v3rocket, dmisl, cmisl, bpln, spyp, pdplane, lcrf, sapc, yhvr
+	ForfeitBotModule@brutal:
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvTypes: amcv, smcv, pcv
+		McvFactoryTypes: gaweap, naweap, yaweap
+		HarvesterTypes: cmin, harv, smin, yarefn
+		RefineryTypes: garefn, narefn, yarefn
+		IncomeBuildingTypes: caoild
+		ExcludedCombatTypes: amcv, smcv, pcv, cmin, harv, smin, slav, engineer, yengineer, spy, hornet, asw, v3rocket, dmisl, cmisl, bpln, spyp, pdplane, lcrf, sapc, yhvr
 	BaseBuilderBotModule@easy:
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		RefineryTypes: garefn, narefn, yarefn
