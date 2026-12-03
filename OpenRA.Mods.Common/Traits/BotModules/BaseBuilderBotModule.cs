@@ -464,19 +464,20 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (e.Attacker == null || e.Attacker.Disposed)
+			var attacker = AIUtils.ResolveSpatialAttacker(e.Attacker);
+			if (attacker == null)
 				return;
 
-			if (!e.Attacker.AppearsHostileTo(self))
+			if (!attacker.AppearsHostileTo(self))
 				return;
 
-			if (!e.Attacker.Info.HasTraitInfo<ITargetableInfo>())
+			if (!attacker.Info.HasTraitInfo<ITargetableInfo>())
 				return;
 
 			// Protect buildings
 			if (self.Info.HasTraitInfo<BuildingInfo>())
 				foreach (var n in positionsUpdatedModules)
-					n.UpdatedDefenseCenter(e.Attacker.Location);
+					n.UpdatedDefenseCenter(attacker.Location);
 		}
 
 		void SetRallyPoint(IBot bot, TraitPair<RallyPoint> rp)

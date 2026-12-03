@@ -191,7 +191,8 @@ namespace OpenRA.Mods.Common.Traits
 		// Use for proactive targeting.
 		public bool IsPreferredEnemyUnit(Actor a)
 		{
-			if (a == null || a.IsDead || !a.AppearsHostileTo(Player.PlayerActor) || a.Info.HasTraitInfo<HuskInfo>())
+			if (a == null || a.IsDead || !a.IsInWorld || a.OccupiesSpace == null
+				|| !a.AppearsHostileTo(Player.PlayerActor) || a.Info.HasTraitInfo<HuskInfo>())
 				return false;
 
 			var targetTypes = a.GetEnabledTargetTypes();
@@ -889,19 +890,23 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (!Info.ProtectionTypes.Contains(self.Info.Name) || !IsPreferredEnemyUnit(e.Attacker))
+			if (!Info.ProtectionTypes.Contains(self.Info.Name))
 				return;
 
-			var priority = ComputeProtectPriority(self, e.Attacker);
+			var attacker = AIUtils.ResolveSpatialAttacker(e.Attacker);
+			if (!IsPreferredEnemyUnit(attacker))
+				return;
+
+			var priority = ComputeProtectPriority(self, attacker);
 			if (respondToAttackCooldown > 0 && priority <= protectFromPriority)
 				return;
 
 			respondToAttackCooldown = MaxRespondToAttackCooldown;
 			protectFromPriority = priority;
 			for (var i = 0; i < notifyPositionsUpdated.Length; i++)
-				notifyPositionsUpdated[i].UpdatedDefenseCenter(e.Attacker.Location);
+				notifyPositionsUpdated[i].UpdatedDefenseCenter(attacker.Location);
 
-			protectFrom = e.Attacker;
+			protectFrom = attacker;
 		}
 
 		List<MiniYamlNode> IGameSaveTraitData.IssueTraitData(Actor self)

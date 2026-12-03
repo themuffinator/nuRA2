@@ -594,17 +594,16 @@ namespace OpenRA.Mods.Common.Traits
 				resourceLayer.CellChanged -= ResourceCellChanged;
 		}
 
-		Actor FindSafestRefinery(Actor attacker, DockClientManager dockClientManager)
+		Actor FindSafestRefinery(WPos threatPos, DockClientManager dockClientManager)
 		{
 			Actor safest = null;
 			var bestDistSq = -1L;
-			var attackerPos = attacker.CenterPosition;
 			foreach (var r in refineries.Actors)
 			{
-				if (r.IsDead || !r.IsInWorld)
+				if (r.IsDead || !r.IsInWorld || r.OccupiesSpace == null)
 					continue;
 
-				var distSq = (r.CenterPosition - attackerPos).HorizontalLengthSquared;
+				var distSq = (r.CenterPosition - threatPos).HorizontalLengthSquared;
 				if (distSq > bestDistSq)
 				{
 					bestDistSq = distSq;
@@ -617,7 +616,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (!Info.HarvesterTypes.Contains(self.Info.Name)
+			if (self.IsDead || !self.IsInWorld || self.OccupiesSpace == null
+				|| !Info.HarvesterTypes.Contains(self.Info.Name)
+				|| e.Damage.Value < 0
 				|| e.Attacker == null || e.Attacker.IsDead || !e.Attacker.AppearsHostileTo(self))
 				return;
 
@@ -646,17 +647,24 @@ namespace OpenRA.Mods.Common.Traits
 
 			// Do not cancel an active return-to-dock or chrono-teleport delivery activity.
 			if (!self.IsIdle && (self.CurrentActivity is not FindAndDeliverResources
-				|| self.CurrentActivity.ActivitiesImplementing<MoveToDock>().Any()))
+				|| self.CurrentActivity.HasActivity<MoveToDock>()))
 				return;
 
 			evadeCooldownUntil[self] = world.WorldTick + 50;
+
+			// Non-spatial attackers (e.g. PlayerActor from NukeLaunch or destroyed superweapon buildings)
+			// have no OccupiesSpace; fall back to the harvester's own position as the threat origin so
+			// surviving harvesters relocate away from the blast/fallout zone instead of crashing.
+			var spatialAttacker = AIUtils.ResolveSpatialAttacker(e.Attacker);
+			var threatCell = spatialAttacker != null ? spatialAttacker.Location : self.Location;
+			var threatPos = spatialAttacker != null ? spatialAttacker.CenterPosition : self.CenterPosition;
 
 			// If carrying resources, bank the load at the safest refinery away from the attacker.
 			// If empty, relocate to a safer ore patch away from the threat (or shelter at the safest refinery if none exists).
 			var harvester = self.TraitOrDefault<Harvester>();
 			if (harvester != null && harvester.IsEmpty && harvesters.TryGetValue(self, out var wrapper) && wrapper.Mobile != null)
 			{
-				var safePatch = FindNextResource(self, wrapper, avoidCell: e.Attacker.Location);
+				var safePatch = FindNextResource(self, wrapper, avoidCell: threatCell);
 				if (safePatch.Type != TargetType.Invalid)
 				{
 					bot.QueueOrder(new Order("Harvest", self, safePatch, false));
@@ -664,7 +672,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			var safeRefinery = FindSafestRefinery(e.Attacker, dockClientManager);
+			var safeRefinery = FindSafestRefinery(threatPos, dockClientManager);
 			if (safeRefinery != null)
 				bot.QueueOrder(new Order("Dock", self, Target.FromActor(safeRefinery), false));
 		}

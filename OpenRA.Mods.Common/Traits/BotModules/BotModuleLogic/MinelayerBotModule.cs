@@ -308,7 +308,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IsPreferredEnemyUnit(Actor actor)
 		{
-			if (actor == null || actor.IsDead || !actor.AppearsHostileTo(player.PlayerActor) || actor.Info.HasTraitInfo<HuskInfo>())
+			if (actor == null || actor.IsDead || !actor.IsInWorld || actor.OccupiesSpace == null
+				|| !actor.AppearsHostileTo(player.PlayerActor) || actor.Info.HasTraitInfo<HuskInfo>())
 				return false;
 
 			var targetTypes = actor.GetEnabledTargetTypes();
@@ -353,7 +354,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (alertedTicks > 0 || !IsPreferredEnemyUnit(e.Attacker))
+			if (alertedTicks > 0 || self.OccupiesSpace == null)
+				return;
+
+			var attacker = AIUtils.ResolveSpatialAttacker(e.Attacker);
+			if (!IsPreferredEnemyUnit(attacker))
 				return;
 
 			alertedTicks = RepeatedAltertTicks;
@@ -365,7 +370,7 @@ namespace OpenRA.Mods.Common.Traits
 			var targetTypes = self.GetEnabledTargetTypes();
 			CPos pos;
 			if (!targetTypes.IsEmpty && targetTypes.Overlaps(Info.UseEnemyLocationTargetTypes))
-				pos = e.Attacker.Location;
+				pos = attacker.Location;
 			else
 				pos = self.Location;
 

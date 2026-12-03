@@ -139,6 +139,36 @@ namespace OpenRA.Mods.Common
 			return count;
 		}
 
+		// Resolves an AttackInfo attacker to an in-world spatial actor (redirecting passengers and
+		// garrisoned units to their containing transport or building), or null for non-spatial
+		// attackers such as PlayerActor (e.g. NukeLaunch) or WorldActor.
+		public static Actor ResolveSpatialAttacker(Actor attacker)
+		{
+			if (attacker == null || attacker.Disposed)
+				return null;
+
+			if (!attacker.IsInWorld)
+			{
+				var passenger = attacker.TraitOrDefault<Passenger>();
+				if (passenger != null && passenger.Transport != null && passenger.Transport.IsInWorld && !passenger.Transport.IsDead)
+					attacker = passenger.Transport;
+				else
+				{
+					foreach (var redirect in attacker.TraitsImplementing<IAttackerRedirect>())
+					{
+						var redirected = redirect.RedirectAttacker(attacker);
+						if (redirected != null && redirected.IsInWorld && !redirected.IsDead)
+						{
+							attacker = redirected;
+							break;
+						}
+					}
+				}
+			}
+
+			return attacker.IsInWorld && !attacker.Disposed && attacker.OccupiesSpace != null ? attacker : null;
+		}
+
 		public static void BotDebug(string format, params object[] args)
 		{
 			if (Game.Settings.Debug.BotDebug)

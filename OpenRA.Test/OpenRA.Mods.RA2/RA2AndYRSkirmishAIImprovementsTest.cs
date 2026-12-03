@@ -2216,6 +2216,202 @@ namespace OpenRA.Test
 				"Defensive Iron Curtain must center on and shield the Construction Yard.");
 		}
 
+		[Test]
+		public void HarvesterEvasion_NukeDetonationOnAIHarvestersDoesNotCrashAndSurvivorsEvade()
+		{
+			var nukeMapDir = AIHeadlessSim.CreateMapTemplate(
+				ra2ModData,
+				includeOre: true,
+				puddleOnlyWater: false,
+				extraRuleNodes:
+				[
+					new MiniYamlNode("namisl", new MiniYaml("",
+					[
+						new MiniYamlNode("NukePower", new MiniYaml("",
+						[
+							new MiniYamlNode("-MissileImage", ""),
+							new MiniYamlNode("-TrailImage", ""),
+							new MiniYamlNode("DisplayBeacon", "False"),
+							new MiniYamlNode("MissileDelay", "1"),
+							new MiniYamlNode("FlightDelay", "10")
+						]))
+					]))
+				]);
+
+			try
+			{
+				var options = new Dictionary<string, string>
+				{
+					["startingcash"] = "0",
+					["shortgame"] = "false",
+					["superweapons"] = "true",
+					["explored"] = "true"
+				};
+
+				var recordingConn = new RecordingEchoConnection();
+				using var sim = new AIHeadlessSim(ra2ModData, nukeMapDir, ["russia", "russia"], ["medium", null], options, connection: recordingConn);
+				var botPlayer = sim.Players[0];
+				var enemy = sim.Players[1];
+				botPlayer.Shroud.ExploreAll();
+				enemy.Shroud.ExploreAll();
+
+				// Spawn each player's core base BEFORE disposing starting MCVs so ConquestVictoryConditions
+				// never marks either player defeated before the test begins.
+				sim.Spawn("nacnst", botPlayer, sim.Cell(4, 4));
+				sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+				foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+					a.Dispose();
+				sim.Tick(1);
+
+				sim.Spawn("nanrct", botPlayer, sim.Cell(4, 9));
+				var nearRef = sim.Spawn("narefn", botPlayer, sim.Cell(18, 17));
+				var safeRef = sim.Spawn("narefn", botPlayer, sim.Cell(4, 15));
+
+				// Ground zero at (17, 13): one doomed harvester at ground zero, one surviving empty harvester,
+				// and one surviving loaded harvester (which exercises FindSafestRefinery with PlayerActor as attacker).
+				var impactCell = sim.Cell(17, 13);
+				var doomedHarv = sim.Spawn("harv", botPlayer, impactCell);
+				doomedHarv.InflictDamage(doomedHarv, new Damage(doomedHarv.Trait<IHealth>().MaxHP - 100));
+
+				var emptyStartCell = sim.Cell(19, 13);
+				var emptyHarv = sim.Spawn("harv", botPlayer, emptyStartCell);
+
+				var loadedStartCell = sim.Cell(19, 14);
+				var loadedHarv = sim.Spawn("harv", botPlayer, loadedStartCell);
+				loadedHarv.Trait<Harvester>().AddResource(loadedHarv, "Ore");
+				Assert.That(loadedHarv.Trait<Harvester>().IsEmpty, Is.False);
+
+				// Enemy nuclear missile silo ready to launch.
+				sim.Spawn("nanrct", enemy, sim.Cell(24, 20));
+				sim.Spawn("namisl", enemy, sim.Cell(21, 24));
+
+				sim.Tick(2);
+				Assert.That(botPlayer.WinState, Is.EqualTo(WinState.Undefined));
+				Assert.That(enemy.WinState, Is.EqualTo(WinState.Undefined));
+				var enemySpm = enemy.PlayerActor.Trait<SupportPowerManager>();
+				var nukePower = enemySpm.Powers.Values.First(p => p.Info.OrderName == "NukePowerInfoOrder");
+				ReadyPower(nukePower);
+
+				// Fire the Nuclear Missile at the bot's harvesters; NukeLaunch impacts with SourceActor = enemy.PlayerActor.
+				sim.IssuePlayerOrder(enemy, new Order("NukePowerInfoOrder", enemy.PlayerActor, Target.FromCell(sim.World, impactCell), false));
+
+				var loadedOrderedToSafeRef = false;
+				var emptyRelocated = false;
+				for (var step = 0; step < 24; step++)
+				{
+					sim.Tick(5);
+
+					if (!loadedHarv.IsDead && loadedHarv.CurrentActivity != null
+						&& loadedHarv.CurrentActivity.HasActivity<MoveToDock>())
+					{
+						var dockClient = loadedHarv.TraitOrDefault<DockClientManager>();
+						if (dockClient?.ReservedHostActor == safeRef
+							|| (loadedHarv.Location - safeRef.Location).LengthSquared < (loadedStartCell - safeRef.Location).LengthSquared)
+							loadedOrderedToSafeRef = true;
+					}
+
+					if (!emptyHarv.IsDead && emptyHarv.Location != emptyStartCell)
+						emptyRelocated = true;
+				}
+
+				var dockedSafeOrderIssued = false;
+				foreach (var (_, data) in recordingConn.RecordedFrames)
+				{
+					if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+						continue;
+
+					foreach (var order in parsed.Orders.GetOrders(sim.World))
+					{
+						if (order.Subject == loadedHarv && order.OrderString == "Dock" && order.Target.Actor == safeRef)
+							dockedSafeOrderIssued = true;
+					}
+				}
+
+				Assert.That(doomedHarv.IsDead, Is.True, "Direct nuclear detonation must destroy the pre-damaged harvester at ground zero.");
+				Assert.That(emptyHarv.IsDead, Is.False, "Outer-rim empty harvester must survive the nuclear blast.");
+				Assert.That(loadedHarv.IsDead, Is.False, "Outer-rim loaded harvester must survive the nuclear blast.");
+				Assert.That(emptyHarv.Trait<IHealth>().HP, Is.LessThan(emptyHarv.Trait<IHealth>().MaxHP),
+					"Outer-rim empty harvester must take splash damage from the nuke (with PlayerActor as attacker).");
+				Assert.That(loadedHarv.Trait<IHealth>().HP, Is.LessThan(loadedHarv.Trait<IHealth>().MaxHP),
+					"Outer-rim loaded harvester must take splash damage from the nuke (with PlayerActor as attacker).");
+				Assert.That(nearRef.IsDead, Is.False);
+				Assert.That(safeRef.IsDead, Is.False);
+				Assert.That(emptyRelocated, Is.True,
+					"Surviving empty harvester damaged by a non-spatial PlayerActor attack must evade away from the blast zone.");
+				Assert.That(dockedSafeOrderIssued || loadedOrderedToSafeRef, Is.True,
+					"Surviving loaded harvester damaged by a non-spatial PlayerActor attack must be ordered to retreat to the safest refinery.");
+			}
+			finally
+			{
+				try
+				{
+					if (Directory.Exists(nukeMapDir))
+						Directory.Delete(nukeMapDir, true);
+				}
+				catch
+				{
+					// Ignore transient temp cleanup lock on Windows.
+				}
+			}
+		}
+
+		[Test]
+		public void BotRespondToAttack_NonSpatialAndGarrisonedAttackersResolveSafely()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var botPlayer = sim.Players[0];
+			var enemy = sim.Players[1];
+			botPlayer.Shroud.ExploreAll();
+
+			var conYard = sim.Spawn("gacnst", botPlayer, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+			sim.Tick(1);
+
+			Assert.That(botPlayer.WinState, Is.EqualTo(WinState.Undefined));
+			Assert.That(enemy.WinState, Is.EqualTo(WinState.Undefined));
+			sim.Spawn("gapowr", botPlayer, sim.Cell(6, 11));
+			var refinery = sim.Spawn("garefn", botPlayer, sim.Cell(12, 12));
+			var miner = sim.Spawn("cmin", botPlayer, sim.Cell(15, 12));
+			var building = sim.Spawn("cahse01", sim.Neutral, sim.Cell(17, 12));
+			var soldier = sim.Spawn("e1", enemy, sim.Cell(18, 12));
+
+			// Non-spatial actors (PlayerActor, WorldActor) resolve to null and must never crash RespondToAttack.
+			Assert.That(AIUtils.ResolveSpatialAttacker(enemy.PlayerActor), Is.Null);
+			Assert.That(AIUtils.ResolveSpatialAttacker(sim.World.WorldActor), Is.Null);
+			Assert.DoesNotThrow(() =>
+			{
+				conYard.InflictDamage(enemy.PlayerActor, new Damage(10));
+				refinery.InflictDamage(enemy.PlayerActor, new Damage(10));
+				miner.InflictDamage(enemy.PlayerActor, new Damage(10));
+				miner.InflictDamage(sim.World.WorldActor, new Damage(10));
+			});
+
+			// Garrison enemy infantry inside a civilian building so !soldier.IsInWorld, then verify redirect.
+			sim.IssuePlayerOrder(enemy, new Order(Garrisoner.EnterOrderID, soldier, Target.FromActor(building), false));
+			for (var step = 0; step < 20 && soldier.IsInWorld; step++)
+				sim.Tick(5);
+
+			Assert.That(soldier.IsInWorld, Is.False, "Expected enemy GI to enter the garrisoned building.");
+			Assert.That(AIUtils.ResolveSpatialAttacker(soldier), Is.EqualTo(building),
+				"Garrisoned attacker must redirect to its in-world GarrisonBuilding.");
+
+			Assert.DoesNotThrow(() =>
+			{
+				conYard.InflictDamage(soldier, new Damage(10));
+				miner.InflictDamage(soldier, new Damage(10));
+				sim.Tick(5);
+			});
+		}
+
 		sealed class AIHeadlessSim : IDisposable
 		{
 			const string PlayersYaml = @"
