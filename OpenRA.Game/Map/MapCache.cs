@@ -45,6 +45,7 @@ namespace OpenRA
 		public HashSet<string> StringPool { get; } = [];
 
 		readonly List<MapDirectoryTracker> mapDirectoryTrackers = [];
+		readonly List<IReadOnlyPackage> ownedProviderPackages = [];
 
 		/// <summary>
 		/// The most recently modified or loaded map at runtime.
@@ -135,6 +136,27 @@ namespace OpenRA
 			// PERF: Pre-initialize default rules and pre-filter mod YAML to only the world/player inheritance closure
 			// unless a map introduces custom abstract references.
 			_ = modData.DefaultRules;
+
+			// Enumerate optional mod-supplied read-only map packages (e.g., retail archive maps)
+			foreach (var provider in modData.GetAll<IMapPackageProvider>())
+			{
+				try
+				{
+					foreach (var (package, classification) in provider.LoadMapPackages(modData))
+					{
+						if (package == null)
+							continue;
+
+						mapLocations.Add(package, classification);
+						ownedProviderPackages.Add(package);
+					}
+				}
+				catch (Exception e)
+				{
+					Log.Write("debug", $"Failed to load map packages from provider `{provider.GetType().Name}`: {e}");
+				}
+			}
+
 			var modDataRules = modData.GetRulesYaml();
 			var filteredModDataRules = new MiniYamlNode[modDataRules.Length][];
 			for (var i = 0; i < modDataRules.Length; i++)
@@ -550,6 +572,10 @@ namespace OpenRA
 
 			foreach (var t in mapDirectoryTrackers)
 				t.Dispose();
+
+			foreach (var p in ownedProviderPackages)
+				p.Dispose();
+			ownedProviderPackages.Clear();
 
 			lock (syncRoot)
 			{

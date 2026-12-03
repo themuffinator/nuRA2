@@ -96,6 +96,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 			public IEnumerable<string> Contents => index.Keys;
 
 			readonly Dictionary<string, PackageEntry> index;
+			readonly Dictionary<uint, PackageEntry> entriesByHash;
+			readonly PackageHashType primaryHashType;
 			readonly long dataStart;
 			readonly Stream s;
 			readonly SharedFileHandle sharedFileHandle;
@@ -133,9 +135,11 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					else
 						entries = ParseHeader(s, isCncMix ? 0 : 4, out dataStart);
 
-					index = ParseIndex(entries.ToDictionaryWithConflictLog(x => x.Hash,
+					entriesByHash = entries.ToDictionaryWithConflictLog(x => x.Hash,
 						$"{filename} ({(isCncMix ? "C&C" : "RA/TS/RA2")} format, Encrypted: {isEncrypted}, DataStart: {dataStart})",
-						null, x => $"(offs={x.Offset}, len={x.Length})"), globalLookup);
+						null, x => $"(offs={x.Offset}, len={x.Length})");
+
+					index = ParseIndex(entriesByHash, globalLookup, isCncMix, out primaryHashType);
 				}
 				catch (Exception)
 				{
@@ -144,7 +148,11 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				}
 			}
 
-			Dictionary<string, PackageEntry> ParseIndex(Dictionary<uint, PackageEntry> entries, GlobalFilenameLookup globalLookup)
+			Dictionary<string, PackageEntry> ParseIndex(
+				Dictionary<uint, PackageEntry> entries,
+				GlobalFilenameLookup globalLookup,
+				bool isCncMix,
+				out PackageHashType hashType)
 			{
 				var classicIndex = new Dictionary<string, PackageEntry>(entries.Count);
 				var crcIndex = new Dictionary<string, PackageEntry>(entries.Count);
@@ -175,7 +183,22 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					}
 				}
 
-				var bestIndex = crcIndex.Count > classicIndex.Count ? crcIndex : classicIndex;
+				Dictionary<string, PackageEntry> bestIndex;
+				if (crcIndex.Count > classicIndex.Count)
+				{
+					bestIndex = crcIndex;
+					hashType = PackageHashType.CRC32;
+				}
+				else if (classicIndex.Count > crcIndex.Count)
+				{
+					bestIndex = classicIndex;
+					hashType = PackageHashType.Classic;
+				}
+				else
+				{
+					bestIndex = isCncMix ? classicIndex : crcIndex;
+					hashType = isCncMix ? PackageHashType.Classic : PackageHashType.CRC32;
+				}
 
 				var unknown = entries.Count - bestIndex.Count;
 				if (unknown > 0)
@@ -282,9 +305,27 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				return SegmentStream.CreateWithoutOwningStream(s, dataStart + entry.Offset, (int)entry.Length);
 			}
 
+			bool TryGetEntry(string filename, out PackageEntry entry)
+			{
+				if (index.TryGetValue(filename, out entry))
+					return true;
+
+				if (string.IsNullOrEmpty(filename))
+					return false;
+
+				var primaryHash = PackageEntry.HashFilename(filename, primaryHashType);
+				if (entriesByHash.TryGetValue(primaryHash, out entry))
+					return true;
+
+				var fallbackHashType = primaryHashType == PackageHashType.CRC32
+					? PackageHashType.Classic
+					: PackageHashType.CRC32;
+				return entriesByHash.TryGetValue(PackageEntry.HashFilename(filename, fallbackHashType), out entry);
+			}
+
 			public Stream GetStream(string filename)
 			{
-				if (!index.TryGetValue(filename, out var e))
+				if (!TryGetEntry(filename, out var e))
 					return null;
 
 				return GetContent(e);
@@ -301,7 +342,7 @@ namespace OpenRA.Mods.Cnc.FileSystem
 
 			public bool Contains(string filename)
 			{
-				return index.ContainsKey(filename);
+				return TryGetEntry(filename, out _);
 			}
 
 			public IReadOnlyPackage OpenPackage(string filename, FS context)

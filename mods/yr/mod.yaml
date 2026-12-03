@@ -91,6 +91,12 @@ MapFolders:
 	~^SupportDir|maps/ra2/{DEV_VERSION}: User
 	~^SupportDir|maps/yr/{DEV_VERSION}: User
 
+RA2RetailMapProvider:
+	MapArchive: multimd.mix
+	PktFile: missionsmd.pkt
+	CsfFiles: ra2.csf, ra2md.csf
+	Classification: System
+
 Rules:
 	ra2|rules/proxy-actors.yaml
 	ra2|rules/misc.yaml

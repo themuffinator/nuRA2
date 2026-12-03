@@ -29,6 +29,7 @@ FileSystem: RA2FileSystem
 		~isourb.mix
 		~load.mix
 		~local.mix
+		~multi.mix
 		~movmd03.mix: movmd03
 		~movies02.mix: movies02
 		~movies01.mix: movies01
@@ -52,6 +53,12 @@ FileSystem: RA2FileSystem
 MapFolders:
 	ra2|maps: System
 	~^SupportDir|maps/ra2/{DEV_VERSION}: User
+
+RA2RetailMapProvider:
+	MapArchive: multi.mix
+	PktFile: missions.pkt
+	CsfFiles: ra2.csf
+	Classification: System
 
 Rules:
 	ra2|rules/proxy-actors.yaml

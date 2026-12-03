@@ -53,6 +53,7 @@ namespace OpenRA
 		readonly Lazy<IReadOnlyDictionary<string, ITerrainInfo>> defaultTerrainInfo;
 		public IReadOnlyDictionary<string, ITerrainInfo> DefaultTerrainInfo => defaultTerrainInfo.Value;
 
+		readonly System.Threading.Lock modulesLock = new();
 		readonly TypeDictionary modules = [];
 
 		public ModData(Manifest mod, InstalledMods mods, bool useLoadScreen = false)
@@ -230,21 +231,31 @@ namespace OpenRA
 		/// <summary>Load a cached IGlobalModData instance.</summary>
 		public T GetOrCreate<T>() where T : IGlobalModData
 		{
-			var module = modules.GetOrDefault<T>();
-
-			// Lazily create the default values if not explicitly defined.
-			if (module == null)
+			lock (modulesLock)
 			{
-				module = (T)ObjectCreator.CreateBasic(typeof(T));
-				modules.Add(module);
-			}
+				var module = modules.GetOrDefault<T>();
 
-			return module;
+				// Lazily create the default values if not explicitly defined.
+				if (module == null)
+				{
+					module = (T)ObjectCreator.CreateBasic(typeof(T));
+					modules.Add(module);
+				}
+
+				return module;
+			}
 		}
 
 		public T GetOrNull<T>() where T : IGlobalModData
 		{
-			return modules.GetOrDefault<T>();
+			lock (modulesLock)
+				return modules.GetOrDefault<T>();
+		}
+
+		public IEnumerable<T> GetAll<T>() where T : IGlobalModData
+		{
+			lock (modulesLock)
+				return modules.WithInterface<T>().ToArray();
 		}
 
 		public T GetSettings<T>() where T : SettingsModule
