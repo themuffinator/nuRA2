@@ -67,6 +67,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		IBotPositionsUpdated[] notifyPositionsUpdated;
 		IBotRequestUnitProduction[] requestUnitProduction;
+		IPathFinder pathFinder;
 
 		CPos initialBaseCenter;
 		int scanInterval;
@@ -86,6 +87,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			notifyPositionsUpdated = self.Owner.PlayerActor.TraitsImplementing<IBotPositionsUpdated>().ToArray();
 			requestUnitProduction = self.Owner.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().ToArray();
+			pathFinder = world.WorldActor.TraitOrDefault<IPathFinder>();
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -125,11 +127,12 @@ namespace OpenRA.Mods.Common.Traits
 						.Select(a => a.Name)
 						.Distinct()
 						.ToList();
-					var mcvType = buildableMcvs.Count > 0
-						? buildableMcvs.Random(world.LocalRandom)
-						: Info.McvTypes.Random(world.LocalRandom);
-					if (unitBuilder.RequestedProductionCount(bot, mcvType) == 0)
-						unitBuilder.RequestUnitProduction(bot, mcvType);
+					if (buildableMcvs.Count > 0)
+					{
+						var mcvType = buildableMcvs.Random(world.LocalRandom);
+						if (unitBuilder.RequestedProductionCount(bot, mcvType) == 0)
+							unitBuilder.RequestUnitProduction(bot, mcvType);
+					}
 				}
 			}
 		}
@@ -150,76 +153,98 @@ namespace OpenRA.Mods.Common.Traits
 		void DeployMcvs(IBot bot, bool chooseLocation)
 		{
 			var newMCVs = mcvs.Actors
-				.Where(a => a.IsIdle);
+				.Where(a => !a.IsDead && a.IsInWorld && a.IsIdle)
+				.ToList();
+			if (newMCVs.Count == 0)
+				return;
 
+			HashSet<CPos> reservedCells = newMCVs.Count > 1 ? [] : null;
 			foreach (var mcv in newMCVs)
-				DeployMcv(bot, mcv, chooseLocation);
+				DeployMcv(bot, mcv, chooseLocation, reservedCells);
 		}
 
 		// Find any MCV and deploy them at a sensible location.
-		void DeployMcv(IBot bot, Actor mcv, bool move)
+		void DeployMcv(IBot bot, Actor mcv, bool move, HashSet<CPos> reservedCells)
 		{
-			if (move)
+			var transformsInfo = mcv.Info.TraitInfoOrDefault<TransformsInfo>();
+			if (transformsInfo == null || !world.Map.Rules.Actors.TryGetValue(transformsInfo.IntoActor, out var intoActorInfo))
+				return;
+
+			var bi = intoActorInfo.TraitInfoOrDefault<BuildingInfo>();
+			if (bi == null)
+				return;
+
+			var deployLocation = mcv.Location;
+			var canDeployInPlace = !move
+				&& world.CanPlaceBuilding(mcv.Location + transformsInfo.Offset, intoActorInfo, bi, mcv)
+				&& (reservedCells == null || !bi.Tiles(mcv.Location + transformsInfo.Offset).Any(reservedCells.Contains));
+
+			if (!canDeployInPlace)
 			{
 				// If we lack a base, we need to make sure we don't restrict deployment of the MCV to the base!
 				var restrictToBase =
 					Info.RestrictMCVDeploymentFallbackToBase &&
 					AIUtils.CountActorByCommonName(constructionYards) > 0;
 
-				var transformsInfo = mcv.Info.TraitInfoOrDefault<TransformsInfo>();
-				if (transformsInfo == null)
-					return;
-
-				var desiredLocation = ChooseMcvDeployLocation(transformsInfo.IntoActor, transformsInfo.Offset, restrictToBase);
+				var desiredLocation = ChooseMcvDeployLocation(mcv, intoActorInfo, bi, transformsInfo.Offset, restrictToBase, reservedCells);
 				if (desiredLocation == null)
 					return;
 
-				bot.QueueOrder(new Order("Move", mcv, Target.FromCell(world, desiredLocation.Value), true));
+				deployLocation = desiredLocation.Value;
+				var footprint = bi.Tiles(deployLocation + transformsInfo.Offset).ToList();
+				foreach (var clearOrder in AIUtils.ClearBlockersOrders(footprint, player, mcv))
+					bot.QueueOrder(clearOrder);
+
+				bot.QueueOrder(new Order("Move", mcv, Target.FromCell(world, deployLocation), false)
+				{
+					SuppressVisualFeedback = true
+				});
 			}
 
-			// If the MCV has to move first, we can't be sure it reaches the destination alive, so we only
-			// update base and defense center if the MCV is deployed immediately (i.e. at game start).
-			// TODO: This could be addressed via INotifyTransform.
-			foreach (var n in notifyPositionsUpdated)
+			reservedCells?.UnionWith(bi.Tiles(deployLocation + transformsInfo.Offset));
+
+			// Notify base and defense center using the actual deploy location when establishing an initial base.
+			if (canDeployInPlace || AIUtils.CountActorByCommonName(constructionYards) == 0)
 			{
-				n.UpdatedBaseCenter(mcv.Location);
-				n.UpdatedDefenseCenter(mcv.Location);
+				foreach (var n in notifyPositionsUpdated)
+				{
+					n.UpdatedBaseCenter(deployLocation);
+					n.UpdatedDefenseCenter(deployLocation);
+				}
 			}
 
-			bot.QueueOrder(new Order("DeployTransform", mcv, true));
+			bot.QueueOrder(new Order("DeployTransform", mcv, !canDeployInPlace));
 		}
 
-		CPos? ChooseMcvDeployLocation(string actorType, CVec offset, bool distanceToBaseIsImportant)
+		CPos? ChooseMcvDeployLocation(Actor mcv, ActorInfo actorInfo, BuildingInfo bi, CVec offset, bool distanceToBaseIsImportant, HashSet<CPos> reservedCells)
 		{
-			if (!world.Map.Rules.Actors.TryGetValue(actorType, out var actorInfo))
-				return null;
+			var mobile = mcv.TraitOrDefault<Mobile>();
+			var hasConYard = AIUtils.CountActorByCommonName(constructionYards) > 0;
+			var baseCenter = hasConYard ? GetRandomBaseCenter() : mcv.Location;
+			var maxRange = distanceToBaseIsImportant ? Info.MaxBaseRadius : world.Map.Grid.MaximumTileSearchRange;
 
-			var bi = actorInfo.TraitInfoOrDefault<BuildingInfo>();
-			if (bi == null)
-				return null;
+			// Prefer nearby reachable cells so MCVs deploy promptly near their starting resources or existing base.
+			var cells = world.Map.FindTilesInAnnulus(baseCenter, hasConYard ? Info.MinBaseRadius : 0, maxRange);
+			if (hasConYard)
+				cells = cells.OrderBy(c => (c - baseCenter).LengthSquared);
 
-			// Find the buildable cell that is closest to pos and centered around center
-			CPos? FindPos(CPos center, CPos target, int minRange, int maxRange)
+			foreach (var cell in cells)
 			{
-				var cells = world.Map.FindTilesInAnnulus(center, minRange, maxRange);
+				var topLeft = cell + offset;
+				if (!world.CanPlaceBuilding(topLeft, actorInfo, bi, mcv))
+					continue;
 
-				// Sort by distance to target if we have one
-				if (center != target)
-					cells = cells.OrderBy(c => (c - target).LengthSquared);
-				else
-					cells = cells.Shuffle(world.LocalRandom);
+				if (reservedCells != null && bi.Tiles(topLeft).Any(reservedCells.Contains))
+					continue;
 
-				foreach (var cell in cells)
-					if (world.CanPlaceBuilding(cell + offset, actorInfo, bi, null))
-						return cell;
+				if (mobile != null && pathFinder != null
+					&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, mcv.Location, cell))
+					continue;
 
-				return null;
+				return cell;
 			}
 
-			var baseCenter = GetRandomBaseCenter();
-
-			return FindPos(baseCenter, baseCenter, Info.MinBaseRadius,
-				distanceToBaseIsImportant ? Info.MaxBaseRadius : world.Map.Grid.MaximumTileSearchRange);
+			return null;
 		}
 
 		List<MiniYamlNode> IGameSaveTraitData.IssueTraitData(Actor self)

@@ -13,17 +13,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Activities;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 {
 	abstract class StateBase
 	{
+		static readonly BitSet<TargetableType> StructureTargetType = new("Structure");
+		static readonly BitSet<TargetableType> GroundTargetType = new("Ground");
+
 		protected static void GoToRandomOwnBuilding(Squad squad)
 		{
 			var loc = RandomBuildingLocation(squad);
 			foreach (var a in squad.Units)
-				squad.Bot.QueueOrder(new Order("Move", a, Target.FromCell(squad.World, loc), false));
+				if (!IsExecutingDedicatedTask(a))
+					squad.Bot.QueueOrder(new Order("Move", a, Target.FromCell(squad.World, loc), false));
 		}
 
 		protected static CPos RandomBuildingLocation(Squad squad)
@@ -35,6 +40,68 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				location = buildings.Random(squad.Random).Location;
 
 			return location;
+		}
+
+		internal static bool IsExecutingDedicatedTask(Actor a)
+		{
+			if (a.Info.HasTraitInfo<AircraftInfo>())
+			{
+				var deploy = a.TraitOrDefault<GrantConditionOnDeploy>();
+				if (deploy != null && deploy.DeployState is DeployState.Deploying or DeployState.Deployed)
+					return true;
+			}
+
+			if (a.IsIdle)
+				return false;
+
+			var activity = a.CurrentActivity;
+			while (activity != null)
+			{
+				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock || activity is Resupply)
+					return true;
+
+				var name = activity.GetType().Name;
+				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate")
+					return true;
+
+				activity = activity.NextActivity;
+			}
+
+			return false;
+		}
+
+		internal static bool CanAttackStructures(Actor a)
+		{
+			if (!a.Info.HasTraitInfo<AttackBaseInfo>())
+				return false;
+
+			foreach (var arm in a.TraitsImplementing<Armament>())
+			{
+				if (arm.IsTraitDisabled)
+					continue;
+
+				if (arm.Weapon.IsValidTarget(StructureTargetType))
+					return true;
+			}
+
+			return false;
+		}
+
+		protected static bool CanAttackGeneralGround(Actor a)
+		{
+			if (!a.Info.HasTraitInfo<AttackBaseInfo>())
+				return false;
+
+			foreach (var arm in a.TraitsImplementing<Armament>())
+			{
+				if (arm.IsTraitDisabled)
+					continue;
+
+				if (arm.Weapon.IsValidTarget(GroundTargetType))
+					return true;
+			}
+
+			return false;
 		}
 
 		protected static bool BusyAttack(Actor a)

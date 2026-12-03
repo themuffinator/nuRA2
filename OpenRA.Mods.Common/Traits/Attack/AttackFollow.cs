@@ -174,7 +174,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (opportunityTargetIsPersistentTarget && opportunityForceAttack && newTarget == OpportunityTarget)
 				forceAttack = true;
 
-			return new AttackActivity(self, source, newTarget, allowMove, forceAttack, targetLineColor);
+			return new AttackActivity(self, source, newTarget, allowMove, forceAttack, targetLineColor, this);
 		}
 
 		public override void OnResolveAttackOrder(Actor self, Activity activity, in Target target, bool queued, bool forceAttack)
@@ -273,9 +273,11 @@ namespace OpenRA.Mods.Common.Traits
 			bool hasTicked;
 			bool returnToBase = false;
 
-			public AttackActivity(Actor self, AttackSource source, in Target target, bool allowMove, bool forceAttack, Color? targetLineColor = null)
+			public AttackActivity(
+				Actor self, AttackSource source, in Target target, bool allowMove, bool forceAttack,
+				Color? targetLineColor = null, AttackFollow attackTrait = null)
 			{
-				attack = self.Trait<AttackFollow>();
+				attack = attackTrait ?? self.TraitsImplementing<AttackFollow>().FirstEnabledTraitOrDefault() ?? self.Trait<AttackFollow>();
 				move = allowMove ? self.TraitOrDefault<IMove>() : null;
 				revealsShroud = self.TraitsImplementing<RevealsShroud>().ToArray();
 				rearmable = self.TraitOrDefault<Rearmable>();
@@ -338,6 +340,9 @@ namespace OpenRA.Mods.Common.Traits
 				// Check that AttackFollow hasn't cancelled the target by modifying attack.Target
 				// Having both this and AttackFollow modify that field is a horrible hack.
 				if (hasTicked && attack.RequestedTarget.Type == TargetType.Invalid)
+					return true;
+
+				if (attack.IsTraitDisabled)
 					return true;
 
 				if (attack.IsTraitPaused)

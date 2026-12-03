@@ -88,6 +88,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (!IsEnabled || self.World.IsLoadingGameSave)
 				return;
 
+			if (player.WinState == WinState.Lost)
+			{
+				orders.Clear();
+				return;
+			}
+
 			using (new PerfSample("bot_tick"))
 			{
 				Sync.RunUnsynced(Game.Settings.Debug.SyncCheckBotModuleCode, world, () =>
@@ -105,7 +111,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyDamage.Damaged(Actor self, AttackInfo e)
 		{
-			if (!IsEnabled || self.World.IsLoadingGameSave)
+			if (!IsEnabled || self.World.IsLoadingGameSave || player.WinState == WinState.Lost)
 				return;
 
 			using (new PerfSample("bot_attack_response"))

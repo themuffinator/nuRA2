@@ -28,7 +28,7 @@ namespace OpenRA.Mods.Common
 			// TODO: Properly check building foundation rather than 3x3 area.
 			foreach (var actor in world.ActorsHavingTrait<T>())
 			{
-				if (actor.Owner != player)
+				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld)
 					continue;
 
 				foreach (var cell in map.FindTilesInCircle(actor.Location, radius))
@@ -47,6 +47,41 @@ namespace OpenRA.Mods.Common
 					}
 
 					if (allAdjacentMatch)
+						return true;
+				}
+			}
+
+			return false;
+		}
+
+		public static bool IsBuildingAreaAvailable<T>(World world, Player player, Map map, int radius, BuildingInfo buildingInfo, FrozenSet<string> terrainTypes)
+		{
+			if (buildingInfo == null)
+				return IsAreaAvailable<T>(world, player, map, radius, terrainTypes);
+
+			var requiredTerrain = buildingInfo.TerrainTypes.Count > 0 ? buildingInfo.TerrainTypes : terrainTypes;
+			var visited = new HashSet<CPos>();
+			foreach (var actor in world.ActorsHavingTrait<T>())
+			{
+				if (actor.Owner != player || actor.IsDead || !actor.IsInWorld)
+					continue;
+
+				foreach (var cell in map.FindTilesInCircle(actor.Location, radius))
+				{
+					if (!visited.Add(cell) || !map.Contains(cell) || !requiredTerrain.Contains(map.GetTerrainInfo(cell).Type))
+						continue;
+
+					var footprintMatches = true;
+					foreach (var tile in buildingInfo.Tiles(cell))
+					{
+						if (!map.Contains(tile) || !requiredTerrain.Contains(map.GetTerrainInfo(tile).Type))
+						{
+							footprintMatches = false;
+							break;
+						}
+					}
+
+					if (footprintMatches)
 						return true;
 				}
 			}

@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Traits;
@@ -37,10 +38,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// Identify the Locomotor with the most restrictive passable terrain list. For squads with mixed
 			// locomotors, we hope to choose the most restrictive option. This means we won't nominate a leader who has
 			// more options. This avoids situations where we would nominate a hovercraft as the leader and tanks would
-			// fail to follow it because they can't go over water. By forcing us to choose a unit with limited movement
-			// options, we maximise the chance other units will be able to follow it. We could still be screwed if the
-			// squad has a mix of units with disparate movement, e.g. land units and naval units. We must trust the
-			// squad has been formed from a set of units that don't suffer this problem.
+			// fail to follow it because they can't go over water.
 			var leastCommonDenominator = units
 				.Select(a => a.TraitOrDefault<Mobile>()?.Locomotor)
 				.Where(l => l != null)
@@ -48,6 +46,19 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				?.Info.TerrainSpeeds.Count;
 			if (leastCommonDenominator != null)
 				units = units.Where(a => a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count == leastCommonDenominator).ToList();
+
+			// Prefer general-purpose combatants that can engage structures/ground targets so specialist units
+			// (Aegis cruisers, attack dogs, snipers, terror drones, tank destroyers, mind controllers) do not
+			// hijack squad leadership and abort assaults when their narrow target class is absent.
+			var structureAttackers = units.Where(CanAttackStructures).ToList();
+			if (structureAttackers.Count > 0)
+				units = structureAttackers;
+			else
+			{
+				var groundAttackers = units.Where(CanAttackGeneralGround).ToList();
+				if (groundAttackers.Count > 0)
+					units = groundAttackers;
+			}
 
 			// Choosing a unit in the center reduces the need for an immediate regroup.
 			var centerPosition = units.Select(a => a.CenterPosition).Average();
@@ -62,7 +73,57 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		protected (Actor Actor, WVec Offset) NewLeaderAndFindClosestEnemy(Squad owner)
 		{
 			leader = null; // Force a new leader to be elected, useful if we are targeting a new enemy.
-			return owner.SquadManager.FindClosestEnemy(Leader(owner));
+			var currentLeader = Leader(owner);
+			var target = owner.SquadManager.FindClosestEnemy(currentLeader);
+			if (target.Actor != null)
+				return target;
+
+			// Fallback for mixed squads: check one representative of each other unit type before giving up.
+			var checkedTypes = new HashSet<string> { currentLeader.Info.Name };
+			foreach (var unit in owner.Units)
+			{
+				if (!checkedTypes.Add(unit.Info.Name))
+					continue;
+
+				target = owner.SquadManager.FindClosestEnemy(unit);
+				if (target.Actor != null)
+					return target;
+			}
+
+			return default;
+		}
+
+		protected bool IsTargetValidForSquad(Squad owner)
+		{
+			var currentLeader = Leader(owner);
+			if (owner.IsTargetValid(currentLeader))
+				return true;
+
+			if (owner.TargetActor == null || owner.TargetActor.IsDead || !owner.TargetActor.IsInWorld)
+				return false;
+
+			var checkedTypes = new HashSet<string> { currentLeader.Info.Name };
+			foreach (var unit in owner.Units)
+			{
+				if (!checkedTypes.Add(unit.Info.Name))
+					continue;
+
+				if (owner.IsTargetValid(unit))
+					return true;
+			}
+
+			return false;
+		}
+
+		protected static bool AnyUnitBusyAttacking(Squad owner)
+		{
+			foreach (var unit in owner.Units)
+			{
+				if (BusyAttack(unit))
+					return true;
+			}
+
+			return false;
 		}
 
 		protected IEnumerable<(Actor Actor, WVec Offset)> FindEnemies(Squad owner, IEnumerable<Actor> actors)
@@ -87,7 +148,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!owner.IsValid)
 				return;
 
-			if (!owner.IsTargetValid(Leader(owner)))
+			if (!IsTargetValidForSquad(owner))
 			{
 				var closestEnemy = NewLeaderAndFindClosestEnemy(owner);
 				owner.SetActorToTarget(closestEnemy);
@@ -95,18 +156,27 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					return;
 			}
 
+			// Scan around TargetActor.CenterPosition (not owner.Target.CenterPosition, which can be offset
+			// by max weapon range for long-range naval/artillery squads beyond IdleScanRadius).
+			var scanPos = owner.TargetActor?.CenterPosition ?? owner.Target.CenterPosition;
 			var enemyUnits =
 				FindEnemies(owner,
-					owner.World.FindActorsInCircle(owner.Target.CenterPosition, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius)))
+					owner.World.FindActorsInCircle(scanPos, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius)))
 				.Select(x => x.Actor)
 				.ToList();
+
+			if (enemyUnits.Count == 0 && owner.TargetActor != null && owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor))
+				enemyUnits.Add(owner.TargetActor);
 
 			if (enemyUnits.Count == 0)
 				return;
 
-			if (AttackOrFleeFuzzy.Default.CanAttack(owner.Units, enemyUnits))
+			var commitMassedSquad = owner.Units.Count >= Math.Max(owner.SquadManager.Info.SquadSize * 2, 12);
+			if (commitMassedSquad || AttackOrFleeFuzzy.Default.CanAttack(owner.Units, enemyUnits))
 			{
-				owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: owner.Units.ToArray()));
+				var orderUnits = owner.Units.Where(a => !IsExecutingDedicatedTask(a)).ToArray();
+				if (orderUnits.Length > 0)
+					owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: orderUnits));
 
 				// We have gathered sufficient units. Attack the nearest enemy unit.
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsAttackMoveState());
@@ -123,15 +193,20 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		int lastUpdatedTick;
 		CPos? lastLeaderLocation;
 		Actor lastTarget;
+		int consecutiveRegroupStops;
 
-		public void Activate(Squad owner) { }
+		public void Activate(Squad owner)
+		{
+			lastUpdatedTick = owner.World.WorldTick;
+			consecutiveRegroupStops = 0;
+		}
 
 		public void Tick(Squad owner)
 		{
 			if (!owner.IsValid)
 				return;
 
-			if (!owner.IsTargetValid(Leader(owner)))
+			if (!IsTargetValidForSquad(owner))
 			{
 				var closestEnemy = NewLeaderAndFindClosestEnemy(owner);
 				owner.SetActorToTarget(closestEnemy);
@@ -143,41 +218,41 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var leader = Leader(owner);
-			if (leader.Location != lastLeaderLocation)
+			if (leader.Location != lastLeaderLocation || owner.TargetActor != lastTarget || AnyUnitBusyAttacking(owner))
 			{
 				lastLeaderLocation = leader.Location;
-				lastUpdatedTick = owner.World.WorldTick;
-			}
-
-			if (owner.TargetActor != lastTarget)
-			{
 				lastTarget = owner.TargetActor;
 				lastUpdatedTick = owner.World.WorldTick;
 			}
 
-			// HACK: Drop back to the idle state if we haven't moved in 2.5 seconds
+			// HACK: Drop back to the idle state if we haven't moved or fought in ~4 seconds
 			// This works around the squad being stuck trying to attack-move to a location
 			// that they cannot path to, generating expensive pathfinding calls each tick.
-			if (owner.World.WorldTick > lastUpdatedTick + 63)
+			if (owner.World.WorldTick > lastUpdatedTick + 100)
 			{
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsIdleState());
 				return;
 			}
 
-			var ownUnits = owner.World.FindActorsInCircle(leader.CenterPosition, WDist.FromCells(owner.Units.Count) / 3)
+			var regroupCells = Math.Max(5, owner.Units.Count / 2);
+			var ownUnits = owner.World.FindActorsInCircle(leader.CenterPosition, WDist.FromCells(regroupCells))
 				.Where(owner.Units.Contains).ToHashSet();
 
-			if (ownUnits.Count < owner.Units.Count)
+			// Only pause the leader to regroup if a significant share of the squad is lagging behind,
+			// and cap consecutive stops so a single trapped straggler never freezes an entire army.
+			if (ownUnits.Count * 3 < owner.Units.Count * 2 && consecutiveRegroupStops < 2)
 			{
-				// Since units have different movement speeds, they get separated while approaching the target.
-				// Let them regroup into tighter formation.
-				owner.Bot.QueueOrder(new Order("Stop", leader, false));
+				consecutiveRegroupStops++;
+				if (!BusyAttack(leader) && !IsExecutingDedicatedTask(leader))
+					owner.Bot.QueueOrder(new Order("Stop", leader, false));
 
-				var units = owner.Units.Where(a => !ownUnits.Contains(a)).ToArray();
-				owner.Bot.QueueOrder(new Order("AttackMove", null, Target.FromCell(owner.World, leader.Location), false, groupedActors: units));
+				var stragglers = owner.Units.Where(a => !ownUnits.Contains(a) && !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
+				if (stragglers.Length > 0)
+					owner.Bot.QueueOrder(new Order("AttackMove", null, Target.FromCell(owner.World, leader.Location), false, groupedActors: stragglers));
 			}
 			else
 			{
+				consecutiveRegroupStops = 0;
 				var target = owner.SquadManager.FindClosestEnemy(leader, WDist.FromCells(owner.SquadManager.Info.AttackScanRadius));
 				if (target.Actor != null)
 				{
@@ -185,7 +260,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsAttackState());
 				}
 				else
-					owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: owner.Units.ToArray()));
+				{
+					var orderUnits = owner.Units.Where(a => !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
+					if (orderUnits.Length > 0)
+						owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: orderUnits));
+				}
 			}
 
 			if (ShouldFlee(owner))
@@ -201,14 +280,17 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		CPos? lastLeaderLocation;
 		Actor lastTarget;
 
-		public void Activate(Squad owner) { }
+		public void Activate(Squad owner)
+		{
+			lastUpdatedTick = owner.World.WorldTick;
+		}
 
 		public void Tick(Squad owner)
 		{
 			if (!owner.IsValid)
 				return;
 
-			if (!owner.IsTargetValid(Leader(owner)))
+			if (!IsTargetValidForSquad(owner))
 			{
 				var closestEnemy = NewLeaderAndFindClosestEnemy(owner);
 				owner.SetActorToTarget(closestEnemy);
@@ -220,30 +302,43 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var leader = Leader(owner);
-			if (leader.Location != lastLeaderLocation)
+			if (leader.Location != lastLeaderLocation || owner.TargetActor != lastTarget || AnyUnitBusyAttacking(owner))
 			{
 				lastLeaderLocation = leader.Location;
-				lastUpdatedTick = owner.World.WorldTick;
-			}
-
-			if (owner.TargetActor != lastTarget)
-			{
 				lastTarget = owner.TargetActor;
 				lastUpdatedTick = owner.World.WorldTick;
 			}
 
-			// HACK: Drop back to the idle state if we haven't moved in 2.5 seconds
-			// This works around the squad being stuck trying to attack-move to a location
-			// that they cannot path to, generating expensive pathfinding calls each tick.
-			if (owner.World.WorldTick > lastUpdatedTick + 63)
+			// Drop back to idle only if the squad has neither moved nor attacked for ~4 seconds.
+			if (owner.World.WorldTick > lastUpdatedTick + 100)
 			{
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsIdleState());
 				return;
 			}
 
+			var scanRadius = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius);
 			foreach (var a in owner.Units)
-				if (!BusyAttack(a))
-					owner.Bot.QueueOrder(new Order("AttackMove", a, owner.Target, false));
+			{
+				if (BusyAttack(a) || IsExecutingDedicatedTask(a))
+					continue;
+
+				if (owner.TargetActor != null && !CanAttackTarget(a, owner.TargetActor))
+				{
+					// Specialist unit (e.g. Aegis, Terror Drone, Sniper, Yuri) cannot attack the main target:
+					// engage a nearby valid threat if present, otherwise advance with the squad.
+					var localTarget = owner.SquadManager.FindClosestEnemy(a, scanRadius);
+					if (localTarget.Actor != null)
+					{
+						var target = localTarget.Offset == WVec.Zero
+							? Target.FromActor(localTarget.Actor)
+							: Target.FromPos(localTarget.Actor.CenterPosition + localTarget.Offset);
+						owner.Bot.QueueOrder(new Order("AttackMove", a, target, false));
+						continue;
+					}
+				}
+
+				owner.Bot.QueueOrder(new Order("AttackMove", a, owner.Target, false));
+			}
 
 			if (ShouldFlee(owner))
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());

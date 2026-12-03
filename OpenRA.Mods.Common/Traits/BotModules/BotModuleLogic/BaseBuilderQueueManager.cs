@@ -58,6 +58,29 @@ namespace OpenRA.Mods.Common.Traits
 				waterState = WaterCheck.DontCheck;
 		}
 
+		bool HasWaterForNavalBuilding<T>(int radius)
+		{
+			if (baseBuilder.Info.NavalProductionTypes.Count == 0)
+				return false;
+
+			var checkedAnyBuilding = false;
+			foreach (var navalType in baseBuilder.Info.NavalProductionTypes)
+			{
+				if (!world.Map.Rules.Actors.TryGetValue(navalType, out var actorInfo))
+					continue;
+
+				var bi = actorInfo.TraitInfoOrDefault<BuildingInfo>();
+				if (bi == null)
+					continue;
+
+				checkedAnyBuilding = true;
+				if (AIUtils.IsBuildingAreaAvailable<T>(world, player, world.Map, radius, bi, baseBuilder.Info.WaterTerrainTypes))
+					return true;
+			}
+
+			return !checkedAnyBuilding && AIUtils.IsAreaAvailable<T>(world, player, world.Map, radius, baseBuilder.Info.WaterTerrainTypes);
+		}
+
 		public void Tick(IBot bot, ILookup<string, ProductionQueue> queuesByCategory)
 		{
 			// If we can't place any structures, give a nudge to BaseExpansionModules and hope it gets fixed.
@@ -111,7 +134,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (waterState == WaterCheck.NotChecked)
 			{
-				if (AIUtils.IsAreaAvailable<BaseProvider>(world, player, world.Map, baseBuilder.Info.MaxBaseRadius, baseBuilder.Info.WaterTerrainTypes))
+				if (HasWaterForNavalBuilding<BaseProvider>(baseBuilder.Info.MaxBaseRadius))
 					waterState = WaterCheck.EnoughWater;
 				else
 				{
@@ -287,7 +310,7 @@ namespace OpenRA.Mods.Common.Traits
 			return true;
 		}
 
-		ActorInfo GetProducibleBuilding(FrozenSet<string> actors, IEnumerable<ActorInfo> buildables, Func<ActorInfo, int> orderBy = null)
+		ActorInfo GetProducibleBuilding(FrozenSet<string> actors, IEnumerable<ActorInfo> buildables, Func<ActorInfo, int> orderBy = null, int limitMultiplier = 1)
 		{
 			var available = buildables.Where(actor =>
 			{
@@ -298,7 +321,8 @@ namespace OpenRA.Mods.Common.Traits
 				if (baseBuilder.Info.BuildingLimits == null || !baseBuilder.Info.BuildingLimits.TryGetValue(actor.Name, out var limit))
 					return true;
 
-				return playerBuildings.Count(a => a.Info.Name == actor.Name) < limit;
+				var effectiveLimit = limitMultiplier > 1 ? Math.Max(limit, limit * limitMultiplier) : limit;
+				return playerBuildings.Count(a => a.Info.Name == actor.Name) < effectiveLimit;
 			});
 
 			if (orderBy != null)
@@ -317,9 +341,17 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var buildableThings = queue.BuildableItems().ToList();
 
-			// This gets used quite a bit, so let's cache it here
+			// This gets used quite a bit, so let's cache it here.
+			// If we are in actual low power and hit the normal power-plant cap, allow emergency extra power plants up to 2x limit
+			// so late-game full-tech bases never permanently deadlock in low power.
 			var power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThings,
 				a => a.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(p => p.Amount));
+			if (power == null && playerPower != null && playerPower.ExcessPower < 0)
+			{
+				power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThings,
+					a => a.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(p => p.Amount),
+					limitMultiplier: 2);
+			}
 
 			// First priority is to get out of a low power situation
 			if (playerPower != null && playerPower.ExcessPower < minimumExcessPower &&
@@ -367,7 +399,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Only consider building this if there is enough water inside the base perimeter and there are close enough adjacent buildings
 			if (waterState == WaterCheck.EnoughWater && baseBuilder.Info.NewProductionCashThreshold > 0
 				&& playerResources.GetCashAndResources() > baseBuilder.Info.NewProductionCashThreshold
-				&& AIUtils.IsAreaAvailable<GivesBuildableArea>(world, player, world.Map, baseBuilder.Info.CheckForWaterRadius, baseBuilder.Info.WaterTerrainTypes))
+				&& HasWaterForNavalBuilding<GivesBuildableArea>(baseBuilder.Info.CheckForWaterRadius))
 			{
 				var navalproduction = GetProducibleBuilding(baseBuilder.Info.NavalProductionTypes, buildableThings);
 				if (navalproduction != null && HasSufficientPowerForActor(navalproduction))
@@ -439,7 +471,9 @@ namespace OpenRA.Mods.Common.Traits
 				// TODO: Extend this check to cover any naval structure, not just production.
 				if (baseBuilder.Info.NavalProductionTypes.Contains(name)
 					&& (waterState == WaterCheck.NotEnoughWater
-						|| !AIUtils.IsAreaAvailable<GivesBuildableArea>(world, player, world.Map, baseBuilder.Info.CheckForWaterRadius, baseBuilder.Info.WaterTerrainTypes)))
+						|| !AIUtils.IsBuildingAreaAvailable<GivesBuildableArea>(
+							world, player, world.Map, baseBuilder.Info.CheckForWaterRadius,
+							actorInfo.TraitInfoOrDefault<BuildingInfo>(), baseBuilder.Info.WaterTerrainTypes)))
 					continue;
 
 				// Will this put us into low power?
@@ -601,9 +635,13 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				var candidateCells = new List<CPos>();
+				var filterTerrain = vbi.TerrainTypes.Count > 0;
 				foreach (var cell in world.Map.FindTilesInAnnulus(center, minRange, maxRange))
 				{
 					if (useBuildBounds && (cell.X < buildMinX || cell.X > buildMaxX || cell.Y < buildMinY || cell.Y > buildMaxY))
+						continue;
+
+					if (filterTerrain && !vbi.TerrainTypes.Contains(world.Map.GetTerrainInfo(cell).Type))
 						continue;
 
 					candidateCells.Add(cell);
@@ -619,14 +657,33 @@ namespace OpenRA.Mods.Common.Traits
 						cells = candidateCells.OrderBy(c => (c - target).LengthSquared);
 					else
 					{
-						var theta = tryMaintainRange;
-						var deta = (target - center).Length - tryMaintainRange;
-						cells = candidateCells.OrderBy(c => deta * (c - target).LengthSquared + theta * (c - center).LengthSquared);
+						var theta = tryMaintainRange.Value;
+						var deta = Math.Max(1, (target - center).Length - theta);
+						cells = candidateCells.OrderBy(c => (long)deta * (c - target).LengthSquared + (long)theta * (c - center).LengthSquared);
 					}
 				}
 				else
 					cells = candidateCells.Shuffle(world.LocalRandom);
 
+				// Collect exit cells of friendly production buildings so we avoid walling off War Factory / Barracks exits.
+				HashSet<CPos> blockedExitCells = null;
+				if (playerBuildings != null && playerBuildings.Length > 0)
+				{
+					for (var i = 0; i < playerBuildings.Length; i++)
+					{
+						var pb = playerBuildings[i];
+						if (pb.IsDead || !pb.IsInWorld)
+							continue;
+
+						foreach (var exit in pb.Info.TraitInfos<ExitInfo>())
+						{
+							blockedExitCells ??= [];
+							blockedExitCells.Add(pb.Location + exit.ExitCell);
+						}
+					}
+				}
+
+				CPos? fallbackBlockingExit = null;
 				foreach (var cell in cells)
 				{
 					if (!world.CanPlaceBuilding(cell, variantActorInfo, vbi, null))
@@ -638,8 +695,17 @@ namespace OpenRA.Mods.Common.Traits
 					if (distanceToBaseIsImportant && !vbi.IsCloseEnoughToBase(world, player, variantActorInfo, cell))
 						continue;
 
+					if (blockedExitCells != null && vbi.Tiles(cell).Any(blockedExitCells.Contains))
+					{
+						fallbackBlockingExit ??= cell;
+						continue;
+					}
+
 					return (cell, center, actorVariant);
 				}
+
+				if (fallbackBlockingExit != null)
+					return (fallbackBlockingExit, center, actorVariant);
 
 				return (null, center, 0);
 			}
@@ -675,10 +741,17 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				case BuildingType.Defense:
 
-					// Build near the closest enemy
+					// Build near the closest visible hostile enemy (never leaking disguised Spies or cloaked units)
+					var baseCenterPos = world.Map.CenterOfCell(baseCenter);
 					var closestEnemy = world.ActorsHavingTrait<Targetable>()
-						.Where(a => !a.Disposed && a.IsInWorld && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy)
-						.ClosestToIgnoringPath(world.Map.CenterOfCell(baseCenter));
+						.Where(a => !a.Disposed && !a.IsDead && a.IsInWorld
+							&& a.AppearsHostileTo(player.PlayerActor)
+							&& a.CanBeViewedByPlayer(player))
+						.ClosestToIgnoringPath(baseCenterPos)
+						?? world.ActorsHavingTrait<Building>()
+							.Where(a => !a.Disposed && !a.IsDead && a.IsInWorld
+								&& a.AppearsHostileTo(player.PlayerActor))
+							.ClosestToIgnoringPath(baseCenterPos);
 
 					var targetCell = closestEnemy != null ? closestEnemy.Location : baseCenter;
 

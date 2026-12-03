@@ -92,6 +92,8 @@ namespace OpenRA.Mods.RA2.Traits
 		[VerifySync]
 		TimedDeployState deployState;
 
+		public bool IsReady => deployState == TimedDeployState.Ready;
+
 		[VerifySync]
 		int ticks;
 

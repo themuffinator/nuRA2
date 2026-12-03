@@ -44,6 +44,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Only queue construction of a new unit when above this requirement.")]
 		public readonly int ProductionMinCashRequirement = 500;
 
+		[Desc("Interval (in ticks) between unit production evaluations. Must be >= typical order latency.")]
+		public readonly int BuildInterval = UnitBuilderBotModule.FeedbackTime;
+
 		public override object Create(ActorInitializer init) { return new UnitBuilderBotModule(init.Self, this); }
 	}
 
@@ -92,34 +95,61 @@ namespace OpenRA.Mods.Common.Traits
 
 			ticks++;
 
-			if (ticks % FeedbackTime == 0)
+			var interval = Info.BuildInterval > 0 ? Info.BuildInterval : FeedbackTime;
+			if (ticks % interval == 0)
 			{
 				ILookup<string, ProductionQueue> queuesByCategory = null;
+				HashSet<ProductionQueue> queuesOrderedThisTick = null;
 
-				var buildRequest = queuedBuildRequests.FirstOrDefault();
-				if (buildRequest != null)
+				if (queuedBuildRequests.Count > 0)
 				{
 					queuesByCategory ??= AIUtils.FindQueuesByCategory(player);
-					if (TryBuildUnit(bot, buildRequest, queuesByCategory))
-						queuedBuildRequests.RemoveAt(0);
+					queuesOrderedThisTick = [];
+					for (var i = 0; i < queuedBuildRequests.Count;)
+					{
+						if (TryBuildUnit(bot, queuedBuildRequests[i], queuesByCategory, queuesOrderedThisTick))
+							queuedBuildRequests.RemoveAt(i);
+						else
+							i++;
+					}
 				}
 
 				if (Info.UnitQueues.Length > 0 && (Info.IdleBaseUnitsMaximum <= 0 || Info.IdleBaseUnitsMaximum > idleUnitCount))
 				{
 					queuesByCategory ??= AIUtils.FindQueuesByCategory(player);
-					for (var i = 0; i < Info.UnitQueues.Length; i++)
+					if (Info.UnitsToBuild != null && Info.UnitsToBuild.Count > 0)
 					{
-						if (++currentQueueIndex >= Info.UnitQueues.Length)
-							currentQueueIndex = 0;
+						var allUnits = unitsToBuild.Actors.Where(a => !a.IsDead).ToArray();
+						var countsByName = BuildUnitCounts(allUnits, queuesByCategory);
+						var totalUnits = allUnits.Length;
+						var orderedCount = 0;
 
-						var category = Info.UnitQueues[currentQueueIndex];
-						var queues = queuesByCategory[category].ToArray();
-						if (queues.Length != 0)
+						// Rotate starting category so queues share priority fairly when cash is tight,
+						// while filling all currently idle queues in one pass instead of leaving factories idle for minutes.
+						var startIndex = currentQueueIndex;
+						currentQueueIndex = (currentQueueIndex + 1) % Info.UnitQueues.Length;
+						for (var i = 0; i < Info.UnitQueues.Length; i++)
 						{
-							// PERF: We tick only one type of valid queue at a time
-							// if AI gets enough cash, it can fill all of its queues with enough ticks
-							BuildRandomUnit(bot, queues, queuesByCategory);
-							break;
+							var category = Info.UnitQueues[(startIndex + i) % Info.UnitQueues.Length];
+							var freeQueue = queuesByCategory[category]
+								.FirstOrDefault(q => !q.AllQueued().Any() && (queuesOrderedThisTick == null || !queuesOrderedThisTick.Contains(q)));
+							if (freeQueue == null)
+								continue;
+
+							var unit = ChooseRandomUnitToBuild(freeQueue, queuesByCategory, countsByName, totalUnits);
+							if (unit == null)
+								continue;
+
+							bot.QueueOrder(Order.StartProduction(freeQueue.Actor, unit.Name, 1));
+							queuesOrderedThisTick ??= [];
+							queuesOrderedThisTick.Add(freeQueue);
+							countsByName[unit.Name] = countsByName.GetValueOrDefault(unit.Name) + 1;
+							totalUnits++;
+							orderedCount++;
+
+							// On tight cash, queue only one new unit per interval to avoid stalling all queues simultaneously.
+							if (orderedCount >= 1 && playerResources.GetCashAndResources() < Info.ProductionMinCashRequirement * 2)
+								break;
 						}
 					}
 				}
@@ -148,27 +178,9 @@ namespace OpenRA.Mods.Common.Traits
 			return CountQueuedProduction(requestedActor);
 		}
 
-		void BuildRandomUnit(IBot bot, ProductionQueue[] queues, ILookup<string, ProductionQueue> queuesByCategory)
-		{
-			if (Info.UnitsToBuild == null || Info.UnitsToBuild.Count == 0)
-				return;
-
-			// Pick a free queue
-			var queue = queues.FirstOrDefault(q => !q.AllQueued().Any());
-			if (queue == null)
-				return;
-
-			var unit = ChooseRandomUnitToBuild(queue, queuesByCategory);
-
-			if (unit == null)
-				return;
-
-			bot.QueueOrder(Order.StartProduction(queue.Actor, unit.Name, 1));
-		}
-
 		// In cases where we want to build a specific unit but don't know the queue name (because there's more than one possibility).
 		// Returns true if the request was fulfilled or permanently unbuildable, false if a matching queue exists but is currently busy.
-		bool TryBuildUnit(IBot bot, string name, ILookup<string, ProductionQueue> queuesByCategory)
+		bool TryBuildUnit(IBot bot, string name, ILookup<string, ProductionQueue> queuesByCategory, HashSet<ProductionQueue> queuesOrderedThisTick)
 		{
 			if (!world.Map.Rules.Actors.TryGetValue(name, out var actorInfo))
 				return true;
@@ -187,7 +199,7 @@ namespace OpenRA.Mods.Common.Traits
 						continue;
 
 					hasMatchingQueue = true;
-					if (!candidate.AllQueued().Any())
+					if (!candidate.AllQueued().Any() && !queuesOrderedThisTick.Contains(candidate))
 					{
 						queue = candidate;
 						break;
@@ -201,6 +213,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (queue != null)
 			{
 				bot.QueueOrder(Order.StartProduction(queue.Actor, name, 1));
+				queuesOrderedThisTick.Add(queue);
 				AIUtils.BotDebug("{0} decided to build {1} (external request)", queue.Actor.Owner, name);
 				return true;
 			}
@@ -208,15 +221,8 @@ namespace OpenRA.Mods.Common.Traits
 			return !hasMatchingQueue;
 		}
 
-		ActorInfo ChooseRandomUnitToBuild(ProductionQueue queue, ILookup<string, ProductionQueue> queuesByCategory)
+		Dictionary<string, int> BuildUnitCounts(Actor[] allUnits, ILookup<string, ProductionQueue> queuesByCategory)
 		{
-			var buildableThings = queue.BuildableItems().Shuffle(world.LocalRandom).ToArray();
-			if (buildableThings.Length == 0)
-				return null;
-
-			var allUnits = unitsToBuild.Actors.Where(a => !a.IsDead).ToArray();
-
-			// Pre-aggregate live + queued counts once instead of rescanning all queues per buildable unit.
 			var countsByName = new Dictionary<string, int>(allUnits.Length + queuedBuildRequests.Count);
 			for (var i = 0; i < allUnits.Length; i++)
 			{
@@ -235,6 +241,19 @@ namespace OpenRA.Mods.Common.Traits
 					foreach (var item in q.AllQueued())
 						countsByName[item.Item] = countsByName.GetValueOrDefault(item.Item) + 1;
 
+			return countsByName;
+		}
+
+		ActorInfo ChooseRandomUnitToBuild(
+			ProductionQueue queue,
+			ILookup<string, ProductionQueue> queuesByCategory,
+			Dictionary<string, int> countsByName,
+			int totalUnits)
+		{
+			var buildableThings = queue.BuildableItems().Shuffle(world.LocalRandom).ToArray();
+			if (buildableThings.Length == 0)
+				return null;
+
 			ActorInfo desiredUnit = null;
 			var desiredError = int.MaxValue;
 			foreach (var unit in buildableThings)
@@ -247,10 +266,10 @@ namespace OpenRA.Mods.Common.Traits
 				if (Info.UnitLimits != null && Info.UnitLimits.TryGetValue(unit.Name, out var count) && unitCount >= count)
 					continue;
 
-				if (!HasAdequateAirUnitReloadBuildings(unit))
+				if (!HasAdequateAirUnitReloadBuildings(unit, queuesByCategory))
 					continue;
 
-				var error = allUnits.Length > 0 ? unitCount * 100 / allUnits.Length - share : -1;
+				var error = totalUnits > 0 ? unitCount * 100 / totalUnits - share : -1;
 				if (error < 0)
 					return unit;
 
@@ -265,7 +284,7 @@ namespace OpenRA.Mods.Common.Traits
 		}
 
 		// For mods like RA/RA2 (number of RearmActors or their Reservable pads must accommodate produced aircraft)
-		bool HasAdequateAirUnitReloadBuildings(ActorInfo actorInfo)
+		bool HasAdequateAirUnitReloadBuildings(ActorInfo actorInfo, ILookup<string, ProductionQueue> queuesByCategory)
 		{
 			var aircraftInfo = actorInfo.TraitInfoOrDefault<AircraftInfo>();
 			if (aircraftInfo == null)
@@ -289,15 +308,20 @@ namespace OpenRA.Mods.Common.Traits
 						&& a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
 						&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true);
 
-				var queuedPadAircraft = world.ActorsWithTrait<ProductionQueue>()
-					.Where(q => q.Actor.Owner == player && q.Trait.Enabled)
-					.SelectMany(q => q.Trait.AllQueued())
-					.Count(pi =>
+				var queuedPadAircraft = 0;
+				foreach (var group in queuesByCategory)
+				{
+					foreach (var q in group)
 					{
-						return world.Map.Rules.Actors.TryGetValue(pi.Item, out var info)
-							&& info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
-							&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true;
-					});
+						foreach (var pi in q.AllQueued())
+						{
+							if (world.Map.Rules.Actors.TryGetValue(pi.Item, out var info)
+								&& info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+								&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmableInfo.RearmActors) == true)
+								queuedPadAircraft++;
+						}
+					}
+				}
 
 				return countPadAircraft + queuedPadAircraft < totalPads;
 			}

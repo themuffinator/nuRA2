@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Linq;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
@@ -33,16 +34,17 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return;
 
 			var leader = Leader(owner);
-			if (!owner.Units.Any(owner.IsTargetValid))
+			if (!IsTargetValidForSquad(owner))
 			{
 				var radius = WDist.FromCells(owner.SquadManager.Info.ProtectionScanRadius);
 				var target = owner.SquadManager.FindClosestEnemy(leader, radius);
 				if (target.Actor == null)
 				{
-					// Check if any other unit in the squad (e.g. an AA unit in a mixed ground squad) can engage a nearby threat.
+					// Check one representative per distinct unit type (e.g. an AA unit in a mixed ground squad).
+					var checkedTypes = new HashSet<string> { leader.Info.Name };
 					foreach (var unit in owner.Units)
 					{
-						if (unit == leader)
+						if (!checkedTypes.Add(unit.Info.Name))
 							continue;
 
 						target = owner.SquadManager.FindClosestEnemy(unit, radius);
@@ -59,7 +61,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				}
 			}
 
-			owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: owner.Units.ToArray()));
+			var idleUnits = owner.Units.Where(a => !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
+			if (idleUnits.Length > 0)
+				owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: idleUnits));
 
 			if (!owner.IsTargetVisible)
 			{

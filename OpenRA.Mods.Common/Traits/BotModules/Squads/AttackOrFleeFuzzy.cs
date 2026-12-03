@@ -210,6 +210,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				var arms = a.TraitsImplementing<Armament>();
 				foreach (var arm in arms)
 				{
+					if (arm.IsTraitDisabled)
+						continue;
+
 					var burst = arm.Weapon.Burst;
 
 					// For simplicity's sake, we're only factoring in the first burst delay, as more than one burst delay is extremely rare.
@@ -224,13 +227,26 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 							sumOfDamage += warhead.Damage * burst / totalReloadDelay * 100;
 				}
 
+				// Combat units whose primary offense uses non-DamageWarhead mechanics (carriers, ballistic missile
+				// spawners, mind controllers, temporal erasers, parasites, chaos drones, suicide units) should not
+				// evaluate to 0 power and cause their squads to flee needlessly.
+				if (sumOfDamage == 0)
+				{
+					var cost = a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+					if (cost > 0)
+						sumOfDamage = Math.Max(40, cost / 4);
+				}
+
 				return sumOfDamage;
 			});
 		}
 
 		static float RelativeSpeed(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy)
 		{
-			return RelativeValue(own, enemy, 100, Average<MobileInfo>, a => a.Info.TraitInfo<MobileInfo>().Speed);
+			return RelativeValue(own, enemy, 100, Average<IPositionableInfo>, a =>
+				a.Info.TraitInfoOrDefault<MobileInfo>()?.Speed
+				?? a.Info.TraitInfoOrDefault<AircraftInfo>()?.Speed
+				?? 0);
 		}
 
 		static float RelativeValue(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy, float normalizeByValue,

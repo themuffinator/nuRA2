@@ -35,7 +35,7 @@ Player:
 		ResourceCreatorTypes: tibtre01, tibtre02, tibtre03
 		RefineryTypes: garefn, narefn
 		HarvesterTypes: cmin, harv
-		EnemyBaseBuildingTypes: gacnst, nacnst, garefn, narefn, gaweap, naweap, gapile, nahand, gayard, nayard, gatech, natech, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan
+		EnemyBaseBuildingTypes: gacnst, nacnst, garefn, narefn, gaweap, naweap, gapile, nahand, gaairc, amradr, naradr, napsis, gayard, nayard, gatech, natech, gaweat, gacsph, nairon, namisl, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan
 	McvManagerBotModule:
 		RequiresCondition: enable-ra2-ai
 		McvTypes: amcv, smcv
@@ -45,6 +45,7 @@ Player:
 		MaxBaseRadius: 35
 	BuildingRepairBotModule:
 		RequiresCondition: enable-ra2-ai
+		MinimumCashToRepair: 200
 	HarvesterBotModule@easy:
 		RequiresCondition: enable-easy-ai
 		HarvesterTypes: cmin, harv
@@ -114,10 +115,13 @@ Player:
 		RetryInterval: 300
 		MinimumOffenseValue: 2500
 		MinimumIronCurtainValue: 2000
+		MinimumForceShieldValue: 2500
 		MinimumChronoshiftUnits: 3
 		EnableOffensiveSuperweapons: true
 		EnableParatroopers: true
 		EnableIronCurtain: true
+		EnableForceShield: false
+		EnableReconPowers: true
 		EnableChronosphere: true
 		EnableLethalChronoshift: false
 	RA2SuperweaponBotModule@medium:
@@ -126,10 +130,13 @@ Player:
 		RetryInterval: 150
 		MinimumOffenseValue: 1800
 		MinimumIronCurtainValue: 1500
+		MinimumForceShieldValue: 2000
 		MinimumChronoshiftUnits: 2
 		EnableOffensiveSuperweapons: true
 		EnableParatroopers: true
 		EnableIronCurtain: true
+		EnableForceShield: true
+		EnableReconPowers: true
 		EnableChronosphere: true
 		EnableLethalChronoshift: true
 	RA2SuperweaponBotModule@brutal:
@@ -138,10 +145,13 @@ Player:
 		RetryInterval: 75
 		MinimumOffenseValue: 1200
 		MinimumIronCurtainValue: 1200
+		MinimumForceShieldValue: 1500
 		MinimumChronoshiftUnits: 2
 		EnableOffensiveSuperweapons: true
 		EnableParatroopers: true
 		EnableIronCurtain: true
+		EnableForceShield: true
+		EnableReconPowers: true
 		EnableChronosphere: true
 		EnableLethalChronoshift: true
 	RA2TacticsBotModule@easy:
@@ -151,6 +161,16 @@ Player:
 		MegawealthEngineerTarget: 2
 		EnableDesolatorDeploy: false
 		EnableGIDeploy: false
+		EnableSiegeChopperDeploy: false
+		EnableTimedDeployAbilities: false
+		EnableSlaveMinerManagement: true
+		TargetSlaveMiners: 2
+		EnableBioReactorGarrison: true
+		EnableBattleFortressLoading: false
+		EnableTankBunkerLoading: false
+		EnableServiceDepotRepair: false
+		EnableGrinderRecycling: false
+		EnableSpyInfiltration: false
 		SubFactionRequestInterval: 2400
 	RA2TacticsBotModule@medium:
 		RequiresCondition: enable-medium-ai
@@ -159,6 +179,17 @@ Player:
 		MegawealthEngineerTarget: 2
 		EnableDesolatorDeploy: true
 		EnableGIDeploy: true
+		EnableSiegeChopperDeploy: true
+		EnableTimedDeployAbilities: true
+		EnableSlaveMinerManagement: true
+		TargetSlaveMiners: 3
+		EnableBioReactorGarrison: true
+		EnableBattleFortressLoading: true
+		EnableTankBunkerLoading: true
+		EnableServiceDepotRepair: true
+		EnableGrinderRecycling: true
+		EnableSpyInfiltration: true
+		MaxSpies: 1
 		SubFactionRequestInterval: 1200
 	RA2TacticsBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
@@ -167,6 +198,17 @@ Player:
 		MegawealthEngineerTarget: 3
 		EnableDesolatorDeploy: true
 		EnableGIDeploy: true
+		EnableSiegeChopperDeploy: true
+		EnableTimedDeployAbilities: true
+		EnableSlaveMinerManagement: true
+		TargetSlaveMiners: 4
+		EnableBioReactorGarrison: true
+		EnableBattleFortressLoading: true
+		EnableTankBunkerLoading: true
+		EnableServiceDepotRepair: true
+		EnableGrinderRecycling: true
+		EnableSpyInfiltration: true
+		MaxSpies: 2
 		SubFactionRequestInterval: 750
 	BaseBuilderBotModule@easy:
 		RequiresCondition: enable-easy-ai
@@ -200,8 +242,8 @@ Player:
 		BuildingLimits:
 			garefn: 2
 			narefn: 2
-			gapowr: 6
-			napowr: 6
+			gapowr: 8
+			napowr: 8
 			nanrct: 1
 			gapile: 1
 			nahand: 1
@@ -297,9 +339,9 @@ Player:
 		BuildingLimits:
 			garefn: 3
 			narefn: 3
-			gapowr: 8
-			napowr: 8
-			nanrct: 1
+			gapowr: 12
+			napowr: 12
+			nanrct: 2
 			gapile: 2
 			nahand: 2
 			gaweap: 2
@@ -389,9 +431,9 @@ Player:
 		BuildingLimits:
 			garefn: 4
 			narefn: 4
-			gapowr: 10
-			napowr: 10
-			nanrct: 2
+			gapowr: 16
+			napowr: 16
+			nanrct: 3
 			gapile: 2
 			nahand: 2
 			gaweap: 3
@@ -464,7 +506,7 @@ Player:
 		AttackForceInterval: 150
 		RushInterval: 2400
 		MinimumAttackForceDelay: 1500
-		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
 		ConstructionYardTypes: gacnst, nacnst
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
@@ -478,7 +520,7 @@ Player:
 		AttackForceInterval: 75
 		RushInterval: 900
 		MinimumAttackForceDelay: 450
-		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
 		ConstructionYardTypes: gacnst, nacnst
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
@@ -492,7 +534,7 @@ Player:
 		AttackForceInterval: 45
 		RushInterval: 500
 		MinimumAttackForceDelay: 200
-		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer
+		ExcludeFromSquadsTypes: cmin, harv, amcv, smcv, engineer, spy, hornet, asw, v3rocket, dmisl, pdplane, lcrf, sapc
 		ConstructionYardTypes: gacnst, nacnst
 		NavalUnitsTypes: dest, aegis, dlph, carrier, sub, hyd, sqd, dred
 		NavalProductionTypes: nayard, gayard
@@ -502,6 +544,7 @@ Player:
 		RequiresCondition: enable-easy-ai
 		IdleBaseUnitsMaximum: 14
 		ProductionMinCashRequirement: 750
+		BuildInterval: 50
 		UnitQueues: Vehicle, Infantry, Aircraft, Ship
 		UnitsToBuild:
 			e1: 50
@@ -517,6 +560,9 @@ Player:
 			tany: 2
 			yuri: 2
 			cleg: 2
+			ccomand: 2
+			ptroop: 2
+			civan: 2
 			cmin: 8
 			harv: 8
 			mtnk: 40
@@ -545,6 +591,15 @@ Player:
 		UnitLimits:
 			dog: 2
 			engineer: 2
+			spy: 1
+			ivan: 1
+			dron: 2
+			v3: 2
+			yuri: 2
+			cleg: 2
+			ccomand: 1
+			ptroop: 1
+			civan: 1
 			cmin: 2
 			harv: 2
 			tany: 1
@@ -556,6 +611,7 @@ Player:
 		RequiresCondition: enable-medium-ai
 		IdleBaseUnitsMaximum: 24
 		ProductionMinCashRequirement: 500
+		BuildInterval: 30
 		UnitQueues: Vehicle, Infantry, Aircraft, Ship
 		UnitsToBuild:
 			e1: 45
@@ -571,6 +627,9 @@ Player:
 			tany: 3
 			yuri: 4
 			cleg: 4
+			ccomand: 4
+			ptroop: 4
+			civan: 4
 			cmin: 10
 			harv: 10
 			mtnk: 45
@@ -599,6 +658,15 @@ Player:
 		UnitLimits:
 			dog: 4
 			engineer: 3
+			spy: 1
+			ivan: 2
+			dron: 4
+			v3: 4
+			yuri: 3
+			cleg: 3
+			ccomand: 2
+			ptroop: 2
+			civan: 2
 			cmin: 5
 			harv: 5
 			tany: 1
@@ -610,6 +678,7 @@ Player:
 		RequiresCondition: enable-brutal-ai
 		IdleBaseUnitsMaximum: 36
 		ProductionMinCashRequirement: 300
+		BuildInterval: 20
 		UnitQueues: Vehicle, Infantry, Aircraft, Ship
 		UnitsToBuild:
 			e1: 40
@@ -625,6 +694,9 @@ Player:
 			tany: 4
 			yuri: 6
 			cleg: 6
+			ccomand: 6
+			ptroop: 6
+			civan: 6
 			cmin: 12
 			harv: 12
 			mtnk: 45
@@ -653,6 +725,15 @@ Player:
 		UnitLimits:
 			dog: 6
 			engineer: 4
+			spy: 2
+			ivan: 3
+			dron: 5
+			v3: 5
+			yuri: 4
+			cleg: 4
+			ccomand: 3
+			ptroop: 3
+			civan: 3
 			cmin: 8
 			harv: 8
 			tany: 1

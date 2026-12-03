@@ -199,8 +199,8 @@ namespace OpenRA.Mods.Common.Traits
 							var buildableHarvesters = AIUtils.FindQueuesByCategory(player)
 								.SelectMany(g => g)
 								.SelectMany(q => q.BuildableItems())
+								.Where(a => Info.HarvesterTypes.Contains(a.Name) && a.HasTraitInfo<HarvesterInfo>())
 								.Select(a => a.Name)
-								.Where(Info.HarvesterTypes.Contains)
 								.Distinct()
 								.ToArray();
 							if (buildableHarvesters.Length > 0)
@@ -284,7 +284,7 @@ namespace OpenRA.Mods.Common.Traits
 			var searchRadius = resourceMapModule.GetIndiceScanRadius();
 
 			var harvesters = world.FindActorsInCircle(world.Map.CenterOfCell(worstEffectIndice.Value), WDist.FromCells(searchRadius))
-				.Where(a => a.Owner == player && resourceMapModule.Info.HarvesterTypes.Contains(a.Info.Name)).ToList();
+				.Where(a => a.Owner == player && !a.IsDead && resourceMapModule.Info.HarvesterTypes.Contains(a.Info.Name) && a.Info.HasTraitInfo<HarvesterInfo>()).ToList();
 
 			var pathDistanceSquareFactor = Math.Max(1, resourceMapModule.GetIndiceRowCount() * resourceMapModule.GetIndiceRowCount()
 					+ resourceMapModule.GetIndiceColumnCount() * resourceMapModule.GetIndiceColumnCount());
@@ -533,6 +533,11 @@ namespace OpenRA.Mods.Common.Traits
 
 			var dockClientManager = self.TraitOrDefault<DockClientManager>();
 			if (dockClientManager == null || dockClientManager.ReservedHostActor != null)
+				return;
+
+			// Do not cancel an active return-to-dock or chrono-teleport delivery activity.
+			if (!self.IsIdle && (self.CurrentActivity is not FindAndDeliverResources
+				|| self.CurrentActivity.ActivitiesImplementing<MoveToDock>().Any()))
 				return;
 
 			respondToAttackCooldown = 30;

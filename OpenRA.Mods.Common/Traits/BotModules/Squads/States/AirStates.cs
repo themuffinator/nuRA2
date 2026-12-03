@@ -9,8 +9,10 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
@@ -18,16 +20,52 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	abstract class AirStateBase : StateBase
 	{
 		protected const int MissileUnitMultiplier = 3;
+		static readonly BitSet<TargetableType> DrainPriorityTargets = new("Drainable", "DrainCash", "DrainDisable");
 
 		protected static bool IsHeavyAssaultAir(Squad owner)
 		{
 			// Heavy bombers without external rearm limits (e.g. RA2 Kirov Airships) press home attacks
-			// rather than aborting at the sight of light AA.
-			return owner.Units.Any(a =>
+			// rather than aborting at the sight of light AA. Require majority so 1 Kirov does not suicide Harriers.
+			var heavyCount = 0;
+			foreach (var a in owner.Units)
 			{
 				var health = a.TraitOrDefault<IHealth>();
-				return health != null && health.MaxHP >= 1000 && a.TraitOrDefault<Rearmable>() == null;
-			});
+				if (health != null && health.MaxHP >= 1000 && a.TraitOrDefault<Rearmable>() == null)
+					heavyCount++;
+			}
+
+			return heavyCount > 0 && heavyCount * 2 >= owner.Units.Count;
+		}
+
+		protected static bool CanAnyAirUnitAttack(Squad owner, Actor target)
+		{
+			foreach (var u in owner.Units)
+				if (CanAttackTarget(u, target))
+					return true;
+
+			return false;
+		}
+
+		protected static int ScoreAirTarget(Squad owner, Actor target)
+		{
+			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
+			var score = cost;
+
+			if (target.Info.HasTraitInfo<HarvesterInfo>() || target.Info.HasTraitInfo<RefineryInfo>())
+				score += 900;
+			else if (target.Info.HasTraitInfo<BaseBuildingInfo>() || target.Info.HasTraitInfo<SupportPowerInfo>())
+				score += 1200;
+			else if (target.Info.HasTraitInfo<PowerInfo>())
+				score += 600;
+			else if (target.Info.HasTraitInfo<BuildingInfo>())
+				score += 400;
+
+			// Bonus for drainable targets when the air wing has a drain-capable unit (e.g. Floating Disc).
+			if (target.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets)
+				&& owner.Units.Any(u => u.TraitsImplementing<Armament>().Any(arm => !arm.IsTraitDisabled && arm.Weapon.IsValidTarget(DrainPriorityTargets))))
+				score += 1000;
+
+			return score;
 		}
 
 		protected static int CountAntiAirUnits(Squad owner, IReadOnlyCollection<Actor> units)
@@ -41,6 +79,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (unit == null || unit.Info.HasTraitInfo<AircraftInfo>())
 					continue;
 
+				var canHitAir = false;
 				foreach (var ab in unit.TraitsImplementing<AttackBase>())
 				{
 					if (ab.IsTraitDisabled || ab.IsTraitPaused)
@@ -48,13 +87,19 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 					foreach (var a in ab.Armaments)
 					{
-						if (a.Weapon.IsValidTarget(owner.SquadManager.Info.AircraftTargetType))
+						if (!a.IsTraitDisabled && a.Weapon.IsValidTarget(owner.SquadManager.Info.AircraftTargetType))
 						{
-							missileUnitsCount++;
+							canHitAir = true;
 							break;
 						}
 					}
+
+					if (canHitAir)
+						break;
 				}
+
+				if (canHitAir)
+					missileUnitsCount++;
 			}
 
 			return missileUnitsCount;
@@ -77,11 +122,49 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			if (IsHeavyAssaultAir(owner) || CountAntiAirUnits(owner, unitsAroundPos) * MissileUnitMultiplier < owner.Units.Count)
 			{
-				detectedEnemyTarget = unitsAroundPos.Random(owner.Random);
+				// Pick the highest-value target that at least one aircraft in this squad can actually engage.
+				Actor bestTarget = null;
+				var bestScore = int.MinValue;
+				foreach (var candidate in unitsAroundPos)
+				{
+					if (!CanAnyAirUnitAttack(owner, candidate))
+						continue;
+
+					var score = ScoreAirTarget(owner, candidate);
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = candidate;
+					}
+				}
+
+				detectedEnemyTarget = bestTarget;
 				return true;
 			}
 
 			return false;
+		}
+
+		protected static Actor FindBestAirTarget(Squad owner)
+		{
+			var centerPos = owner.CenterPosition();
+			Actor best = null;
+			var bestScore = long.MinValue;
+			foreach (var a in owner.World.Actors)
+			{
+				if (!owner.SquadManager.IsPreferredEnemyUnit(a) || !CanAnyAirUnitAttack(owner, a))
+					continue;
+
+				var distCells = (a.CenterPosition - centerPos).HorizontalLength / 1024;
+				var score = ScoreAirTarget(owner, a) - distCells * 15L;
+				if (score > bestScore)
+				{
+					bestScore = score;
+					best = a;
+				}
+			}
+
+			return best;
 		}
 
 		// Checks the number of anti air enemies around units
@@ -96,7 +179,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 	sealed class AirIdleState : AirStateBase, IState
 	{
-		const int MaxCheckTimesPerTick = 2;
+		const int MaxCheckTimesPerTick = 6;
 		Map map;
 		int dangerRadius;
 		int dangerIndiceSideLength;
@@ -111,10 +194,10 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		{
 			map = owner.World.Map;
 			dangerRadius = owner.SquadManager.Info.DangerScanRadius;
-			dangerIndiceSideLength = System.Math.Max(1, dangerRadius * 141 / 100); // approx. DangerScanRadius * sqrt(2)
+			dangerIndiceSideLength = Math.Max(1, dangerRadius * 141 / 100); // approx. DangerScanRadius * sqrt(2)
 
-			columnCount = System.Math.Max(1, (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
-			rowCount = System.Math.Max(1, (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
+			columnCount = Math.Max(1, (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
+			rowCount = Math.Max(1, (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
 
 			airStrikeCheckIndices ??= Exts.MakeArray(columnCount * rowCount, i => i).Shuffle(owner.World.LocalRandom).ToArray();
 			idleScansWithoutTarget = 0;
@@ -130,9 +213,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					checkedIndex = 0;
 
 				var checkIndex = airStrikeCheckIndices[checkedIndex];
-				var u = System.Math.Min(map.Bounds.Right - 1,
+				var u = Math.Min(map.Bounds.Right - 1,
 					map.Bounds.Left + checkIndex % columnCount * dangerIndiceSideLength + dangerIndiceSideLength / 2);
-				var v = System.Math.Min(map.Bounds.Bottom - 1,
+				var v = Math.Min(map.Bounds.Bottom - 1,
 					map.Bounds.Top + checkIndex / columnCount * dangerIndiceSideLength + dangerIndiceSideLength / 2);
 				var pos = new MPos(u, v).ToCPos(map);
 
@@ -163,6 +246,15 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!owner.IsValid)
 				return;
 
+			// If ProtectOwn assigned an urgent base-defense target that we can attack (e.g. enemy Kirov/raider), engage immediately.
+			if (owner.TargetActor != null && !owner.TargetActor.IsDead && owner.TargetActor.IsInWorld
+				&& owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor)
+				&& CanAnyAirUnitAttack(owner, owner.TargetActor))
+			{
+				owner.FuzzyStateMachine.ChangeState(owner, new AirAttackState());
+				return;
+			}
+
 			if (ShouldFlee(owner))
 			{
 				owner.FuzzyStateMachine.ChangeState(owner, new AirFleeState());
@@ -174,15 +266,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			{
 				idleScansWithoutTarget++;
 
-				// Once an air wing has massed (or is flying heavy bombers), commit to a strike
-				// on a reachable enemy target even if the enemy maintains baseline AA.
-				if (IsHeavyAssaultAir(owner) || (owner.Units.Count >= 2 && idleScansWithoutTarget >= 4))
+				// Once an air wing has searched several times (or is flying heavy bombers), commit to a prioritized
+				// strike on a reachable high-value target even if the enemy maintains baseline AA.
+				if (IsHeavyAssaultAir(owner) || idleScansWithoutTarget >= 3)
 				{
-					var leader = owner.CenterUnit();
-					var fallback = owner.SquadManager.FindClosestEnemy(leader);
-					if (fallback.Actor != null)
+					var fallback = FindBestAirTarget(owner);
+					if (fallback != null)
 					{
-						owner.SetActorToTarget(fallback);
+						owner.SetActorToTarget((fallback, WVec.Zero));
 						owner.FuzzyStateMachine.ChangeState(owner, new AirAttackState());
 					}
 				}
@@ -206,16 +297,21 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!owner.IsValid)
 				return;
 
-			var leader = owner.CenterUnit();
-			if (!owner.IsTargetValid(leader))
+			var targetValid = owner.TargetActor != null && !owner.TargetActor.IsDead && owner.TargetActor.IsInWorld
+				&& owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor)
+				&& CanAnyAirUnitAttack(owner, owner.TargetActor);
+
+			if (!targetValid)
 			{
-				var closestEnemy = owner.SquadManager.FindClosestEnemy(leader);
-				owner.SetActorToTarget(closestEnemy);
-				if (closestEnemy.Actor == null)
+				var nextTarget = FindBestAirTarget(owner);
+				if (nextTarget == null)
 				{
+					owner.SetActorToTarget(default);
 					owner.FuzzyStateMachine.ChangeState(owner, new AirFleeState());
 					return;
 				}
+
+				owner.SetActorToTarget((nextTarget, WVec.Zero));
 			}
 
 			if (!IsHeavyAssaultAir(owner) && owner.Units.Count < 3 &&
@@ -227,7 +323,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			foreach (var a in owner.Units)
 			{
-				if (BusyAttack(a) || IsRearming(a))
+				if (BusyAttack(a) || IsRearming(a) || IsExecutingDedicatedTask(a))
 					continue;
 
 				var ammoPools = a.TraitsImplementing<AmmoPool>().ToArray();
@@ -239,6 +335,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 				if (CanAttackTarget(a, owner.TargetActor))
 					owner.Bot.QueueOrder(new Order("Attack", a, owner.Target, false));
+				else
+				{
+					// Mixed air wings (e.g. Jumpjets engaging enemy aircraft + Harriers that only hit ground):
+					// let ground-only aircraft pick their own valid target instead of idling.
+					var alt = owner.SquadManager.FindClosestEnemy(a);
+					if (alt.Actor != null)
+						owner.Bot.QueueOrder(new Order("Attack", a, Target.FromActor(alt.Actor), false));
+				}
 			}
 		}
 
@@ -254,14 +358,15 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!owner.IsValid)
 				return;
 
+			owner.SetActorToTarget(default);
+
 			foreach (var a in owner.Units)
 			{
-				var ammoPools = a.TraitsImplementing<AmmoPool>().ToArray();
-
-				if (IsRearming(a))
+				if (IsRearming(a) || IsExecutingDedicatedTask(a))
 					continue;
 
-				if (!ReloadsAutomatically(ammoPools, a.TraitOrDefault<Rearmable>()) && !FullAmmo(ammoPools))
+				var rearmable = a.TraitOrDefault<Rearmable>();
+				if (rearmable != null)
 				{
 					owner.Bot.QueueOrder(new Order("ReturnToBase", a, false));
 					continue;

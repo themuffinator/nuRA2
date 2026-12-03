@@ -53,8 +53,10 @@ namespace OpenRA.Mods.Common.Traits
 		readonly int maximumCaptureTargetOptions;
 		int minCaptureDelayTicks;
 
-		// Units that the bot already knows about and has given a capture order. Any unit not on this list needs to be given a new order.
-		readonly List<Actor> activeCapturers = [];
+		// Units that the bot already knows about and has given a capture order, mapped to their assigned target.
+		readonly Dictionary<Actor, Actor> activeCapturers = [];
+		readonly List<Actor> staleCapturers = [];
+		readonly HashSet<Actor> claimedTargets = [];
 
 		readonly ActorIndex.OwnerAndNamesAndTrait<CapturesInfo> capturingActors;
 
@@ -89,29 +91,27 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		IEnumerable<Actor> GetVisibleActorsBelongingToPlayer(Player owner)
-		{
-			foreach (var actor in GetActorsThatCanBeOrderedByPlayer(owner))
-				if (actor.CanBeViewedByPlayer(player))
-					yield return actor;
-		}
-
-		IEnumerable<Actor> GetActorsThatCanBeOrderedByPlayer(Player owner)
-		{
-			foreach (var actor in world.Actors)
-				if (actor.Owner == owner && !actor.IsDead && actor.IsInWorld)
-					yield return actor;
-		}
-
 		void QueueCaptureOrders(IBot bot)
 		{
 			if (Info.CapturingActorTypes.Count == 0 || player.WinState != WinState.Undefined)
 				return;
 
-			activeCapturers.RemoveAll(unitCannotBeOrderedOrIsIdle);
+			staleCapturers.Clear();
+			claimedTargets.Clear();
+			foreach (var kv in activeCapturers)
+			{
+				if (unitCannotBeOrderedOrIsIdle(kv.Key) || kv.Value == null || kv.Value.IsDead || !kv.Value.IsInWorld || kv.Value.Owner == player)
+					staleCapturers.Add(kv.Key);
+				else
+					claimedTargets.Add(kv.Value);
+			}
+
+			for (var i = 0; i < staleCapturers.Count; i++)
+				activeCapturers.Remove(staleCapturers[i]);
+			staleCapturers.Clear();
 
 			var capturers = capturingActors.Actors
-				.Where(a => a.IsIdle && a.Info.HasTraitInfo<IPositionableInfo>() && !activeCapturers.Contains(a))
+				.Where(a => !a.IsDead && a.IsInWorld && a.IsIdle && a.Info.HasTraitInfo<IPositionableInfo>() && !activeCapturers.ContainsKey(a))
 				.Select(a => new TraitPair<CaptureManager>(a, a.TraitOrDefault<CaptureManager>()))
 				.Where(tp => tp.Trait != null)
 				.ToArray();
@@ -119,44 +119,85 @@ namespace OpenRA.Mods.Common.Traits
 			if (capturers.Length == 0)
 				return;
 
-			var randPlayer = world.Players.Where(p => !p.Spectating
-				&& Info.CapturableRelationships.HasRelationship(player.RelationshipWith(p))).RandomOrDefault(world.LocalRandom);
-			if (randPlayer == null)
-				return;
+			var neutralTargets = new List<Actor>();
+			var enemyTargets = new List<Actor>();
+			var restrictTypes = Info.CapturableActorTypes.Count > 0;
 
-			var targetOptions = Info.CheckCaptureTargetsForVisibility
-				? GetVisibleActorsBelongingToPlayer(randPlayer)
-				: GetActorsThatCanBeOrderedByPlayer(randPlayer);
+			foreach (var tp in world.ActorsWithTrait<CaptureManager>())
+			{
+				var target = tp.Actor;
+				if (target.IsDead || !target.IsInWorld || target.Owner.Spectating)
+					continue;
 
-			if (Info.CapturableActorTypes.Count > 0)
-				targetOptions = targetOptions.Where(target => Info.CapturableActorTypes.Contains(target.Info.Name));
+				var rel = player.RelationshipWith(target.Owner);
+				if (!Info.CapturableRelationships.HasRelationship(rel))
+					continue;
 
-			var capturableTargetOptionsList = targetOptions
-				.Where(target =>
+				if (restrictTypes && !Info.CapturableActorTypes.Contains(target.Info.Name))
+					continue;
+
+				if (Info.CheckCaptureTargetsForVisibility && !target.CanBeViewedByPlayer(player))
+					continue;
+
+				var canAnyCapture = false;
+				for (var i = 0; i < capturers.Length; i++)
 				{
-					var captureManager = target.TraitOrDefault<CaptureManager>();
-					if (captureManager == null)
-						return false;
+					if (capturers[i].Trait.CanTarget(tp.Trait))
+					{
+						canAnyCapture = true;
+						break;
+					}
+				}
 
-					return capturers.Any(tp => tp.Trait.CanTarget(captureManager));
-				})
-				.OrderByDescending(target => target.GetSellValue())
-				.Take(maximumCaptureTargetOptions)
-				.ToList();
+				if (!canAnyCapture)
+					continue;
 
-			if (capturableTargetOptionsList.Count == 0)
+				if (rel == PlayerRelationship.Neutral)
+					neutralTargets.Add(target);
+				else
+					enemyTargets.Add(target);
+			}
+
+			if (neutralTargets.Count == 0 && enemyTargets.Count == 0)
 				return;
+
+			// Prefer Neutral tech/resource structures first; cap enemy candidate list by value.
+			var candidatePool = neutralTargets.Count > 0
+				? neutralTargets
+				: enemyTargets.OrderByDescending(t => t.GetSellValue()).Take(maximumCaptureTargetOptions).ToList();
+
+			var enemyFallbackPool = neutralTargets.Count > 0 && enemyTargets.Count > 0
+				? enemyTargets.OrderByDescending(t => t.GetSellValue()).Take(maximumCaptureTargetOptions).ToList()
+				: null;
 
 			foreach (var capturer in capturers)
 			{
-				var targetActor = capturableTargetOptionsList.ClosestToWithPathFrom(capturer.Actor);
+				var targetActor = SelectBestTarget(capturer, candidatePool, claimedTargets);
+				if (targetActor == null && enemyFallbackPool != null)
+					targetActor = SelectBestTarget(capturer, enemyFallbackPool, claimedTargets);
+
 				if (targetActor == null)
 					continue;
 
-				bot.QueueOrder(new Order("CaptureActor", capturer.Actor, Target.FromActor(targetActor), true));
+				bot.QueueOrder(new Order("CaptureActor", capturer.Actor, Target.FromActor(targetActor), false));
 				AIUtils.BotDebug("AI ({0}): Ordered {1} to capture {2}", player.ClientIndex, capturer.Actor, targetActor);
-				activeCapturers.Add(capturer.Actor);
+				activeCapturers[capturer.Actor] = targetActor;
+				claimedTargets.Add(targetActor);
 			}
+		}
+
+		static Actor SelectBestTarget(TraitPair<CaptureManager> capturer, List<Actor> candidates, HashSet<Actor> alreadyClaimed)
+		{
+			var unclaimed = candidates
+				.Where(t => !alreadyClaimed.Contains(t) && capturer.Trait.CanTarget(t.Trait<CaptureManager>()))
+				.ClosestToWithPathFrom(capturer.Actor);
+			if (unclaimed != null)
+				return unclaimed;
+
+			// Fallback: if all targets are already claimed (e.g. Multi-Engineer enemy capture), allow assisting.
+			return candidates
+				.Where(t => capturer.Trait.CanTarget(t.Trait<CaptureManager>()))
+				.ClosestToWithPathFrom(capturer.Actor);
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)

@@ -23,8 +23,9 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits.BotModules
 {
 	[TraitLocation(SystemActors.Player)]
-	[Desc("Directs RA2 AI superweapon and support power usage: Nuclear Missile, Lightning Storm, " +
-		"Chronosphere (2-point warp & lethal shifts), Iron Curtain (safe armored buff), and Paratroopers.")]
+	[Desc("Directs RA2 and Yuri's Revenge AI superweapon and support power usage: Nuclear Missile, Lightning Storm, " +
+		"Psychic Dominator, Genetic Mutator, Chronosphere (2-point warp & lethal shifts), Iron Curtain, Force Shield, " +
+		"Recon powers (Spy Plane / Psychic Reveal), and Paratroopers.")]
 	public sealed class RA2SuperweaponBotModuleInfo : ConditionalTraitInfo, Requires<SupportPowerManagerInfo>
 	{
 		[Desc("Ticks between superweapon readiness scans.")]
@@ -33,23 +34,32 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Cooldown in ticks after attempting a support power before rescanning it.")]
 		public readonly int RetryInterval = 125;
 
-		[Desc("Minimum enemy cluster value before firing Nuke or Lightning Storm.")]
+		[Desc("Minimum enemy cluster value before firing Nuke, Lightning Storm, or Psychic Dominator.")]
 		public readonly int MinimumOffenseValue = 1500;
 
 		[Desc("Minimum combined value of own armored units before activating Iron Curtain.")]
 		public readonly int MinimumIronCurtainValue = 1400;
 
+		[Desc("Minimum combined value of endangered friendly structures before activating Force Shield.")]
+		public readonly int MinimumForceShieldValue = 1500;
+
 		[Desc("Minimum number of own armored vehicles in a 3x3 area before offensive Chronoshift.")]
 		public readonly int MinimumChronoshiftUnits = 2;
 
-		[Desc("Allow firing Nuclear Missile and Lightning Storm.")]
+		[Desc("Allow firing Nuclear Missile, Lightning Storm, Psychic Dominator, and Genetic Mutator.")]
 		public readonly bool EnableOffensiveSuperweapons = true;
 
-		[Desc("Allow firing American, Allied, and Soviet Paratroopers.")]
+		[Desc("Allow firing American, Allied, Soviet, and Yuri Paratroopers.")]
 		public readonly bool EnableParatroopers = true;
 
-		[Desc("Allow activating Iron Curtain on friendly armored squads.")]
+		[Desc("Allow activating Iron Curtain on friendly armored squads or critical endangered structures.")]
 		public readonly bool EnableIronCurtain = true;
+
+		[Desc("Allow activating Force Shield on critically endangered friendly base structures.")]
+		public readonly bool EnableForceShield = true;
+
+		[Desc("Allow firing Spy Plane and Psychic Reveal recon powers into shrouded enemy areas.")]
+		public readonly bool EnableReconPowers = true;
 
 		[Desc("Allow activating Chronosphere to warp friendly armor into enemy bases.")]
 		public readonly bool EnableChronosphere = true;
@@ -57,13 +67,19 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Allow activating Chronosphere to drop enemy armor into water or enemy ships onto land.")]
 		public readonly bool EnableLethalChronoshift = true;
 
-		[Desc("Order names treated as offensive area superweapons (Nuke, Lightning Storm, Psychic Dominator, Genetic Mutator, Spy Plane, Psychic Reveal).")]
+		[Desc("Order names treated as offensive area superweapons (Nuke, Crate Nuke, Lightning Storm, Psychic Dominator, Genetic Mutator).")]
 		public readonly FrozenSet<string> OffensiveOrderNames = new HashSet<string>
 		{
 			"NukePowerInfoOrder",
+			"CrateNukePower",
 			"WeatherControlDevice",
 			"PsychicDominator",
-			"GeneticMutator",
+			"GeneticMutator"
+		}.ToFrozenSet();
+
+		[Desc("Order names treated as map-scouting recon powers (Spy Plane, Psychic Reveal).")]
+		public readonly FrozenSet<string> ReconOrderNames = new HashSet<string>
+		{
 			"SpyPlane",
 			"PsychicReveal"
 		}.ToFrozenSet();
@@ -79,6 +95,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		[Desc("Order name for Iron Curtain support power.")]
 		public readonly string IronCurtainOrderName = "IronCurtainPowerInfoOrder";
+
+		[Desc("Order name for Yuri's Revenge Force Shield support power.")]
+		public readonly string ForceShieldOrderName = "ForceShield";
 
 		[Desc("Order name for RA2 Chronosphere support power.")]
 		public readonly string ChronosphereOrderName = "Chronoshift";
@@ -104,6 +123,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly HashSet<CPos> evaluatedCells = [];
 
 		SupportPowerManager supportPowerManager;
+		PowerManager powerManager;
 		int scanTicks;
 
 		public RA2SuperweaponBotModule(Actor self, RA2SuperweaponBotModuleInfo info)
@@ -116,6 +136,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		protected override void Created(Actor self)
 		{
 			supportPowerManager = self.Owner.PlayerActor.Trait<SupportPowerManager>();
+			powerManager = self.Owner.PlayerActor.TraitOrDefault<PowerManager>();
 			base.Created(self);
 		}
 
@@ -147,12 +168,18 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 				if (Info.EnableOffensiveSuperweapons && orderName == "GeneticMutator")
 					fired = TryFireGeneticMutator(bot, sp);
+				else if (Info.EnableOffensiveSuperweapons && orderName == "PsychicDominator")
+					fired = TryFirePsychicDominator(bot, sp);
+				else if (Info.EnableReconPowers && Info.ReconOrderNames.Contains(orderName))
+					fired = TryFireReconPower(bot, sp);
 				else if (Info.EnableOffensiveSuperweapons && Info.OffensiveOrderNames.Contains(orderName))
 					fired = TryFireOffensiveSuperweapon(bot, sp);
 				else if (Info.EnableParatroopers && Info.ParatrooperOrderNames.Contains(orderName))
 					fired = TryFireParatroopers(bot, sp);
 				else if (Info.EnableIronCurtain && orderName == Info.IronCurtainOrderName)
 					fired = TryFireIronCurtain(bot, sp);
+				else if (Info.EnableForceShield && orderName == Info.ForceShieldOrderName)
+					fired = TryFireForceShield(bot, sp);
 				else if (Info.EnableChronosphere && orderName == Info.ChronosphereOrderName)
 					fired = TryFireChronosphere(bot, sp);
 
@@ -160,16 +187,184 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
+		static bool IsActorProtectedFromSuperweapon(Actor actor, Actor source)
+		{
+			var temporal = actor.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return true;
+
+			var probe = new Damage(1);
+			foreach (var mod in actor.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(source, probe) <= 0)
+					return true;
+
+			return false;
+		}
+
+		bool TryFireReconPower(IBot bot, SupportPowerInstance sp)
+		{
+			// Prefer unexplored high-value enemy structures so Spy Plane / Psychic Reveal actively unlocks targets.
+			Actor bestUnexplored = null;
+			var bestUnexploredScore = int.MinValue;
+			Actor bestFogged = null;
+			var bestFoggedScore = int.MinValue;
+
+			foreach (var a in world.ActorsHavingTrait<Building>())
+			{
+				if (a.IsDead || !a.IsInWorld || !a.AppearsHostileTo(player.PlayerActor))
+					continue;
+
+				var score = GetTargetPriorityValue(a);
+				if (!player.Shroud.IsExplored(a.Location))
+				{
+					if (score > bestUnexploredScore)
+					{
+						bestUnexploredScore = score;
+						bestUnexplored = a;
+					}
+				}
+				else if (!player.Shroud.IsVisible(a.Location))
+				{
+					if (score > bestFoggedScore)
+					{
+						bestFoggedScore = score;
+						bestFogged = a;
+					}
+				}
+			}
+
+			var targetCell = bestUnexplored?.Location ?? bestFogged?.Location;
+			if (targetCell == null)
+			{
+				// Fallback: scout an unexplored enemy spawn area.
+				foreach (var p in world.Players)
+				{
+					if (p.Spectating || p.NonCombatant || player.RelationshipWith(p) != PlayerRelationship.Enemy)
+						continue;
+
+					if (world.Map.Contains(p.HomeLocation) && !player.Shroud.IsExplored(p.HomeLocation))
+					{
+						targetCell = p.HomeLocation;
+						break;
+					}
+				}
+			}
+
+			if (targetCell == null)
+				return false;
+
+			bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, targetCell.Value), false)
+			{
+				SuppressVisualFeedback = true,
+				ExtraData = uint.MaxValue
+			});
+
+			return true;
+		}
+
+		bool TryFireForceShield(IBot bot, SupportPowerInstance sp)
+		{
+			// Avoid stacking Force Shield during an active blackout.
+			if (powerManager != null && powerManager.PowerOutageRemainingTicks > 0)
+				return false;
+
+			var shieldInfo = sp.Info as ForceShieldPowerInfo;
+			var radius = shieldInfo?.Radius ?? WDist.FromCells(4);
+			var condition = shieldInfo?.Condition ?? "forceshield";
+
+			CPos? bestCell = null;
+			var bestScore = Info.MinimumForceShieldValue - 1;
+			evaluatedCells.Clear();
+
+			foreach (var b in world.ActorsHavingTrait<Building>())
+			{
+				if (b.Owner != player || b.IsDead || !b.IsInWorld || !evaluatedCells.Add(b.Location))
+					continue;
+
+				var health = b.TraitOrDefault<IHealth>();
+				if (health == null || health.MaxHP <= 0 || health.HP * 100 >= health.MaxHP * 75)
+					continue;
+
+				if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
+					continue;
+
+				// Only expend the blackout tradeoff when enemies are actively threatening the structure.
+				var enemyNearby = false;
+				foreach (var nearby in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(12)))
+				{
+					if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+					{
+						enemyNearby = true;
+						break;
+					}
+				}
+
+				if (!enemyNearby)
+					continue;
+
+				var score = 0;
+				foreach (var friendly in world.FindActorsInCircle(b.CenterPosition, radius))
+				{
+					if (friendly.Owner != player || friendly.IsDead || !friendly.IsInWorld)
+						continue;
+
+					var fh = friendly.TraitOrDefault<IHealth>();
+					if (fh == null || fh.MaxHP <= 0 || fh.HP * 100 >= fh.MaxHP * 85)
+						continue;
+
+					var canShield = false;
+					foreach (var ext in friendly.TraitsImplementing<ExternalCondition>())
+					{
+						if (ext.Info.Condition == condition)
+						{
+							canShield = true;
+							break;
+						}
+					}
+
+					if (canShield)
+						score += GetTargetPriorityValue(friendly);
+				}
+
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestCell = world.Map.CellContaining(b.CenterPosition);
+				}
+			}
+
+			if (bestCell == null)
+				return false;
+
+			bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, bestCell.Value), false)
+			{
+				SuppressVisualFeedback = true,
+				ExtraData = uint.MaxValue
+			});
+
+			return true;
+		}
+
 		bool TryFireGeneticMutator(IBot bot, SupportPowerInstance sp)
 		{
 			var mutatorInfo = sp.Info as GeneticMutatorPowerInfo;
 			var immuneActors = mutatorInfo?.ImmuneActors;
 			var validTypes = mutatorInfo?.ValidTargetTypes ?? new BitSet<TargetableType>("Infantry");
+			var radius = WDist.FromCells(2);
+			if (mutatorInfo != null)
+			{
+				if (mutatorInfo.Radius > WDist.Zero)
+					radius = mutatorInfo.Radius;
+				else
+				{
+					var maxDim = Math.Max(mutatorInfo.Dimensions.X, mutatorInfo.Dimensions.Y);
+					radius = WDist.FromCells(Math.Max(2, (maxDim + 1) / 2));
+				}
+			}
 
 			CPos? bestCell = null;
 			var bestScore = Math.Max(400, Info.MinimumOffenseValue / 3) - 1;
 			evaluatedCells.Clear();
-			var radius = WDist.FromCells(2);
 
 			foreach (var anchor in world.ActorsHavingTrait<ITargetable>())
 			{
@@ -188,6 +383,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (immuneActors != null && immuneActors.Contains(anchor.Info.Name))
 					continue;
 
+				if (IsActorProtectedFromSuperweapon(anchor, supportPowerManager.Self))
+					continue;
+
 				if (!evaluatedCells.Add(anchor.Location))
 					continue;
 
@@ -201,6 +399,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					if (immuneActors != null && immuneActors.Contains(nearby.Info.Name))
+						continue;
+
+					if (IsActorProtectedFromSuperweapon(nearby, supportPowerManager.Self))
 						continue;
 
 					var val = nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
@@ -217,6 +418,69 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 			}
 
+			if (bestCell == null)
+				return false;
+
+			bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, bestCell.Value), false)
+			{
+				SuppressVisualFeedback = true,
+				ExtraData = uint.MaxValue
+			});
+
+			return true;
+		}
+
+		bool TryFirePsychicDominator(IBot bot, SupportPowerInstance sp)
+		{
+			// Psychic Dominator permanently captures eligible non-structure units in the inner 3x3
+			// (a 2x net army swing!) and inflicts heavy blast damage to structures around the impact.
+			CPos? bestCell = null;
+			var bestScore = Info.MinimumOffenseValue - 1;
+			evaluatedCells.Clear();
+			var blastRadius = WDist.FromCells(5);
+
+			foreach (var anchor in world.ActorsHavingTrait<ITargetable>())
+			{
+				if (anchor.IsDead || anchor.Disposed || !anchor.IsInWorld || !anchor.AppearsHostileTo(player.PlayerActor))
+					continue;
+
+				if (!player.Shroud.IsExplored(anchor.Location) || !evaluatedCells.Add(anchor.Location))
+					continue;
+
+				var score = 0;
+				foreach (var nearby in world.FindActorsInCircle(anchor.CenterPosition, blastRadius))
+				{
+					if (nearby.IsDead || nearby.Disposed || !nearby.IsInWorld)
+						continue;
+
+					var dx = Math.Abs(nearby.Location.X - anchor.Location.X);
+					var dy = Math.Abs(nearby.Location.Y - anchor.Location.Y);
+					var inCaptureCore = dx <= 1 && dy <= 1;
+
+					if (nearby.AppearsHostileTo(player.PlayerActor))
+					{
+						if (inCaptureCore && !nearby.Info.HasTraitInfo<BuildingInfo>() && !nearby.Info.HasTraitInfo<AircraftInfo>()
+							&& nearby.Info.HasTraitInfo<MindControllableInfo>() && !IsActorProtectedFromSuperweapon(nearby, supportPowerManager.Self))
+						{
+							score += (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 400) * 2;
+						}
+						else
+							score += GetTargetPriorityValue(nearby);
+					}
+					else if (nearby.AppearsFriendlyTo(player.PlayerActor))
+					{
+						score -= (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500) * 4;
+					}
+				}
+
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestCell = anchor.Location;
+				}
+			}
+
+			bestCell ??= FindBestEnemyClusterCell(blastRadius, Info.MinimumOffenseValue, preferStructures: true, requireExplored: false);
 			if (bestCell == null)
 				return false;
 
@@ -248,13 +512,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		bool TryFireParatroopers(IBot bot, SupportPowerInstance sp)
 		{
 			var enemyStructures = world.ActorsHavingTrait<Building>()
-				.Where(a => !a.IsDead && a.IsInWorld && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy)
+				.Where(a => !a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
 				.ToList();
 
 			if (enemyStructures.Count == 0)
 				return false;
 
-			// Pick a land cell near a high-value enemy building (preferring backline power/refinery/conyard)
+			// Pick a land cell near a high-value enemy building while steering away from dense enemy base defenses.
 			var ordered = enemyStructures
 				.OrderByDescending(GetTargetPriorityValue)
 				.Take(6)
@@ -262,7 +526,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			foreach (var target in ordered)
 			{
-				var candidates = world.Map.FindTilesInAnnulus(target.Location, 2, 6).Shuffle(world.LocalRandom);
+				CPos? safestCell = null;
+				var lowestThreat = int.MaxValue;
+				var candidates = world.Map.FindTilesInAnnulus(target.Location, 2, 7).Shuffle(world.LocalRandom);
+				var evaluated = 0;
+
 				foreach (var cell in candidates)
 				{
 					if (!world.Map.Contains(cell))
@@ -272,7 +540,29 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (terrain == "Water" || terrain == "Cliff" || terrain == "Impassable")
 						continue;
 
-					bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, cell), false)
+					var threat = 0;
+					foreach (var nearby in world.FindActorsInCircle(world.Map.CenterOfCell(cell), WDist.FromCells(7)))
+					{
+						if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor)
+							&& nearby.Info.HasTraitInfo<BuildingInfo>() && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+							threat++;
+					}
+
+					if (threat < lowestThreat)
+					{
+						lowestThreat = threat;
+						safestCell = cell;
+						if (threat == 0)
+							break;
+					}
+
+					if (++evaluated >= 18)
+						break;
+				}
+
+				if (safestCell != null)
+				{
+					bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, safestCell.Value), false)
 					{
 						SuppressVisualFeedback = true,
 						ExtraData = uint.MaxValue
@@ -293,13 +583,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					&& !tp.Actor.IsDead
 					&& tp.Actor.IsInWorld
 					&& tp.Actor.Info.HasTraitInfo<MobileInfo>()
-					&& !tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes))
+					&& !tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes)
+					&& !IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
 				.Select(tp => tp.Actor)
 				.Distinct()
 				.ToList();
-
-			if (candidates.Count == 0)
-				return false;
 
 			CPos? bestCell = null;
 			var bestScore = 0;
@@ -318,51 +606,40 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (!nearbyEnemy)
 					continue;
 
-				var score = 0;
-				var wouldFryFriendlyOrganic = false;
-				seenActors.Clear();
-
-				for (var dx = -1; dx <= 1 && !wouldFryFriendlyOrganic; dx++)
-				{
-					for (var dy = -1; dy <= 1 && !wouldFryFriendlyOrganic; dy++)
-					{
-						var c = cell + new CVec(dx, dy);
-						if (!world.Map.Contains(c))
-							continue;
-
-						foreach (var a in world.ActorMap.GetActorsAt(c))
-						{
-							if (a.IsDead || a.Disposed || !seenActors.Add(a))
-								continue;
-
-							if (a.Owner.IsAlliedWith(player))
-							{
-								if (a.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes))
-								{
-									wouldFryFriendlyOrganic = true;
-									break;
-								}
-
-								foreach (var ec in a.TraitsImplementing<ExternalCondition>())
-								{
-									if (ec.Info.Condition == "invulnerability")
-									{
-										score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
-										break;
-									}
-								}
-							}
-						}
-					}
-				}
-
-				if (wouldFryFriendlyOrganic || score < Info.MinimumIronCurtainValue)
-					continue;
-
-				if (score > bestScore)
+				var score = EvaluateIronCurtainFootprint(cell);
+				if (score >= Info.MinimumIronCurtainValue && score > bestScore)
 				{
 					bestScore = score;
 					bestCell = cell;
+				}
+			}
+
+			// Fallback: defensively Iron Curtain a critically endangered high-value base structure (ConYard / Superweapon).
+			if (bestCell == null)
+			{
+				foreach (var b in world.ActorsHavingTrait<Building>())
+				{
+					if (b.Owner != player || b.IsDead || !b.IsInWorld || !evaluatedCells.Add(b.Location))
+						continue;
+
+					var h = b.TraitOrDefault<IHealth>();
+					if (h == null || h.MaxHP <= 0 || h.HP * 100 >= h.MaxHP * 55)
+						continue;
+
+					if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
+						continue;
+
+					var enemyNearby = world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(10))
+						.Any(a => !a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>());
+					if (!enemyNearby)
+						continue;
+
+					var score = EvaluateIronCurtainFootprint(b.Location);
+					if (score >= Info.MinimumIronCurtainValue && score > bestScore)
+					{
+						bestScore = score;
+						bestCell = b.Location;
+					}
 				}
 			}
 
@@ -376,6 +653,48 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			});
 
 			return true;
+		}
+
+		int EvaluateIronCurtainFootprint(CPos cell)
+		{
+			var score = 0;
+			seenActors.Clear();
+
+			for (var dx = -1; dx <= 1; dx++)
+			{
+				for (var dy = -1; dy <= 1; dy++)
+				{
+					var c = cell + new CVec(dx, dy);
+					if (!world.Map.Contains(c))
+						continue;
+
+					foreach (var a in world.ActorMap.GetActorsAt(c))
+					{
+						if (a.IsDead || a.Disposed || !seenActors.Add(a))
+							continue;
+
+						if (a.Owner.IsAlliedWith(player))
+						{
+							if (a.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes))
+								return 0;
+
+							if (IsActorProtectedFromSuperweapon(a, supportPowerManager.Self))
+								continue;
+
+							foreach (var ec in a.TraitsImplementing<ExternalCondition>())
+							{
+								if (ec.Info.Condition == "invulnerability")
+								{
+									score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			return score;
 		}
 
 		bool TryFireChronosphere(IBot bot, SupportPowerInstance sp)
@@ -482,45 +801,46 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (sourceCell == null || bestCluster == null)
 				return false;
 
-			// Pick an explored land destination next to a high-value enemy building
-			var enemyTarget = world.ActorsHavingTrait<Building>()
+			// Try top explored high-value enemy buildings in case the #1 building has no open adjacent 3x3 warp space.
+			var enemyTargets = world.ActorsHavingTrait<Building>()
 				.Where(a => !a.IsDead && a.IsInWorld
-					&& player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+					&& a.AppearsHostileTo(player.PlayerActor)
 					&& player.Shroud.IsExplored(a.Location))
 				.OrderByDescending(GetTargetPriorityValue)
-				.FirstOrDefault();
+				.Take(5)
+				.ToList();
 
-			if (enemyTarget == null)
-				return false;
-
-			foreach (var candidateDest in world.Map.FindTilesInAnnulus(enemyTarget.Location, 2, 7).Shuffle(world.LocalRandom))
+			foreach (var enemyTarget in enemyTargets)
 			{
-				if (!world.Map.Contains(candidateDest) || !player.Shroud.IsExplored(candidateDest))
-					continue;
-
-				var delta = candidateDest - sourceCell.Value;
-				var allSafe = true;
-				foreach (var u in bestCluster)
+				foreach (var candidateDest in world.Map.FindTilesInAnnulus(enemyTarget.Location, 2, 7).Shuffle(world.LocalRandom))
 				{
-					var targetCell = u.Location + delta;
-					var cs = u.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
-					if (!world.Map.Contains(targetCell) || !player.Shroud.IsExplored(targetCell) || cs == null || !cs.CanChronoshiftTo(u, targetCell))
+					if (!world.Map.Contains(candidateDest) || !player.Shroud.IsExplored(candidateDest))
+						continue;
+
+					var delta = candidateDest - sourceCell.Value;
+					var allSafe = true;
+					foreach (var u in bestCluster)
 					{
-						allSafe = false;
-						break;
+						var targetCell = u.Location + delta;
+						var cs = u.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
+						if (!world.Map.Contains(targetCell) || !player.Shroud.IsExplored(targetCell) || cs == null || !cs.CanChronoshiftTo(u, targetCell))
+						{
+							allSafe = false;
+							break;
+						}
 					}
+
+					if (!allSafe)
+						continue;
+
+					bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, candidateDest), false)
+					{
+						ExtraLocation = sourceCell.Value,
+						SuppressVisualFeedback = true
+					});
+
+					return true;
 				}
-
-				if (!allSafe)
-					continue;
-
-				bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, candidateDest), false)
-				{
-					ExtraLocation = sourceCell.Value,
-					SuppressVisualFeedback = true
-				});
-
-				return true;
 			}
 
 			return false;
@@ -531,10 +851,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var enemyVehicles = world.ActorsWithTrait<Chronoshiftable>()
 				.Where(tp => !tp.Trait.IsTraitDisabled
 					&& !tp.Trait.Info.ExplodeInstead
-					&& player.RelationshipWith(tp.Actor.Owner) == PlayerRelationship.Enemy
+					&& tp.Actor.AppearsHostileTo(player.PlayerActor)
 					&& !tp.Actor.IsDead
 					&& tp.Actor.IsInWorld
-					&& tp.Actor.CanBeViewedByPlayer(player))
+					&& tp.Actor.CanBeViewedByPlayer(player)
+					&& !IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
 				.OrderByDescending(tp => tp.Actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0)
 				.Take(8)
 				.ToList();
@@ -597,7 +918,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		CPos? FindExploredTerrainCell(string desiredTerrain)
 		{
-			// Sample deterministically via LocalRandom (AI decisions only issue standard Orders)
+			// Sample deterministically via LocalRandom first, then fall back to a coarse stride sweep
+			// so small lakes or beaches on large maps are reliably found.
 			var bounds = world.Map.Bounds;
 			for (var attempt = 0; attempt < 64; attempt++)
 			{
@@ -609,6 +931,20 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 				if (world.Map.GetTerrainInfo(cell).Type == desiredTerrain)
 					return cell;
+			}
+
+			var stride = Math.Max(2, Math.Min(bounds.Width, bounds.Height) / 16);
+			for (var v = bounds.Top; v < bounds.Bottom; v += stride)
+			{
+				for (var u = bounds.Left; u < bounds.Right; u += stride)
+				{
+					var cell = new MPos(u, v).ToCPos(world.Map);
+					if (!world.Map.Contains(cell) || !player.Shroud.IsExplored(cell))
+						continue;
+
+					if (world.Map.GetTerrainInfo(cell).Type == desiredTerrain)
+						return cell;
+				}
 			}
 
 			return null;

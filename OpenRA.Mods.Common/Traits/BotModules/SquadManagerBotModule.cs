@@ -244,79 +244,133 @@ namespace OpenRA.Mods.Common.Traits
 				});
 		}
 
+		internal static bool TryGetMaxWeaponRange(Actor targetActor, AttackBase[] activeAttackBases, out WDist maxRange)
+		{
+			var target = Target.FromActor(targetActor);
+			var found = false;
+			maxRange = WDist.Zero;
+			for (var i = 0; i < activeAttackBases.Length; i++)
+			{
+				var ab = activeAttackBases[i];
+				if (!ab.HasAnyValidWeapons(target))
+					continue;
+
+				var r = ab.GetMaximumRangeVersusTarget(target);
+				if (!found || r > maxRange)
+				{
+					maxRange = r;
+					found = true;
+				}
+			}
+
+			return found;
+		}
+
+		static bool TryFindReachableOffset(
+			World world, Actor sourceActor, Mobile sourceMobile, PathFinder pathFinder,
+			Actor targetActor, WDist maxRange, out WVec reachableOffset)
+		{
+			if (sourceActor.Info.HasTraitInfo<AircraftInfo>())
+			{
+				reachableOffset = WVec.Zero;
+				return true;
+			}
+
+			if (sourceMobile == null || pathFinder == null)
+			{
+				reachableOffset = WVec.Zero;
+				return false;
+			}
+
+			var map = world.Map;
+			var locomotor = sourceMobile.Locomotor;
+			var sourceCell = map.CellContaining(sourceActor.CenterPosition);
+			var targetPos = targetActor.CenterPosition;
+			var directCell = map.CellContaining(targetPos);
+
+			// Fast path: check direct target cell first to avoid 8 redundant pathfinder checks and array allocations.
+			if (map.Contains(directCell) && pathFinder.PathExistsForLocomotor(locomotor, sourceCell, directCell))
+			{
+				reachableOffset = WVec.Zero;
+				return true;
+			}
+
+			var range = maxRange.Length;
+			if (range <= 0)
+			{
+				reachableOffset = WVec.Zero;
+				return false;
+			}
+
+			// Check perimeter offsets around weapon range (e.g. naval ships bombarding coastal structures).
+			// For long-range units (>= 4 cells), also sample half-range offsets in case max-range lands inland.
+			if (TryFindPerimeterOffset(map, pathFinder, locomotor, sourceCell, targetPos, range, out reachableOffset))
+				return true;
+
+			if (range >= 4096 && TryFindPerimeterOffset(map, pathFinder, locomotor, sourceCell, targetPos, range / 2, out reachableOffset))
+				return true;
+
+			reachableOffset = WVec.Zero;
+			return false;
+		}
+
+		static bool TryFindPerimeterOffset(
+			Map map, PathFinder pathFinder, Locomotor locomotor,
+			CPos sourceCell, WPos targetPos, int range, out WVec reachableOffset)
+		{
+			var rangeDiag = Exts.MultiplyBySqrtTwoOverTwo(range);
+			Span<WVec> offsets =
+			[
+				new(range, 0, 0),
+				new(-range, 0, 0),
+				new(0, range, 0),
+				new(0, -range, 0),
+				new(rangeDiag, rangeDiag, 0),
+				new(-rangeDiag, rangeDiag, 0),
+				new(-rangeDiag, -rangeDiag, 0),
+				new(rangeDiag, -rangeDiag, 0),
+			];
+
+			for (var i = 0; i < offsets.Length; i++)
+			{
+				var cell = map.CellContaining(targetPos + offsets[i]);
+				if (map.Contains(cell) && pathFinder.PathExistsForLocomotor(locomotor, sourceCell, cell))
+				{
+					reachableOffset = offsets[i];
+					return true;
+				}
+			}
+
+			reachableOffset = WVec.Zero;
+			return false;
+		}
+
 		internal IEnumerable<(Actor Actor, WVec Offset)> FindEnemies(IEnumerable<Actor> actors, Actor sourceActor)
 		{
 			// Check units are in fact enemies and not hidden.
-			// Then check which are in weapons range of the source.
+			// Then check which are in weapons range and reachable from the source.
 			var activeAttackBases = sourceActor.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled).ToArray();
 			if (activeAttackBases.Length == 0)
-				return [];
+				yield break;
 
-			Actor cachedActor = null;
-			var cachedRange = WDist.Zero;
+			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
+			if (!isAircraft && sourceMobile == null)
+				yield break;
 
-			bool TryGetMaxRange(Actor targetActor, out WDist maxRange)
+			var pathFinder = isAircraft ? null : World.WorldActor.TraitOrDefault<PathFinder>();
+
+			foreach (var a in actors)
 			{
-				if (targetActor == cachedActor)
-				{
-					maxRange = cachedRange;
-					return true;
-				}
+				if (!IsPreferredEnemyUnit(a))
+					continue;
 
-				var target = Target.FromActor(targetActor);
-				var found = false;
-				maxRange = WDist.Zero;
-				for (var i = 0; i < activeAttackBases.Length; i++)
-				{
-					var ab = activeAttackBases[i];
-					if (!ab.HasAnyValidWeapons(target))
-						continue;
+				if (!TryGetMaxWeaponRange(a, activeAttackBases, out var maxRange))
+					continue;
 
-					var r = ab.GetMaximumRangeVersusTarget(target);
-					if (!found || r > maxRange)
-					{
-						maxRange = r;
-						found = true;
-					}
-				}
-
-				if (found)
-				{
-					cachedActor = targetActor;
-					cachedRange = maxRange;
-				}
-
-				return found;
+				if (TryFindReachableOffset(World, sourceActor, sourceMobile, pathFinder, a, maxRange, out var offset))
+					yield return (a, offset);
 			}
-
-			// Now determine if the source actor can path directly to the target,
-			// or if it can path to a nearby location at the edge of its weapon range to the target
-			// A thorough check would check each position within the circle, but for performance
-			// we'll only check 8 positions around the edge of the circle.
-			// We need to account for the weapons range here to account for units such as boats.
-			// They can't path directly to a land target,
-			// but might be able to get close enough to shore to attack the target from range.
-			return actors
-				.Where(a => IsPreferredEnemyUnit(a) && TryGetMaxRange(a, out _))
-				.WithPathFrom(sourceActor, a =>
-				{
-					TryGetMaxRange(a, out var maxRange);
-					var range = maxRange.Length;
-					var rangeDiag = Exts.MultiplyBySqrtTwoOverTwo(range);
-					return
-					[
-						WVec.Zero,
-						new WVec(range, 0, 0),
-						new WVec(-range, 0, 0),
-						new WVec(0, range, 0),
-						new WVec(0, -range, 0),
-						new WVec(rangeDiag, rangeDiag, 0),
-						new WVec(-rangeDiag, rangeDiag, 0),
-						new WVec(-rangeDiag, -rangeDiag, 0),
-						new WVec(rangeDiag, -rangeDiag, 0),
-					];
-				})
-				.Select(x => (x.Actor, x.ReachableOffsets.MinBy(o => o.LengthSquared)));
 		}
 
 		internal (Actor Actor, WVec Offset) FindClosestEnemy(Actor sourceActor)
@@ -331,12 +385,41 @@ namespace OpenRA.Mods.Common.Traits
 
 		(Actor Actor, WVec Offset) FindClosestEnemy(IEnumerable<Actor> actors, Actor sourceActor)
 		{
-			var sourcePos = sourceActor.CenterPosition;
-			var ordered = actors
-				.Where(IsPreferredEnemyUnit)
-				.OrderBy(a => (a.CenterPosition - sourcePos).LengthSquared);
+			var activeAttackBases = sourceActor.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled).ToArray();
+			if (activeAttackBases.Length == 0)
+				return default;
 
-			return FindEnemies(ordered, sourceActor).FirstOrDefault();
+			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
+			if (!isAircraft && sourceMobile == null)
+				return default;
+
+			var pathFinder = isAircraft ? null : World.WorldActor.TraitOrDefault<PathFinder>();
+			var sourcePos = sourceActor.CenterPosition;
+			var candidates = new List<(Actor Actor, long DistSq)>();
+
+			foreach (var a in actors)
+			{
+				if (IsPreferredEnemyUnit(a))
+					candidates.Add((a, (a.CenterPosition - sourcePos).LengthSquared));
+			}
+
+			if (candidates.Count == 0)
+				return default;
+
+			candidates.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
+
+			for (var i = 0; i < candidates.Count; i++)
+			{
+				var candidate = candidates[i].Actor;
+				if (!TryGetMaxWeaponRange(candidate, activeAttackBases, out var maxRange))
+					continue;
+
+				if (TryFindReachableOffset(World, sourceActor, sourceMobile, pathFinder, candidate, maxRange, out var offset))
+					return (candidate, offset);
+			}
+
+			return default;
 		}
 
 		void CleanSquads()
@@ -420,8 +503,12 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var newUnits = World.ActorsHavingTrait<IPositionable>()
 				.Where(a => a.Owner == Player &&
+					!a.IsDead &&
+					a.IsInWorld &&
 					!Info.ExcludeFromSquadsTypes.Contains(a.Info.Name) &&
-					!activeUnits.Contains(a));
+					!activeUnits.Contains(a) &&
+					a.Info.HasTraitInfo<AttackBaseInfo>() &&
+					(a.AcceptsOrder("AttackMove") || a.AcceptsOrder("Move")));
 
 			foreach (var a in newUnits)
 			{
@@ -452,17 +539,16 @@ namespace OpenRA.Mods.Common.Traits
 
 		void CreateAttackForce(IBot bot)
 		{
-			// Create an attack force when we have enough units around our base.
-			// (don't bother leaving any behind for defense)
+			// Create an attack force when we have enough available units around our base.
 			var randomizedSquadSize = Info.SquadSize + World.LocalRandom.Next(Info.SquadSizeRandomBonus);
+			var available = unitsHangingAroundTheBase.Where(a => !StateBase.IsExecutingDedicatedTask(a)).ToList();
 
-			if (unitsHangingAroundTheBase.Count >= randomizedSquadSize)
+			if (available.Count >= randomizedSquadSize)
 			{
 				var attackForce = RegisterNewSquad(bot, SquadType.Assault);
+				attackForce.Units.UnionWith(available);
 
-				attackForce.Units.UnionWith(unitsHangingAroundTheBase);
-
-				unitsHangingAroundTheBase.Clear();
+				unitsHangingAroundTheBase.RemoveAll(attackForce.Units.Contains);
 				foreach (var n in notifyIdleBaseUnits)
 					n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
 			}
@@ -470,7 +556,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		void TryToRushAttack(IBot bot)
 		{
-			var groundTroopNum = unitsHangingAroundTheBase.Count;
+			var available = unitsHangingAroundTheBase.Where(a => !StateBase.IsExecutingDedicatedTask(a)).ToList();
+			var groundTroopNum = available.Count;
 
 			foreach (var s in Squads)
 			{
@@ -481,7 +568,8 @@ namespace OpenRA.Mods.Common.Traits
 			if (groundTroopNum < Info.SquadSize)
 				return;
 
-			var randomAttackableUnit = unitsHangingAroundTheBase.Where(a => a.Info.HasTraitInfo<AttackBaseInfo>()).RandomOrDefault(World.LocalRandom);
+			var randomAttackableUnit = available.Where(StateBase.CanAttackStructures).RandomOrDefault(World.LocalRandom)
+				?? available.Where(a => a.Info.HasTraitInfo<AttackBaseInfo>()).RandomOrDefault(World.LocalRandom);
 
 			if (randomAttackableUnit == null)
 				return;
@@ -506,20 +594,20 @@ namespace OpenRA.Mods.Common.Traits
 					randomAttackableUnit)
 					.ToList();
 
-				if (AttackOrFleeFuzzy.Rush.CanAttack(unitsHangingAroundTheBase, enemies.ConvertAll(x => x.Actor)))
+				if (AttackOrFleeFuzzy.Rush.CanAttack(available, enemies.ConvertAll(x => x.Actor)))
 				{
 					var target = enemies.Count > 0 ? enemies.Random(World.LocalRandom) : enemyBaseBuilder;
 					foreach (var s in Squads)
 					{
-						if (s.IsValid)
+						if (s.IsValid && (s.Type == SquadType.Assault || s.Type == SquadType.Rush))
 							s.SetActorToTarget(target);
 					}
 
 					var rush = GetSquadOfType(SquadType.Rush);
 					rush ??= RegisterNewSquad(bot, SquadType.Rush, target);
 
-					rush.Units.UnionWith(unitsHangingAroundTheBase);
-					unitsHangingAroundTheBase.Clear();
+					rush.Units.UnionWith(available);
+					unitsHangingAroundTheBase.RemoveAll(rush.Units.Contains);
 					foreach (var n in notifyIdleBaseUnits)
 						n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
 
@@ -536,8 +624,11 @@ namespace OpenRA.Mods.Common.Traits
 			var protectRadiusSq = Info.ProtectUnitScanRadius * Info.ProtectUnitScanRadius;
 			foreach (var s in Squads)
 			{
-				if (s.IsValid
-					&& (s.CenterUnit().Location - attacker.Location).LengthSquared <= protectRadiusSq
+				if (!s.IsValid)
+					continue;
+
+				var inProtectRange = (s.CenterUnit().Location - attacker.Location).LengthSquared <= protectRadiusSq;
+				if ((inProtectRange || s.Type == SquadType.Air)
 					&& s.Units.Any(u => FindEnemies([attacker], u).Any()))
 					s.SetActorToTarget((attacker, WVec.Zero));
 			}

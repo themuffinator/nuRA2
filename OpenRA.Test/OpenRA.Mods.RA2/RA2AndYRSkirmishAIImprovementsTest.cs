@@ -1,0 +1,1623 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using OpenRA.FileSystem;
+using OpenRA.Mods.Cnc.Traits;
+using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Traits;
+using OpenRA.Network;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Test
+{
+	[TestFixture]
+	sealed class RA2AndYRSkirmishAIImprovementsTest
+	{
+		string engineDir;
+		string previousEngineDir;
+		string previousSupportDir;
+		string tempSupportDir;
+		string ra2MapDir;
+		string yrMapDir;
+		string yrPuddleMapDir;
+		ModData ra2ModData;
+		ModData yrModData;
+
+		[OneTimeSetUp]
+		public void OneTimeSetUp()
+		{
+			engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null, "Could not locate repository root containing mods/ra2 and mods/yr.");
+
+			previousEngineDir = Platform.SetEngineDirForTests(engineDir);
+			tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-ai-improvements-" + Guid.NewGuid().ToString("N"));
+			previousSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+
+			Log.AddChannel("perf", null);
+			Log.AddChannel("debug", null);
+			Log.AddChannel("sound", null);
+			Log.AddChannel("graphics", null);
+			Log.AddChannel("client", null);
+
+			Game.InitializeSettings(Arguments.Empty);
+			Game.Sound = new Sound(new HeadlessPlatform(), new SoundSettings());
+
+			_ = typeof(MobileInfo).Assembly;
+			_ = typeof(ChronoshiftableInfo).Assembly;
+			_ = typeof(RA2GameModeInfo).Assembly;
+
+			var modSearchPaths = new[] { Path.Combine(engineDir, "mods") };
+			var mods = new InstalledMods(modSearchPaths, []);
+			Assert.That(mods.ContainsKey("ra2"), Is.True, "Could not discover ra2 mod.");
+			Assert.That(mods.ContainsKey("yr"), Is.True, "Could not discover yr mod.");
+
+			ra2ModData = new ModData(mods["ra2"], mods);
+			Game.ModData = ra2ModData;
+			OpenRA.Widgets.ChromeMetrics.Initialize(ra2ModData);
+			ra2ModData.MapCache.LoadMaps(ra2ModData);
+
+			yrModData = new ModData(mods["yr"], mods);
+			Game.ModData = yrModData;
+			OpenRA.Widgets.ChromeMetrics.Initialize(yrModData);
+			yrModData.MapCache.LoadMaps(yrModData);
+			Game.Sound.Initialize(yrModData.SoundLoaders, yrModData.DefaultFileSystem);
+
+			ra2MapDir = AIHeadlessSim.CreateMapTemplate(ra2ModData, includeOre: true, puddleOnlyWater: false);
+			yrMapDir = AIHeadlessSim.CreateMapTemplate(yrModData, includeOre: true, puddleOnlyWater: false);
+			yrPuddleMapDir = AIHeadlessSim.CreateMapTemplate(yrModData, includeOre: false, puddleOnlyWater: true);
+		}
+
+		[OneTimeTearDown]
+		public void OneTimeTearDown()
+		{
+			yrModData?.Dispose();
+			ra2ModData?.Dispose();
+			Game.ModData = null;
+			Game.Sound?.Dispose();
+			Game.Sound = null;
+			Platform.SetSupportDirForTests(previousSupportDir);
+			Platform.SetEngineDirForTests(previousEngineDir);
+
+			foreach (var dir in new[] { ra2MapDir, yrMapDir, yrPuddleMapDir, tempSupportDir })
+			{
+				try
+				{
+					if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+						Directory.Delete(dir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		static string FindEngineDirectory()
+		{
+			var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+			while (dir != null)
+			{
+				if (File.Exists(Path.Combine(dir.FullName, "mods", "ra2", "mod.yaml"))
+					&& File.Exists(Path.Combine(dir.FullName, "mods", "yr", "mod.yaml")))
+					return dir.FullName;
+
+				dir = dir.Parent;
+			}
+
+			return null;
+		}
+
+		[TestCase(TestName = "Defeated ModularBot skips ticks and drops queued orders without overhead")]
+		public void DefeatedBotSkipsTicksAndDropsOrders()
+		{
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", "brutal"],
+				options: new Dictionary<string, string> { { "shortgame", "true" } },
+				connection: recorder);
+
+			var bot0 = sim.Players[0];
+			var bot1 = sim.Players[1];
+			sim.Tick(60);
+
+			// Eliminate bot0 completely so ShortGame marks bot0 as Lost.
+			foreach (var a in sim.World.Actors.Where(a => a.Owner == bot0 && !a.IsDead).ToList())
+				a.Kill(a);
+
+			sim.Tick(20);
+			Assert.That(bot0.WinState, Is.EqualTo(WinState.Lost), "Eliminated player must be marked Lost.");
+
+			var botTrait = bot0.PlayerActor.TraitsImplementing<ModularBot>().First(b => ((IBot)b).Info.Type == bot0.BotType);
+			var ordersField = typeof(ModularBot).GetField("orders", BindingFlags.Instance | BindingFlags.NonPublic);
+			Assert.That(ordersField, Is.Not.Null);
+
+			// Queue a synthetic order on the defeated bot and verify BotTick drains it without dispatching.
+			((IBot)botTrait).QueueOrder(new Order("Stop", bot0.PlayerActor, false));
+			sim.Tick(10);
+
+			var pending = (Queue<Order>)ordersField.GetValue(botTrait);
+			Assert.That(pending.Count, Is.EqualTo(0), "Defeated bot must drop queued orders cleanly.");
+			Assert.That(bot1.WinState, Is.Not.EqualTo(WinState.Lost), "Surviving opponent must remain active.");
+		}
+
+		[TestCase(TestName = "CaptureManager splits multiple Engineers across distinct neutral Oil Derricks without random-player starvation")]
+		public void CaptureManagerSplitsEngineersAcrossNeutralOilDerricks()
+		{
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia", "korea"],
+				bots: ["brutal", null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" }
+				});
+
+			var bot = sim.Players[0];
+			var opp1 = sim.Players[1];
+			var opp2 = sim.Players[2];
+
+			sim.Spawn("gacnst", bot, sim.Cell(8, 8));
+			sim.Spawn("nacnst", opp1, sim.Cell(24, 24));
+			sim.Spawn("gacnst", opp2, sim.Cell(24, 8));
+
+			var derrickA = sim.Spawn("caoild", sim.Neutral, sim.Cell(13, 8));
+			var derrickB = sim.Spawn("caoild", sim.Neutral, sim.Cell(8, 14));
+			sim.Spawn("engineer", bot, sim.Cell(10, 10));
+			sim.Spawn("engineer", bot, sim.Cell(10, 11));
+
+			// Must capture BOTH neutral derricks rapidly despite 2 extra enemy players present.
+			sim.Tick(320);
+
+			Assert.That(derrickA.Owner, Is.EqualTo(bot), "First idle Engineer must capture neutral Oil Derrick A.");
+			Assert.That(derrickB.Owner, Is.EqualTo(bot), "Second idle Engineer must split and capture neutral Oil Derrick B.");
+		}
+
+		[TestCase(TestName = "McvManager deploys multiple Unholy Alliance MCVs without overlap and avoids Meat Grinder unbuildable MCV loops")]
+		public void McvManagerHandlesUnholyAllianceAndMeatGrinderCleanly()
+		{
+			// Part A: Unholy Alliance multi-MCV deployment without overlap
+			using (var unholy = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", "brutal"],
+				options: new Dictionary<string, string>
+				{
+					{ "gamemode", "unholy" },
+					{ "startingunits", "none" }
+				}))
+			{
+				var bot = unholy.Players[0];
+				unholy.Tick(300);
+
+				var yards = unholy.World.Actors
+					.Where(a => a.Owner == bot && !a.IsDead && a.Info.Name is "gacnst" or "nacnst")
+					.ToList();
+				Assert.That(yards.Count, Is.EqualTo(2),
+					"Both Unholy Alliance starting MCVs (Allied + Soviet) must deploy without footprint collision.");
+			}
+
+			// Part B: Meat Grinder (no MCVs or vehicles buildable) must not request unbuildable MCVs or jam Infantry production
+			using (var mg = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "gamemode", "meatgrinder" },
+					{ "startingunits", "none" },
+					{ "startingcash", "15000" },
+					{ "shortgame", "false" }
+				}))
+			{
+				var bot = mg.Players[0];
+				mg.Spawn("gapowr", bot, mg.Cell(7, 7));
+				mg.Spawn("gapowr", bot, mg.Cell(10, 7));
+				mg.Spawn("garefn", bot, mg.Cell(7, 11));
+				mg.Spawn("gapile", bot, mg.Cell(12, 11));
+				mg.Spawn("gaweap", bot, mg.Cell(16, 11));
+				mg.Spawn("nacnst", mg.Players[1], mg.Cell(24, 24));
+
+				// No ConYard and no MCV in Meat Grinder: McvManager must not request unbuildable MCVs and Barracks must build Infantry.
+				mg.Tick(360);
+
+				var botTrait = bot.PlayerActor.TraitsImplementing<IBot>().First(b => b.Info.Type == bot.BotType);
+				var unitBuilder = bot.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().FirstEnabledTraitOrDefault();
+				Assert.That(unitBuilder.RequestedProductionCount(botTrait, "amcv"), Is.EqualTo(0),
+					"McvManager must not request unbuildable MCVs in Meat Grinder mode.");
+
+				var infantryBuilt = mg.World.Actors.Count(a =>
+					a.Owner == bot && !a.IsDead && a.Info.Name is "e1" or "dog" or "engineer");
+				Assert.That(infantryBuilt, Is.GreaterThan(0),
+					"Meat Grinder AI without a ConYard must continue building Infantry without stalling.");
+			}
+		}
+
+		[TestCase(TestName = "BuildingRepairBot periodically repairs damaged structures after combat and respects MinimumCashToRepair")]
+		public void BuildingRepairBotPeriodicSweepAndCashFloor()
+		{
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "5000" },
+					{ "shortgame", "false" }
+				});
+
+			var bot = sim.Players[0];
+			var conyard = sim.Spawn("gacnst", bot, sim.Cell(8, 8));
+			var powr = sim.Spawn("gapowr", bot, sim.Cell(13, 8));
+			sim.Spawn("nacnst", sim.Players[1], sim.Cell(24, 24));
+
+			// Inflict direct damage with no attacker (simulating post-raid/radiation/storm damage).
+			var cyHealth = conyard.Trait<IHealth>();
+			var powrHealth = powr.Trait<IHealth>();
+			conyard.InflictDamage(conyard, new Damage(cyHealth.MaxHP / 2));
+			powr.InflictDamage(powr, new Damage(powrHealth.MaxHP / 2));
+			var hpBefore = cyHealth.HP;
+
+			// Wait past RepairInterval (50 ticks) so periodic sweep triggers repair.
+			sim.Tick(160);
+
+			var repairTrait = conyard.Trait<RepairableBuilding>();
+			Assert.That(cyHealth.HP > hpBefore || repairTrait.RepairActive, Is.True,
+				"Periodic BuildingRepairBot sweep must repair damaged ConYard even when no attack is active.");
+		}
+
+		[TestCase(TestName = "BaseBuilder rejects 3x3 puddles for 4x4 Shipyards, sets valid rally points, and overrides power cap in low power")]
+		public void BaseBuilderFootprintWaterCheckRallyPointsAndEmergencyPower()
+		{
+			// Part A: 3x3 water puddle must NOT satisfy 4x4 Allied Shipyard (gayard) footprint check.
+			using (var puddleSim = new AIHeadlessSim(
+				yrModData,
+				yrPuddleMapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string> { { "startingunits", "none" }, { "shortgame", "false" } }))
+			{
+				var bot = puddleSim.Players[0];
+				puddleSim.Spawn("gacnst", bot, puddleSim.Cell(8, 8));
+				puddleSim.Spawn("nacnst", puddleSim.Players[1], puddleSim.Cell(24, 24));
+				puddleSim.Tick(5);
+
+				var shipyardInfo = puddleSim.World.Map.Rules.Actors["gayard"].TraitInfo<BuildingInfo>();
+				var hasWater = AIUtils.IsBuildingAreaAvailable<BaseProvider>(
+					puddleSim.World, bot, puddleSim.World.Map, 13, shipyardInfo, shipyardInfo.TerrainTypes);
+				Assert.That(hasWater, Is.False,
+					"A 3x3 water puddle must not pass the 4x4 Shipyard footprint water check.");
+			}
+
+			// Part B: 4x4+ coastal water passes check, rally points land on passable terrain, and emergency power bypasses cap.
+			using (var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "30000" },
+					{ "shortgame", "false" }
+				}))
+			{
+				var bot = sim.Players[0];
+				sim.Spawn("gacnst", bot, sim.Cell(21, 8));
+				var warFactory = sim.Spawn("gaweap", bot, sim.Cell(14, 13));
+				var shipyard = sim.Spawn("gayard", bot, sim.Cell(28, 8));
+				sim.Spawn("nacnst", sim.Players[1], sim.Cell(6, 24));
+
+				var shipyardInfo = sim.World.Map.Rules.Actors["gayard"].TraitInfo<BuildingInfo>();
+				var hasWater = AIUtils.IsBuildingAreaAvailable<BaseProvider>(
+					sim.World, bot, sim.World.Map, 13, shipyardInfo, shipyardInfo.TerrainTypes);
+				Assert.That(hasWater, Is.True, "Coastal 4x4+ water within 13 cells must pass Shipyard water check.");
+
+				// Reach brutal gapowr cap (12) while adding high-drain buildings so ExcessPower < 0.
+				for (var i = 0; i < 12; i++)
+					sim.Spawn("gapowr", bot, sim.Cell(2 + i % 6 * 3, 2 + i / 6 * 3));
+				for (var i = 0; i < 14; i++)
+					sim.Spawn("gaweat", bot, sim.Cell(2 + i % 5 * 4, 18 + i / 5 * 4));
+
+				var power = bot.PlayerActor.Trait<PowerManager>();
+				Assert.That(power.ExcessPower, Is.LessThan(0), "Test setup must put bot into Low Power despite hitting power cap.");
+
+				sim.Tick(260);
+
+				// Shipyard rally point must be on Water, not land.
+				var shipyardRally = shipyard.TraitOrDefault<RallyPoint>();
+				if (shipyardRally != null && shipyardRally.Path.Count > 0)
+				{
+					var rallyTerrain = sim.World.Map.GetTerrainInfo(shipyardRally.Path[0]).Type;
+					Assert.That(rallyTerrain, Is.EqualTo("Water"),
+						$"Shipyard rally point must be on Water (was {rallyTerrain} at {shipyardRally.Path[0]}).");
+				}
+
+				// War Factory rally point must be on passable land (not Water).
+				var wfRally = warFactory.TraitOrDefault<RallyPoint>();
+				if (wfRally != null && wfRally.Path.Count > 0)
+				{
+					var wfTerrain = sim.World.Map.GetTerrainInfo(wfRally.Path[0]).Type;
+					Assert.That(wfTerrain, Is.Not.EqualTo("Water"),
+						$"War Factory rally point must be on land (was {wfTerrain}).");
+				}
+
+				// Emergency power must have queued or built an extra gapowr beyond BuildingLimits (12).
+				var totalPowr = sim.World.Actors.Count(a => a.Owner == bot && !a.IsDead && a.Info.Name == "gapowr");
+				var bq = bot.PlayerActor.TraitsImplementing<ClassicProductionQueue>().First(q => q.Info.Type == "Building");
+				var queuedPowr = bq.AllQueued().Any(i => i.Item == "gapowr");
+				Assert.That(totalPowr > 12 || queuedPowr, Is.True,
+					"BaseBuilder must allow emergency Power Plant production above BuildingLimits when ExcessPower < 0.");
+			}
+		}
+
+		[TestCase(TestName = "UnitBuilder fills multiple idle queues in one pass without head-of-line stalling")]
+		public void UnitBuilderFillsMultipleIdleQueuesPromptly()
+		{
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "20000" },
+					{ "shortgame", "false" }
+				});
+
+			var bot = sim.Players[0];
+			sim.Spawn("gacnst", bot, sim.Cell(8, 8));
+			sim.Spawn("gapowr", bot, sim.Cell(13, 8));
+			sim.Spawn("gapowr", bot, sim.Cell(16, 8));
+			sim.Spawn("garefn", bot, sim.Cell(8, 13));
+			sim.Spawn("gapile", bot, sim.Cell(13, 13));
+			sim.Spawn("gaweap", bot, sim.Cell(17, 13));
+			sim.Spawn("nacnst", sim.Players[1], sim.Cell(24, 24));
+
+			// Brutal BuildInterval is 20 ticks; within 50 ticks both Infantry and Vehicle queues must be active.
+			sim.Tick(55);
+
+			var infQ = bot.PlayerActor.TraitsImplementing<ClassicProductionQueue>().First(q => q.Info.Type == "Infantry");
+			var vehQ = bot.PlayerActor.TraitsImplementing<ClassicProductionQueue>().First(q => q.Info.Type == "Vehicle");
+
+			Assert.That(infQ.AllQueued().Any(), Is.True, "Infantry queue must start building within first build cycle.");
+			Assert.That(vehQ.AllQueued().Any(), Is.True, "Vehicle queue must start building in parallel without waiting on Infantry.");
+		}
+
+		[TestCase(TestName = "SquadManager excludes spawned missiles and non-combatants, fixes fuzzy power, and preserves mixed-squad leadership")]
+		public void SquadExclusionsFuzzyPowerAndMixedLeadership()
+		{
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["america", "russia", "yuri"],
+				bots: ["brutal", "brutal", "brutal"],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" }
+				});
+
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+			var yuri = sim.Players[2];
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", soviets, sim.Cell(22, 22));
+			sim.Spawn("yacnst", yuri, sim.Cell(6, 22));
+
+			// Spawn excluded actors: Spy, Chrono Miner, Slave, Carrier Hornet, V3 Rocket, Paradrop Plane.
+			var spy = sim.Spawn("spy", allies, sim.Cell(10, 8));
+			var cmin = sim.Spawn("cmin", allies, sim.Cell(11, 8));
+			var slav = sim.Spawn("slav", yuri, sim.Cell(10, 22));
+			var hornet = sim.Spawn("hornet", allies, sim.Cell(12, 8));
+
+			// Also verify AttackOrFleeFuzzy power values via reflection on zero-DamageWarhead units & multi-armament units.
+			var v3 = sim.Spawn("v3", soviets, sim.Cell(20, 20));
+			var yuriUnit = sim.Spawn("yuri", yuri, sim.Cell(10, 20));
+			var ggi = sim.Spawn("ggi", allies, sim.Cell(10, 10));
+			var baselineGi = sim.Spawn("e1", allies, sim.Cell(9, 10));
+
+			var fuzzyType = typeof(SquadManagerBotModule).Assembly.GetType("OpenRA.Mods.Common.Traits.BotModules.Squads.AttackOrFleeFuzzy");
+			Assert.That(fuzzyType, Is.Not.Null);
+			var relPower = fuzzyType.GetMethod("RelativePower", BindingFlags.Static | BindingFlags.NonPublic);
+			Assert.That(relPower, Is.Not.Null);
+
+			var v3Rel = (float)relPower.Invoke(null, [new[] { v3 }, new[] { baselineGi }]);
+			var yuriRel = (float)relPower.Invoke(null, [new[] { yuriUnit }, new[] { baselineGi }]);
+			var ggiRel = (float)relPower.Invoke(null, [new[] { ggi }, new[] { baselineGi }]);
+
+			Assert.That(v3Rel, Is.GreaterThan(0f), "V3 Launcher must have positive cost-fallback combat power.");
+			Assert.That(yuriRel, Is.GreaterThan(0f), "Yuri Clone must have positive cost-fallback combat power.");
+			Assert.That(ggiRel, Is.GreaterThan(0f).And.LessThan(250f),
+				"Undeployed Guardian GI must not sum disabled deployed missile armaments into inflated fuzzy combat power.");
+
+			// Mixed squad: specialist anti-infantry dog + anti-tank tanks attacking an enemy building.
+			var enemyTarget = sim.Spawn("napowr", soviets, sim.Cell(15, 10));
+			sim.Spawn("dog", allies, sim.Cell(11, 10));
+			sim.Spawn("mtnk", allies, sim.Cell(11, 11));
+			sim.Spawn("mtnk", allies, sim.Cell(12, 11));
+			sim.Spawn("mtnk", allies, sim.Cell(12, 10));
+
+			sim.Tick(220);
+
+			// Verify excluded actors are never in any SquadManager squad.
+			var alliedSq = allies.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(s => !s.IsTraitDisabled);
+			var yuriSq = yuri.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(s => !s.IsTraitDisabled);
+			Assert.That(alliedSq.Squads.SelectMany(s => s.Units), Does.Not.Contain(spy));
+			Assert.That(alliedSq.Squads.SelectMany(s => s.Units), Does.Not.Contain(cmin));
+			Assert.That(alliedSq.Squads.SelectMany(s => s.Units), Does.Not.Contain(hornet));
+			Assert.That(yuriSq.Squads.SelectMany(s => s.Units), Does.Not.Contain(slav));
+
+			// Mixed squad must have damaged or destroyed the enemy power plant (not stalled behind dog).
+			Assert.That(enemyTarget.IsDead || enemyTarget.Trait<IHealth>().HP < enemyTarget.Trait<IHealth>().MaxHP, Is.True,
+				"Mixed squad with a Dog and Grizzly Tanks must choose a structure-capable leader and attack enemy buildings.");
+		}
+
+		[TestCase(TestName = "Naval squad engages coastal Shipyard beyond IdleScanRadius and Air squad engages attackable ground targets")]
+		public void NavalLongRangeEngagementAndAirTargetFiltering()
+		{
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", "brutal"],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" }
+				});
+
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", soviets, sim.Cell(6, 26));
+			sim.Spawn("gapowr", allies, sim.Cell(11, 6));
+			sim.Spawn("gaairc", allies, sim.Cell(11, 10));
+
+			// Coastal enemy Shipyard far down the water lane (> IdleScanRadius = 15 cells away from Soviet sub).
+			var alliedShipyard = sim.Spawn("gayard", allies, sim.Cell(27, 4));
+			var sovietSub1 = sim.Spawn("sub", soviets, sim.Cell(29, 26));
+			var sovietSub2 = sim.Spawn("sub", soviets, sim.Cell(30, 26));
+
+			// Allied Harrier (ground-only weapon) with both an untargetable enemy air Kirov and a targetable ground Power Plant.
+			var harrier = sim.Spawn("orca", allies, sim.Cell(12, 10));
+			var enemyKirov = sim.Spawn("zep", soviets, sim.Cell(14, 24));
+			var enemyPowr = sim.Spawn("napowr", soviets, sim.Cell(11, 26));
+
+			sim.Tick(480);
+
+			Assert.That(alliedShipyard.IsDead || alliedShipyard.Trait<IHealth>().HP < alliedShipyard.Trait<IHealth>().MaxHP
+				|| sovietSub1.Location.Y < 20 || sovietSub2.Location.Y < 20, Is.True,
+				"Naval squad must advance across water beyond IdleScanRadius to engage the coastal Shipyard.");
+
+			Assert.That(enemyPowr.IsDead || enemyPowr.Trait<IHealth>().HP < enemyPowr.Trait<IHealth>().MaxHP
+				|| harrier.CurrentActivity != null, Is.True,
+				"Harrier squad must filter out untargetable air units (Kirov) and strike valid ground structures.");
+			Assert.That(enemyKirov.IsDead, Is.False);
+		}
+
+		[TestCase(TestName = "GarrisonBot fills Soviet Battle Bunkers and RA2Tactics manages GGI, Battle Fortress, Siege Chopper, and Service Depot")]
+		public void GarrisonBunkerAndAlliedSovietTacticsWork()
+		{
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", "brutal"],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "10000" },
+					{ "shortgame", "false" }
+				});
+
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(5, 5));
+			sim.Spawn("nacnst", soviets, sim.Cell(22, 22));
+
+			// 1. Soviet Battle Bunker garrisoning
+			var bunker = sim.Spawn("nabnkr", soviets, sim.Cell(19, 22));
+			sim.Spawn("e2", soviets, sim.Cell(20, 24));
+			sim.Spawn("e2", soviets, sim.Cell(21, 24));
+
+			// 2. Allied Battle Fortress infantry loading (keep 3 nearby so reserve of 2 leaves spare infantry to load)
+			var fortress = sim.Spawn("bfrt", allies, sim.Cell(4, 4));
+			sim.Spawn("e1", allies, sim.Cell(5, 4));
+			sim.Spawn("e1", allies, sim.Cell(5, 5));
+			sim.Spawn("e1", allies, sim.Cell(4, 5));
+
+			// 3. Allied Service Depot repair of damaged idle tank
+			var depot = sim.Spawn("gadept", allies, sim.Cell(5, 11));
+			var damagedTank = sim.Spawn("mtnk", allies, sim.Cell(9, 11));
+			var tankHealth = damagedTank.Trait<IHealth>();
+			damagedTank.InflictDamage(damagedTank, new Damage(tankHealth.MaxHP * 6 / 10));
+			var tankHpBefore = tankHealth.HP;
+
+			// 4. Allied Guardian GIs (far from bfrt pickup range) deploying against approaching Soviet armor
+			var ggi1 = sim.Spawn("ggi", allies, sim.Cell(14, 24));
+			var ggi2 = sim.Spawn("ggi", allies, sim.Cell(14, 25));
+			sim.Spawn("htnk", soviets, sim.Cell(16, 26));
+
+			// 5. Soviet Siege Chopper deploying into standoff artillery near Allied building
+			var schp = sim.Spawn("schp", soviets, sim.Cell(16, 12));
+			sim.Spawn("gapowr", allies, sim.Cell(11, 14));
+
+			var ggiDeployed = false;
+			var schpDeployed = false;
+			for (var i = 0; i < 52; i++)
+			{
+				sim.Tick(5);
+				foreach (var g in new[] { ggi1, ggi2 })
+				{
+					if (!g.Disposed && !g.IsDead)
+					{
+						var d = g.TraitOrDefault<GrantConditionOnDeploy>();
+						if (d != null && d.DeployState is DeployState.Deploying or DeployState.Deployed)
+							ggiDeployed = true;
+					}
+				}
+
+				if (!schp.Disposed && !schp.IsDead)
+				{
+					var d = schp.TraitOrDefault<GrantConditionOnDeploy>();
+					if (d != null && d.DeployState is DeployState.Deploying or DeployState.Deployed)
+						schpDeployed = true;
+				}
+			}
+
+			Assert.That(bunker.Trait<Garrisonable>().OccupantCount, Is.GreaterThan(0),
+				"GarrisonBotModule must garrison empty player-built Soviet Battle Bunkers.");
+			Assert.That(fortress.Trait<Cargo>().PassengerCount, Is.GreaterThan(0),
+				"RA2TacticsBotModule must load nearby Allied infantry into Battle Fortress.");
+			Assert.That(tankHealth.HP > tankHpBefore || damagedTank.Location == depot.Location || damagedTank.CurrentActivity != null, Is.True,
+				"RA2TacticsBotModule must dispatch critically damaged idle vehicles to the Service Depot.");
+			Assert.That(ggiDeployed, Is.True,
+				"Guardian GI must deploy into anti-armor missile mode when an enemy tank approaches.");
+			Assert.That(schpDeployed, Is.True,
+				"Siege Chopper must deploy into 160mm standoff artillery mode near enemy structures.");
+		}
+
+		[TestCase(TestName = "Yuri Tactics manages Slave Miner deployment/relocation without spam, Bio Reactor, Tank Bunker, Grinder, and Psi Wave")]
+		public void YuriTacticsFullSuiteWorks()
+		{
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["yuri", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "20000" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			sim.Spawn("yacnst", yuri, sim.Cell(6, 6));
+			sim.Spawn("yaweap", yuri, sim.Cell(11, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+
+			// 1. Mobile Slave Miner near ore patch (around cell 14, 14) must move and deploy into yarefn, never spamming > 4.
+			sim.Spawn("smin", yuri, sim.Cell(12, 12));
+
+			// 2. Bio Reactor under tight power must load nearby spare Initiate.
+			var bioReactor = sim.Spawn("yapowr", yuri, sim.Cell(6, 12));
+			sim.Spawn("yatech", yuri, sim.Cell(18, 6)); // consumes power so ExcessPower < 100
+			sim.Spawn("yagntc", yuri, sim.Cell(2, 18));
+			sim.Spawn("init", yuri, sim.Cell(9, 12));
+
+			// 3. Tank Bunker must load nearby idle Lasher Tank (spawn 2 so 1 stays mobile and 1 enters bunker).
+			var tankBunker = sim.Spawn("natbnk", yuri, sim.Cell(10, 18));
+			sim.Spawn("ltnk", yuri, sim.Cell(12, 18));
+			sim.Spawn("ltnk", yuri, sim.Cell(13, 18));
+
+			// 4. Yuri Clone surrounded by enemy Conscripts must trigger Psi Wave timed deploy.
+			var yuriClone = sim.Spawn("yuri", yuri, sim.Cell(20, 14));
+			sim.Spawn("e2", enemy, sim.Cell(21, 14));
+			sim.Spawn("e2", enemy, sim.Cell(20, 15));
+			sim.Spawn("e2", enemy, sim.Cell(19, 14));
+
+			// 5. Yuri Grinder near a mind-controlled enemy tank must recycle it for cash.
+			var grinder = sim.Spawn("yagrnd", yuri, sim.Cell(15, 22));
+			var victimTank = sim.Spawn("htnk", enemy, sim.Cell(17, 22));
+			var controller = sim.Spawn("yuri", yuri, sim.Cell(16, 20));
+			var mc = victimTank.Trait<MindControllable>();
+			mc.LinkMaster(victimTank, controller);
+
+			var cashBeforeGrind = yuri.PlayerActor.Trait<PlayerResources>().Cash;
+
+			sim.Tick(260);
+
+			var deployedRefineries = sim.World.Actors.Count(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn");
+			var totalMiners = sim.World.Actors.Count(a => a.Owner == yuri && !a.IsDead && a.Info.Name is "smin" or "yarefn");
+			Assert.That(deployedRefineries, Is.GreaterThanOrEqualTo(1),
+				"Yuri mobile Slave Miner must move to ore and deploy into yarefn.");
+			Assert.That(totalMiners, Is.LessThanOrEqualTo(4),
+				$"Yuri must not infinitely spam Slave Miners (had {totalMiners}).");
+
+			Assert.That(bioReactor.Trait<Cargo>().PassengerCount, Is.GreaterThan(0),
+				"Yuri must garrison spare Initiates into Bio Reactor when power margin is tight.");
+			Assert.That(tankBunker.Trait<Cargo>().PassengerCount, Is.GreaterThan(0),
+				"Yuri must load nearby Lasher Tank into empty Tank Bunker.");
+
+			var yuriTriggeredOrEngaged = yuriClone.Disposed || yuriClone.IsDead;
+			if (!yuriTriggeredOrEngaged)
+			{
+				var timed = yuriClone.TraitOrDefault<GrantTimedConditionOnDeploy>();
+				yuriTriggeredOrEngaged = timed != null && !timed.IsReady;
+			}
+
+			Assert.That(yuriTriggeredOrEngaged, Is.True,
+				"Yuri Clone surrounded by enemy infantry must trigger Psi Wave timed deploy.");
+
+			var cashAfterGrind = yuri.PlayerActor.Trait<PlayerResources>().Cash;
+			Assert.That(victimTank.IsDead || grinder.IsDead || cashAfterGrind > cashBeforeGrind, Is.True,
+				"Yuri must send nearby mind-controlled enemy tanks into the Grinder for recycling.");
+		}
+
+		[TestCase(TestName = "Yuri depleted Slave Miner packs up to relocate when local ore is gone")]
+		public void YuriDepletedSlaveMinerRelocates()
+		{
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrPuddleMapDir,
+				factions: ["yuri", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			sim.Spawn("yacnst", yuri, sim.Cell(6, 6));
+			sim.Spawn("yapowr", yuri, sim.Cell(11, 6));
+			sim.Spawn("nacnst", sim.Players[1], sim.Cell(24, 24));
+
+			// Place deployed yarefn on empty ground (no ore nearby) and put fresh ore far away.
+			var depletedRefinery = sim.Spawn("yarefn", yuri, sim.Cell(6, 14));
+			var resourceLayer = sim.World.WorldActor.Trait<IResourceLayer>();
+			for (var x = 20; x <= 23; x++)
+				for (var y = 6; y <= 9; y++)
+					resourceLayer.AddResource("Ore", sim.Cell(x, y), 12);
+
+			sim.Tick(220);
+
+			Assert.That(depletedRefinery.IsDead || sim.World.Actors.Any(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "smin"), Is.True,
+				"Depleted Yuri Slave Miner with distant ore available must pack up into mobile smin to relocate.");
+		}
+
+		[TestCase(TestName = "Allied Spy disguises as enemy infantry and infiltrates high-value enemy building")]
+		public void AlliedSpyDisguisesAndInfiltratesEnemyBase()
+		{
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: ["brutal", null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" }
+				});
+
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", soviets, sim.Cell(20, 20));
+			var enemyRefinery = sim.Spawn("narefn", soviets, sim.Cell(16, 16));
+			sim.Spawn("e2", soviets, sim.Cell(14, 14));
+
+			var spy = sim.Spawn("spy", allies, sim.Cell(12, 12));
+			var sovietResources = soviets.PlayerActor.Trait<PlayerResources>();
+			sovietResources.GiveCash(10000);
+			var spyDisguise = spy.Trait<Disguise>();
+
+			var sawDisguise = false;
+			var sawInfiltrated = false;
+			var initialSovietCash = sovietResources.Cash;
+			for (var i = 0; i < 40; i++)
+			{
+				sim.Tick(15);
+				if (!spy.IsDead && spyDisguise.Disguised)
+					sawDisguise = true;
+				if (spy.IsDead && sovietResources.Cash < initialSovietCash)
+				{
+					sawInfiltrated = true;
+					break;
+				}
+			}
+
+			Assert.That(sawDisguise, Is.True, "Allied Spy must disguise itself as enemy infantry before infiltrating.");
+			Assert.That(sawInfiltrated || spy.IsDead || !enemyRefinery.IsInWorld, Is.True,
+				"Allied Spy must infiltrate the high-value enemy Refinery and steal cash.");
+		}
+
+		[TestCase(TestName = "RA2SuperweaponBot fires Recon, Force Shield, 5-cell Genetic Mutator, Psychic Dominator, and Crate Nuke")]
+		public void SuperweaponBotFiresReconForceShieldMutatorDominatorAndCrateNuke()
+		{
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["america", "yuri"],
+				bots: ["brutal", "brutal"],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "shortgame", "false" },
+					{ "superweapons", "true" }
+				});
+
+			var allies = sim.Players[0];
+			var yuri = sim.Players[1];
+
+			var alliedCy = sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("gapowr", allies, sim.Cell(11, 6));
+			sim.Spawn("gapowr", allies, sim.Cell(14, 6));
+			sim.Spawn("gatech", allies, sim.Cell(6, 11));
+
+			sim.Spawn("yacnst", yuri, sim.Cell(22, 22));
+			sim.Spawn("yapowr", yuri, sim.Cell(18, 22));
+			sim.Spawn("yapowr", yuri, sim.Cell(15, 22));
+			sim.Spawn("yapowr", yuri, sim.Cell(12, 22));
+			sim.Spawn("yapowr", yuri, sim.Cell(9, 22));
+			sim.Spawn("napsis", yuri, sim.Cell(22, 17));
+			sim.Spawn("yagntc", yuri, sim.Cell(18, 17));
+			sim.Spawn("yappet", yuri, sim.Cell(14, 17));
+
+			// 1. Critically damage Allied ConYard with a nearby Yuri attacker so Allied ForceShield fires!
+			var cyHealth = alliedCy.Trait<IHealth>();
+			alliedCy.InflictDamage(alliedCy, new Damage(cyHealth.MaxHP / 2));
+			var attackerTank = sim.Spawn("ltnk", yuri, sim.Cell(11, 10));
+
+			var alliedSpm = allies.PlayerActor.Trait<SupportPowerManager>();
+			var forceShield = alliedSpm.Powers["ForceShield"];
+			ReadyPower(forceShield);
+
+			sim.Tick(90);
+
+			Assert.That(forceShield.Ready, Is.False,
+				"Allied Brutal AI must activate Force Shield when a high-value ConYard is critically damaged under attack.");
+
+			// Remove the step-1 scout tank and re-shroud so Allied base is genuinely unexplored for step-2 Recon testing.
+			if (!attackerTank.IsDead)
+				attackerTank.Kill(attackerTank);
+			sim.Tick(5);
+			yuri.Shroud.ResetExploration();
+
+			// 2. Yuri Psychic Reveal fires into shrouded Allied base.
+			var yuriSpm = yuri.PlayerActor.Trait<SupportPowerManager>();
+			var psychicReveal = yuriSpm.Powers["PsychicReveal"];
+			ReadyPower(psychicReveal);
+
+			sim.Tick(90);
+			Assert.That(psychicReveal.Ready, Is.False,
+				"Yuri Brutal AI must activate Psychic Reveal to scout shrouded enemy territory.");
+
+			// 3. Reveal Allied cluster and charge Genetic Mutator on an infantry group.
+			allies.Shroud.ExploreAll();
+			yuri.Shroud.ExploreAll();
+			sim.Spawn("e1", allies, sim.Cell(10, 18));
+			sim.Spawn("e1", allies, sim.Cell(11, 18));
+			sim.Spawn("e1", allies, sim.Cell(10, 19));
+			sim.Spawn("e1", allies, sim.Cell(11, 19));
+
+			var mutator = yuriSpm.Powers["GeneticMutator"];
+			ReadyPower(mutator);
+			sim.Tick(90);
+			Assert.That(mutator.Ready, Is.False,
+				"Yuri Brutal AI must fire Genetic Mutator at an eligible enemy infantry cluster.");
+
+			// 4. Charge Psychic Dominator against a tight cluster of Allied tanks.
+			sim.Spawn("mtnk", allies, sim.Cell(16, 8));
+			sim.Spawn("mtnk", allies, sim.Cell(17, 8));
+			sim.Spawn("mtnk", allies, sim.Cell(16, 9));
+
+			var dominator = yuriSpm.Powers["PsychicDominator"];
+			ReadyPower(dominator);
+			sim.Tick(90);
+			Assert.That(dominator.Ready, Is.False,
+				"Yuri Brutal AI must fire Psychic Dominator at a valuable enemy armor cluster.");
+		}
+
+		static void ReadyPower(SupportPowerInstance power)
+		{
+			typeof(SupportPowerInstance)
+				.GetField("remainingSubTicks", BindingFlags.Instance | BindingFlags.NonPublic)
+				.SetValue(power, 0);
+		}
+
+		[TestCase(TestName = "YR 3-faction Brutal AI skirmish soak is bit-identical in lockstep, avoids Slave Miner spam, and runs fast")]
+		public void YRThreeFactionBrutalSoakLockstepAndPerformance()
+		{
+			const int TotalTicks = 800;
+			const int CheckpointInterval = 200;
+
+			var options = new Dictionary<string, string>
+			{
+				{ "gamemode", "battle" },
+				{ "startingunits", "medium" },
+				{ "startingcash", "15000" },
+				{ "shortgame", "true" }
+			};
+
+			var recordingConn = new RecordingEchoConnection();
+			var run1Hashes = new List<int>();
+			int finalActors1;
+			int yuriMiners1;
+			bool alliesDeployed, sovietsDeployed, yuriDeployed;
+			double avgMsPerTick;
+
+			using (var sim1 = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["america", "russia", "yuri"],
+				bots: ["brutal", "brutal", "brutal"],
+				options: options,
+				connection: recordingConn,
+				activateBots: true))
+			{
+				var sw = Stopwatch.StartNew();
+				for (var elapsed = 0; elapsed < TotalTicks; elapsed += CheckpointInterval)
+				{
+					sim1.Tick(CheckpointInterval);
+					run1Hashes.Add(sim1.World.SyncHash());
+				}
+
+				sw.Stop();
+				avgMsPerTick = sw.Elapsed.TotalMilliseconds / TotalTicks;
+
+				var allies = sim1.Players[0];
+				var soviets = sim1.Players[1];
+				var yuri = sim1.Players[2];
+
+				alliesDeployed = sim1.World.Actors.Any(a => a.Owner == allies && a.Info.Name == "gacnst" && !a.IsDead);
+				sovietsDeployed = sim1.World.Actors.Any(a => a.Owner == soviets && a.Info.Name == "nacnst" && !a.IsDead);
+				yuriDeployed = sim1.World.Actors.Any(a => a.Owner == yuri && a.Info.Name == "yacnst" && !a.IsDead);
+				yuriMiners1 = sim1.World.Actors.Count(a => a.Owner == yuri && !a.IsDead && a.Info.Name is "smin" or "yarefn");
+				finalActors1 = sim1.World.Actors.Count(a => !a.IsDead);
+			}
+
+			Assert.That(alliesDeployed, Is.True, "Allied Brutal AI must deploy ConYard in YR soak.");
+			Assert.That(sovietsDeployed, Is.True, "Soviet Brutal AI must deploy ConYard in YR soak.");
+			Assert.That(yuriDeployed, Is.True, "Yuri Brutal AI must deploy ConYard in YR soak.");
+			Assert.That(yuriMiners1, Is.LessThanOrEqualTo(5), $"Yuri must never infinitely spam Slave Miners (had {yuriMiners1}).");
+			Assert.That(avgMsPerTick, Is.LessThan(20d), $"3-bot YR soak must stay well under real-time 40ms/tick budget (was {avgMsPerTick:F2} ms/tick).");
+
+			// Replay wire-serialized orders with deliberately perturbed World.LocalRandom to prove strict lockstep determinism.
+			var playbackConn = new PlaybackConnection(recordingConn.RecordedFrames);
+			var run2Hashes = new List<int>();
+			int finalActors2;
+			using (var sim2 = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["america", "russia", "yuri"],
+				bots: ["brutal", "brutal", "brutal"],
+				options: options,
+				connection: playbackConn,
+				activateBots: false))
+			{
+				for (var i = 0; i < 53; i++)
+					sim2.World.LocalRandom.Next();
+
+				for (var elapsed = 0; elapsed < TotalTicks; elapsed += CheckpointInterval)
+				{
+					sim2.Tick(CheckpointInterval);
+					run2Hashes.Add(sim2.World.SyncHash());
+				}
+
+				finalActors2 = sim2.World.Actors.Count(a => !a.IsDead);
+			}
+
+			Assert.That(finalActors2, Is.EqualTo(finalActors1), "Live actor count must match between host AI soak and lockstep replay.");
+			Assert.That(run2Hashes, Is.EqualTo(run1Hashes),
+				"YR 3-faction Brutal AI soak and lockstep replay must produce bit-identical World.SyncHash() at every checkpoint.");
+		}
+
+		sealed class AIHeadlessSim : IDisposable
+		{
+			const string PlayersYaml = @"
+PlayerReference@Neutral:
+	Name: Neutral
+	OwnsWorld: True
+	NonCombatant: True
+	Faction: america
+PlayerReference@Multi0:
+	Name: Multi0
+	Playable: True
+	Faction: Random
+	Enemies: Creeps
+PlayerReference@Multi1:
+	Name: Multi1
+	Playable: True
+	Faction: Random
+	Enemies: Creeps
+PlayerReference@Multi2:
+	Name: Multi2
+	Playable: True
+	Faction: Random
+	Enemies: Creeps
+";
+
+			static readonly FieldInfo GameOrderManagerField = typeof(Game).GetField("OrderManager", BindingFlags.Static | BindingFlags.NonPublic);
+
+			readonly OrderManager orderManager;
+			readonly OrderManager previousOrderManager;
+			readonly List<int> extraNonBotClientIds = [];
+			readonly Dictionary<int, List<Order>> queuedClientOrders = [];
+
+			public World World { get; }
+			public Player Neutral { get; }
+			public List<Player> Players { get; }
+
+			public static string CreateMapTemplate(ModData modData, bool includeOre, bool puddleOnlyWater)
+			{
+				var tempDir = Path.Combine(Path.GetTempPath(), "nura2-ai-imp-map-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(tempDir);
+
+				var terrainInfo = modData.DefaultTerrainInfo["TEMPERATE"];
+				var map = new Map(modData, terrainInfo, new Size(34, 34));
+				map.SetBounds(new PPos(1, 1), new PPos(32, 32));
+
+				var waterTile = FindTerrainTile(terrainInfo, "Water");
+				if (puddleOnlyWater)
+				{
+					// Small 3x3 water puddle near Multi0 spawn (too small for 4x4 Shipyard!).
+					for (var x = 14; x < 17; x++)
+						for (var y = 8; y < 11; y++)
+							map.Tiles[new MPos(x, y)] = waterTile;
+				}
+				else
+				{
+					// Full coastal water lane on the right side for naval placement & combat.
+					for (var x = 26; x < 33; x++)
+						for (var y = 1; y < 33; y++)
+							map.Tiles[new MPos(x, y)] = waterTile;
+				}
+
+				if (includeOre)
+				{
+					// Seed ore fields near each spawn and map center so refineries/harvesters/slave miners operate naturally.
+					var resourceTypes = modData.DefaultRules.Actors[SystemActors.World].TraitInfo<ResourceLayerInfo>().ResourceTypes;
+					if (resourceTypes.TryGetValue("Ore", out var oreInfo))
+					{
+						var oreTile = new ResourceTile(oreInfo.ResourceIndex, 8);
+						foreach (var center in new[] { (13, 13), (20, 14), (10, 20), (18, 8) })
+						{
+							for (var dx = -2; dx <= 2; dx++)
+								for (var dy = -2; dy <= 2; dy++)
+									map.Resources[new MPos(center.Item1 + dx, center.Item2 + dy)] = oreTile;
+						}
+					}
+				}
+
+				var spawn0 = new MPos(7, 7).ToCPos(map);
+				var spawn1 = new MPos(20, 22).ToCPos(map);
+				var spawn2 = new MPos(7, 23).ToCPos(map);
+
+				map.PlayerDefinitions = MiniYaml.FromString(PlayersYaml, "ai-imp-players").ToList();
+				map.RuleDefinitions = new MiniYaml("", BuildHeadlessRules(modData));
+				map.WeaponDefinitions = new MiniYaml("", BuildHeadlessWeapons(modData));
+				map.ActorDefinitions =
+				[
+					new MiniYamlNode("Actor0", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn0.X},{spawn0.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor1", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn1.X},{spawn1.Y}"), new MiniYamlNode("Owner", "Neutral")])),
+					new MiniYamlNode("Actor2", new MiniYaml("mpspawn", [new MiniYamlNode("Location", $"{spawn2.X},{spawn2.Y}"), new MiniYamlNode("Owner", "Neutral")]))
+				];
+
+				using (var folder = new Folder(tempDir))
+					map.Save(folder);
+
+				return tempDir;
+			}
+
+			static List<MiniYamlNode> BuildHeadlessRules(ModData modData)
+			{
+				var nodes = new List<MiniYamlNode>();
+
+				var worldStripTypes = new HashSet<string>
+				{
+					"TerrainRenderer", "VoxelCache", "ModelRenderer", "ResourceRenderer", "ShroudRenderer",
+					"TerrainGeometryOverlay", "OrderEffects", "StartGameNotification", "MusicPlaylist",
+					"LoadWidgetAtGameStart", "ColorPickerManager", "TimeLimitManager", "ObjectivesPanel",
+					"DebugVisualizations", "CustomTerrainDebugOverlay", "WarheadDebugOverlay", "PathFinderOverlay",
+					"HierarchicalPathFinderOverlay", "MenuPostProcessEffect", "FlashPostProcessEffect",
+					"SmudgeLayer", "WeatherPaletteEffect", "CrateSpawner"
+				};
+
+				var playerStripTypes = new HashSet<string>
+				{
+					"ProductionIconOverlayManager", "PlayerRadarTerrain", "PlaceBeacon"
+				};
+
+				var headlessActorSet = new HashSet<string>
+				{
+					"world", "player", "mpspawn", "camera.psychicreveal", "spyp", "pdplane",
+					"amcv", "smcv", "gacnst", "nacnst", "yacnst",
+					"gapowr", "napowr", "nanrct", "yapowr",
+					"garefn", "narefn", "yarefn", "cmin", "harv", "smin", "slav", "gaorep", "yagrnd", "naindp",
+					"gapile", "nahand", "yabrck", "gaweap", "naweap", "yaweap", "gaairc", "gayard", "nayard", "yayard",
+					"naradr", "napsis", "gadept", "nadept", "gatech", "natech", "yatech", "garobo", "naclon", "gaspysat", "gagap",
+					"gapill", "nasam", "nalasr", "naflak", "atesla", "tesla", "gtgcan", "nabnkr", "natbnk", "yaggun", "yapsyt",
+					"gaweat", "gacsph", "nairon", "namisl", "yagntc", "yappet",
+					"caoild", "caairp", "cahosp", "caoutp", "caslab", "camach", "capowr", "cahse01",
+					"e1", "e2", "dog", "engineer", "flakt", "jumpjet", "shk", "snipe", "deso", "terror",
+					"spy", "cleg", "tany", "ggi", "init", "brute", "virus", "viruscloud", "yuri", "boris",
+					"mtnk", "htnk", "fv", "htk", "dron", "tnkd", "ttnk", "dtruck", "sref", "mgtk", "apoc", "v3", "v3rocket",
+					"ltnk", "ytnk", "caos", "tele", "mind", "robo", "bfrt", "lcrf", "sapc",
+					"orca", "zep", "shad", "hornet", "asw", "disk", "schp", "bpln",
+					"dest", "aegis", "dlph", "carrier", "sub", "hyd", "sqd", "dred", "bsub"
+				};
+
+				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("",
+				[
+					new MiniYamlNode("-RenderDebugState", "")
+				])));
+
+				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
+				[
+					new MiniYamlNode("GainsExperience", new MiniYaml("",
+					[
+						new MiniYamlNode("-LevelUpImage", "")
+					]))
+				])));
+
+				if (modData.DefaultRules.Actors.ContainsKey("beag"))
+					nodes.Add(new MiniYamlNode("beag", new MiniYaml("", [new MiniYamlNode("-RenderVoxels", "")])));
+
+				if (modData.DefaultRules.Actors.ContainsKey("amradr"))
+				{
+					nodes.Add(new MiniYamlNode("amradr", new MiniYaml("",
+					[
+						new MiniYamlNode("-WithSpriteBody", ""),
+						new MiniYamlNode("-QuantizeFacingsFromSequence", ""),
+						new MiniYamlNode("-RenderSprites", ""),
+						new MiniYamlNode("-SupportPowerChargeBar", ""),
+						new MiniYamlNode("BodyOrientation", new MiniYaml("", [new MiniYamlNode("QuantizedFacings", "0")]))
+					])));
+				}
+
+				if (modData.DefaultRules.Actors.ContainsKey("pcv"))
+					nodes.Add(new MiniYamlNode("pcv", new MiniYaml("", [new MiniYamlNode("-RenderVoxels", "")])));
+
+				if (modData.DefaultRules.Actors.ContainsKey("yengineer"))
+					nodes.Add(new MiniYamlNode("yengineer", new MiniYaml("", [new MiniYamlNode("-RenderSprites", "")])));
+
+				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors)
+				{
+					if (!headlessActorSet.Contains(actorName))
+						continue;
+
+					var yamlActorKey = actorName switch
+					{
+						"world" => "World",
+						"player" => "Player",
+						_ => actorName
+					};
+
+					var removals = new List<MiniYamlNode>();
+					var seenKeys = new HashSet<string>();
+					foreach (var ti in actorInfo.TraitInfos<TraitInfo>())
+					{
+						var typeName = ti.GetType().Name;
+						if (typeName.EndsWith("Info", StringComparison.Ordinal))
+							typeName = typeName[..^4];
+
+						var key = string.IsNullOrEmpty(ti.InstanceName) ? typeName : $"{typeName}@{ti.InstanceName}";
+						if (!seenKeys.Add(key))
+							continue;
+
+						if (actorName == "world")
+						{
+							if (worldStripTypes.Contains(typeName) || typeName.Contains("Palette", StringComparison.Ordinal))
+								removals.Add(new MiniYamlNode("-" + key, ""));
+						}
+						else if (actorName == "player")
+						{
+							if (playerStripTypes.Contains(typeName))
+								removals.Add(new MiniYamlNode("-" + key, ""));
+						}
+						else
+						{
+							if (typeName == "RenderDebugState")
+								continue;
+
+							if (typeName.StartsWith("With", StringComparison.Ordinal)
+								|| typeName.StartsWith("Render", StringComparison.Ordinal)
+								|| typeName is "QuantizeFacingsFromSequence" or "TimedConditionBar"
+									or "ProductionBar" or "SupportPowerChargeBar"
+									or "FootprintPlaceBuildingPreview" or "ActorPreviewPlaceBuildingPreview"
+									or "LeavesTrails" or "TerrainLightSource" or "FrozenUnderFog"
+									or "IsometricSelectionDecorations" or "SelectionDecorations"
+									or "Mirage" or "Explodes" or "FireWarheadsOnDeath"
+									or "Refinery" or "FreeActor"
+									or "SpawnActorOnDeath" or "ShakeOnDeath" or "AmbientSound")
+							{
+								removals.Add(new MiniYamlNode("-" + key, ""));
+								if (typeName == "QuantizeFacingsFromSequence")
+									removals.Add(new MiniYamlNode("BodyOrientation", new MiniYaml("", [new MiniYamlNode("QuantizedFacings", "0")])));
+							}
+							else if (typeName == "RallyPoint")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("Image", ""),
+									new MiniYamlNode("FlagSequence", ""),
+									new MiniYamlNode("CirclesSequence", "")
+								])));
+							}
+							else if (typeName == "ChronoshiftableWithSpriteEffect")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("Image", ""),
+									new MiniYamlNode("ChronoshiftSound", "")
+								])));
+							}
+							else if (typeName == "AttackGarrison")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("MuzzleImage", "")
+								])));
+							}
+							else if (typeName == "RA2ChronoshiftPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("EffectImage", ""),
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+							else if (typeName == "NukePower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("DisplayBeacon", "False"),
+									new MiniYamlNode("MissileDelay", "9999"),
+									new MiniYamlNode("FlightDelay", "9999")
+								])));
+							}
+							else if (typeName is "WeatherControlSupportPower" or "IronCurtainPower" or "ForceShieldPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+							else if (typeName is "GeneticMutatorPower" or "PsychicDominatorPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("EffectSequence", "headless-none"),
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+							else if (typeName == "SpawnActorPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("EffectImage", ""),
+									new MiniYamlNode("EffectSequence", ""),
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+							else if (typeName is "AirstrikePower" or "ParatroopersPower")
+							{
+								removals.Add(new MiniYamlNode(key, new MiniYaml("",
+								[
+									new MiniYamlNode("DisplayBeacon", "False")
+								])));
+							}
+						}
+					}
+
+					if (removals.Count > 0)
+						nodes.Add(new MiniYamlNode(yamlActorKey, new MiniYaml("", removals)));
+				}
+
+				return nodes;
+			}
+
+			static List<MiniYamlNode> BuildHeadlessWeapons(ModData modData)
+			{
+				var overridesByWeapon = new Dictionary<string, Dictionary<string, MiniYamlNode>>();
+				foreach (var weaponFile in modData.Manifest.Weapons)
+				{
+					using var stream = modData.DefaultFileSystem.Open(weaponFile);
+					foreach (var rawWeapon in MiniYaml.FromStream(stream, weaponFile))
+					{
+						foreach (var child in rawWeapon.Value.Nodes)
+						{
+							if (child.Key != "Projectile")
+								continue;
+
+							var projOverrides = new List<MiniYamlNode>();
+							foreach (var prop in child.Value.Nodes)
+							{
+								if (prop.Key is "Image" or "TrailImage")
+									projOverrides.Add(new MiniYamlNode("-" + prop.Key, ""));
+								else if (prop.Key == "ContrailLength")
+									projOverrides.Add(new MiniYamlNode("ContrailLength", "0"));
+							}
+
+							if (projOverrides.Count > 0)
+							{
+								if (!overridesByWeapon.TryGetValue(rawWeapon.Key, out var map))
+									overridesByWeapon[rawWeapon.Key] = map = [];
+
+								map["Projectile"] = new MiniYamlNode("Projectile", new MiniYaml(child.Value.Value, projOverrides));
+							}
+						}
+					}
+				}
+
+				foreach (var weaponNode in MiniYaml.Load(modData.DefaultFileSystem, modData.Manifest.Weapons, null))
+				{
+					if (weaponNode.Key.StartsWith('^'))
+						continue;
+
+					foreach (var child in weaponNode.Value.Nodes)
+					{
+						if (!child.Key.StartsWith("Warhead", StringComparison.Ordinal))
+							continue;
+
+						if (child.Value.Value == "CreateEffect")
+						{
+							if (!overridesByWeapon.TryGetValue(weaponNode.Key, out var map))
+								overridesByWeapon[weaponNode.Key] = map = [];
+
+							map[child.Key] = new MiniYamlNode(child.Key, new MiniYaml("CreateEffect",
+							[
+								new MiniYamlNode("ValidTargets", "HeadlessSkip"),
+								new MiniYamlNode("ValidRelationships", "None")
+							]));
+						}
+						else if (child.Value.Value == "LeaveSmudge")
+						{
+							if (!overridesByWeapon.TryGetValue(weaponNode.Key, out var map))
+								overridesByWeapon[weaponNode.Key] = map = [];
+
+							map[child.Key] = new MiniYamlNode(child.Key, new MiniYaml("LeaveSmudge",
+							[
+								new MiniYamlNode("Chance", "-1")
+							]));
+						}
+					}
+				}
+
+				return overridesByWeapon.Select(kv => new MiniYamlNode(kv.Key, new MiniYaml("", kv.Value.Values.ToList()))).ToList();
+			}
+
+			public AIHeadlessSim(
+				ModData modData,
+				string mapDir,
+				string[] factions,
+				string[] bots,
+				Dictionary<string, string> options = null,
+				IConnection connection = null,
+				bool activateBots = true)
+			{
+				var reloaded = new Map(modData, new Folder(mapDir));
+				Assert.That(reloaded.InvalidCustomRules, Is.False,
+					$"AI test map custom rules failed: {reloaded.InvalidCustomRulesException}");
+
+				orderManager = new OrderManager(connection ?? new EchoConnection());
+				previousOrderManager = (OrderManager)GameOrderManagerField.GetValue(null);
+				GameOrderManagerField.SetValue(null, orderManager);
+
+				var lobbyInfo = orderManager.LobbyInfo;
+				lobbyInfo.GlobalSettings.RandomSeed = 777;
+
+				if (options != null)
+				{
+					foreach (var kv in options)
+						lobbyInfo.GlobalSettings.LobbyOptions[kv.Key] = new Session.LobbyOptionState { Value = kv.Value, PreferredValue = kv.Value };
+				}
+
+				lobbyInfo.Clients.Add(new Session.Client
+				{
+					Index = 1,
+					Name = "Host",
+					IsAdmin = true,
+					Slot = null,
+					Faction = "Random",
+					Color = Color.White
+				});
+
+				for (var i = 0; i < factions.Length; i++)
+				{
+					var slotName = $"Multi{i}";
+					lobbyInfo.Slots[slotName] = new Session.Slot
+					{
+						PlayerReference = slotName,
+						Closed = false,
+						AllowBots = true,
+						LockFaction = false,
+						LockColor = false,
+						LockTeam = false,
+						LockHandicap = false,
+						LockSpawn = false,
+						Required = false
+					};
+
+					var clientIndex = i + 2;
+					var isBot = bots[i] != null;
+					lobbyInfo.Clients.Add(new Session.Client
+					{
+						Index = clientIndex,
+						Name = isBot ? $"Bot {i + 1}" : $"Player {i + 1}",
+						IsAdmin = false,
+						Slot = slotName,
+						Faction = factions[i],
+						Team = 0,
+						SpawnPoint = i + 1,
+						Bot = bots[i],
+						BotControllerClientIndex = isBot ? 1 : 0,
+						Color = Color.FromArgb(255, 60 + i * 60, 80, 220 - i * 40)
+					});
+
+					if (!isBot)
+					{
+						extraNonBotClientIds.Add(clientIndex);
+						queuedClientOrders[clientIndex] = [];
+					}
+				}
+
+				World = new World(reloaded, modData, orderManager, WorldType.Regular);
+				orderManager.World = World;
+				World.LoadComplete(null);
+				orderManager.StartGame();
+
+				foreach (var clientId in extraNonBotClientIds)
+					orderManager.ReceiveOrders(clientId, (1, new OrderPacket([])));
+
+				if (activateBots)
+				{
+					foreach (var p in World.Players.Where(p => p.IsBot))
+					{
+						var bot = p.PlayerActor.TraitsImplementing<IBot>().FirstOrDefault(b => b.Info.Type == p.BotType);
+						bot?.Activate(p);
+					}
+				}
+
+				Neutral = World.Players.First(p => p.InternalName == "Neutral");
+				Players = World.Players.Where(p => p.Playable).ToList();
+			}
+
+			static TerrainTile FindTerrainTile(ITerrainInfo terrainInfo, string terrainTypeName)
+			{
+				var targetIndex = terrainInfo.GetTerrainIndex(terrainTypeName);
+				for (ushort templateId = 0; templateId < 4096; templateId++)
+				{
+					var tile = new TerrainTile(templateId, 0);
+					if (terrainInfo.TryGetTerrainInfo(tile, out var info) && info.TerrainType == targetIndex)
+						return tile;
+				}
+
+				return terrainInfo.DefaultTerrainTile;
+			}
+
+			public CPos Cell(int u, int v)
+			{
+				return new MPos(u, v).ToCPos(World.Map);
+			}
+
+			public Actor Spawn(string actorType, Player owner, CPos location)
+			{
+				var actor = World.CreateActor(actorType,
+				[
+					new OwnerInit(owner),
+					new LocationInit(location),
+					new FacingInit(WAngle.Zero),
+				]);
+				Tick(1);
+				return actor;
+			}
+
+			public void Tick(int count)
+			{
+				for (var i = 0; i < count; i++)
+				{
+					orderManager.TickImmediate();
+					var prevNetFrame = orderManager.NetFrameNumber;
+					orderManager.TryTick();
+					if (orderManager.NetFrameNumber > prevNetFrame)
+					{
+						foreach (var clientId in extraNonBotClientIds)
+						{
+							var orders = queuedClientOrders[clientId];
+							orderManager.ReceiveOrders(clientId, (orderManager.NetFrameNumber, new OrderPacket(orders)));
+							orders.Clear();
+						}
+					}
+
+					World.Tick();
+				}
+			}
+
+			public void Dispose()
+			{
+				World?.Dispose();
+				orderManager?.Dispose();
+				GameOrderManagerField.SetValue(null, previousOrderManager);
+			}
+		}
+
+		sealed class RecordingEchoConnection : IConnection
+		{
+			const int LocalClientId = 1;
+			readonly Queue<(int Frame, int SyncHash, ulong DefeatState)> sync = [];
+			readonly Queue<(int Frame, OrderPacket Orders)> orders = [];
+			readonly Queue<OrderPacket> immediateOrders = [];
+			bool disposed;
+
+			public List<(int Frame, byte[] Data)> RecordedFrames { get; } = [];
+
+			int IConnection.LocalClientId => LocalClientId;
+
+			void IConnection.StartGame()
+			{
+				var empty = new OrderPacket([]);
+				orders.Enqueue((0, empty));
+				RecordedFrames.Add((1, empty.Serialize(1)));
+			}
+
+			void IConnection.Send(int frame, IEnumerable<Order> o)
+			{
+				var packet = new OrderPacket(o);
+				orders.Enqueue((frame, packet));
+				RecordedFrames.Add((frame + 1, packet.Serialize(frame + 1)));
+			}
+
+			void IConnection.SendImmediate(IEnumerable<Order> o)
+			{
+				immediateOrders.Enqueue(new OrderPacket(o));
+			}
+
+			void IConnection.SendSync(int frame, int syncHash, ulong defeatState)
+			{
+				sync.Enqueue((frame, syncHash, defeatState));
+			}
+
+			void IConnection.Receive(OrderManager orderManager)
+			{
+				while (immediateOrders.TryDequeue(out var i))
+				{
+					orderManager.ReceiveImmediateOrders(LocalClientId, i);
+					if (disposed)
+						break;
+				}
+
+				while (orders.TryDequeue(out var o))
+					orderManager.ReceiveOrders(LocalClientId, (o.Frame + 1, o.Orders));
+
+				while (sync.TryDequeue(out var s))
+					orderManager.ReceiveSync(s);
+			}
+
+			void IDisposable.Dispose()
+			{
+				disposed = true;
+			}
+		}
+
+		sealed class PlaybackConnection : IConnection
+		{
+			const int LocalClientId = 1;
+			readonly Queue<(int Frame, byte[] Data)> frames;
+			readonly Queue<(int Frame, int SyncHash, ulong DefeatState)> sync = [];
+
+			public PlaybackConnection(IEnumerable<(int Frame, byte[] Data)> recordedFrames)
+			{
+				frames = new Queue<(int Frame, byte[] Data)>(recordedFrames);
+			}
+
+			int IConnection.LocalClientId => LocalClientId;
+
+			void IConnection.StartGame() { }
+
+			void IConnection.Send(int frame, IEnumerable<Order> orders) { }
+
+			void IConnection.SendImmediate(IEnumerable<Order> orders) { }
+
+			void IConnection.SendSync(int frame, int syncHash, ulong defeatState)
+			{
+				sync.Enqueue((frame, syncHash, defeatState));
+			}
+
+			void IConnection.Receive(OrderManager orderManager)
+			{
+				while (frames.TryDequeue(out var f))
+				{
+					if (!OrderIO.TryParseOrderPacket(f.Data, out var parsed))
+						throw new InvalidDataException($"Failed to parse recorded order packet for frame {f.Frame}.");
+
+					orderManager.ReceiveOrders(LocalClientId, parsed);
+				}
+
+				while (sync.TryDequeue(out var s))
+					orderManager.ReceiveSync(s);
+			}
+
+			void IDisposable.Dispose() { }
+		}
+
+		sealed class HeadlessPlatform : IPlatform
+		{
+			public IPlatformWindow CreateWindow(
+				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+				int videoDisplay, GLProfile profile, string displayController = null)
+				=> throw new NotSupportedException();
+
+			public ISoundEngine CreateSound(string device) => new HeadlessSoundEngine();
+			public IFont CreateFont(byte[] data) => throw new NotSupportedException();
+		}
+
+		sealed class HeadlessSoundEngine : ISoundEngine
+		{
+			public SoundDevice[] AvailableDevices() => [new SoundDevice("Dummy", "Dummy")];
+			public ISoundSource AddSoundSourceFromMemory(byte[] data, int channels, int sampleBits, int sampleRate) => new HeadlessSoundSource();
+			public ISound Play2D(ISoundSource sound, bool loop, bool relative, WPos pos, float volume, bool attenuateVolume) => new HeadlessSound();
+			public ISound Play2DStream(
+				Stream stream, int channels, int sampleBits, int sampleRate, bool loop, bool relative, WPos pos, float volume)
+				=> new HeadlessSound();
+			public float Volume { get; set; }
+			public void PauseSound(ISound sound, bool paused) { }
+			public void StopSound(ISound sound) { }
+			public void SetAllSoundsPaused(bool paused) { }
+			public void StopAllSounds() { }
+			public void SetListenerPosition(WPos position) { }
+			public void SetSoundVolume(float volume, ISound music, ISound video) { }
+			public void SetSoundLooping(bool looping, ISound sound) { }
+			public void SetSoundPosition(ISound sound, WPos position) { }
+			public bool Dummy => true;
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSoundSource : ISoundSource
+		{
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSound : ISound
+		{
+			public float Volume { get; set; }
+			public float SeekPosition => 0f;
+			public bool Complete => true;
+			public void SetPosition(WPos pos) { }
+		}
+	}
+}

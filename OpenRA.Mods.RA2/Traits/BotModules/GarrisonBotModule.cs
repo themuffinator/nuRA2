@@ -127,11 +127,24 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (nearbyGarrisons.Count == 0)
 				return;
 
-			var currentlyOwnedGarrisons = nearbyGarrisons
-				.Where(x => !x.Garrison.IsEmpty && x.Actor.Owner == player)
-				.ToList();
+			var currentlyOwnedGarrisons = new List<(Actor Actor, Garrisonable Garrison)>();
+			var ownEmptyBunkers = new List<(Actor Actor, Garrisonable Garrison)>();
+			var neutralGarrisons = new List<(Actor Actor, Garrisonable Garrison)>();
 
-			var homeDefenseRangeSq = WDist.FromCells(14).LengthSquared;
+			for (var i = 0; i < nearbyGarrisons.Count; i++)
+			{
+				var entry = nearbyGarrisons[i];
+				if (entry.Actor.Owner == player)
+				{
+					if (entry.Garrison.IsEmpty)
+						ownEmptyBunkers.Add(entry);
+					else
+						currentlyOwnedGarrisons.Add(entry);
+				}
+				else if (entry.Garrison.IsEmpty && entry.Actor.Owner.NonCombatant)
+					neutralGarrisons.Add(entry);
+			}
+
 			var availableInfantry = world.ActorsWithTrait<Garrisoner>()
 				.Where(tp => !tp.Trait.IsTraitDisabled
 					&& tp.Actor.Owner == player
@@ -139,43 +152,62 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					&& tp.Actor.IsInWorld
 					&& Info.GarrisonerTypes.Contains(tp.Actor.Info.Name)
 					&& !assignedUnits.ContainsKey(tp.Actor)
-					&& (tp.Actor.IsIdle || (tp.Actor.CenterPosition - centerPos).HorizontalLengthSquared <= homeDefenseRangeSq))
+					&& tp.Actor.AcceptsOrder(Garrisoner.EnterOrderID)
+					&& tp.Actor.IsIdle)
 				.Select(tp => tp.Actor)
 				.ToList();
 
-			var spareInfantry = availableInfantry.Count - Info.MinIdleInfantryReserve;
-			if (spareInfantry <= 0)
+			var spareForCivilian = availableInfantry.Count - Info.MinIdleInfantryReserve;
+			var spareForBunkers = ownEmptyBunkers.Count > 0 ? availableInfantry.Count : spareForCivilian;
+			if (spareForBunkers <= 0 && spareForCivilian <= 0)
 				return;
 
-			// Prioritize partially filled friendly garrisons first, then closest neutral buildings toward enemies
+			// Prioritize: 1) player-built empty bunkers (e.g. Soviet Battle Bunkers),
+			// 2) partially filled friendly garrisons, 3) closest neutral civilian buildings toward enemies.
 			var enemyCenter = FindClosestEnemyCenter(centerPos);
 			var targetBuildings = new List<(Actor Actor, Garrisonable Garrison)>();
 
+			if (ownEmptyBunkers.Count > 0)
+			{
+				ownEmptyBunkers.Sort((a, b) => ScoreBuildingPosition(a.Actor.CenterPosition, centerPos, enemyCenter)
+					.CompareTo(ScoreBuildingPosition(b.Actor.CenterPosition, centerPos, enemyCenter)));
+				targetBuildings.AddRange(ownEmptyBunkers);
+			}
+
+			var ownedCivilianCount = 0;
 			foreach (var owned in currentlyOwnedGarrisons)
 			{
-				var targetCap = Math.Min(Info.TargetOccupantsPerBuilding, owned.Garrison.MaxOccupants);
+				if (!owned.Actor.Info.HasTraitInfo<BuildableInfo>())
+					ownedCivilianCount++;
+
+				var targetCap = owned.Actor.Info.HasTraitInfo<BuildableInfo>()
+					? owned.Garrison.MaxOccupants
+					: Math.Min(Info.TargetOccupantsPerBuilding, owned.Garrison.MaxOccupants);
 				if (owned.Garrison.OccupantCount + CountPendingFor(owned.Actor) < targetCap)
 					targetBuildings.Add(owned);
 			}
 
-			var remainingSlots = Info.MaxGarrisonedBuildings - currentlyOwnedGarrisons.Count;
-			if (remainingSlots > 0)
+			var remainingSlots = Info.MaxGarrisonedBuildings - ownedCivilianCount;
+			if (remainingSlots > 0 && neutralGarrisons.Count > 0)
 			{
-				var neutralCandidates = nearbyGarrisons
-					.Where(x => x.Garrison.IsEmpty && x.Actor.Owner.NonCombatant)
-					.OrderBy(x => ScoreBuildingPosition(x.Actor.CenterPosition, centerPos, enemyCenter))
-					.Take(remainingSlots);
+				neutralGarrisons.Sort((a, b) => ScoreBuildingPosition(a.Actor.CenterPosition, centerPos, enemyCenter)
+					.CompareTo(ScoreBuildingPosition(b.Actor.CenterPosition, centerPos, enemyCenter)));
 
-				targetBuildings.AddRange(neutralCandidates);
+				var take = Math.Min(remainingSlots, neutralGarrisons.Count);
+				for (var i = 0; i < take; i++)
+					targetBuildings.Add(neutralGarrisons[i]);
 			}
 
 			var pathFinder = world.WorldActor.TraitOrDefault<IPathFinder>();
 			foreach (var target in targetBuildings)
 			{
-				if (spareInfantry <= 0)
-					break;
+				var isPlayerBunker = target.Actor.Owner == player && target.Actor.Info.HasTraitInfo<BuildableInfo>();
+				if (isPlayerBunker ? spareForBunkers <= 0 : spareForCivilian <= 0)
+					continue;
 
-				var desired = Math.Min(Info.TargetOccupantsPerBuilding, target.Garrison.MaxOccupants);
+				var desired = isPlayerBunker
+					? target.Garrison.MaxOccupants
+					: Math.Min(Info.TargetOccupantsPerBuilding, target.Garrison.MaxOccupants);
 				var needed = desired - target.Garrison.OccupantCount - CountPendingFor(target.Actor);
 				if (needed <= 0)
 					continue;
@@ -188,7 +220,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				var adjacentCells = Common.Util.AdjacentCells(world, Target.FromActor(target.Actor)).ToList();
 				foreach (var unit in orderedInfantry)
 				{
-					if (needed <= 0 || spareInfantry <= 0)
+					if (needed <= 0 || (isPlayerBunker ? spareForBunkers <= 0 : spareForCivilian <= 0))
 						break;
 
 					var mobile = unit.TraitOrDefault<Mobile>();
@@ -203,7 +235,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 					assignedUnits[unit] = (target.Actor, world.WorldTick);
 					needed--;
-					spareInfantry--;
+					spareForBunkers--;
+					spareForCivilian--;
 				}
 			}
 		}

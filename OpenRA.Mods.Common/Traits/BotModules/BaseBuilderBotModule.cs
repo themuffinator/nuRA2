@@ -327,11 +327,20 @@ namespace OpenRA.Mods.Common.Traits
 						: resourceLayer.GetResource(c).Type != null))
 						continue;
 
-					var refs = world.FindActorsInCircle(conyard.CenterPosition, WDist.FromCells(Info.MaxBaseRadius))
-							.Count(a => a.Owner == player && Info.RefineryTypes.Contains(a.Info.Name));
+					var refs = 0;
+					var enemies = 0;
+					foreach (var a in world.FindActorsInCircle(conyard.CenterPosition, WDist.FromCells(Info.MaxBaseRadius)))
+					{
+						if (a.IsDead || a.Disposed)
+							continue;
 
-					var suitable = -world.FindActorsInCircle(conyard.CenterPosition, WDist.FromCells(Info.MaxBaseRadius))
-							.Count(a => a.Owner.RelationshipWith(player) == PlayerRelationship.Enemy) - refs;
+						if (a.Owner == player && Info.RefineryTypes.Contains(a.Info.Name))
+							refs++;
+						else if (a.AppearsHostileTo(player.PlayerActor))
+							enemies++;
+					}
+
+					var suitable = -enemies - refs;
 
 					if (suitable > best)
 					{
@@ -397,7 +406,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (e.Attacker == null || e.Attacker.Disposed)
 				return;
 
-			if (e.Attacker.Owner.RelationshipWith(self.Owner) != PlayerRelationship.Enemy)
+			if (!e.Attacker.AppearsHostileTo(self))
 				return;
 
 			if (!e.Attacker.Info.HasTraitInfo<ITargetableInfo>())
@@ -411,35 +420,51 @@ namespace OpenRA.Mods.Common.Traits
 
 		void SetRallyPoint(IBot bot, TraitPair<RallyPoint> rp)
 		{
-			var needsRallyPoint = rp.Trait.Path.Count == 0;
+			if (rp.Actor.IsDead || !rp.Actor.IsInWorld)
+				return;
 
-			if (!needsRallyPoint)
-			{
-				var locomotors = LocomotorsForProducibles(rp.Actor);
-				needsRallyPoint = !IsRallyPointValid(rp.Actor.Location, rp.Trait.Path[0], locomotors, rp.Actor.Info.TraitInfoOrDefault<BuildingInfo>());
-			}
+			var locomotors = LocomotorsForProducibles(rp.Actor);
+			var exitCell = GetProducerExitCell(rp.Actor);
+			var buildingInfo = rp.Actor.Info.TraitInfoOrDefault<BuildingInfo>();
+			var needsRallyPoint = rp.Trait.Path.Count == 0
+				|| !IsRallyPointValid(exitCell, rp.Trait.Path[0], locomotors, buildingInfo);
 
 			if (needsRallyPoint)
 			{
-				bot.QueueOrder(new Order("SetRallyPoint", rp.Actor, Target.FromCell(world, ChooseRallyLocationNear(rp.Actor)), false)
+				var chosen = ChooseRallyLocationNear(rp.Actor, exitCell, locomotors, buildingInfo);
+				if (rp.Trait.Path.Count > 0 && rp.Trait.Path[0] == chosen)
+					return;
+
+				bot.QueueOrder(new Order("SetRallyPoint", rp.Actor, Target.FromCell(world, chosen), false)
 				{
 					SuppressVisualFeedback = true
 				});
 			}
 		}
 
-		// Won't work for shipyards...
-		CPos ChooseRallyLocationNear(Actor producer)
+		CPos GetProducerExitCell(Actor producer)
 		{
-			var locomotors = LocomotorsForProducibles(producer);
-			var possibleRallyPoints = world.Map.FindTilesInCircle(producer.Location, Info.RallyPointScanRadius)
-				.Where(c => IsRallyPointValid(producer.Location, c, locomotors, producer.Info.TraitInfoOrDefault<BuildingInfo>()))
+			var exitInfo = producer.Info.TraitInfos<ExitInfo>().FirstOrDefault();
+			if (exitInfo != null)
+			{
+				var candidate = producer.Location + exitInfo.ExitCell;
+				if (world.Map.Contains(candidate))
+					return candidate;
+			}
+
+			return producer.Location;
+		}
+
+		CPos ChooseRallyLocationNear(Actor producer, CPos exitCell, Locomotor[] locomotors, BuildingInfo buildingInfo)
+		{
+			var possibleRallyPoints = world.Map.FindTilesInCircle(exitCell, Info.RallyPointScanRadius)
+				.Where(c => IsRallyPointValid(exitCell, c, locomotors, buildingInfo))
 				.ToList();
 
 			if (possibleRallyPoints.Count == 0)
 			{
 				AIUtils.BotDebug("{0} has no possible rallypoint near {1}", producer.Owner, producer.Location);
-				return producer.Location;
+				return exitCell;
 			}
 
 			return possibleRallyPoints.Random(world.LocalRandom);
@@ -501,14 +526,27 @@ namespace OpenRA.Mods.Common.Traits
 			return locomotors;
 		}
 
-		bool IsRallyPointValid(CPos producerLocation, CPos rallyPointLocation, Locomotor[] locomotors, BuildingInfo buildingInfo)
+		bool IsRallyPointValid(CPos exitCell, CPos rallyPointLocation, Locomotor[] locomotors, BuildingInfo buildingInfo)
 		{
-			return
-				(pathFinder == null ||
-					locomotors.All(l => pathFinder.PathMightExistForLocomotorBlockedByImmovable(l, producerLocation, rallyPointLocation)))
-				&&
-				(buildingInfo == null ||
-					world.IsCellBuildable(rallyPointLocation, null, buildingInfo));
+			if (!world.Map.Contains(rallyPointLocation))
+				return false;
+
+			if (locomotors.Length > 0)
+			{
+				for (var i = 0; i < locomotors.Length; i++)
+				{
+					var l = locomotors[i];
+					if (l.MovementCostForCell(rallyPointLocation) == short.MaxValue)
+						return false;
+
+					if (pathFinder != null && !pathFinder.PathMightExistForLocomotorBlockedByImmovable(l, exitCell, rallyPointLocation))
+						return false;
+				}
+
+				return true;
+			}
+
+			return buildingInfo == null || world.IsCellBuildable(rallyPointLocation, null, buildingInfo);
 		}
 
 		// Require at least one refinery, unless we can't build it (e.g. Megawealth mode disables refineries).

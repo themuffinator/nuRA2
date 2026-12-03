@@ -11,7 +11,7 @@
 
 using System;
 using System.Collections.Frozen;
-using System.Linq;
+using System.Collections.Generic;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
@@ -71,6 +71,8 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		readonly World world;
 		readonly Player player;
+		readonly List<CPos> resTilesBuffer = [];
+		readonly List<CPos> creatorLocsBuffer = [];
 		IResourceLayer resourceLayer;
 		public readonly ResourceMapBotModuleInfo Info;
 
@@ -153,25 +155,28 @@ namespace OpenRA.Mods.Common.Traits
 			var sumCellsX = 0;
 			var sumCellsY = 0;
 
-			var resTiles = world.Map.FindTilesInAnnulus(indice.IndiceCenter, 0, indiceResourceScanRadius).Where(c =>
+			resTilesBuffer.Clear();
+			foreach (var c in world.Map.FindTilesInAnnulus(indice.IndiceCenter, 0, indiceResourceScanRadius))
 			{
-				if (!Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type))
-					return false;
+				var resType = resourceLayer.GetResource(c).Type;
+				if (resType == null || !Info.ValuableResourceTypes.Contains(resType))
+					continue;
 
 				sumCellsX += c.X;
 				sumCellsY += c.Y;
-				return true;
-			}).ToList();
+				resTilesBuffer.Add(c);
+			}
 
-			var resTilesCount = resTiles.Count;
+			var resTilesCount = resTilesBuffer.Count;
 			var bestCell = CPos.Zero;
 			if (resTilesCount != 0)
 			{
 				var resAvgCell = new CPos(sumCellsX / resTilesCount, sumCellsY / resTilesCount);
-				bestCell = resTiles[0];
+				bestCell = resTilesBuffer[0];
 				var bestDist = (bestCell - resAvgCell).LengthSquared;
-				foreach (var c in resTiles)
+				for (var i = 1; i < resTilesCount; i++)
 				{
+					var c = resTilesBuffer[i];
 					var dist = (c - resAvgCell).LengthSquared;
 					if (dist < bestDist)
 					{
@@ -188,39 +193,43 @@ namespace OpenRA.Mods.Common.Traits
 			var friendlyBaseCount = 0;
 			var friendlyUnitCount = 0;
 
-			var resourceCreatorLocs = world.FindActorsInCircle(world.Map.CenterOfCell(indice.IndiceCenter), WDist.FromCells(indiceResourceScanRadius))
-				.Where(a =>
+			creatorLocsBuffer.Clear();
+			foreach (var a in world.FindActorsInCircle(world.Map.CenterOfCell(indice.IndiceCenter), WDist.FromCells(indiceResourceScanRadius)))
+			{
+				if (a.IsDead || a.Disposed)
+					continue;
+
+				if (a.AppearsHostileTo(player.PlayerActor))
 				{
-					if (a.Owner.RelationshipWith(player) == PlayerRelationship.Enemy)
+					if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+						highThreatEnemyCount++;
+					else
+						normalEnemyCount++;
+				}
+				else if (a.Owner.RelationshipWith(player) == PlayerRelationship.Ally)
+				{
+					if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+						friendlyBaseCount++;
+					else
+						friendlyUnitCount++;
+
+					if (a.Owner == player)
 					{
-						if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
-							highThreatEnemyCount++;
-						else
-							normalEnemyCount++;
+						if (Info.RefineryTypes.Contains(a.Info.Name))
+							refineryCount++;
+
+						if (Info.HarvesterTypes.Contains(a.Info.Name))
+							harvesterCount++;
 					}
-					else if (a.Owner.RelationshipWith(player) == PlayerRelationship.Ally)
-					{
-						if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
-							friendlyBaseCount++;
-						else
-							friendlyUnitCount++;
+				}
 
-						if (a.Owner == player)
-						{
-							if (Info.RefineryTypes.Contains(a.Info.Name))
-								refineryCount++;
-
-							if (Info.HarvesterTypes.Contains(a.Info.Name))
-								harvesterCount++;
-						}
-					}
-
-					return Info.ResourceCreatorTypes.Contains(a.Info.Name);
-				}).Select(a => a.Location).ToArray();
+				if (Info.ResourceCreatorTypes.Contains(a.Info.Name))
+					creatorLocsBuffer.Add(a.Location);
+			}
 
 			indice.ResourceCellsCount = resTilesCount;
 			indice.ResourceCellsCenter = bestCell;
-			indice.ResourceCreatorLocs = resourceCreatorLocs;
+			indice.ResourceCreatorLocs = creatorLocsBuffer.Count > 0 ? creatorLocsBuffer.ToArray() : [];
 			indice.PlayerRefineryCount = refineryCount;
 			indice.PlayerHarvetserCount = harvesterCount;
 			indice.EnemyUnitCount = normalEnemyCount;
