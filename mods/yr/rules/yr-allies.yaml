@@ -234,6 +234,7 @@ gatech:
 		Cursor: ability
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
+		SupportPowerPaletteOrder: 40
 		Condition: forceshield
 		Duration: 500
 		PowerOutageDuration: 1000

@@ -445,6 +445,7 @@ napsis:
 		Icon: psyricon
 		Cursor: ability
 		ChargeInterval: 6000
+		SupportPowerPaletteOrder: 30
 		Name: support-power-psychic-reveal.name
 		Description: support-power-psychic-reveal.description
 		EndChargeSpeechNotification: PsychicRevealReady
@@ -519,6 +520,7 @@ yatech:
 		Cursor: ability
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
+		SupportPowerPaletteOrder: 40
 		Condition: forceshield
 		Duration: 500
 		PowerOutageDuration: 1000
@@ -807,6 +809,7 @@ yagntc:
 		Cursor: ability
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
+		SupportPowerPaletteOrder: 50
 		MutatedActor: brute
 		EffectImage: explosion
 		EffectSequence: psi_wave
@@ -870,6 +873,7 @@ yappet:
 		Cursor: ability
 		BlockedCursor: move-blocked
 		ChargeInterval: 15000
+		SupportPowerPaletteOrder: 60
 		BlastWeapon: PsychicDominatorBlast
 		ImpactDelay: 75
 		EffectImage: explosion

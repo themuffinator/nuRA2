@@ -32,10 +32,14 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var queues = world.LocalPlayer.PlayerActor.TraitsImplementing<ProductionQueue>()
 				.Where(q => (q.Info.Group ?? q.Info.Type) == button.ProductionGroup)
 				.ToArray();
+			var isSupportPowerTab = palette.ShowsSupportPowersForGroup(button.ProductionGroup);
 
 			void SelectTab(bool reverse)
 			{
 				var nextQueue = queues.FirstOrDefault(q => q.Enabled);
+				if (nextQueue == null && isSupportPowerTab && palette.HasActiveSupportPowers())
+					nextQueue = queues.FirstOrDefault();
+
 				if (nextQueue == null)
 					return;
 
@@ -48,7 +52,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				palette.PickUpCompletedBuilding();
 			}
 
-			button.IsDisabled = () => !queues.Any(q => q.AnyItemsToBuild());
+			button.IsDisabled = () => !queues.Any(q => q.AnyItemsToBuild())
+				&& !(isSupportPowerTab && palette.HasActiveSupportPowers());
 			button.OnMouseUp = mi => SelectTab(mi.Modifiers.HasModifier(Modifiers.Shift));
 			button.OnKeyPress = e => SelectTab(e.Modifiers.HasModifier(Modifiers.Shift));
 			button.OnClick = () => SelectTab(false);
@@ -57,7 +62,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var chromeName = button.ProductionGroup.ToLowerInvariant();
 			var icon = button.Get<ImageWidget>("ICON");
 			icon.GetImageName = () => button.IsDisabled() ? chromeName + "-disabled" :
-				queues.Any(q => q.AllQueued().Any(i => i.Done)) ? chromeName + "-alert" : chromeName;
+				(queues.Any(q => q.AllQueued().Any(i => i.Done)) || (isSupportPowerTab && palette.HasReadySupportPowers()))
+					? chromeName + "-alert"
+					: chromeName;
 		}
 
 		[ObjectCreator.UseCtor]

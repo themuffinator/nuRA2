@@ -16,6 +16,7 @@ crate.nuke:
 		Cursor: nuke
 		Icon: abomb
 		ChargeInterval: 0
+		SupportPowerPaletteOrder: 70
 		OneShot: true
 		AllowMultiple: true
 		StartFullyCharged: true

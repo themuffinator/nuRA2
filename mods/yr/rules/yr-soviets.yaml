@@ -327,6 +327,7 @@ naradr:
 		Icon: spypicon
 		Cursor: ability
 		ChargeInterval: 6000
+		SupportPowerPaletteOrder: 30
 		UnitType: spyp
 		SquadSize: 1
 		CameraActor: camera.psychicreveal
@@ -348,6 +349,7 @@ natech:
 		Cursor: ability
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
+		SupportPowerPaletteOrder: 40
 		Condition: forceshield
 		Duration: 500
 		PowerOutageDuration: 1000

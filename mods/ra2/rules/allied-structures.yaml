@@ -389,6 +389,7 @@ amradr:
 		Icon: airborne
 		Cursor: paradrop
 		ChargeInterval: 6000
+		SupportPowerPaletteOrder: 10
 		Name: support-power-american-paratroopers.name
 		Description: support-power-american-paratroopers.description
 		EndChargeSpeechNotification: ReinforcementsReady
@@ -1065,6 +1066,7 @@ gaweat:
 	WeatherControlSupportPower@LightningStorm:
 		OrderName: WeatherControlDevice
 		ChargeInterval: 15000
+		SupportPowerPaletteOrder: 60
 		Icon: lightningstorm
 		Name: support-power-weather-storm.name
 		Description: support-power-weather-storm.description
@@ -1130,6 +1132,7 @@ gacsph:
 		OrderName: Chronoshift
 		Icon: chrono
 		ChargeInterval: 10500
+		SupportPowerPaletteOrder: 50
 		Name: support-power-chronosphere.name
 		Description: support-power-chronosphere.description
 		EndChargeSound: schropen.wav

@@ -87,6 +87,7 @@ caairp:
 		Icon: paradrop
 		Cursor: paradrop
 		ChargeInterval: 6000
+		SupportPowerPaletteOrder: 20
 		Name: support-power-yuri-paratroopers.name
 		Description: support-power-yuri-paratroopers.description
 		EndChargeSpeechNotification: ReinforcementsReady

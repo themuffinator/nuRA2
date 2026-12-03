@@ -881,6 +881,7 @@ nairon:
 	IronCurtainPower@IRONCURTAIN:
 		Icon: invuln
 		ChargeInterval: 7500
+		SupportPowerPaletteOrder: 50
 		Name: support-power-iron-curtain.name
 		Description: support-power-iron-curtain.description
 		Duration: 750
@@ -953,6 +954,7 @@ namisl:
 		Cursor: nuke
 		Icon: abomb
 		ChargeInterval: 15000
+		SupportPowerPaletteOrder: 60
 		Name: support-power-nuke.name
 		Description: support-power-nuke.description
 		EndChargeSound: snukread.wav

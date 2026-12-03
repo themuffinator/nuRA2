@@ -17,6 +17,7 @@ using NUnit.Framework;
 using OpenRA.FileFormats;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Widgets;
 using OpenRA.Primitives;
 
 namespace OpenRA.Test
@@ -357,6 +358,131 @@ namespace OpenRA.Test
 			var armyValueGraph = FindWidgetNodeById(observerNodes, "ARMY_VALUE_GRAPH");
 			Assert.That(armyValueGraph, Is.Not.Null);
 			Assert.That(armyValueGraph.Key, Is.EqualTo("ScrollableLineGraph@ARMY_VALUE_GRAPH"));
+		}
+
+		[TestCase(TestName = "RA2 ingame-player chrome integrates timed abilities into Support build tab")]
+		public void IngamePlayerChromeIntegratesSupportPowersIntoSupportBuildTab()
+		{
+			var root = FindRepoRoot();
+			Assert.That(root, Is.Not.Null, "Could not locate repository root from test runner.");
+
+			var playerChromePath = Path.Combine(root, "mods", "ra2", "chrome", "ingame-player.yaml");
+			var playerNodes = MiniYaml.FromFile(playerChromePath).ToList();
+
+			// Legacy floating top-left support power bin should not be detached from the build sidebar.
+			Assert.That(FindWidgetNodeById(playerNodes, "SUPPORT_POWERS"), Is.Null);
+			Assert.That(FindWidgetNodeById(playerNodes, "SUPPORT_PALETTE"), Is.Null);
+
+			var timerNode = FindWidgetNodeById(playerNodes, "SUPPORT_POWER_TIMER");
+			Assert.That(timerNode, Is.Not.Null);
+			var timerFields = timerNode.Value.ToDictionary();
+			Assert.That(timerFields["X"].Value, Is.EqualTo("10"));
+			Assert.That(timerFields["Y"].Value, Is.EqualTo("10"));
+
+			var supportTab = FindWidgetNodeById(playerNodes, "SUPPORT");
+			Assert.That(supportTab, Is.Not.Null);
+			Assert.That(supportTab.Value.ToDictionary()["ProductionGroup"].Value, Is.EqualTo("Support"));
+
+			var paletteNode = FindWidgetNodeById(playerNodes, "PRODUCTION_PALETTE");
+			Assert.That(paletteNode, Is.Not.Null);
+			var paletteFields = paletteNode.Value.ToDictionary();
+			Assert.That(paletteFields["SupportPowerQueue"].Value, Is.EqualTo("Support"));
+			Assert.That(paletteFields["SupportPowerHotkeyPrefix"].Value, Is.EqualTo("SupportPower"));
+			Assert.That(paletteFields["SupportPowerHotkeyCount"].Value, Is.EqualTo("6"));
+
+			var lintErrors = new List<string>();
+			var hotkeyNames = ProductionPaletteWidget.LinterHotkeyNames(paletteNode, lintErrors.Add).ToList();
+			Assert.That(lintErrors, Is.Empty);
+			Assert.That(hotkeyNames, Does.Contain("Production01"));
+			Assert.That(hotkeyNames, Does.Contain("Production24"));
+			Assert.That(hotkeyNames, Does.Contain("SupportPower01"));
+			Assert.That(hotkeyNames, Does.Contain("SupportPower06"));
+		}
+
+		[TestCase(TestName = "RA2 and YR timed abilities define explicit sidebar palette order and valid icons")]
+		public void TimedAbilitiesDefineExplicitPaletteOrderAndIcons()
+		{
+			var root = FindRepoRoot();
+			Assert.That(root, Is.Not.Null, "Could not locate repository root from test runner.");
+
+			static Dictionary<string, Dictionary<string, MiniYaml>> LoadActorTraits(params string[] paths)
+			{
+				var result = new Dictionary<string, Dictionary<string, MiniYaml>>();
+				foreach (var path in paths)
+				{
+					foreach (var actorNode in MiniYaml.FromFile(path))
+					{
+						if (!result.TryGetValue(actorNode.Key, out var traits))
+						{
+							traits = [];
+							result.Add(actorNode.Key, traits);
+						}
+
+						foreach (var traitNode in actorNode.Value.Nodes)
+							traits[traitNode.Key] = traitNode.Value;
+					}
+				}
+
+				return result;
+			}
+
+			var ra2Rules = LoadActorTraits(
+				Path.Combine(root, "mods", "ra2", "rules", "allied-structures.yaml"),
+				Path.Combine(root, "mods", "ra2", "rules", "soviet-structures.yaml"),
+				Path.Combine(root, "mods", "ra2", "rules", "tech-structures.yaml"),
+				Path.Combine(root, "mods", "ra2", "rules", "proxy-actors.yaml"));
+
+			var yrRules = LoadActorTraits(
+				Path.Combine(root, "mods", "yr", "rules", "yr-allies.yaml"),
+				Path.Combine(root, "mods", "yr", "rules", "yr-soviets.yaml"),
+				Path.Combine(root, "mods", "yr", "rules", "yuri-structures.yaml"),
+				Path.Combine(root, "mods", "yr", "rules", "yr-tech.yaml"));
+
+			var iconSequences = LoadActorTraits(
+				Path.Combine(root, "mods", "ra2", "sequences", "misc.yaml"),
+				Path.Combine(root, "mods", "yr", "sequences", "yr-sequences.yaml"))["icon"];
+
+			var expectedRa2Powers = new[]
+			{
+				("amradr", "ParatroopersPower@paratroopers", "airborne"),
+				("caairp", "ParatroopersPower@Allies", "paradrop"),
+				("caairp", "ParatroopersPower@Soviets", "paradrop"),
+				("gacsph", "RA2ChronoshiftPower@chronoshift", "chrono"),
+				("gaweat", "WeatherControlSupportPower@LightningStorm", "lightningstorm"),
+				("nairon", "IronCurtainPower@IRONCURTAIN", "invuln"),
+				("namisl", "NukePower", "abomb"),
+				("crate.nuke", "NukePower", "abomb")
+			};
+
+			foreach (var (actor, trait, expectedIcon) in expectedRa2Powers)
+			{
+				var traitDict = ra2Rules[actor][trait].ToDictionary();
+				Assert.That(traitDict["Icon"].Value, Is.EqualTo(expectedIcon), $"{actor}.{trait} icon mismatch.");
+				Assert.That(iconSequences, Does.ContainKey(expectedIcon), $"Missing icon sequence `{expectedIcon}` for {actor}.{trait}.");
+				Assert.That(traitDict, Does.ContainKey("SupportPowerPaletteOrder"), $"{actor}.{trait} should set SupportPowerPaletteOrder.");
+				Assert.That(FieldLoader.GetValue<int>("SupportPowerPaletteOrder", traitDict["SupportPowerPaletteOrder"].Value), Is.GreaterThan(0));
+			}
+
+			var expectedYrPowers = new[]
+			{
+				("caairp", "ParatroopersPower@Yuri", "paradrop"),
+				("gatech", "ForceShieldPower@ForceShield", "forcicon"),
+				("naradr", "AirstrikePower@SpyPlane", "spypicon"),
+				("natech", "ForceShieldPower@ForceShield", "forcicon"),
+				("napsis", "SpawnActorPower@PsychicReveal", "psyricon"),
+				("yatech", "ForceShieldPower@ForceShield", "forcicon"),
+				("yagntc", "GeneticMutatorPower@GeneticMutator", "muteicon"),
+				("yappet", "PsychicDominatorPower@PsychicDominator", "pdomicon")
+			};
+
+			foreach (var (actor, trait, expectedIcon) in expectedYrPowers)
+			{
+				var traitDict = yrRules[actor][trait].ToDictionary();
+				Assert.That(traitDict["Icon"].Value, Is.EqualTo(expectedIcon), $"{actor}.{trait} icon mismatch.");
+				Assert.That(iconSequences, Does.ContainKey(expectedIcon), $"Missing icon sequence `{expectedIcon}` for {actor}.{trait}.");
+				Assert.That(traitDict, Does.ContainKey("SupportPowerPaletteOrder"), $"{actor}.{trait} should set SupportPowerPaletteOrder.");
+				Assert.That(FieldLoader.GetValue<int>("SupportPowerPaletteOrder", traitDict["SupportPowerPaletteOrder"].Value), Is.GreaterThan(0));
+			}
 		}
 	}
 }
