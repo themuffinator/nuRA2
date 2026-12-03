@@ -519,11 +519,25 @@ namespace OpenRA.Traits
 				Math.Max(tl.U, br.U) + 2,
 				Math.Max(tl.V, br.V) + 2);
 
-			// Target ranges are calculated in 2D, so ignore height differences
+			// Target ranges are calculated in 2D against targetable footprint positions, so ignore height differences
 			return partitionedFrozenActors.InBox(box)
 				.Where(fa => fa.IsValid &&
 					(!onlyVisible || (fa.Visible && !fa.Shrouded)) &&
-					(fa.CenterPosition - origin).HorizontalLengthSquared <= r.LengthSquared);
+					IsFrozenActorInRange(fa, origin, r));
+		}
+
+		static bool IsFrozenActorInRange(FrozenActor fa, WPos origin, WDist r)
+		{
+			var positions = fa.TargetablePositionsList;
+			if (positions.Count == 0)
+				return (fa.CenterPosition - origin).HorizontalLengthSquared <= r.LengthSquared;
+
+			var rangeSq = r.LengthSquared;
+			for (var i = 0; i < positions.Count; i++)
+				if ((positions[i] - origin).HorizontalLengthSquared <= rangeSq)
+					return true;
+
+			return false;
 		}
 	}
 }

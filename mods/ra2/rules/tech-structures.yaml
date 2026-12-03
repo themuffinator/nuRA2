@@ -223,6 +223,9 @@ caoutp:
 	Armament:
 		Weapon: HoverMissile
 		LocalOffset: 500,0,900
+	Armament@aa:
+		Weapon: HoverMissileAA
+		LocalOffset: 500,0,900
 	SpawnActorOnDeath:
 		Actor: caoutp.rubble
 

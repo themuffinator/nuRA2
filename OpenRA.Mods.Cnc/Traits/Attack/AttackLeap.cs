@@ -66,7 +66,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public override Activity GetAttackActivity(Actor self, AttackSource source, in Target newTarget, bool allowMove, bool forceAttack, Color? targetLineColor)
 		{
-			return new LeapAttack(self, newTarget, allowMove, forceAttack, this, info, targetLineColor);
+			return new LeapAttack(self, newTarget, allowMove, forceAttack, this, info, targetLineColor, source == AttackSource.Default);
 		}
 	}
 }

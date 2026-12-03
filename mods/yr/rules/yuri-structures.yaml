@@ -743,6 +743,10 @@ yapsyt:
 		Voice: Attack
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 		RequiresCondition: !build-incomplete
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: MindControl
+		RequiresCondition: mindcontrol-active < 3
+	-AutoTargetPriority@STRUCTURES:
 	Armament@primary:
 		Name: primary
 		Weapon: MultipleMindControlTower

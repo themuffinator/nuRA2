@@ -180,6 +180,7 @@ dron:
 		FacingTolerance: 64
 	AutoTarget:
 		InitialStance: AttackAnything
+		ScanRadius: 5
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: ParasiteVehicle, Infantry
 	Voiced:
@@ -223,6 +224,7 @@ htk:
 		LoadingCondition: notmobile
 	AttackTurreted:
 		Voice: Attack
+		OpportunityFire: false
 	AutoTarget:
 	Armament@primary:
 		Weapon: FlakTrackGun
@@ -373,6 +375,7 @@ apoc:
 		LocalOffset: 80,200,768, 80,-200,768
 	AttackTurreted:
 		Voice: Attack
+		OpportunityFire: false
 	WithMuzzleOverlay:
 	AutoTarget:
 	RenderSprites:
@@ -429,6 +432,7 @@ ttnk:
 		RequiresCondition: rank-elite
 	AttackTurreted:
 		Voice: Attack
+		OpportunityFire: false
 	AutoTarget:
 	RenderSprites:
 	Selectable:
@@ -470,6 +474,7 @@ dtruck:
 		Locomotor: wheeled
 	RevealsShroud:
 		Range: 5c0
+	-Guard:
 	FireWarheadsOnDeath:
 		Weapon: demobomb
 		EmptyWeapon: demobomb
@@ -479,6 +484,7 @@ dtruck:
 		RequiresCondition: !chronodisable
 	Armament@PRIMARY:
 		Weapon: DemoTruckTargeting
+		ForceTargetRelationships: Enemy, Neutral
 	GrantConditionOnAttack:
 		Condition: triggered
 	GrantConditionOnDeploy:
@@ -541,6 +547,7 @@ v3:
 		Voice: Attack
 		FacingTolerance: 64
 	AutoTarget:
+		InitialStance: ReturnFire
 		ScanRadius: 18
 	RenderSprites:
 	RenderVoxels:

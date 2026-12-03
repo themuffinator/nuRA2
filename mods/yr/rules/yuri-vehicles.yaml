@@ -254,8 +254,9 @@ caos:
 	PeriodicExplosion:
 		Weapon: ChaosAttack
 		RequiresCondition: chaos-deploy
-	AttackOmni:
+	AttackFrontal:
 		Voice: Attack
+		FacingTolerance: 512
 	Armament@primary:
 		Weapon: ChaosAttack
 	RenderSprites:
@@ -290,7 +291,7 @@ tele:
 	RevealsShroud:
 		Range: 10c0
 	AutoTarget:
-		InitialStance: HoldFire
+		InitialStance: ReturnFire
 	Turreted:
 		TurnSpeed: 28
 		Offset: -100,0,0
@@ -351,8 +352,12 @@ mind:
 		Delay: 100
 		StartIfBelow: 100
 		DamageCooldown: 125
-	AttackOmni:
+	AttackFollow:
 		Voice: Attack
+		FacingTolerance: 512
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: MindControl
+	-AutoTargetPriority@STRUCTURES:
 	Armament@primary:
 		Name: primary
 		Weapon: MultipleMindControlTank

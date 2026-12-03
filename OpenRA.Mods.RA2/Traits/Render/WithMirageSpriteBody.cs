@@ -9,7 +9,10 @@
  */
 #endregion
 
+using OpenRA.Graphics;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits.Render
@@ -20,13 +23,14 @@ namespace OpenRA.Mods.RA2.Traits.Render
 		public override object Create(ActorInitializer init) { return new WithMirageSpriteBody(init, this); }
 	}
 
-	sealed class WithMirageSpriteBody : WithSpriteBody, ITick
+	sealed class WithMirageSpriteBody : WithSpriteBody, ITick, IAutoMouseBounds, IMouseBoundsExpander
 	{
 		readonly Mirage mirage;
 		readonly RenderSprites renderSprites;
 		ActorInfo disguiseActor;
 		Player disguisePlayer;
 		string disguiseImage;
+		bool hasDisguiseSprite;
 
 		public WithMirageSpriteBody(ActorInitializer init, WithMirageSpriteBodyInfo info)
 			: base(init, info)
@@ -40,6 +44,15 @@ namespace OpenRA.Mods.RA2.Traits.Render
 		{
 			base.TraitEnabled(self);
 			UpdateDisguise(self);
+			if (self.IsInWorld && !self.Disposed)
+				self.World.ScreenMap.AddOrUpdate(self);
+		}
+
+		protected override void TraitDisabled(Actor self)
+		{
+			base.TraitDisabled(self);
+			if (self.IsInWorld && !self.Disposed)
+				self.World.ScreenMap.AddOrUpdate(self);
 		}
 
 		void ITick.Tick(Actor self)
@@ -57,6 +70,7 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				disguiseActor = mirage.ActorType;
 				disguisePlayer = mirage.Owner;
 				disguiseImage = null;
+				hasDisguiseSprite = false;
 
 				if (disguisePlayer?.Faction != null)
 				{
@@ -72,10 +86,21 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				{
 					DefaultAnimation.ChangeImage(disguiseImage, withSpriteBody.Sequence);
 					DefaultAnimation.PlayRepeating(NormalizeSequence(self, withSpriteBody.Sequence));
+					hasDisguiseSprite = true;
 				}
 
 				renderSprites.UpdatePalette();
+				if (self.IsInWorld && !self.Disposed)
+					self.World.ScreenMap.AddOrUpdate(self);
 			}
+		}
+
+		Rectangle IAutoMouseBounds.AutoMouseoverBounds(Actor self, WorldRenderer wr)
+		{
+			if (IsTraitDisabled || !hasDisguiseSprite)
+				return Rectangle.Empty;
+
+			return DefaultAnimation.ScreenBounds(wr, self.CenterPosition, WVec.Zero);
 		}
 	}
 }

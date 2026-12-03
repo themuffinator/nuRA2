@@ -29,7 +29,7 @@ namespace OpenRA.Mods.Common.Traits
 		public override Activity GetAttackActivity(
 			Actor self, AttackSource source, in Target newTarget, bool allowMove, bool forceAttack, Color? targetLineColor = null)
 		{
-			return new SetTarget(this, newTarget, allowMove, forceAttack, targetLineColor);
+			return new SetTarget(this, newTarget, allowMove, forceAttack, targetLineColor, source == AttackSource.Default);
 		}
 
 		// Some 3rd-party mods rely on this being public
@@ -38,16 +38,18 @@ namespace OpenRA.Mods.Common.Traits
 			readonly AttackOmni attack;
 			readonly bool allowMove;
 			readonly bool forceAttack;
+			readonly bool persistManualLock;
 			readonly Color? targetLineColor;
 			Target target;
 
-			public SetTarget(AttackOmni attack, in Target target, bool allowMove, bool forceAttack, Color? targetLineColor = null)
+			public SetTarget(AttackOmni attack, in Target target, bool allowMove, bool forceAttack, Color? targetLineColor = null, bool persistManualLock = false)
 			{
 				this.target = target;
 				this.targetLineColor = targetLineColor;
 				this.attack = attack;
 				this.allowMove = allowMove;
 				this.forceAttack = forceAttack;
+				this.persistManualLock = persistManualLock;
 			}
 
 			public override bool Tick(Actor self)
@@ -56,7 +58,7 @@ namespace OpenRA.Mods.Common.Traits
 				// Recalculate overload that invalidates hidden targets.
 				target = target.RecalculateInvalidatingHiddenTargets(self.Owner);
 				if (IsCanceling || !target.IsValidFor(self)
-					|| !attack.HasValidArmamentForTarget(target, forceAttack, false)
+					|| !attack.HasValidArmamentForTarget(target, forceAttack, false, persistManualLock: persistManualLock)
 					|| !attack.IsReachableTarget(target, allowMove))
 					return true;
 

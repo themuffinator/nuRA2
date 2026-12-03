@@ -123,6 +123,7 @@ dog:
 		PauseOnCondition: attacking || attack-cooldown
 	AutoTarget:
 		InitialStance: AttackAnything
+		ScanRadius: 5
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: Infantry
 	RenderSprites:
@@ -302,6 +303,9 @@ snipe:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry
+	-AutoTargetPriority@STRUCTURES:
 	Voiced:
 		VoiceSet: SniperVoice
 	ProducibleWithLevel:
@@ -415,6 +419,9 @@ ghost:
 		Voice: Attack
 		Armaments: primary, sapper
 		FacingTolerance: 0
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry
+	-AutoTargetPriority@STRUCTURES:
 	RenderSprites:
 		Image: seal
 	Voiced:
@@ -534,14 +541,9 @@ ptroop:
 	WithMindControllerPipsDecoration:
 		Position: BottomLeft
 		Palette: pips
-	AttackMove:
-		-AssaultMoveCondition:
-	AutoTarget:
-		-AttackAnythingCondition:
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: MindControl
 		RequiresCondition: !controlling
-	-AutoTargetPriority@ATTACKANYTHING:
 	Voiced:
 		VoiceSet: YuriVoice
 	RenderSprites:
@@ -598,6 +600,9 @@ tany:
 		Voice: Attack
 		Armaments: primary, sapper
 		FacingTolerance: 0
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry
+	-AutoTargetPriority@STRUCTURES:
 	VoiceAnnouncement:
 		Voice: Build
 	Voiced:

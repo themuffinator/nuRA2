@@ -312,24 +312,18 @@
 
 ^AutoTargetGround:
 	AutoTarget:
-		AttackAnythingCondition: stance-attackanything
 	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything
+		Priority: 2
 		ValidTargets: Infantry, Vehicle, Water, Underwater, Defense
 		InvalidTargets: NoAutoTarget, WaterStructure
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: stance-attackanything
-		ValidTargets: Infantry, Vehicle, Water, Underwater, Structure, Defense
+	AutoTargetPriority@STRUCTURES:
+		Priority: 1
+		ValidTargets: Structure, WaterStructure
 		InvalidTargets: NoAutoTarget
 
 ^AutoTargetGroundAssaultMove:
 	Inherits: ^AutoTargetGround
-	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything && !assault-move
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: stance-attackanything || assault-move
 	AttackMove:
-		AssaultMoveCondition: assault-move
 		Voice: Attack
 
 ^AutoTargetAir:
@@ -340,24 +334,18 @@
 
 ^AutoTargetAll:
 	AutoTarget:
-		AttackAnythingCondition: stance-attackanything
 	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything
+		Priority: 2
 		ValidTargets: Infantry, Vehicle, Water, Underwater, Air, Defense
 		InvalidTargets: NoAutoTarget, WaterStructure
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: stance-attackanything
-		ValidTargets: Infantry, Vehicle, Water, Underwater, Air, Structure, Defense
+	AutoTargetPriority@STRUCTURES:
+		Priority: 1
+		ValidTargets: Structure, WaterStructure
 		InvalidTargets: NoAutoTarget
 
 ^AutoTargetAllAssaultMove:
 	Inherits: ^AutoTargetAll
-	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything && !assault-move
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: stance-attackanything || assault-move
 	AttackMove:
-		AssaultMoveCondition: assault-move
 		Voice: Attack
 
 ^Building:

@@ -42,6 +42,7 @@ ggi:
 		FacingTolerance: 0
 		RequiresCondition: undeployed
 	AttackTurreted:
+		Armaments: deployed
 		Voice: Attack
 		RequiresCondition: !undeployed
 	Armament@primary:
@@ -314,9 +315,13 @@ tany:
 	-Berserkable:
 	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:
+	AttackFrontal:
+		Armaments: primary, secondary, sapper
 	Armament@c4vehicle:
 		Name: secondary
 		Weapon: TanyaVehicleC4
+		Cursor: c4
+		OutsideRangeCursor: c4
 		RequiresCondition: !in-open-topped
 	Armament@sapper:
 		RequiresCondition: !in-open-topped
@@ -389,6 +394,8 @@ beag:
 
 dlph:
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
+	DetectCloaked:
+		Range: 8c0
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard
 
@@ -413,12 +420,8 @@ sref:
 		CargoType: BunkerableVehicle
 
 mgtk:
-	Passenger:
-		CargoType: BunkerableVehicle
-
-tnkd:
-	Passenger:
-		CargoType: BunkerableVehicle
+	Mirage:
+		AttackCursorOnDisguise: true
 
 fv:
 	Passenger:
@@ -474,13 +477,13 @@ fv:
 		Weapon: CRSuperMindBlast
 		RequiresCondition: ifv-yuripr
 	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything && !assault-move && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: (stance-attackanything || assault-move) && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+	AutoTargetPriority@STRUCTURES:
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
 	AutoTargetPriority@DEFAULT_GROUND:
-		RequiresCondition: (!stance-attackanything && !assault-move) && (ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr)
-	AutoTargetPriority@ATTACKANYTHING_GROUND:
-		RequiresCondition: (stance-attackanything || assault-move) && (ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr)
+		RequiresCondition: ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr
+	AutoTargetPriority@STRUCTURES_GROUND:
+		RequiresCondition: ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr
 	AutoTargetPriority@INFONLY:
 		RequiresCondition: ifv-sniper || ifv-hero || ifv-psi || ifv-virus
 	WithVoxelTurret@default:

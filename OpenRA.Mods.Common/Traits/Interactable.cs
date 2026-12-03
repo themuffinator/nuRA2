@@ -17,6 +17,9 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
 {
+	[RequireExplicitImplementation]
+	public interface IMouseBoundsExpander { }
+
 	[Desc("Used to enable mouse interaction on actors that are not Selectable.")]
 	public class InteractableInfo : TraitInfo, IMouseBoundsInfo
 	{
@@ -100,10 +103,29 @@ namespace OpenRA.Mods.Common.Traits
 
 		Polygon IMouseBounds.MouseoverBounds(Actor self, WorldRenderer wr)
 		{
-			if (info.Polygon != null)
-				return new Polygon(PolygonBounds(self, wr));
+			var baseBounds = info.Polygon != null
+				? new Polygon(PolygonBounds(self, wr))
+				: Bounds(self, wr, info.Bounds);
 
-			return Bounds(self, wr, info.Bounds);
+			if (autoBounds.Length == 0)
+				return baseBounds;
+
+			var merged = baseBounds.BoundingRect;
+			var expanded = false;
+			for (var i = 0; i < autoBounds.Length; i++)
+			{
+				if (autoBounds[i] is not IMouseBoundsExpander)
+					continue;
+
+				var extra = autoBounds[i].AutoMouseoverBounds(self, wr);
+				if (extra.IsEmpty)
+					continue;
+
+				merged = merged.IsEmpty ? extra : Rectangle.Union(merged, extra);
+				expanded = true;
+			}
+
+			return expanded ? new Polygon(merged) : baseBounds;
 		}
 
 		public Rectangle DecorationBounds(Actor self, WorldRenderer wr)

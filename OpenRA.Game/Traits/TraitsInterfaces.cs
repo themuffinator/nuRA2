@@ -205,6 +205,8 @@ namespace OpenRA.Traits
 	{
 		bool Disguised { get; }
 		Player Owner { get; }
+		bool AllowsManualAttackCursor => false;
+		bool PersistsManualAttackLock => false;
 	}
 
 	public interface ITooltip

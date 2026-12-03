@@ -46,14 +46,17 @@ namespace OpenRA.Mods.Common.Traits
 		Mobile mobile;
 		AutoTarget autoTarget;
 		bool requestedForceAttack;
+		bool requestedPersistManualLock;
 		Activity requestedTargetPresetForActivity;
 		bool opportunityForceAttack;
+		bool opportunityPersistManualLock;
 		bool opportunityTargetIsPersistentTarget;
 
-		public void SetRequestedTarget(in Target target, bool isForceAttack = false, Activity requestedTargetPreset = null)
+		public void SetRequestedTarget(in Target target, bool isForceAttack = false, Activity requestedTargetPreset = null, bool persistManualLock = false)
 		{
 			RequestedTarget = target;
 			requestedForceAttack = isForceAttack;
+			requestedPersistManualLock = persistManualLock;
 			requestedTargetPresetForActivity = requestedTargetPreset;
 		}
 
@@ -63,10 +66,12 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				OpportunityTarget = RequestedTarget;
 				opportunityForceAttack = requestedForceAttack;
+				opportunityPersistManualLock = requestedPersistManualLock;
 				opportunityTargetIsPersistentTarget = true;
 			}
 
 			RequestedTarget = Target.Invalid;
+			requestedPersistManualLock = false;
 			requestedTargetPresetForActivity = null;
 		}
 
@@ -83,7 +88,7 @@ namespace OpenRA.Mods.Common.Traits
 			base.Created(self);
 		}
 
-		protected bool CanAimAtTarget(Actor self, in Target target, bool forceAttack)
+		protected bool CanAimAtTarget(Actor self, in Target target, bool forceAttack, bool persistManualLock = false)
 		{
 			if (target.Type == TargetType.Actor && !target.Actor.CanBeViewedByPlayer(self.Owner))
 				return false;
@@ -92,7 +97,7 @@ namespace OpenRA.Mods.Common.Traits
 				return false;
 
 			var pos = self.CenterPosition;
-			var armaments = ChooseArmamentsForTarget(target, forceAttack);
+			var armaments = ChooseArmamentsForTarget(target, forceAttack, persistManualLock: persistManualLock);
 			foreach (var a in armaments)
 				if (target.IsInRange(pos, a.MaxRange()) &&
 					(a.Weapon.MinRange == WDist.Zero || !target.IsInRange(pos, a.Weapon.MinRange)) &&
@@ -108,6 +113,7 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				RequestedTarget = OpportunityTarget = Target.Invalid;
 				opportunityTargetIsPersistentTarget = false;
+				requestedPersistManualLock = opportunityPersistManualLock = false;
 			}
 
 			if (requestedTargetPresetForActivity != null)
@@ -130,7 +136,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (RequestedTarget.IsValidFor(self))
 			{
-				IsAiming = CanAimAtTarget(self, RequestedTarget, requestedForceAttack);
+				IsAiming = CanAimAtTarget(self, RequestedTarget, requestedForceAttack, requestedPersistManualLock);
 				if (IsAiming)
 					DoAttack(self, RequestedTarget);
 			}
@@ -140,13 +146,15 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (OpportunityTarget.IsValidFor(self))
 				{
-					if (opportunityTargetIsPersistentTarget && !HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false))
+					if (opportunityTargetIsPersistentTarget
+						&& !HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false, persistManualLock: opportunityPersistManualLock))
 					{
 						OpportunityTarget = Target.Invalid;
 						opportunityTargetIsPersistentTarget = false;
+						opportunityPersistManualLock = false;
 					}
 					else
-						IsAiming = CanAimAtTarget(self, OpportunityTarget, opportunityForceAttack);
+						IsAiming = CanAimAtTarget(self, OpportunityTarget, opportunityForceAttack, opportunityPersistManualLock);
 				}
 
 				if (!IsAiming && Info.OpportunityFire && autoTarget != null &&
@@ -154,6 +162,7 @@ namespace OpenRA.Mods.Common.Traits
 				{
 					OpportunityTarget = autoTarget.ScanForTarget(self, false, false);
 					opportunityForceAttack = false;
+					opportunityPersistManualLock = false;
 					opportunityTargetIsPersistentTarget = false;
 
 					if (OpportunityTarget.IsValidFor(self))
@@ -182,13 +191,14 @@ namespace OpenRA.Mods.Common.Traits
 			// We can improve responsiveness for turreted actors by preempting
 			// the last order (usually a move) and setting the target immediately
 			if (!queued)
-				SetRequestedTarget(target, forceAttack, activity);
+				SetRequestedTarget(target, forceAttack, activity, persistManualLock: true);
 		}
 
 		public override void OnStopOrder(Actor self)
 		{
 			RequestedTarget = OpportunityTarget = Target.Invalid;
 			opportunityTargetIsPersistentTarget = false;
+			requestedPersistManualLock = opportunityPersistManualLock = false;
 			base.OnStopOrder(self);
 		}
 
@@ -196,6 +206,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			RequestedTarget = OpportunityTarget = Target.Invalid;
 			opportunityTargetIsPersistentTarget = false;
+			requestedPersistManualLock = opportunityPersistManualLock = false;
 		}
 
 		bool IOverrideAutoTarget.TryGetAutoTargetOverride(Actor self, out Target target)
@@ -208,7 +219,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (opportunityTargetIsPersistentTarget && OpportunityTarget.Type != TargetType.Invalid &&
 				(autoTarget == null || autoTarget.Stance > UnitStance.HoldFire) &&
-				HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false))
+				HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false, persistManualLock: opportunityPersistManualLock))
 			{
 				target = OpportunityTarget;
 				return true;
@@ -349,14 +360,14 @@ namespace OpenRA.Mods.Common.Traits
 					return false;
 
 				target = target.Recalculate(self.Owner, out var targetIsHiddenActor);
-				attack.SetRequestedTarget(target, forceAttack);
+				attack.SetRequestedTarget(target, forceAttack, persistManualLock: source == AttackSource.Default);
 				hasTicked = true;
 
 				if (!targetIsHiddenActor && target.Type == TargetType.Actor)
 				{
 					lastVisibleTarget = Target.FromTargetPositions(target);
 					lastVisibleMaximumRange = attack.GetMaximumRangeVersusTarget(target);
-					lastVisibleMinimumRange = attack.GetMinimumRange();
+					lastVisibleMinimumRange = attack.GetMinimumRangeVersusTarget(target);
 					lastVisibleOwner = target.Actor.Owner;
 					lastVisibleTargetTypes = target.Actor.GetEnabledTargetTypes();
 
@@ -504,7 +515,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			bool HasArmamentsFor(Target target)
 			{
-				return !attack.IsTraitDisabled && attack.ChooseArmamentsForTarget(target, forceAttack).Any();
+				return !attack.IsTraitDisabled && attack.ChooseArmamentsForTarget(target, forceAttack, persistManualLock: source == AttackSource.Default).Any();
 			}
 		}
 	}

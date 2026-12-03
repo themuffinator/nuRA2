@@ -28,6 +28,7 @@ namespace OpenRA.Mods.Cnc.Activities
 		readonly Mobile mobile;
 		readonly bool allowMovement;
 		readonly bool forceAttack;
+		readonly bool persistManualLock;
 		readonly Color? targetLineColor;
 		readonly MoveCooldownHelper moveCooldownHelper;
 
@@ -39,7 +40,9 @@ namespace OpenRA.Mods.Cnc.Activities
 		BitSet<TargetableType> lastVisibleTargetTypes;
 		Player lastVisibleOwner;
 
-		public LeapAttack(Actor self, in Target target, bool allowMovement, bool forceAttack, AttackLeap attack, AttackLeapInfo info, Color? targetLineColor = null)
+		public LeapAttack(
+			Actor self, in Target target, bool allowMovement, bool forceAttack, AttackLeap attack, AttackLeapInfo info,
+			Color? targetLineColor = null, bool persistManualLock = false)
 		{
 			this.target = target;
 			this.targetLineColor = targetLineColor;
@@ -47,6 +50,7 @@ namespace OpenRA.Mods.Cnc.Activities
 			this.attack = attack;
 			this.allowMovement = allowMovement;
 			this.forceAttack = forceAttack;
+			this.persistManualLock = persistManualLock;
 			mobile = self.Trait<Mobile>();
 			moveCooldownHelper = new MoveCooldownHelper(self.World, mobile);
 
@@ -120,7 +124,9 @@ namespace OpenRA.Mods.Cnc.Activities
 				return true;
 
 			// Target is not valid
-			if (!target.IsValidFor(self) || !attack.HasAnyValidWeapons(target))
+			if (!target.IsValidFor(self)
+				|| !attack.HasValidArmamentForTarget(target, forceAttack, false, persistManualLock: persistManualLock)
+				|| !attack.HasAnyValidWeapons(target))
 				return true;
 
 			var edible = target.Actor.TraitOrDefault<EdibleByLeap>();

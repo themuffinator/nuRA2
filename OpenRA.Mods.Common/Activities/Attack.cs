@@ -32,6 +32,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly IFacing facing;
 		readonly IPositionable positionable;
 		readonly bool forceAttack;
+		readonly bool persistManualLock;
 		readonly Color? targetLineColor;
 		readonly MoveCooldownHelper moveCooldownHelper;
 		readonly List<Armament> selectedArmaments = [];
@@ -48,11 +49,12 @@ namespace OpenRA.Mods.Common.Activities
 		WDist maxRange;
 		AttackStatus attackStatus = AttackStatus.UnableToAttack;
 
-		public Attack(Actor self, in Target target, bool allowMovement, bool forceAttack, Color? targetLineColor = null)
+		public Attack(Actor self, in Target target, bool allowMovement, bool forceAttack, Color? targetLineColor = null, bool persistManualLock = false)
 		{
 			this.target = target;
 			this.targetLineColor = targetLineColor;
 			this.forceAttack = forceAttack;
+			this.persistManualLock = persistManualLock;
 			ChildHasPriority = false;
 
 			allAttackTraits = self.TraitsImplementing<AttackFrontal>().ToArray();
@@ -238,7 +240,7 @@ namespace OpenRA.Mods.Common.Activities
 			var activeMaxRange = WDist.MaxValue;
 			var fallbackMaxRange = WDist.Zero;
 
-			foreach (var a in attack.ChooseArmamentsForTarget(target, forceAttack))
+			foreach (var a in attack.ChooseArmamentsForTarget(target, forceAttack, persistManualLock: persistManualLock))
 			{
 				selectedArmaments.Add(a);
 				var range = a.MaxRange();
@@ -349,7 +351,7 @@ namespace OpenRA.Mods.Common.Activities
 			for (var i = 0; i < allAttackTraits.Length; i++)
 			{
 				var attack = allAttackTraits[i];
-				if (!attack.IsTraitDisabled && attack.HasValidArmamentForTarget(target, forceAttack, false))
+				if (!attack.IsTraitDisabled && attack.HasValidArmamentForTarget(target, forceAttack, false, persistManualLock: persistManualLock))
 					return true;
 			}
 

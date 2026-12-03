@@ -81,6 +81,12 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Visual-only disguise blink duration (in ticks) when firing (retail MirageGun DisguiseFakeBlinkTime = 15).")]
 		public readonly int FireBlinkTicks = 15;
 
+		[Desc("Visual-only disguise blink duration (in ticks) when firing an elite weapon (retail MirageGunE DisguiseFakeBlinkTime = 5).")]
+		public readonly int EliteFireBlinkTicks = 5;
+
+		[Desc("Allow enemy players hovering over this disguised actor to see an attack cursor (retail RA2=false, YR=true).")]
+		public readonly bool AttackCursorOnDisguise = false;
+
 		[Desc("Range at which nearby hostile infantry expose a disguised Mirage Tank (retail InfantryBlinkDisguiseTime = 20).")]
 		public readonly WDist InfantryBlinkRange = new(1536);
 
@@ -132,6 +138,10 @@ namespace OpenRA.Mods.RA2.Traits
 		int mirageToken = Actor.InvalidConditionToken;
 
 		public bool Disguised => IsMirage;
+
+		bool IEffectiveOwner.AllowsManualAttackCursor => Info.AttackCursorOnDisguise || !IsVisuallyMiraged;
+
+		bool IEffectiveOwner.PersistsManualAttackLock => true;
 
 		public ActorInfo ActorType { get; }
 
@@ -200,9 +210,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!Info.RevealOn.HasFlag(MirageRevealType.Attack))
 				return;
 
-			// Retail MirageGun uses DisguiseFakeBlinkTime=15: briefly flashes out of disguise visually without breaking logical stealth.
-			if (Info.FireBlinkTicks > 0)
-				VisualBlink(Info.FireBlinkTicks);
+			// Retail MirageGun uses DisguiseFakeBlinkTime=15 (MirageGunE=5): briefly flashes out of disguise visually without breaking logical stealth.
+			var isElite = a != null
+				&& (string.Equals(a.Info.InstanceName, "elite", StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(a.Info.Name, "elite", StringComparison.OrdinalIgnoreCase));
+			var blinkTicks = isElite ? Info.EliteFireBlinkTicks : Info.FireBlinkTicks;
+			if (blinkTicks > 0)
+				VisualBlink(blinkTicks);
 			else
 				Reveal();
 		}
@@ -275,18 +289,20 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			var isVisuallyMiraged = IsVisuallyMiraged;
-			if (isVisuallyMiraged && !wasVisuallyMiraged)
+			if (isVisuallyMiraged != wasVisuallyMiraged)
 			{
-				if (mirageToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.MirageCondition))
-					mirageToken = self.GrantCondition(Info.MirageCondition);
-			}
-			else if (!isVisuallyMiraged && wasVisuallyMiraged)
-			{
-				if (mirageToken != Actor.InvalidConditionToken)
+				if (isVisuallyMiraged)
+				{
+					if (mirageToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.MirageCondition))
+						mirageToken = self.GrantCondition(Info.MirageCondition);
+				}
+				else if (mirageToken != Actor.InvalidConditionToken)
 					mirageToken = self.RevokeCondition(mirageToken);
-			}
 
-			wasVisuallyMiraged = isVisuallyMiraged;
+				wasVisuallyMiraged = isVisuallyMiraged;
+				if (self.IsInWorld && !self.Disposed)
+					self.World.ScreenMap.AddOrUpdate(self);
+			}
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -297,6 +313,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void TraitPaused(Actor self)
 		{
 			var changed = wasMirage;
+			var visualChanged = wasVisuallyMiraged;
 			wasMirage = false;
 			wasVisuallyMiraged = false;
 			visualBlinkTime = 0;
@@ -304,12 +321,15 @@ namespace OpenRA.Mods.RA2.Traits
 				mirageToken = self.RevokeCondition(mirageToken);
 			if (changed)
 				NotifyEffectiveOwnerToggle(self);
+			if (visualChanged && self.IsInWorld && !self.Disposed)
+				self.World.ScreenMap.AddOrUpdate(self);
 		}
 
 		protected override void TraitDisabled(Actor self)
 		{
 			Reveal();
 			var changed = wasMirage;
+			var visualChanged = wasVisuallyMiraged;
 			wasMirage = false;
 			wasVisuallyMiraged = false;
 			visualBlinkTime = 0;
@@ -317,6 +337,8 @@ namespace OpenRA.Mods.RA2.Traits
 				mirageToken = self.RevokeCondition(mirageToken);
 			if (changed)
 				NotifyEffectiveOwnerToggle(self);
+			if (visualChanged && self.IsInWorld && !self.Disposed)
+				self.World.ScreenMap.AddOrUpdate(self);
 		}
 
 		void INotifyDemolition.Demolishing(Actor self)

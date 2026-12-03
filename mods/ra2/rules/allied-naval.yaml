@@ -117,11 +117,11 @@ dest:
 		Palette: pips
 	Exit:
 		SpawnOffset: -512,0,384
-	AttackFrontal:
+	AttackFollow:
 		Voice: Attack
 		Armaments: primary
 		PauseOnCondition: chronodisable
-		FacingTolerance: 0
+		FacingTolerance: 512
 	AttackFrontal@Spawner:
 		Voice: Attack
 		Armaments: asw
@@ -178,7 +178,7 @@ aegis:
 	Armament@elite:
 		Weapon: MedusaE
 		RequiresCondition: rank-elite
-	AttackFrontal:
+	AttackFollow:
 		Voice: Attack
 		FacingTolerance: 512
 	AutoTarget:
@@ -268,7 +268,7 @@ dlph:
 		TargetTypes: Organic
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 8c0
+		Range: 4c0
 	HiddenUnderFog:
 	WithTextControlGroupDecoration:
 	ActorLostNotification:
@@ -333,6 +333,8 @@ carrier:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 512
+	AutoTarget:
+		InitialStance: ReturnFire
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode

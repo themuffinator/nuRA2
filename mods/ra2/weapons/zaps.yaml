@@ -233,6 +233,7 @@ SuperComet:
 
 RadBeamWeapon:
 	ValidTargets: Ground
+	InvalidTargets: Structure, Wall, ImmuneToRadiation
 	Range: 6c0
 	ReloadDelay: 50
 	Report: idesat1a.wav

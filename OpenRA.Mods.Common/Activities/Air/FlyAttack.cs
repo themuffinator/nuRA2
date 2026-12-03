@@ -98,7 +98,7 @@ namespace OpenRA.Mods.Common.Activities
 				return false;
 
 			target = target.Recalculate(self.Owner, out var targetIsHiddenActor);
-			attackAircraft.SetRequestedTarget(target, forceAttack);
+			attackAircraft.SetRequestedTarget(target, forceAttack, persistManualLock: source == AttackSource.Default);
 			hasTicked = true;
 
 			if (!targetIsHiddenActor && target.Type == TargetType.Actor)
@@ -218,7 +218,8 @@ namespace OpenRA.Mods.Common.Activities
 
 		bool HasArmamentsFor(Target target)
 		{
-			return !attackAircraft.IsTraitDisabled && attackAircraft.ChooseArmamentsForTarget(target, forceAttack).Any();
+			return !attackAircraft.IsTraitDisabled
+				&& attackAircraft.ChooseArmamentsForTarget(target, forceAttack, persistManualLock: source == AttackSource.Default).Any();
 		}
 	}
 

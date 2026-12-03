@@ -43,6 +43,8 @@ shad:
 	AttackAircraft:
 		Voice: Attack
 		AttackType: Hover
+	AutoTarget:
+		InitialStance: ReturnFire
 	Aircraft:
 		CruiseAltitude: 3072
 		LandableTerrainTypes: Clear, Rough, Road, DirtRoad, Ore, Gems
@@ -238,6 +240,9 @@ orca:
 		Voice: Attack
 		AttackType: Strafe
 		AbortOnResupply: true
+	AutoTarget:
+		InitialStance: HoldFire
+		InitialStanceAI: HoldFire
 	Voiced:
 		VoiceSet: HarrierVoice
 	AmmoPool:

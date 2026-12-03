@@ -222,6 +222,7 @@ namespace OpenRA.Mods.Common.Orders
 				.OrderByDescending(x => x.Order.OrderPriority)
 				.ToList();
 
+			var blockForceAttackTerrainFallback = false;
 			for (var t = 0; t < actorTargets.Count; t++)
 			{
 				var candidate = actorTargets[t];
@@ -245,7 +246,16 @@ namespace OpenRA.Mods.Common.Orders
 					if (o.Order.CanTarget(self, candidate, ref localModifiers, ref cursor))
 						return new UnitOrderResult(self, o.Order, o.Trait, cursor, candidate);
 				}
+
+				if (modifiers.HasModifier(TargetModifiers.ForceAttack)
+					&& candidate.Type == TargetType.Actor
+					&& candidate.Actor.Owner.IsAlliedWith(self.Owner)
+					&& ForbidsForceAttackOnAllies(self))
+					blockForceAttackTerrainFallback = true;
 			}
+
+			if (blockForceAttackTerrainFallback)
+				return null;
 
 			var cellTarget = Target.FromCell(self.World, xy);
 			if (!cellTarget.IsValidFor(self))
@@ -315,11 +325,34 @@ namespace OpenRA.Mods.Common.Orders
 				if (target.Type == TargetType.Terrain)
 					break;
 
+				// Do not fall through to force-attacking the terrain under an allied actor when this unit forbids ally force-attack
+				if (modifiers.HasModifier(TargetModifiers.ForceAttack)
+					&& target.Type == TargetType.Actor
+					&& target.Actor.Owner.IsAlliedWith(self.Owner)
+					&& ForbidsForceAttackOnAllies(self))
+					break;
+
 				// No valid orders, so check for orders against the cell
 				target = Target.FromCell(self.World, xy);
 			}
 
 			return null;
+		}
+
+		static bool ForbidsForceAttackOnAllies(Actor self)
+		{
+			var hasActiveAttack = false;
+			foreach (var ab in self.TraitsImplementing<AttackBase>())
+			{
+				if (ab.IsTraitDisabled)
+					continue;
+
+				hasActiveAttack = true;
+				if (ab.ForceAttackTargetStances().HasRelationship(PlayerRelationship.Ally))
+					return false;
+			}
+
+			return hasActiveAttack;
 		}
 
 		static Order CheckSameOrder(IOrderTargeter iot, Order order)

@@ -115,11 +115,9 @@ sub:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
-	AutoTarget:
-		InitialStance: ReturnFire
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 7c0
+		Range: 4c0
 	RenderDetectionCircle:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
@@ -241,8 +239,10 @@ sqd:
 		Voice: Attack
 		FacingTolerance: 0
 	AutoTarget:
+		InitialStance: AttackAnything
+		ScanRadius: 5
 	AutoTargetPriority@SHIPS:
-		Priority: 2
+		Priority: 3
 		ValidTargets: GrappleableShip
 	RevealsShroud:
 		Range: 5c0
@@ -265,7 +265,7 @@ sqd:
 		TargetTypes: Organic
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 8c0
+		Range: 4c0
 	HiddenUnderFog:
 	WithTextControlGroupDecoration:
 	ActorLostNotification:
@@ -339,6 +339,7 @@ dred:
 		Voice: Attack
 		FacingTolerance: 512
 	AutoTarget:
+		InitialStance: ReturnFire
 		ScanRadius: 25
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode

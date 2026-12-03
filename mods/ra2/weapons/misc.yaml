@@ -1,7 +1,6 @@
 BlimpBomb:
 	ReloadDelay: 50
 	Range: 1c512
-	MinRange: 0c001
 	Report: vkiratta.wav
 	Projectile: GravityBomb
 		Velocity: 0, 0, -50
@@ -47,13 +46,25 @@ RepairBullet:
 	Range: 1c819
 	Report: vifvrepa.wav
 	ValidTargets: Repair
-	Projectile: Bullet
-		Speed: 1c682
+	Projectile: InstantHit
+		Blockable: false
 	Warhead@1Dam: SpreadDamage
 		Spread: 213
 		Damage: -50
 		ValidRelationships: Ally
 		ValidTargets: Repair
+		Versus:
+			None: 0
+			Flak: 0
+			Plate: 0
+			Light: 100
+			Medium: 100
+			Heavy: 100
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 100
+			Rocket: 100
 	Warhead@2PurgeDrone: RemoveParasite
 		Range: 256
 		ParasiteTypes: TerrorDrone
@@ -129,7 +140,7 @@ PsiWave:
 DemoTruckTargeting:
 	ValidTargets: Ground, Water, DetonateAttack
 	InvalidTargets: Air
-	Range: 2c0
+	Range: 1c512
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage
 		ValidTargets: Ground, Water, DetonateAttack

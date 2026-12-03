@@ -91,7 +91,7 @@ namespace OpenRA.Mods.Cnc.Traits
 		public override Activity GetAttackActivity(
 			Actor self, AttackSource source, in Target newTarget, bool allowMove, bool forceAttack, Color? targetLineColor = null)
 		{
-			return new ChargeAttack(this, newTarget, forceAttack, targetLineColor);
+			return new ChargeAttack(this, newTarget, forceAttack, targetLineColor, source == AttackSource.Default);
 		}
 
 		sealed class ChargeAttack : Activity, IActivityNotifyStanceChanged
@@ -99,19 +99,21 @@ namespace OpenRA.Mods.Cnc.Traits
 			readonly AttackTesla attack;
 			readonly Target target;
 			readonly bool forceAttack;
+			readonly bool persistManualLock;
 			readonly Color? targetLineColor;
 
-			public ChargeAttack(AttackTesla attack, in Target target, bool forceAttack, Color? targetLineColor = null)
+			public ChargeAttack(AttackTesla attack, in Target target, bool forceAttack, Color? targetLineColor = null, bool persistManualLock = false)
 			{
 				this.attack = attack;
 				this.target = target;
 				this.forceAttack = forceAttack;
+				this.persistManualLock = persistManualLock;
 				this.targetLineColor = targetLineColor;
 			}
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling || !attack.HasValidArmamentForTarget(target, forceAttack, false) || !attack.CanAttack(self, target))
+				if (IsCanceling || !attack.HasValidArmamentForTarget(target, forceAttack, false, persistManualLock: persistManualLock) || !attack.CanAttack(self, target))
 					return true;
 
 				if (attack.charges == 0)
@@ -124,7 +126,7 @@ namespace OpenRA.Mods.Cnc.Traits
 					Game.Sound.Play(SoundType.World, attack.info.ChargeAudio, self.CenterPosition);
 
 				QueueChild(new Wait(attack.info.InitialChargeDelay));
-				QueueChild(new ChargeFire(attack, target, forceAttack));
+				QueueChild(new ChargeFire(attack, target, forceAttack, persistManualLock));
 				return false;
 			}
 
@@ -160,17 +162,19 @@ namespace OpenRA.Mods.Cnc.Traits
 			readonly AttackTesla attack;
 			readonly Target target;
 			readonly bool forceAttack;
+			readonly bool persistManualLock;
 
-			public ChargeFire(AttackTesla attack, in Target target, bool forceAttack)
+			public ChargeFire(AttackTesla attack, in Target target, bool forceAttack, bool persistManualLock = false)
 			{
 				this.attack = attack;
 				this.target = target;
 				this.forceAttack = forceAttack;
+				this.persistManualLock = persistManualLock;
 			}
 
 			public override bool Tick(Actor self)
 			{
-				if (IsCanceling || !attack.HasValidArmamentForTarget(target, forceAttack, false) || !attack.CanAttack(self, target))
+				if (IsCanceling || !attack.HasValidArmamentForTarget(target, forceAttack, false, persistManualLock: persistManualLock) || !attack.CanAttack(self, target))
 					return true;
 
 				if (attack.charges == 0)

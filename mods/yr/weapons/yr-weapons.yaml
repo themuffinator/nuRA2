@@ -54,6 +54,7 @@ BrutePunch:
 	ReloadDelay: 60
 	Range: 1c410
 	Report: ibruatta.wav, ibruattb.wav, ibruattc.wav, ibruattd.wav, ibruatte.wav, ibruattf.wav
+	InvalidTargets: Vehicle, Wall
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
@@ -507,12 +508,14 @@ CruiseLauncher:
 	BurstDelays: 12
 	Range: 20c0
 	MinRange: 8c0
-	ValidTargets: Ground, Water
+	ValidTargets: Ground
+	InvalidTargets: Water, Underwater
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: TargetDamage
 		Damage: 0
-		ValidTargets: Ground, Water
+		ValidTargets: Ground
+		InvalidTargets: Water, Underwater
 
 CMislImpact:
 	Inherits: DredImpact
@@ -570,8 +573,12 @@ GuardianMissile:
 	ValidTargets: Ground, Water, Air, Vehicle, Structure
 	Projectile: Missile
 		Speed: 280
-		HorizontalRateOfTurn: 30
-		RangeLimit: 10c0
+		MinimumLaunchAngle: 0
+		MaximumLaunchAngle: 64
+		CruiseAltitude: 1536
+		HorizontalRateOfTurn: 60
+		VerticalRateOfTurn: 120
+		RangeLimit: 16c0
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 40
@@ -623,13 +630,13 @@ BorisAKM:
 	ReloadDelay: 20
 	Range: 7c0
 	Report: iboratta.wav, iborattb.wav
-	InvalidTargets: Wall
+	InvalidTargets: Wall, Structure
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 65
-		InvalidTargets: Wall
+		InvalidTargets: Wall, Structure
 		Versus:
 			None: 200
 			Flak: 200

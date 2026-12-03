@@ -68,7 +68,8 @@ namespace OpenRA.Mods.Common.Activities
 					// Scan immediately when entering a new cell or after an attack completes to avoid over-travel into enemy fire.
 					var enteredNewCell = lastScanCell != self.Location;
 					lastScanCell = self.Location;
-					target = autoTarget.ScanForTarget(self, autoTarget.AllowMove, true, !runningMoveActivity || enteredNewCell);
+					var allowMove = autoTarget.AllowMove || (autoTarget.CanMove && autoTarget.Stance >= UnitStance.Defend);
+					target = autoTarget.ScanForTarget(self, allowMove, true, !runningMoveActivity || enteredNewCell);
 
 					// Cancel the current move activity and queue attack activities if we find a new target.
 					if (target.Type != TargetType.Invalid)
@@ -77,7 +78,8 @@ namespace OpenRA.Mods.Common.Activities
 						ChildActivity?.Cancel(self);
 
 						foreach (var ab in autoTarget.ActiveAttackBases)
-							QueueChild(ab.GetAttackActivity(self, AttackSource.AttackMove, target, autoTarget.AllowMove, false));
+							if (ab.HasValidArmamentForTarget(target, false, false))
+								QueueChild(ab.GetAttackActivity(self, AttackSource.AttackMove, target, allowMove, false));
 					}
 				}
 

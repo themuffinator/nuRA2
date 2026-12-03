@@ -47,6 +47,9 @@ boris:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry, Vehicle, Water, Underwater
+	-AutoTargetPriority@STRUCTURES:
 	Armament@primary:
 		Name: primary
 		Weapon: BorisAKM
@@ -436,14 +439,22 @@ ttnk:
 dtruck:
 	Mobile:
 		Speed: 75
-	Passenger:
-		CargoType: BunkerableVehicle
+	Armament@PRIMARY:
+		RequiresCondition: !berserk
+	Armament@berserk:
+		Weapon: DemoTruckTargeting
+		ForceTargetRelationships: Enemy, Neutral, Ally
+		RequiresCondition: berserk
 
 terror:
 	Health:
 		HP: 75
 	Armament@PRIMARY:
-		RequiresCondition: !in-open-topped
+		RequiresCondition: !in-open-topped && !berserk
+	Armament@berserk:
+		Weapon: DemoTruckTargeting
+		ForceTargetRelationships: Enemy, Neutral, Ally
+		RequiresCondition: !in-open-topped && berserk
 
 zep:
 	Armor:
@@ -479,7 +490,13 @@ sapc:
 	Cargo:
 		Types: Infantry, Vehicle, BunkerableVehicle
 
+sub:
+	DetectCloaked:
+		Range: 7c0
+
 sqd:
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
+	DetectCloaked:
+		Range: 8c0
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard

@@ -57,6 +57,7 @@ paraE:
 
 MP5:
 	Inherits: ^MG
+	ValidTargets: Infantry
 	ReloadDelay: 10
 	Range: 6c0
 	Report: iseaatta.wav, iseaattb.wav
@@ -118,7 +119,6 @@ AWPE:
 	Inherits: ^MG
 	ReloadDelay: 30
 	Range: 5c0
-	MinRange: 0c001
 	Report: irocatta.wav
 	ValidTargets: Ground, Water, Air
 	Warhead@1Dam: SpreadDamage

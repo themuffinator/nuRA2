@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
@@ -136,14 +137,14 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		public readonly IEnumerable<AttackBase> ActiveAttackBases;
 
-		readonly bool allowMovement;
 		readonly bool ignoresDisguise;
 
 		[VerifySync]
 		int nextScanTime = 0;
 
 		public UnitStance Stance { get; private set; }
-		public bool AllowMove => allowMovement && Stance > UnitStance.Defend;
+		public bool CanMove { get; }
+		public bool AllowMove => CanMove && Stance > UnitStance.Defend;
 
 		[VerifySync]
 		public Actor Aggressor;
@@ -193,7 +194,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			PredictedStance = Stance;
 
-			allowMovement = Info.AllowMovement && self.TraitOrDefault<IMove>() != null;
+			CanMove = Info.AllowMovement && self.TraitOrDefault<IMove>() != null;
 			ignoresDisguise = self.Info.HasTraitInfo<IgnoresDisguiseInfo>();
 		}
 
@@ -260,8 +261,15 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			// Don't fire at an invisible enemy when we can't move to reveal it
-			if (!AllowMove && !attacker.CanBeViewedByPlayer(self.Owner))
+			// Don't retaliate against unseen/cloaked/shrouded enemies
+			if (!attacker.CanBeViewedByPlayer(self.Owner))
+				return;
+
+			// Don't retaliate against friendly units force-firing on us or disguised enemies (e.g. Mirage Tanks, Spies)
+			if (attacker.AppearsFriendlyTo(self) || !attacker.AppearsHostileTo(self))
+				return;
+
+			if (PreventsAutoTarget(self, attacker))
 				return;
 
 			// Not a lot we can do about things we can't hurt... although maybe we should automatically run away?
@@ -280,9 +288,8 @@ namespace OpenRA.Mods.Common.Traits
 			if (!hasValidWeapons)
 				return;
 
-			// Don't retaliate against own units force-firing on us. It's usually not what the player wanted.
-			if (attacker.AppearsFriendlyTo(self))
-				return;
+			// Mobile units with AllowMovement (retail CanApproachTarget=yes) move into range to retaliate against visible attackers.
+			var allowRetaliateMove = CanMove && Stance >= UnitStance.ReturnFire;
 
 			// Respect AutoAttack priorities.
 			var target = attackerAsTarget;
@@ -302,7 +309,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			Aggressor = attacker;
 
-			Attack(target, AllowMove);
+			Attack(target, allowRetaliateMove);
 		}
 
 		void INotifyIdle.TickIdle(Actor self)
@@ -413,8 +420,11 @@ namespace OpenRA.Mods.Common.Traits
 			for (var i = 0; i < allAttackBases.Length; i++)
 			{
 				var ab = allAttackBases[i];
-				if (!ab.IsTraitDisabled)
+				if (!ab.IsTraitDisabled && ab.HasValidArmamentForTarget(target, false, false))
+				{
 					ab.AttackTarget(target, AttackSource.AutoTarget, false, allowMove);
+					return;
+				}
 			}
 		}
 
@@ -447,7 +457,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var chosenTarget = Target.Invalid;
 			var chosenTargetPriority = int.MinValue;
-			var chosenTargetRange = 0;
+			var chosenTargetRangeSq = long.MaxValue;
 
 			var hasEnabledPriority = false;
 			for (var i = 0; i < sortedTargetPriorities.Length; i++)
@@ -503,31 +513,38 @@ namespace OpenRA.Mods.Common.Traits
 				if (!allowTurn && !ab.TargetInFiringArc(self, target, ab.Info.FacingTolerance))
 					return;
 
-				// Evaluate whether we want to target this actor
-				var targetRange = (target.CenterPosition - selfPos).Length;
+				// Evaluate whether we want to target this actor using its nearest targetable footprint position
+				var targetRangeSq = ClosestHorizontalDistanceSquared(target, selfPos);
 				if (chosenTarget.Type == TargetType.Invalid || chosenTargetPriority < bestPriority
-					|| (chosenTargetPriority == bestPriority && targetRange < chosenTargetRange))
+					|| (chosenTargetPriority == bestPriority && targetRangeSq < chosenTargetRangeSq))
 				{
 					chosenTarget = target;
 					chosenTargetPriority = bestPriority;
-					chosenTargetRange = targetRange;
+					chosenTargetRangeSq = targetRangeSq;
 				}
 			}
 
-			foreach (var actor in self.World.FindActorsInCircle(selfPos, scanRange))
+			// Pad spatial box so multi-cell buildings (e.g. 4x4 ConYard/Shipyard, 5x3 War Factory)
+			// whose edge TargetablePositions fall within scanRange are never missed by CenterPosition filtering.
+			var footprintPad = Math.Max(self.World.ActorMap.LargestActorRadius.Length, WDist.FromCells(3).Length);
+			var boxDelta = new WVec(scanRange.Length + footprintPad, scanRange.Length + footprintPad, 0);
+			foreach (var actor in self.World.ActorMap.ActorsInBox(selfPos - boxDelta, selfPos + boxDelta))
 			{
 				// PERF: Most units can only attack enemy units. If this is the case but the target is not an enemy, we
 				// can bail early and avoid the more expensive targeting checks and armament selection.
 				if (attackStances == PlayerRelationship.Enemy && !actor.AppearsHostileTo(self))
 					continue;
 
+				var target = Target.FromActor(actor);
+				if (!target.IsInRange(selfPos, scanRange))
+					continue;
+
 				var targetTypes = actor.GetEnabledTargetTypes();
 				if (PreventsAutoTarget(self, actor) || !actor.CanBeViewedByPlayer(selfOwner))
 					continue;
 
-				var target = Target.FromActor(actor);
 				var effectiveOwner = actor.EffectiveOwner;
-				var apparentOwner = !ignoresDisguise && effectiveOwner != null && effectiveOwner.Disguised
+				var apparentOwner = !ignoresDisguise && !selfOwner.IsAlliedWith(actor.Owner) && effectiveOwner != null && effectiveOwner.Disguised
 					? effectiveOwner.Owner
 					: actor.Owner;
 				ConsiderCandidate(target, apparentOwner, targetTypes);
@@ -552,6 +569,19 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			return chosenTarget;
+		}
+
+		static long ClosestHorizontalDistanceSquared(in Target target, WPos origin)
+		{
+			var best = long.MaxValue;
+			foreach (var pos in target.Positions)
+			{
+				var distSq = (pos - origin).HorizontalLengthSquared;
+				if (distSq < best)
+					best = distSq;
+			}
+
+			return best != long.MaxValue ? best : (target.CenterPosition - origin).HorizontalLengthSquared;
 		}
 
 		static bool PreventsAutoTarget(Actor attacker, Actor target)

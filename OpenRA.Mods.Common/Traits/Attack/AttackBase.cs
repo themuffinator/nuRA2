@@ -205,6 +205,9 @@ namespace OpenRA.Mods.Common.Traits
 				if (!order.Target.IsValidFor(self))
 					return;
 
+				if (!HasValidArmamentForTarget(order.Target, forceAttack, false, persistManualLock: true))
+					return;
+
 				AttackTarget(order.Target, AttackSource.Default, order.Queued, true, forceAttack, Info.TargetLineColor);
 				self.ShowTargetLines();
 			}
@@ -370,15 +373,22 @@ namespace OpenRA.Mods.Common.Traits
 			return max != WDist.Zero ? max : maxFallback;
 		}
 
-		Player TargetOwner(in Target t, bool forceAttack)
+		Player TargetOwner(in Target t, bool forceAttack, bool isManualCursor = false, bool persistManualLock = false)
 		{
 			if (t.Type == TargetType.FrozenActor)
 				return t.FrozenActor.Owner;
 
 			if (t.Type == TargetType.Actor)
 			{
-				if (!forceAttack && !ignoresDisguise && t.Actor.EffectiveOwner != null && t.Actor.EffectiveOwner.Disguised)
+				if (!forceAttack && !ignoresDisguise && !self.Owner.IsAlliedWith(t.Actor.Owner)
+					&& t.Actor.EffectiveOwner != null && t.Actor.EffectiveOwner.Disguised)
+				{
+					if ((isManualCursor && t.Actor.EffectiveOwner.AllowsManualAttackCursor)
+						|| (persistManualLock && t.Actor.EffectiveOwner.PersistsManualAttackLock))
+						return t.Actor.Owner;
+
 					return t.Actor.EffectiveOwner.Owner;
+				}
 
 				return t.Actor.Owner;
 			}
@@ -387,7 +397,7 @@ namespace OpenRA.Mods.Common.Traits
 		}
 
 		// Enumerates all armaments, that this actor possesses, that can be used against Target t
-		public IEnumerable<Armament> ChooseArmamentsForTarget(Target t, bool forceAttack)
+		public IEnumerable<Armament> ChooseArmamentsForTarget(Target t, bool forceAttack, bool isManualCursor = false, bool persistManualLock = false)
 		{
 			// If force-fire is not used, and the target requires force-firing or the target is
 			// terrain or invalid, no armaments can be used
@@ -397,7 +407,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Get target's owner; in case of terrain or invalid target there will be no problems
 			// with owner == null since forceFire will have to be true in this part of the method
 			// (short-circuiting in the logical expression below)
-			var owner = TargetOwner(t, forceAttack);
+			var owner = TargetOwner(t, forceAttack, isManualCursor, persistManualLock);
 
 			return Armaments.Where(a =>
 				!a.IsTraitDisabled
@@ -405,12 +415,12 @@ namespace OpenRA.Mods.Common.Traits
 				&& a.Weapon.IsValidAgainst(t, self.World, self));
 		}
 
-		public bool HasValidArmamentForTarget(in Target t, bool forceAttack, bool requireInRange)
+		public bool HasValidArmamentForTarget(in Target t, bool forceAttack, bool requireInRange, bool isManualCursor = false, bool persistManualLock = false)
 		{
 			if (!forceAttack && ((t.Type == TargetType.Terrain && !Info.TargetTerrainWithoutForceFire) || t.Type == TargetType.Invalid || t.RequiresForceFire))
 				return false;
 
-			var owner = TargetOwner(t, forceAttack);
+			var owner = TargetOwner(t, forceAttack, isManualCursor, persistManualLock);
 
 			var hasOwner = owner != null;
 			var relationship = hasOwner ? self.Owner.RelationshipWith(owner) : PlayerRelationship.None;
@@ -492,6 +502,17 @@ namespace OpenRA.Mods.Common.Traits
 			return stances;
 		}
 
+		public PlayerRelationship ForceAttackTargetStances()
+		{
+			// PERF: Avoid LINQ.
+			var stances = PlayerRelationship.None;
+			foreach (var armament in Armaments)
+				if (!armament.IsTraitDisabled)
+					stances |= armament.Info.ForceTargetRelationships;
+
+			return stances;
+		}
+
 		sealed class AttackOrderTargeter : IOrderTargeter
 		{
 			readonly AttackBase ab;
@@ -521,7 +542,7 @@ namespace OpenRA.Mods.Common.Traits
 
 				// Use valid armament with highest range out of those that have ammo
 				// If all are out of ammo, just use valid armament with highest range
-				var a = ab.ChooseArmamentsForTarget(target, forceAttack)
+				var a = ab.ChooseArmamentsForTarget(target, forceAttack, isManualCursor: true)
 					.OrderBy(x => x.IsTraitPaused)
 					.ThenByDescending(x => x.MaxRange())
 					.FirstOrDefault();

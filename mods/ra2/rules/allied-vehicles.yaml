@@ -207,6 +207,9 @@ tnkd:
 		FacingTolerance: 0
 	WithMuzzleOverlay:
 	AutoTarget:
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Vehicle, Water
+	-AutoTargetPriority@STRUCTURES:
 	RenderSprites:
 	Selectable:
 		Bounds: 1544, 2509, 0, -289
@@ -328,6 +331,7 @@ fv:
 		RequiresCondition: ifv-psi
 	Armament@demo:
 		Weapon: DemoTruckTargeting
+		ForceTargetRelationships: Enemy, Neutral
 		RequiresCondition: ifv-ivan || ifv-terror
 		PauseOnCondition: chronodisable
 	GrantConditionOnAttack@demo:
@@ -337,28 +341,34 @@ fv:
 		RequiresCondition: demo-triggered
 	AttackTurreted:
 		Voice: Attack
+		OpportunityFire: false
 	AutoTargetPriority@DEFAULT:
-		RequiresCondition: !stance-attackanything && !assault-move && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
-	AutoTargetPriority@ATTACKANYTHING:
-		RequiresCondition: (stance-attackanything || assault-move) && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
+	AutoTargetPriority@STRUCTURES:
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
 	AutoTargetPriority@DEFAULT_GROUND:
-		RequiresCondition: (!stance-attackanything && !assault-move) && (ifv-mg || ifv-tesla || ifv-chrono)
+		Priority: 2
+		RequiresCondition: ifv-mg || ifv-tesla || ifv-chrono
 		ValidTargets: Infantry, Vehicle, Water, Underwater, Defense
 		InvalidTargets: NoAutoTarget, WaterStructure
-	AutoTargetPriority@ATTACKANYTHING_GROUND:
-		RequiresCondition: (stance-attackanything || assault-move) && (ifv-mg || ifv-tesla || ifv-chrono)
-		ValidTargets: Infantry, Vehicle, Water, Underwater, Structure, Defense
+	AutoTargetPriority@STRUCTURES_GROUND:
+		Priority: 1
+		RequiresCondition: ifv-mg || ifv-tesla || ifv-chrono
+		ValidTargets: Structure, WaterStructure
 		InvalidTargets: NoAutoTarget
 	AutoTargetPriority@INFONLY:
+		Priority: 2
 		RequiresCondition: ifv-sniper || ifv-hero || ifv-psi
 		ValidTargets: Infantry
 		InvalidTargets: NoAutoTarget
 	AutoTargetPriority@REPAIR:
+		Priority: 2
 		RequiresCondition: ifv-repair
 		ValidTargets: Repair
 		ValidRelationships: Ally
 		InvalidTargets: NoAutoTarget
 	AutoTargetPriority@NOBUILDING:
+		Priority: 2
 		RequiresCondition: ifv-deso
 		ValidTargets: Infantry, Vehicle
 		InvalidTargets: NoAutoTarget
@@ -446,6 +456,7 @@ sref:
 		RequiresCondition: rank-elite
 	AttackTurreted:
 		Voice: Attack
+		OpportunityFire: false
 	AutoTarget:
 	FireWarheadsOnDeath:
 		Weapon: UnitExplodeSmall

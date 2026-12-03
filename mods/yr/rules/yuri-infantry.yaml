@@ -94,6 +94,9 @@ brute:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTarget:
+		InitialStance: AttackAnything
+		ScanRadius: 4
 	Armament@primary:
 		Weapon: BrutePunch
 		RequiresCondition: !in-open-topped
@@ -138,6 +141,9 @@ virus:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry
+	-AutoTargetPriority@STRUCTURES:
 	Armament@primary:
 		Weapon: Virusgun
 		RequiresCondition: !rank-elite
@@ -211,6 +217,8 @@ yuripr:
 		CrushSound: igensqua.wav
 	RevealsShroud:
 		Range: 9c0
+	AutoTarget:
+		InitialStance: Defend
 	GrantTimedConditionOnDeploy:
 		DeployedTicks: 25
 		CooldownTicks: 75
@@ -259,6 +267,10 @@ slav:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTarget:
+		RequiresCondition: freed
+		InitialStance: AttackAnything
+		ScanRadius: 4
 	Armament@primary:
 		Weapon: SlaveShovel
 	SlaveWorker:

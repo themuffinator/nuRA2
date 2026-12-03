@@ -207,6 +207,7 @@ terror:
 		Type: Flak
 	Passenger:
 		CustomPipType: red
+	-Guard:
 	FireWarheadsOnDeath:
 		Weapon: TerrorBomb
 		EmptyWeapon: TerrorBomb
@@ -215,6 +216,7 @@ terror:
 		FacingTolerance: 512
 	Armament@PRIMARY:
 		Weapon: DemoTruckTargeting
+		ForceTargetRelationships: Enemy, Neutral
 		PauseOnCondition: chronodisable
 	GrantConditionOnAttack:
 		Condition: triggered
@@ -283,6 +285,7 @@ deso:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	-AutoTargetPriority@STRUCTURES:
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
 		RequiresCondition: undeployed
@@ -516,6 +519,6 @@ yuripr:
 	RevealsShroud:
 		Range: 8c0
 	AutoTarget:
-		InitialStance: HoldFire
+		InitialStance: ReturnFire
 	Armament:
 		Weapon: SuperMindControl
