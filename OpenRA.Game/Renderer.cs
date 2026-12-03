@@ -28,6 +28,7 @@ namespace OpenRA
 		public SpriteRenderer WorldSpriteRenderer { get; }
 		public RgbaSpriteRenderer WorldRgbaSpriteRenderer { get; }
 		public RgbaColorRenderer WorldRgbaColorRenderer { get; }
+		public SmoothShroudRenderer SmoothShroudRenderer { get; }
 		public IRenderer[] WorldRenderers = [];
 		public RgbaColorRenderer RgbaColorRenderer { get; }
 		public SpriteRenderer SpriteRenderer { get; }
@@ -111,6 +112,7 @@ namespace OpenRA
 			WorldSpriteRenderer = new SpriteRenderer(this, tempVertexBuffer, quadIndexBuffer, Context.CreateShader(combinedBindings));
 			WorldRgbaSpriteRenderer = new RgbaSpriteRenderer(WorldSpriteRenderer);
 			WorldRgbaColorRenderer = new RgbaColorRenderer(WorldSpriteRenderer);
+			SmoothShroudRenderer = new SmoothShroudRenderer(this);
 			SpriteRenderer = new SpriteRenderer(this, tempVertexBuffer, quadIndexBuffer, Context.CreateShader(combinedBindings));
 			RgbaSpriteRenderer = new RgbaSpriteRenderer(SpriteRenderer);
 			RgbaColorRenderer = new RgbaColorRenderer(SpriteRenderer);
@@ -474,6 +476,11 @@ namespace OpenRA
 			}
 		}
 
+		public ITexture CreateTexture()
+		{
+			return Context.CreateTexture();
+		}
+
 		public IFrameBuffer CreateFrameBuffer(Size s)
 		{
 			return Context.CreateFrameBuffer(s);
@@ -660,6 +667,7 @@ namespace OpenRA
 			worldBuffer?.Dispose();
 			screenBuffer?.Dispose();
 			bufferSnapshot?.Dispose();
+			SmoothShroudRenderer?.Dispose();
 			tempVertexBuffer?.Dispose();
 			quadIndexBuffer?.Dispose();
 			fontSheetBuilder?.Dispose();

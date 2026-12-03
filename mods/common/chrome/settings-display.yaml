@@ -140,13 +140,24 @@ Container@DISPLAY_PANEL:
 					Children:
 						Container@PAUSE_SHELLMAP_CHECKBOX_CONTAINER:
 							X: 10
-							Width: PARENT_WIDTH / 2 - 10
+							Width: PARENT_WIDTH / 2 - 20
 							Children:
 								Checkbox@PAUSE_SHELLMAP_CHECKBOX:
 									Width: PARENT_WIDTH
 									Height: 20
 									Font: Regular
 									Text: checkbox-pause-shellmap-container
+						Container@SMOOTH_SHROUD_CHECKBOX_CONTAINER:
+							X: PARENT_WIDTH / 2 + 10
+							Width: PARENT_WIDTH / 2 - 20
+							Children:
+								Checkbox@SMOOTH_SHROUD_CHECKBOX:
+									Width: PARENT_WIDTH
+									Height: 20
+									Font: Regular
+									Text: checkbox-smooth-shroud-container.label
+									TooltipText: checkbox-smooth-shroud-container.tooltip
+									TooltipContainer: SETTINGS_TOOLTIP_CONTAINER
 				Container@SPACER:
 				Background@VIDEO_SECTION_HEADER:
 					X: 5

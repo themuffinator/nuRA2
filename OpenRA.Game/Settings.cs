@@ -286,6 +286,9 @@ namespace OpenRA
 		[Desc("Preferred display controller (GPU) to use. Leave empty for Auto (high-performance device).")]
 		public string DisplayController = null;
 
+		[Desc("Render smooth line of sight, fog, and shroud boundaries instead of blocky tile transitions.")]
+		public bool SmoothShroud = true;
+
 		public GraphicSettings Clone()
 		{
 			return (GraphicSettings)MemberwiseClone();

@@ -168,6 +168,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (panel.GetOrNull<CheckboxWidget>("PAUSE_SHELLMAP_CHECKBOX") != null)
 				SettingsUtils.BindCheckboxPref(panel, "PAUSE_SHELLMAP_CHECKBOX", gameSettings, "PauseShellmap");
 
+			if (panel.GetOrNull<CheckboxWidget>("SMOOTH_SHROUD_CHECKBOX") != null)
+				SettingsUtils.BindCheckboxPref(panel, "SMOOTH_SHROUD_CHECKBOX", graphicSettings, "SmoothShroud");
+
 			var windowModeDropdown = panel.Get<DropDownButtonWidget>("MODE_DROPDOWN");
 			windowModeDropdown.OnMouseDown = _ => ShowWindowModeDropdown(windowModeDropdown, graphicSettings, viewportSizes, scrollPanel);
 			windowModeDropdown.GetText = () => graphicSettings.Mode == WindowMode.Windowed
@@ -349,6 +352,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				graphicSettings.FullscreenSize = defaultGraphicSettings.FullscreenSize;
 				graphicSettings.CursorDouble = defaultGraphicSettings.CursorDouble;
 				graphicSettings.ViewportDistance = defaultGraphicSettings.ViewportDistance;
+				graphicSettings.SmoothShroud = defaultGraphicSettings.SmoothShroud;
 
 				windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
 				windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);

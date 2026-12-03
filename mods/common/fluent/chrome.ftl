@@ -622,6 +622,11 @@ checkbox-transients-container =
     .tooltip = Show transient text notifications for game events
 
 checkbox-pause-shellmap-container = Pause Menu Background
+
+checkbox-smooth-shroud-container =
+    .label = Smooth Fog & Shroud
+    .tooltip = Render smooth line-of-sight, fog, and shroud boundaries instead of tile edges
+
 label-video-section-header = Video
 label-video-mode-dropdown-container = Video Mode:
 dropdownbutton-video-mode-dropdown-container = Windowed

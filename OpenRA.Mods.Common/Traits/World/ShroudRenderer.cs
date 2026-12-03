@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -57,6 +58,13 @@ namespace OpenRA.Mods.Common.Traits
 		public readonly int OverrideFogIndex = 15;
 
 		public readonly BlendMode ShroudBlend = BlendMode.Alpha;
+
+		[Desc("Color and opacity used for unexplored shroud when Smooth Fog & Shroud is enabled.")]
+		public readonly Color SmoothShroudColor = Color.FromArgb(255, 0, 0, 0);
+
+		[Desc("Color and opacity used for fog of war when Smooth Fog & Shroud is enabled.")]
+		public readonly Color SmoothFogColor = Color.FromArgb(128, 0, 0, 0);
+
 		public override object Create(ActorInitializer init) { return new ShroudRenderer(init.World, this); }
 	}
 
@@ -102,6 +110,8 @@ namespace OpenRA.Mods.Common.Traits
 			public readonly byte Variant = variant;
 		}
 
+		static readonly Vector4 DefaultSmoothParams = new(0.22f, 0.78f, 0.18f, 0.82f);
+
 		readonly ShroudRendererInfo info;
 		readonly World world;
 		readonly Map map;
@@ -115,13 +125,22 @@ namespace OpenRA.Mods.Common.Traits
 		readonly CellLayer<TileInfo> tileInfos;
 		readonly CellLayer<bool> cellsDirty;
 		readonly List<PPos> dirtyCells = [];
+		readonly CellLayer<bool> smoothCellsDirty;
+		readonly List<PPos> smoothDirtyCells = [];
 		bool fullRefreshRequired;
+		bool smoothFullRefreshRequired;
+		bool lastUseSmooth;
 		readonly (Sprite Sprite, float Scale, float Alpha)[] fogSprites, shroudSprites;
 
+		WorldRenderer worldRenderer;
 		Shroud shroud;
 		Func<PPos, Shroud.CellVisibility> cellVisibility;
 		TerrainSpriteLayer shroudLayer, fogLayer;
 		PaletteReference shroudPaletteReference, fogPaletteReference;
+		BlendMode shroudBlend, fogBlend;
+		SmoothShroudField smoothField;
+		ITexture smoothTexture;
+		long lastSmoothTimestamp;
 		bool disposed;
 
 		public ShroudRenderer(World world, ShroudRendererInfo info)
@@ -145,7 +164,9 @@ namespace OpenRA.Mods.Common.Traits
 			tileInfos = new CellLayer<TileInfo>(map);
 
 			cellsDirty = new CellLayer<bool>(map);
+			smoothCellsDirty = new CellLayer<bool>(map);
 			fullRefreshRequired = true;
+			smoothFullRefreshRequired = true;
 
 			// Load sprite variants
 			var variantCount = info.ShroudVariants.Length;
@@ -197,8 +218,36 @@ namespace OpenRA.Mods.Common.Traits
 			world.RenderPlayerChanged += WorldOnRenderPlayerChanged;
 		}
 
+		bool ShouldUseSmoothShroud()
+		{
+			return world.Type != WorldType.Editor && (Game.Settings?.Graphics?.SmoothShroud ?? true);
+		}
+
+		void EnsureClassicLayers()
+		{
+			if (shroudLayer != null)
+				return;
+
+			var emptySprite = new Sprite(shroudSprites[0].Sprite.Sheet, Rectangle.Empty, TextureChannel.Alpha);
+			shroudLayer = new TerrainSpriteLayer(world, worldRenderer, emptySprite, shroudBlend, false, enableTint: false);
+			fogLayer = new TerrainSpriteLayer(world, worldRenderer, emptySprite, fogBlend, false, enableTint: false);
+		}
+
+		void EnsureSmoothResources()
+		{
+			if (smoothField != null)
+				return;
+
+			var layout = SmoothShroudGridLayout.Create(map.Grid.Type, map.MapSize);
+			smoothField = new SmoothShroudField(layout);
+			smoothTexture = Game.Renderer.CreateTexture();
+			smoothTexture.ScaleFilter = TextureScaleFilter.Linear;
+		}
+
 		void IWorldLoaded.WorldLoaded(World w, WorldRenderer wr)
 		{
+			worldRenderer = wr;
+
 			// Initialize tile cache
 			// This includes the region outside the visible area to cover any sprites peeking outside the map
 			var variantCount = info.ShroudVariants.Length;
@@ -216,19 +265,17 @@ namespace OpenRA.Mods.Common.Traits
 			else
 				cellVisibility = puv => map.Contains(puv) ? Shroud.CellVisibility.Visible | Shroud.CellVisibility.Explored : Shroud.CellVisibility.Hidden;
 
-			var shroudBlend = shroudSprites[0].Sprite.BlendMode;
+			shroudBlend = shroudSprites[0].Sprite.BlendMode;
 			if (shroudSprites.Any(s => s.Sprite.BlendMode != shroudBlend))
 				throw new InvalidDataException("Shroud sprites must all use the same blend mode.");
 
-			var fogBlend = fogSprites[0].Sprite.BlendMode;
+			fogBlend = fogSprites[0].Sprite.BlendMode;
 			if (fogSprites.Any(s => s.Sprite.BlendMode != fogBlend))
 				throw new InvalidDataException("Fog sprites must all use the same blend mode.");
 
-			var emptySprite = new Sprite(shroudSprites[0].Sprite.Sheet, Rectangle.Empty, TextureChannel.Alpha);
 			shroudPaletteReference = wr.Palette(info.ShroudPalette);
 			fogPaletteReference = wr.Palette(info.FogPalette);
-			shroudLayer = new TerrainSpriteLayer(w, wr, emptySprite, shroudBlend, false, enableTint: false);
-			fogLayer = new TerrainSpriteLayer(w, wr, emptySprite, fogBlend, false, enableTint: false);
+			lastUseSmooth = ShouldUseSmoothShroud();
 
 			WorldOnRenderPlayerChanged(world.RenderPlayer);
 		}
@@ -318,9 +365,19 @@ namespace OpenRA.Mods.Common.Traits
 			cellsDirty.Clear(true);
 			dirtyCells.Clear();
 			fullRefreshRequired = true;
-			var tl = new PPos(0, 0);
-			var br = new PPos(map.MapSize.Width - 1, map.MapSize.Height - 1);
-			UpdateShroudFull(new ProjectedCellRegion(map, tl, br));
+
+			smoothCellsDirty.Clear(false);
+			smoothDirtyCells.Clear();
+			smoothFullRefreshRequired = true;
+			lastSmoothTimestamp = 0;
+
+			if (!lastUseSmooth && worldRenderer != null)
+			{
+				EnsureClassicLayers();
+				var tl = new PPos(0, 0);
+				var br = new PPos(map.MapSize.Width - 1, map.MapSize.Height - 1);
+				UpdateShroudFull(new ProjectedCellRegion(map, tl, br));
+			}
 		}
 
 		void UpdateCell(PPos puv)
@@ -361,9 +418,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		void UpdateDirtyCells()
 		{
+			EnsureClassicLayers();
 			if (fullRefreshRequired)
 			{
-				UpdateShroudFull(map.ProjectedCells);
+				var tl = new PPos(0, 0);
+				var br = new PPos(map.MapSize.Width - 1, map.MapSize.Height - 1);
+				UpdateShroudFull(new ProjectedCellRegion(map, tl, br));
 				return;
 			}
 
@@ -376,8 +436,119 @@ namespace OpenRA.Mods.Common.Traits
 			dirtyCells.Clear();
 		}
 
+		void UpdateSmoothVisibility()
+		{
+			EnsureSmoothResources();
+
+			var now = Stopwatch.GetTimestamp();
+			if (smoothFullRefreshRequired)
+			{
+				var outOfBounds = world.Type == WorldType.Editor
+					? Shroud.CellVisibility.Explored
+					: Shroud.CellVisibility.Hidden;
+
+				smoothField.SnapAll(outOfBounds, map.AllCells.MapCoords, cellVisibility);
+				smoothTexture.SetData(smoothField.TextureBytes, smoothField.Layout.TextureWidth, smoothField.Layout.TextureHeight);
+				smoothCellsDirty.Clear(false);
+				smoothDirtyCells.Clear();
+				smoothFullRefreshRequired = false;
+				lastSmoothTimestamp = now;
+				return;
+			}
+
+			if (smoothDirtyCells.Count > 0)
+			{
+				for (var i = 0; i < smoothDirtyCells.Count; i++)
+				{
+					var puv = smoothDirtyCells[i];
+					var uv = (MPos)puv;
+					if (smoothCellsDirty.Contains(uv))
+						smoothCellsDirty[uv] = false;
+
+					smoothField.SetCellTarget(uv, cellVisibility(puv));
+				}
+
+				smoothDirtyCells.Clear();
+			}
+
+			var dt = lastSmoothTimestamp != 0
+				? (float)(now - lastSmoothTimestamp) / Stopwatch.Frequency
+				: 0f;
+			lastSmoothTimestamp = now;
+
+			if (smoothField.AdvanceTransitions(dt, out var dirtyRect))
+			{
+				smoothTexture.SetSubData(
+					smoothField.TextureBytes,
+					dirtyRect.X,
+					dirtyRect.Y,
+					dirtyRect.Width,
+					dirtyRect.Height);
+			}
+		}
+
+		void RenderSmoothShroud(WorldRenderer wr)
+		{
+			UpdateSmoothVisibility();
+
+			var renderer = Game.Renderer;
+			var fbSize = renderer.WorldFrameBufferSize;
+			var downscale = renderer.WorldDownscaleFactor;
+			var worldExtent = new Vector2(downscale * fbSize.Width, downscale * fbSize.Height);
+			var cellOrigin = new Vector2(smoothField.Layout.OriginX, smoothField.Layout.OriginY);
+
+			var shroudColor = new Vector4(
+				info.SmoothShroudColor.R / 255f,
+				info.SmoothShroudColor.G / 255f,
+				info.SmoothShroudColor.B / 255f,
+				info.SmoothShroudColor.A / 255f);
+
+			var fogActive = shroud != null && shroud.FogEnabled;
+			var fogColor = new Vector4(
+				info.SmoothFogColor.R / 255f,
+				info.SmoothFogColor.G / 255f,
+				info.SmoothFogColor.B / 255f,
+				fogActive ? info.SmoothFogColor.A / 255f : 0f);
+
+			renderer.SmoothShroudRenderer.Draw(
+				smoothTexture,
+				wr.Viewport.TopLeft,
+				worldExtent,
+				cellOrigin,
+				wr.TileSize,
+				map.Grid.Type == MapGridType.RectangularIsometric,
+				shroudColor,
+				fogColor,
+				DefaultSmoothParams);
+		}
+
 		void IRenderShroud.RenderShroud(WorldRenderer wr)
 		{
+			var useSmooth = ShouldUseSmoothShroud();
+			if (useSmooth != lastUseSmooth)
+			{
+				lastUseSmooth = useSmooth;
+				if (useSmooth)
+				{
+					smoothFullRefreshRequired = true;
+					smoothCellsDirty.Clear(false);
+					smoothDirtyCells.Clear();
+					lastSmoothTimestamp = 0;
+				}
+				else
+				{
+					cellsDirty.Clear(true);
+					dirtyCells.Clear();
+					fullRefreshRequired = true;
+				}
+			}
+
+			if (useSmooth)
+			{
+				RenderSmoothShroud(wr);
+				return;
+			}
+
 			UpdateDirtyCells();
 			fogLayer.Draw(wr.Viewport);
 			shroudLayer.Draw(wr.Viewport);
@@ -393,8 +564,26 @@ namespace OpenRA.Mods.Common.Traits
 			dirtyCells.Add(puv);
 		}
 
+		void MarkSmoothDirty(PPos puv)
+		{
+			var uv = (MPos)puv;
+			if (!smoothCellsDirty.Contains(uv) || smoothCellsDirty[uv])
+				return;
+
+			smoothCellsDirty[uv] = true;
+			smoothDirtyCells.Add(puv);
+		}
+
 		void UpdateShroudCell(PPos puv)
 		{
+			if (lastUseSmooth)
+			{
+				if (!smoothFullRefreshRequired)
+					MarkSmoothDirty(puv);
+
+				return;
+			}
+
 			MarkDirty(puv);
 			var cell = ((MPos)puv).ToCPos(map);
 			for (var i = 0; i < CVec.Directions.Length; i++)
@@ -424,6 +613,8 @@ namespace OpenRA.Mods.Common.Traits
 
 			shroudLayer?.Dispose();
 			fogLayer?.Dispose();
+			smoothTexture?.Dispose();
+			smoothTexture = null;
 			disposed = true;
 		}
 	}
