@@ -151,6 +151,14 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 			}
 
+			if (Repairers.Count > 0 && health.DamageState == DamageState.Undamaged)
+			{
+				Repairers.Clear();
+				RepairActive = false;
+				UpdateCondition(self);
+				return;
+			}
+
 			if (remainingTicks == 0)
 			{
 				Repairers.RemoveAll(isNotActiveAlly);

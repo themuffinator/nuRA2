@@ -395,9 +395,13 @@
 		Type: Footprint
 		Weapon: BuildingExplode
 	RepairableBuilding:
+		RepairPercent: 15
+		RepairStep: 8
+		RepairInterval: 24
 		RepairingNotification: Repairing
 		RequiresCondition: !temporal-frozen
 	InstantlyRepairable:
+		Types: building
 		RequiresCondition: !temporal-frozen
 	SpawnActorsOnSell@allies:
 		ActorTypes: e1
@@ -446,6 +450,11 @@
 	Inherits: ^Building
 	WithMakeAnimation:
 		Condition: build-incomplete
+	RepairableBuilding:
+		RequiresCondition: !build-incomplete && !temporal-frozen
+	InstantlyRepairable:
+		Types: building
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	Sellable:
 		SellSounds: uselbuil.wav
 		RequiresCondition: !build-incomplete && !temporal-frozen
@@ -474,6 +483,9 @@
 	-MustBeDestroyed:
 	-GivesExperience:
 	-UpdatesPlayerStatistics:
+	-RepairableBuilding:
+	-WithBuildingRepairDecoration:
+	-InstantlyRepairable:
 	Health:
 		HP: 900
 	Armor:
@@ -488,6 +500,9 @@
 ^GarrisonableCivBuilding:
 	Inherits: ^CivBuilding
 	Inherits@AUTOTARGET: ^AutoTargetGround
+	InstantlyRepairable:
+		Types: garrisonable-civilian
+		RequiresCondition: !temporal-frozen
 	Garrisonable:
 		MaxOccupants: 10
 		GarrisonedCondition: garrisoned

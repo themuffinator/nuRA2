@@ -74,13 +74,20 @@ namespace OpenRA.Mods.Common.Traits
 			return new Order(order.OrderID, self, target, queued);
 		}
 
-		bool IsValidOrder(Order order)
+		bool IsValidOrder(Actor self, Order order)
 		{
+			if (IsTraitDisabled)
+				return false;
+
 			if (order.Target.Type == TargetType.FrozenActor)
-				return IsValidFrozenActor(order.Target.FrozenActor) && order.Target.FrozenActor.DamageState > DamageState.Undamaged;
+				return IsValidFrozenActor(order.Target.FrozenActor)
+					&& Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(order.Target.FrozenActor.Owner))
+					&& order.Target.FrozenActor.DamageState > DamageState.Undamaged;
 
 			if (order.Target.Type == TargetType.Actor)
-				return IsValidActor(order.Target.Actor) && order.Target.Actor.GetDamageState() > DamageState.Undamaged;
+				return IsValidActor(order.Target.Actor)
+					&& Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(order.Target.Actor.Owner))
+					&& order.Target.Actor.GetDamageState() > DamageState.Undamaged;
 
 			return false;
 		}
@@ -115,13 +122,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		public string VoicePhraseForOrder(Actor self, Order order)
 		{
-			return order.OrderString == "InstantRepair" && IsValidOrder(order)
+			return order.OrderString == "InstantRepair" && IsValidOrder(self, order)
 				? Info.Voice : null;
 		}
 
 		public void ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString != "InstantRepair" || !IsValidOrder(order))
+			if (order.OrderString != "InstantRepair" || !IsValidOrder(self, order))
 				return;
 
 			self.QueueActivity(order.Queued, new InstantRepair(self, order.Target, Info, Info.TargetLineColor));
@@ -143,11 +150,27 @@ namespace OpenRA.Mods.Common.Traits
 				if (!instantRepair.IsValidActor(target))
 					return false;
 
-				if (!instantRepair.Info.ValidRelationships.HasRelationship(target.Owner.RelationshipWith(self.Owner)))
+				if (!instantRepair.Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(target.Owner)))
 					return false;
 
+				// Wounded engineers heal themselves at allied hospitals rather than repairing/blocking on them (retail RA2/YR parity).
+				if (self.GetDamageState() > DamageState.Undamaged && target.Owner.IsAlliedWith(self.Owner))
+				{
+					var repairableNear = self.TraitOrDefault<RepairableNear>();
+					if (repairableNear != null && repairableNear.Info.RepairActors.Contains(target.Info.Name))
+						return false;
+				}
+
 				if (target.GetDamageState() == DamageState.Undamaged)
+				{
+					// Yield undamaged cash-refund structures to DeliversCash so engineers can still enter them.
+					if (target.Owner.IsAlliedWith(self.Owner)
+						&& target.Info.HasTraitInfo<AcceptsDeliveredCashInfo>()
+						&& self.Info.HasTraitInfo<DeliversCashInfo>())
+						return false;
+
 					cursor = instantRepair.Info.RepairBlockedCursor;
+				}
 
 				return true;
 			}
@@ -157,7 +180,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (!instantRepair.IsValidFrozenActor(target))
 					return false;
 
-				if (!instantRepair.Info.ValidRelationships.HasRelationship(target.Owner.RelationshipWith(self.Owner)))
+				if (!instantRepair.Info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(target.Owner)))
 					return false;
 
 				if (target.DamageState == DamageState.Undamaged)

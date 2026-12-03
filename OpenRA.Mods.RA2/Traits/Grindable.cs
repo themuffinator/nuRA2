@@ -10,6 +10,7 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Activities;
@@ -65,7 +66,7 @@ namespace OpenRA.Mods.RA2.Traits
 			readonly GrindableInfo info;
 
 			public EnterGrinderOrderTargeter(GrindableInfo info)
-				: base(OrderName, 5, info.EnterCursor, targetEnemyUnits: false, targetAllyUnits: true)
+				: base(OrderName, 7, info.EnterCursor, targetEnemyUnits: false, targetAllyUnits: true)
 			{
 				this.info = info;
 				ForceAttack = false;
@@ -78,6 +79,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 				var grinder = target.TraitOrDefault<Grinder>();
 				if (grinder == null)
+					return false;
+
+				// Engineers repair damaged Grinders and enter undamaged Grinders to be recycled (retail YR parity).
+				if (target.GetDamageState() > DamageState.Undamaged
+					&& self.TraitsImplementing<InstantlyRepairs>().Any(r => !r.IsTraitDisabled))
 					return false;
 
 				cursor = grinder.CanAccept(target, self) ? info.EnterCursor : info.EnterBlockedCursor;

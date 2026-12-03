@@ -110,7 +110,15 @@ namespace OpenRA.Mods.Common.Activities
 					if (100 * (long)health.HP > captures.Info.SabotageThreshold * (long)health.MaxHP)
 					{
 						var damage = (int)((long)health.MaxHP * captures.Info.SabotageHPRemoval / 100);
-						if (!captures.Info.SabotageCanKill)
+						if (captures.Info.SabotageMinHPPercent > 0)
+						{
+							var minHp = (int)((long)health.MaxHP * captures.Info.SabotageMinHPPercent / 100);
+							if (!captures.Info.SabotageCanKill)
+								minHp = Math.Max(1, minHp);
+
+							damage = Math.Min(damage, Math.Max(0, health.HP - minHp));
+						}
+						else if (!captures.Info.SabotageCanKill)
 							damage = Math.Min(damage, Math.Max(0, health.HP - 1));
 
 						if (damage > 0)

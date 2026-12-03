@@ -31,6 +31,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Sabotage damage expressed as a percentage of maximum target health.")]
 		public readonly int SabotageHPRemoval = 50;
 
+		[Desc("Minimum remaining health percentage preserved by sabotage damage (classic RA2 Multi-Engineer preserves ConditionRed / 2 = 12%).")]
+		public readonly int SabotageMinHPPercent = 0;
+
 		[Desc("Whether sabotage damage is allowed to destroy the target actor. When false, sabotage leaves at least 1 HP (classic RA2 Multi-Engineer).")]
 		public readonly bool SabotageCanKill = true;
 

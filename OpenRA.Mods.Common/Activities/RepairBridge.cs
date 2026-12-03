@@ -20,17 +20,26 @@ namespace OpenRA.Mods.Common.Activities
 		readonly EnterBehaviour enterBehaviour;
 		readonly string speechNotification;
 		readonly string textNotification;
+		readonly string repairSound;
 
 		Actor enterActor;
 		BridgeHut enterHut;
 		LegacyBridgeHut enterLegacyHut;
 
-		public RepairBridge(Actor self, in Target target, EnterBehaviour enterBehaviour, string speechNotification, string textNotification, Color targetLineColor)
+		public RepairBridge(
+			Actor self,
+			in Target target,
+			EnterBehaviour enterBehaviour,
+			string speechNotification,
+			string textNotification,
+			string repairSound,
+			Color targetLineColor)
 			: base(self, target, targetLineColor)
 		{
 			this.enterBehaviour = enterBehaviour;
 			this.speechNotification = speechNotification;
 			this.textNotification = textNotification;
+			this.repairSound = repairSound;
 		}
 
 		bool CanEnterHut()
@@ -76,6 +85,9 @@ namespace OpenRA.Mods.Common.Activities
 				enterLegacyHut.Repair(self);
 			else
 				enterHut?.Repair(self);
+
+			if (!string.IsNullOrEmpty(repairSound))
+				Game.Sound.Play(SoundType.World, repairSound, enterActor.CenterPosition);
 
 			Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", speechNotification, self.Owner.Faction.InternalName);
 			TextNotificationsManager.AddTransientLine(self.Owner, textNotification);

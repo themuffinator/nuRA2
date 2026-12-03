@@ -46,6 +46,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Text notification to display when a bridge is repaired.")]
 		public readonly string RepairTextNotification = null;
 
+		[Desc("Sound to play when repairing a bridge.")]
+		public readonly string RepairSound = null;
+
 		public override object Create(ActorInitializer init) { return new RepairsBridges(this); }
 	}
 
@@ -113,7 +116,14 @@ namespace OpenRA.Mods.Common.Traits
 
 				self.QueueActivity(
 					order.Queued,
-					new RepairBridge(self, order.Target, info.EnterBehaviour, info.RepairNotification, info.RepairTextNotification, info.TargetLineColor));
+					new RepairBridge(
+						self,
+						order.Target,
+						info.EnterBehaviour,
+						info.RepairNotification,
+						info.RepairTextNotification,
+						info.RepairSound,
+						info.TargetLineColor));
 				self.ShowTargetLines();
 			}
 		}

@@ -191,7 +191,6 @@ yarefn:
 	-Sellable:
 	-RepairableBuilding:
 	-WithBuildingRepairDecoration:
-	-InstantlyRepairable:
 	-GivesBuildableArea:
 	MustBeDestroyed:
 		RequiredForShortGame: false

@@ -77,7 +77,7 @@ namespace OpenRA.Mods.RA2.Traits
 		sealed class DefuseBombOrderTargeter : UnitOrderTargeter
 		{
 			public DefuseBombOrderTargeter(DefusesIvanBombInfo info)
-				: base(DefuseOrderID, 7, info.Cursor, targetEnemyUnits: true, targetAllyUnits: true)
+				: base(DefuseOrderID, 8, info.Cursor, targetEnemyUnits: true, targetAllyUnits: true)
 			{
 				ForceAttack = false;
 			}

@@ -20,11 +20,32 @@ engineer:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 75
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
 	Passenger:
 		CustomPipType: blue
-	InstantlyRepairs:
+	InstantlyRepairs@friendly:
+		Types: building, garrisonable-civilian
+		ValidRelationships: Ally
+		RepairSound: urepair.wav
+	InstantlyRepairs@civilian:
+		Types: garrisonable-civilian
+		ValidRelationships: Neutral
+		RepairSound: urepair.wav
 	RepairsBridges:
 		RepairNotification: BridgeRepaired
+		RepairSound: urepair.wav
 	DefusesIvanBomb:
 	GrantConditionOnPrerequisite@MULTIENGINEER:
 		Condition: multi-engineer
@@ -35,7 +56,8 @@ engineer:
 	Captures@multi:
 		CaptureTypes: building, husk
 		SabotageThreshold: 25
-		SabotageHPRemoval: 38
+		SabotageHPRemoval: 44
+		SabotageMinHPPercent: 12
 		SabotageCanKill: false
 		SabotageCursor: capture
 		RequiresCondition: multi-engineer
