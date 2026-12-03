@@ -9,13 +9,20 @@ CRFlakGuyGun:
 	Inherits: FlakGuyGun
 	ReloadDelay: 15
 	Range: 7c0
-	ValidTargets: Ground, Water, Air
+	ValidTargets: Ground, Water
 	Projectile: Bullet
 		LaunchAngle: 0
 		Speed: 100c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 30
-		ValidTargets: Ground, Water, Air, Aircraft
+		ValidTargets: Ground, Water
+
+CRFlakGuyGunAA:
+	Inherits: CRFlakGuyGun
+	Range: 11c0
+	ValidTargets: Air
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Air, Aircraft
 
 FlakGuyAAGun:
 	Inherits: ^AAFlak

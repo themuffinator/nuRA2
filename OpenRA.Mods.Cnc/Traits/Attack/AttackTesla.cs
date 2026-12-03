@@ -10,6 +10,7 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Activities;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
@@ -42,6 +43,7 @@ namespace OpenRA.Mods.Cnc.Traits
 	sealed class AttackTesla : AttackBase, ITick, INotifyAttack
 	{
 		readonly AttackTeslaInfo info;
+		IReloadModifier[] reloadModifiers;
 
 		[VerifySync]
 		int charges;
@@ -54,6 +56,12 @@ namespace OpenRA.Mods.Cnc.Traits
 		{
 			this.info = info;
 			charges = info.MaxCharges;
+		}
+
+		protected override void Created(Actor self)
+		{
+			base.Created(self);
+			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 		}
 
 		void ITick.Tick(Actor self)
@@ -73,7 +81,9 @@ namespace OpenRA.Mods.Cnc.Traits
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
 		{
 			--charges;
-			timeToRecharge = info.ReloadDelay;
+			timeToRecharge = reloadModifiers != null && reloadModifiers.Length > 0
+				? Common.Util.ApplyPercentageModifiers(info.ReloadDelay, reloadModifiers.Select(m => m.GetReloadModifier()))
+				: info.ReloadDelay;
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }

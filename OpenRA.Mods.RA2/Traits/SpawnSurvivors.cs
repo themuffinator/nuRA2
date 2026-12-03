@@ -28,6 +28,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("DeathType(s) that trigger spawning. Leave empty to always spawn.")]
 		public readonly BitSet<DamageType> DeathTypes = default;
 
+		[Desc("Whether selling this actor also spawns survivors. Disabled by default so SpawnActorsOnSell handles selling without double-spawning.")]
+		public readonly bool SpawnOnSell = false;
+
 		public override void RulesetLoaded(Ruleset rules, ActorInfo ai)
 		{
 			base.RulesetLoaded(rules, ai);
@@ -65,7 +68,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifySold.Sold(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || !Info.SpawnOnSell)
 				return;
 
 			Spawn(self);

@@ -19,11 +19,12 @@ caslab:
 	RevealsShroud:
 		Range: 6c0
 	TechSecretLab:
-		SecretPrerequisites: infantry.england, infantry.cuba, infantry.iraq, vehicles.germany, vehicles.russia, vehicles.libya, structures.france
+		SecretPrerequisites: infantry.england, infantry.cuba, infantry.iraq, infantry.yuri, vehicles.germany, vehicles.russia, vehicles.libya, structures.france
 		NativeFactions:
 			infantry.england: england
 			infantry.cuba: cuba
 			infantry.iraq: iraq
+			infantry.yuri: yuri
 			vehicles.germany: germany
 			vehicles.russia: russia
 			vehicles.libya: libya
@@ -65,8 +66,12 @@ capowr:
 		Type: Concrete
 	RevealsShroud:
 		Range: 6c0
+	AffectedByPowerOutage:
+		Condition: power-outage
+	ScalePowerWithHealth:
 	Power:
 		Amount: 200
+		RequiresCondition: !power-outage && !temporal-frozen
 	PowerTooltip:
 
 # Tech Airport gains Yuri Paratroopers (6 Initiates) in Yuri's Revenge
@@ -105,11 +110,11 @@ snipe:
 
 terror:
 	Buildable:
-		Prerequisites: radar, ~barracks, ~infantry.cuba, ~techlevel.1
+		Prerequisites: radar, ~barracks, ~infantry.cuba, ~techlevel.5
 
 deso:
 	Buildable:
-		Prerequisites: radar, ~barracks, ~infantry.iraq, ~techlevel.1
+		Prerequisites: radar, ~barracks, ~infantry.iraq, ~techlevel.8
 
 tnkd:
 	Buildable:
@@ -117,15 +122,15 @@ tnkd:
 
 ttnk:
 	Buildable:
-		Prerequisites: radar, ~warfactory, ~vehicles.russia, ~techlevel.2
+		Prerequisites: radar, ~warfactory, ~vehicles.russia, ~techlevel.10
 
 dtruck:
 	Buildable:
-		Prerequisites: radar, ~warfactory, ~vehicles.libya, ~techlevel.2
+		Prerequisites: radar, ~warfactory, ~vehicles.libya, ~techlevel.10
 
 gtgcan:
 	Buildable:
-		Prerequisites: radar, ~structures.france, ~techlevel.5
+		Prerequisites: radar, ~structures.france, ~techlevel.7
 
 # Lunar Infantry (low-gravity space cosmonaut featured in Lunar theater!)
 lunr:
@@ -149,7 +154,7 @@ lunr:
 		Type: None
 	Mobile:
 		Speed: 135
-		Locomotor: hover
+		Locomotor: hoverinf
 	-TakeCover:
 	RevealsShroud:
 		Range: 8c0

@@ -92,10 +92,9 @@ Maverick2E:
 
 Medusa:
 	Inherits: ^AAMissile
-	ReloadDelay: 100
+	ReloadDelay: 15
 	Report: vaegatta.wav, vaegattb.wav
-	Burst: 3
-	BurstDelays: 13
+	Burst: 1
 	Projectile: Missile
 		ContrailLength: 35
 		LockOnProbability: 85
@@ -104,13 +103,24 @@ Medusa:
 		Spread: 60
 		Damage: 100
 
+MedusaE:
+	Inherits: Medusa
+	ReloadDelay: 5
+	Range: 14c0
+	Burst: 2
+	BurstDelays: 2
+	Projectile: Missile
+		Speed: 150
+		RangeLimit: 17c512
+
 HoverMissile:
 	Inherits: ^Missile
 	ReloadDelay: 50
 	Burst: 2
 	Range: 6c0
+	MinRange: 1c0
 	Report: vifvatta.wav
-	ValidTargets: Ground, Air
+	ValidTargets: Ground, Water
 	Projectile: Missile
 		Speed: 213
 		Arm: 2
@@ -121,7 +131,7 @@ HoverMissile:
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 25
-		ValidTargets: Ground, Air
+		ValidTargets: Ground, Water, Air
 		Versus:
 			None: 100
 			Flak: 90
@@ -146,11 +156,18 @@ HoverMissile:
 	Warhead@4Smu: LeaveSmudge
 		SmudgeType: SmallCrater
 
+HoverMissileAA:
+	Inherits: HoverMissile
+	Range: 10c0
+	ValidTargets: Air
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Air, Aircraft
+
 HoverMissileE:
 	Inherits: HoverMissile
 	Burst: 4
 	Report: vifvatta.wav
-	ValidTargets: Ground, Air
+	ValidTargets: Ground, Water
 	Warhead@1Dam: SpreadDamage
 		Damage: 80
 	Warhead@2Eff: CreateEffect
@@ -158,8 +175,15 @@ HoverMissileE:
 		ImpactSounds: gexp15a.wav
 		ValidTargets: Ground, Air
 
+HoverMissileEAA:
+	Inherits: HoverMissileE
+	Range: 10c0
+	ValidTargets: Air
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Air, Aircraft
+
 SubTorpedo:
-	ReloadDelay: 75
+	ReloadDelay: 120
 	Range: 7c0
 	Report: vsubatta.wav
 	ValidTargets: Water, Underwater
@@ -256,6 +280,9 @@ HornetBombE:
 		Spread: 0c512
 		Falloff: 100, 0
 		Damage: 80
+		Versus:
+			Medium: 60
+			Heavy: 60
 	Warhead@2Eff: CreateEffect
 		Explosions: small_grey_explosion
 		ImpactSounds: gexpapoa.wav

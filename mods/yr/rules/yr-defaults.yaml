@@ -31,6 +31,9 @@
 
 ^BaseBuilding:
 	Inherits@FORCESHIELD: ^ForceShieldable
+	SpawnActorsOnSell@yuri:
+		ActorTypes: init
+		Factions: yuri
 	MindControllable:
 		Condition: controlled
 	WithMindControlArc:
@@ -51,6 +54,18 @@
 
 ^SupportBuilding:
 	Inherits@FORCESHIELD: ^ForceShieldable
+	-SpawnActorsOnSell@yuri:
+	MindControllable:
+		Condition: controlled
+	WithMindControlArc:
+		UsePlayerColor: true
+		Offset: 0,0,1024
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled
+	WithColoredOverlay@MC_BLD:
+		RequiresCondition: controlled
+		Color: B432FF50
 	ExternalCondition@DISKDISABLED:
 		Condition: disk-disabled
 		SourceCap: 1
@@ -70,20 +85,33 @@
 
 ^Infantry:
 	Grindable:
+		RefundPercentage: 50
 	Berserkable:
+	RejectsOrders@BERSERK:
+		RequiresCondition: berserk
 	WithColoredOverlay@BERSERK:
 		RequiresCondition: berserk
 		Color: FF284860
+	ExternalCondition@OPENTOPPED:
+		Condition: in-open-topped
+		SourceCap: 1
+	FirepowerMultiplier@OPENTOPPED:
+		RequiresCondition: in-open-topped
+		Modifier: 120
+	RangeMultiplier@OPENTOPPED:
+		RequiresCondition: in-open-topped
+		Modifier: 133
 	DamagedByTintedCells@VIRUS:
 		LayerName: virus
 		Damage: 30
 		DamageLevel: 80
 		DamageInterval: 14
+		InvalidTargets: ImmuneToPoison
 		DamageTypes: RadiationDeath, DefaultDeath
 		Versus:
 			None: 100
 			Flak: 100
-			Plate: 80
+			Plate: 100
 			Light: 0
 			Medium: 0
 			Heavy: 0
@@ -98,9 +126,30 @@
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
 	Grindable:
 	Berserkable:
+	RejectsOrders@BERSERK:
+		RequiresCondition: berserk
 	WithColoredOverlay@BERSERK:
 		RequiresCondition: berserk
 		Color: FF284860
+	DamagedByTintedCells@VIRUS:
+		LayerName: virus
+		Damage: 30
+		DamageLevel: 80
+		DamageInterval: 14
+		InvalidTargets: ImmuneToPoison
+		DamageTypes: RadiationDeath, DefaultDeath
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 50
+			Medium: 50
+			Heavy: 50
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 100
+			Rocket: 100
 	Crushable@VEHICLE:
 		CrushClasses: vehicle
 		CrushSound: vgenmova.wav
@@ -125,6 +174,7 @@
 
 ^Aircraft:
 	Inherits@MACHINESHOP: ^MachineShopRepairable
+	Inherits@INDPLANT: ^IndustrialPlantDiscount
 
 crate:
 	GiveUnitCrateAction@yuri-ltnk:

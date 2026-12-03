@@ -10,7 +10,7 @@ BlimpBomb:
 		Palette: player
 		IsPlayerPalette: true
 	Warhead@1Dam: SpreadDamage
-		Spread: 400
+		Spread: 2c0
 		Damage: 250
 		ValidTargets: Building, Ground, Water
 		Versus:
@@ -52,6 +52,7 @@ RepairBullet:
 	Warhead@1Dam: SpreadDamage
 		Spread: 213
 		Damage: -50
+		ValidRelationships: Ally
 		ValidTargets: Repair
 	Warhead@2PurgeDrone: RemoveParasite
 		Range: 256
@@ -61,7 +62,7 @@ RepairBullet:
 		ValidTargets: Repair, Vehicle
 
 CRMindControl:
-	ReloadDelay: 100
+	ReloadDelay: 10
 	Range: 1c0
 	Report: iyurat2a.wav
 	ValidTargets: Infantry
@@ -81,6 +82,7 @@ MindControl:
 	ReloadDelay: 200
 	Range: 7c0
 	ValidTargets: MindControl
+	InvalidTargets: Structure, Air
 	Projectile: ArcLaserZap
 		UsePlayerColor: true
 		Width: 63
@@ -92,6 +94,24 @@ MindControl:
 SuperMindControl:
 	Inherits: MindControl
 	Range: 30c0
+	InvalidTargets: Air
+
+Sapper:
+	ReloadDelay: 100
+	Range: 1c512
+	Report: icraatta.wav
+	ValidTargets: ShipC4
+	InvalidTargets: Organic
+	Projectile: InstantHit
+	Warhead@1Dam: TargetDamage
+		Damage: 2500
+		ValidTargets: ShipC4
+		InvalidTargets: Organic
+		DamageTypes: ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_twlt
+		ImpactSounds: gexpifva.wav, gexpifvb.wav, gexpifvc.wav
+		ValidTargets: Ground, Water, Air
 
 PsiWave:
 	ReloadDelay: 100

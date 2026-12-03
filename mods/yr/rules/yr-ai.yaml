@@ -30,11 +30,11 @@ Player:
 		CapturingActorTypes: engineer, yengineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
 	GarrisonBotModule@easy:
-		GarrisonerTypes: e1, e2, ggi, init
+		GarrisonerTypes: e1, e2, init
 	GarrisonBotModule@medium:
-		GarrisonerTypes: e1, e2, ggi, init
+		GarrisonerTypes: e1, e2, init
 	GarrisonBotModule@brutal:
-		GarrisonerTypes: e1, e2, ggi, init
+		GarrisonerTypes: e1, e2, init
 	BaseBuilderBotModule@easy:
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		RefineryTypes: garefn, narefn, yarefn

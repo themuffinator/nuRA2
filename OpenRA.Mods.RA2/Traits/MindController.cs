@@ -211,7 +211,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (mindControllable == null)
 				return;
 
-			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused)
+			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused || mindControllable.IsPermanentlyDominated)
 				return;
 
 			if (mindControllable.Master == self || slaves.Contains(target.Actor))

@@ -5,12 +5,14 @@
 PsychicJab:
 	ReloadDelay: 15
 	Range: 4c512
-	Report: iiniat1a.wav, iiniat1b.wav, iiniat1c.wav
+	Report: iiniatta.wav
+	InvalidTargets: Wall
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 25
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 80
@@ -51,7 +53,7 @@ YuriOccupyWE:
 BrutePunch:
 	ReloadDelay: 60
 	Range: 1c410
-	Report: ibruat1a.wav, ibruat1b.wav, ibruat1c.wav
+	Report: ibruatta.wav, ibruattb.wav, ibruattc.wav, ibruattd.wav, ibruatte.wav, ibruattf.wav
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
@@ -74,7 +76,7 @@ BrutePunch:
 BruteSmash:
 	ReloadDelay: 60
 	Range: 1c256
-	Report: ibruat1a.wav, ibruat1b.wav, ibruat1c.wav
+	Report: ibruatta.wav, ibruattb.wav, ibruattc.wav, ibruattd.wav, ibruatte.wav, ibruattf.wav
 	ValidTargets: Vehicle, Wall
 	Projectile: InstantHit
 		Blockable: false
@@ -87,12 +89,12 @@ BruteSmash:
 			Flak: 0
 			Plate: 0
 			Light: 100
-			Medium: 45
+			Medium: 20
 			Heavy: 100
 			Wood: 0
 			Steel: 0
 			Concrete: 0
-			Drone: 100
+			Drone: 0
 			Rocket: 0
 		DamageTypes: ExplosionDeath
 	Warhead@2Eff: CreateEffect
@@ -101,7 +103,7 @@ BruteSmash:
 Virusgun:
 	ReloadDelay: 100
 	Range: 10c0
-	Report: ivirat1a.wav
+	Report: iviratta.wav
 	ValidTargets: Infantry
 	Projectile: InstantHit
 		Blockable: false
@@ -131,7 +133,7 @@ Virusgun:
 VirusgunE:
 	Inherits: Virusgun
 	ReloadDelay: 80
-	Range: 14c0
+	Range: 16c0
 
 VirusCloudEmit:
 	ReloadDelay: 15
@@ -169,7 +171,7 @@ SlaveShovel:
 
 SuperMindControl:
 	Inherits: MindControl
-	Range: 10c0
+	Range: 7c0
 
 SuperPsiWave:
 	ReloadDelay: 50
@@ -200,19 +202,19 @@ SuperPsiWave:
 
 MultipleMindControlTank:
 	Inherits: MindControl
-	ReloadDelay: 15
+	ReloadDelay: 10
 	Range: 6c0
 
 MultipleMindControlTower:
 	Inherits: MindControl
-	ReloadDelay: 60
+	ReloadDelay: 100
 	Range: 7c0
 
 LasherCannon:
 	Inherits: ^LargeBullet
 	ReloadDelay: 60
 	Range: 5c0
-	Report: vlasat1a.wav, vlasat1b.wav
+	Report: vlasatta.wav
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 65
@@ -248,12 +250,14 @@ AGGattling1:
 	Range: 5c0
 	Burst: 2
 	BurstDelays: 4
-	Report: vgatat1a.wav
+	Report: vgatlo1a.wav, vgatlo2a.wav, vgatlo2b.wav, vgatlo2c.wav, vgatlo3a.wav
+	InvalidTargets: Wall
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 25
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 80
@@ -272,15 +276,28 @@ AGGattling1:
 
 AGGattling2:
 	Inherits: AGGattling1
-	ReloadDelay: 8
-	Report: vgatat2a.wav
+	ReloadDelay: 16
+	Report: vgatlo4a.wav, vgatlo5a.wav, vgatlo5b.wav, vgatlo6a.wav
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			None: 100
+			Flak: 80
+			Plate: 80
+			Light: 50
+			Medium: 25
+			Heavy: 25
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+			Drone: 100
+			Rocket: 100
 
 AGGattling3:
 	Inherits: AGGattling1
-	ReloadDelay: 4
-	Report: vgatat3a.wav
+	ReloadDelay: 16
+	Report: vgatlo7a.wav, vgatlo8a.wav, vgatlo8b.wav, vgatlo9a.wav
 	Warhead@1Dam: SpreadDamage
-		Damage: 30
+		Damage: 25
 		Versus:
 			None: 100
 			Flak: 100
@@ -291,6 +308,8 @@ AGGattling3:
 			Wood: 75
 			Steel: 50
 			Concrete: 25
+			Drone: 100
+			Rocket: 100
 
 AAGattling1:
 	Inherits: AGGattling1
@@ -304,14 +323,14 @@ AAGattling1:
 AAGattling2:
 	Inherits: AAGattling1
 	ReloadDelay: 8
-	Report: vgatat2a.wav
+	Report: vgatlo4a.wav, vgatlo5a.wav, vgatlo5b.wav, vgatlo6a.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 30
 
 AAGattling3:
 	Inherits: AAGattling1
 	ReloadDelay: 4
-	Report: vgatat3a.wav
+	Report: vgatlo7a.wav, vgatlo8a.wav, vgatlo8b.wav, vgatlo9a.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 40
 
@@ -324,33 +343,33 @@ AAGattCann1:
 AAGattCann2:
 	Inherits: AAGattCann1
 	ReloadDelay: 8
-	Report: vgatat2a.wav
+	Report: vgatlo4a.wav, vgatlo5a.wav, vgatlo5b.wav, vgatlo6a.wav
 
 AAGattCann3:
 	Inherits: AAGattCann1
 	ReloadDelay: 4
-	Report: vgatat3a.wav
+	Report: vgatlo7a.wav, vgatlo8a.wav, vgatlo8b.wav, vgatlo9a.wav
 
 ChaosAttack:
-	ReloadDelay: 45
+	ReloadDelay: 30
 	Range: 3c0
-	Report: vchaat1a.wav
+	Report: vchaatta.wav
 	ValidTargets: Ground, Infantry, Vehicle
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Berserk: InflictBerserk
 		Range: 3c0
-		Duration: 250
+		Duration: 600
 		AffectsAllies: true
 		ValidTargets: Ground, Infantry, Vehicle
 	Warhead@2Eff: CreateEffect
 		Explosions: psi_wave
 
 MagneticBeam:
-	ReloadDelay: 35
-	Range: 10c0
-	MinRange: 2c0
-	Report: vmagat1a.wav
+	ReloadDelay: 20
+	Range: 12c0
+	MinRange: 3c0
+	Report: vmagatta.wav
 	ValidTargets: Vehicle
 	Projectile: LaserZap
 		Width: 0c080
@@ -365,10 +384,16 @@ MagneticBeam:
 		ValidTargets: Vehicle
 		DamageTypes: ExplosionDeath
 
+MagneticBeamE:
+	Inherits: MagneticBeam
+	Range: 10c0
+	Warhead@1Pull: MagnetronPull
+		DropDamage: 100
+
 MagneShake:
 	ReloadDelay: 110
 	Range: 10c0
-	Report: vmagat2a.wav
+	Report: vmagatta.wav
 	ValidTargets: Structure
 	Projectile: LaserZap
 		Width: 0c096
@@ -390,8 +415,9 @@ MagneShake:
 DiskLaser:
 	ReloadDelay: 80
 	Range: 7c0
-	Report: vfloat1a.wav
+	Report: vfloatta.wav
 	ValidTargets: Ground, Air, Water, Structure
+	InvalidTargets: Drainable, DrainDisable, DrainCash, Wall
 	Projectile: LaserZap
 		Width: 0c085
 		Duration: 15
@@ -401,6 +427,7 @@ DiskLaser:
 		Spread: 128
 		Damage: 90
 		ValidTargets: Ground, Air, Water, Structure
+		InvalidTargets: Drainable, DrainDisable, DrainCash, Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -417,11 +444,14 @@ DiskLaser:
 	Warhead@2Eff: CreateEffect
 		Explosions: small_clsn
 
+DiskLaserE:
+	Inherits: DiskLaser
+
 DiskDrain:
-	ReloadDelay: 30
-	Range: 2c0
-	Report: vflodr1a.wav
-	ValidTargets: Structure
+	ReloadDelay: 50
+	Range: 1c768
+	Report: vflolo4a.wav
+	ValidTargets: Drainable, DrainDisable, DrainCash
 	Projectile: LaserZap
 		Width: 0c120
 		Duration: 25
@@ -432,7 +462,7 @@ DiskDrain:
 		PowerOutageDuration: 120
 		DefenseDisableCondition: disk-disabled
 		DefenseDisableDuration: 80
-		ValidTargets: Structure
+		ValidTargets: Drainable, DrainDisable, DrainCash
 
 BoomerTorpedo:
 	ReloadDelay: 120
@@ -472,64 +502,60 @@ BoomerTorpedoE:
 	BurstDelays: 8
 
 CruiseLauncher:
-	ReloadDelay: 140
+	ReloadDelay: 50
+	Burst: 2
+	BurstDelays: 12
 	Range: 20c0
 	MinRange: 8c0
-	Burst: 2
-	BurstDelays: 15
-	Report: vbooat1a.wav
-	ValidTargets: Ground, Structure, Water
-	Projectile: Missile
+	ValidTargets: Ground, Water
+	Projectile: InstantHit
 		Blockable: false
-		Shadow: true
-		Speed: 240
-		RangeLimit: 24c0
-		HorizontalRateOfTurn: 20
-		MinimumLaunchAngle: 128
-		MaximumLaunchAngle: 192
-		CruiseAltitude: 4c0
-		TrailImage: smokey2
+	Warhead@1Dam: TargetDamage
+		Damage: 0
+		ValidTargets: Ground, Water
+
+CMislImpact:
+	Inherits: DredImpact
 	Warhead@1Dam: SpreadDamage
-		Spread: 1c256
+		Spread: 1c512
 		Damage: 200
 		Versus:
-			None: 100
-			Flak: 100
-			Plate: 100
-			Light: 75
-			Medium: 85
-			Heavy: 85
-			Wood: 100
-			Steel: 100
-			Concrete: 80
-		DamageTypes: ExplosionDeath
+			Light: 100
+			Medium: 80
+			Heavy: 80
+			Wood: 85
+			Steel: 65
+			Concrete: 28
+
+CMislEliteImpact:
+	Inherits: CMislImpact
+	Warhead@1Dam: SpreadDamage
+		Spread: 3c0
+		Damage: 250
+		Falloff: 100, 75, 50, 0
 	Warhead@2Eff: CreateEffect
-		Explosions: large_explosion
-		ImpactSounds: gexp14a.wav
-		ValidTargets: Ground, Air
-	Warhead@3EffWater: CreateEffect
-		Explosions: large_watersplash
-		ImpactSounds: gexpwala.wav
-		ValidTargets: Water
+		Explosions: terrorist_explosion
 
 PsychicDominatorBlast:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 5c0
-		Falloff: 100, 80, 50, 25, 0
-		Damage: 900
+		Spread: 7c0
+		Falloff: 100, 20
+		Damage: 1000
 		ValidRelationships: Enemy, Neutral
 		Versus:
-			None: 100
-			Flak: 100
-			Plate: 100
-			Light: 90
-			Medium: 80
-			Heavy: 80
+			None: 0
+			Flak: 0
+			Plate: 0
+			Light: 0
+			Medium: 0
+			Heavy: 0
 			Wood: 100
 			Steel: 100
-			Concrete: 100
+			Concrete: 6
+			Drone: 0
+			Rocket: 0
 		DamageTypes: PsychicDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: large_explosion
@@ -576,7 +602,7 @@ Robogun:
 	Inherits: ^LargeBullet
 	ReloadDelay: 60
 	Range: 5c0
-	Report: vroba1a.wav
+	Report: vrobatta.wav
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 65
@@ -596,12 +622,14 @@ Robogun:
 BorisAKM:
 	ReloadDelay: 20
 	Range: 7c0
-	Report: iborat1a.wav
+	Report: iboratta.wav, iborattb.wav
+	InvalidTargets: Wall
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 65
+		InvalidTargets: Wall
 		Versus:
 			None: 200
 			Flak: 200
@@ -625,7 +653,7 @@ BorisAKME:
 		Damage: 90
 
 BorisFlare:
-	ReloadDelay: 120
+	ReloadDelay: 60
 	Range: 12c0
 	Report: iboraib.wav
 	ValidTargets: Structure
@@ -639,13 +667,19 @@ BorisFlare:
 		SquadSize: 2
 		ValidTargets: Structure
 
+BorisFlareE:
+	Inherits: BorisFlare
+	ReloadDelay: 50
+	Warhead@1Strike: CallAirstrike
+		SquadSize: 4
+
 BorisMigMissile:
 	Inherits: ^Missile
 	ReloadDelay: 15
 	Range: 5c0
 	Burst: 2
 	BurstDelays: 4
-	Report: vmigat1a.wav
+	Report: vmigatta.wav
 	ValidTargets: Structure, Ground, Water
 	Projectile: Missile
 		Speed: 380
@@ -655,18 +689,20 @@ BorisMigMissile:
 		RangeLimit: 12c0
 	Warhead@1Dam: SpreadDamage
 		Spread: 512
-		Damage: 400
+		Damage: 750
 		ValidTargets: Structure, Ground, Water
 		Versus:
-			None: 50
-			Flak: 50
-			Plate: 50
-			Light: 80
-			Medium: 80
-			Heavy: 80
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 100
+			Medium: 100
+			Heavy: 100
 			Wood: 100
 			Steel: 100
-			Concrete: 100
+			Concrete: 50
+			Drone: 100
+			Rocket: 100
 		DamageTypes: ExplosionDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: large_explosion
@@ -675,12 +711,14 @@ BorisMigMissile:
 SiegeChopperCannon:
 	ReloadDelay: 40
 	Range: 6c0
-	Report: vchoat1a.wav
+	Report: vchoa1a.wav, vchoa1b.wav, vchoa1c.wav, vchoa1d.wav, vchoa1e.wav
+	ValidTargets: Ground, Water, Air
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 35
+		ValidTargets: Ground, Water, Air
 		Versus:
 			None: 100
 			Flak: 80
@@ -738,7 +776,7 @@ SiegeChopper160mmE:
 TanyaVehicleC4:
 	ReloadDelay: 40
 	Range: 1c512
-	Report: iseac4a.wav
+	Report: icraatta.wav
 	ValidTargets: Vehicle
 	Projectile: InstantHit
 		Blockable: false
@@ -766,8 +804,9 @@ TanyaVehicleC4:
 LunarLaser:
 	ReloadDelay: 20
 	Range: 7c0
-	Report: ilasat1a.wav
+	Report: ilasatta.wav
 	ValidTargets: Ground, Air, Water, Structure
+	InvalidTargets: Wall
 	Projectile: LaserZap
 		Width: 0c064
 		Duration: 15
@@ -776,6 +815,7 @@ LunarLaser:
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 25
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -791,3 +831,105 @@ LunarLaser:
 		DamageTypes: ElectroDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: small_clsn
+
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge IFV Passenger Weapons
+# -----------------------------------------------------------------------------------
+
+CRMissileLauncher:
+	Inherits: GuardianMissile
+	Burst: 2
+	BurstDelays: 6
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+
+CRPsychicJab:
+	Inherits: PsychicJab
+	Range: 6c512
+
+CRVirusGun:
+	Inherits: Virusgun
+	ReloadDelay: 80
+	Range: 12c0
+
+CRSuperMindBlast:
+	Inherits: SuperPsiWave
+
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge v1.001 Balance Overrides for Shared RA2 Weapons
+# -----------------------------------------------------------------------------------
+
+FlakTrackAAGun:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Medium: 100
+
+FlakWeapon:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Medium: 100
+
+FlakGuyAAGun:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Medium: 80
+
+FlakTrackGunE:
+	ReloadDelay: 25
+
+MammothTusk:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Medium: 70
+
+HoverMissile:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Medium: 70
+
+SquidPunch:
+	Warhead@1Dam: SpreadDamage
+		Damage: 100
+		Versus:
+			Medium: 70
+
+Comet:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Light: 75
+			Medium: 50
+			Heavy: 50
+			Wood: 200
+			Steel: 200
+			Concrete: 200
+
+para:
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
+
+105mmE:
+	ReloadDelay: 50
+	Warhead@1Dam: SpreadDamage
+		Damage: 65
+
+120mmE:
+	ReloadDelay: 65
+	Warhead@1Dam: SpreadDamage
+		Damage: 90
+
+CRNuke:
+	Warhead@1Dam: SpreadDamage
+		Damage: 200
+
+demobomb:
+	Warhead@1Dam_impact: SpreadDamage
+		Damage: 300
+
+DoublePistols:
+	ReloadDelay: 5
+
+MaverickE:
+	Burst: 1
+
+Maverick2E:
+	Burst: 1

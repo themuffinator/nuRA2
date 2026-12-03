@@ -29,6 +29,11 @@ CRM60:
 	Report: vifvat2a.wav, vifvat2b.wav, vifvat2c.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 20
+		Versus:
+			Flak: 100
+			Light: 60
+			Medium: 40
+			Heavy: 40
 
 para:
 	Inherits: ^MG
@@ -111,6 +116,7 @@ AWPE:
 
 20mm:
 	Inherits: ^MG
+	ReloadDelay: 30
 	Range: 5c0
 	MinRange: 0c001
 	Report: irocatta.wav
@@ -132,7 +138,8 @@ AWPE:
 
 20mme:
 	Inherits: 20mm
-	Burst: 2
+	ReloadDelay: 5
+	Burst: 1
 
 vulcan:
 	Inherits: ^MG
@@ -153,6 +160,16 @@ BlackHawkCannon:
 	Report: vblhatta.wav, vblhattb.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 35
+
+BlackHawkCannonE:
+	Inherits: BlackHawkCannon
+	Warhead@1Dam: SpreadDamage
+		Damage: 40
+		Versus:
+			Flak: 100
+			Light: 60
+			Medium: 40
+			Heavy: 40
 
 AlliedOccupyW:
 	Inherits: ^MG

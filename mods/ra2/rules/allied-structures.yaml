@@ -21,6 +21,7 @@ gacnst:
 		Cost: 3000
 	Production:
 		Produces: Building,Support
+		PauseOnCondition: temporal-frozen
 	Tooltip:
 		Name: actor-gacnst.name
 	BaseBuilding:
@@ -108,7 +109,7 @@ gapowr:
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: 200
-		RequiresCondition: !power-outage
+		RequiresCondition: !power-outage && !temporal-frozen
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
 		Duration: 1000
@@ -182,6 +183,7 @@ gapile:
 		ExitCell: 2, 2
 	Production:
 		Produces: Infantry
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -242,7 +244,7 @@ garefn:
 		TickRate: 10
 		UseStorage: false
 	CustomSellValue:
-		Value: 300
+		Value: 600
 	InfiltrateForCash:
 		Types: SpyInfiltrate
 		Percentage: 50
@@ -308,7 +310,7 @@ gaairc:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	ProvidesRadar:
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !temporal-frozen
 	RevealsShroud:
 		Range: 5c0
 	WithIdleOverlay@top:
@@ -348,6 +350,7 @@ gaairc:
 		Facing: 896
 	Production:
 		Produces: Aircraft
+		PauseOnCondition: temporal-frozen
 	ProductionBar:
 		ProductionType: Aircraft
 	PrimaryBuilding:
@@ -396,6 +399,7 @@ amradr:
 		UnitType: pdplane
 		CameraActor: camera
 		ArrowSequence: arrow
+		PauseOnCondition: temporal-frozen
 
 gaweap:
 	Inherits: ^BaseBuilding
@@ -438,6 +442,7 @@ gaweap:
 		ExitCell: 4,1
 	Production:
 		Produces: Vehicle
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -495,6 +500,10 @@ gaweap:
 gayard:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^4x4Shape
+	-Capturable:
+	-CaptureNotification:
+	MustBeDestroyed:
+		RequiredForShortGame: false
 	Valued:
 		Cost: 1000
 	Tooltip:
@@ -590,6 +599,7 @@ gayard:
 		ExitCell: 5,5
 	Production:
 		Produces: Ship
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -767,6 +777,7 @@ gapill:
 		MuzzleSequence: muzzle
 	AttackTurreted:
 		Voice: Attack
+		PauseOnCondition: temporal-frozen
 		RequiresCondition: !build-incomplete
 	WithMuzzleOverlay:
 	Turreted:
@@ -811,7 +822,7 @@ nasam:
 		Offset: 550,0,0
 	AttackTurreted:
 		Voice: Attack
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Armament:
 		Weapon: RedEye2
@@ -867,7 +878,7 @@ gtgcan:
 		Offset: 400,0,0
 	AttackTurreted:
 		Voice: Attack
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Armament:
 		Weapon: GrandCannonWeapon
@@ -899,6 +910,8 @@ gtgcan:
 gaorep:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 100
@@ -926,7 +939,7 @@ gaorep:
 		RequiresCondition: !build-incomplete
 	ResourcePurifier:
 		Modifier: 25
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !temporal-frozen
 	Power:
 		Amount: -200
 	GrantConditionOnPowerState@LOWPOWER:
@@ -968,9 +981,9 @@ gaspysat:
 	ExternalCondition@SABOTAGED:
 		Condition: sabotaged
 	ProvidesRadar:
-		RequiresCondition: !lowpower && !sabotaged
+		RequiresCondition: !lowpower && !temporal-frozen && !sabotaged
 	RevealsMap:
-		RequiresCondition: !lowpower && !sabotaged
+		RequiresCondition: !lowpower && !sabotaged && !temporal-frozen
 		RevealGeneratedShroud: false
 		RespectFogOfWar: true
 	GrantConditionOnPowerState@LOWPOWER:
@@ -982,6 +995,10 @@ gaspysat:
 
 gagap:
 	Inherits: ^SupportBuilding
+	GivesBuildableArea:
+		AreaTypes: building
+	MustBeDestroyed:
+		RequiredForShortGame: true
 	Valued:
 		Cost: 1000
 	Tooltip:
@@ -1004,17 +1021,16 @@ gagap:
 		Range: 5c0
 	CreatesShroud:
 		Range: 10c0
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !temporal-frozen
 	RenderShroudCircle:
 	Power:
 		Amount: -100
-	SpawnSurvivors:
-		DeathTypes: ExplosionDeath, BulletDeath
-		Actors: e1
 
 gaweat:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 90
@@ -1064,7 +1080,7 @@ gaweat:
 		DisplayBeacon: true
 		DisplayRadarPing: true
 		Weapon: LightningStorm
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		Cursor: weatherstorm
 		PaletteEffectType: LightningStorm
 	SpawnSurvivors:
@@ -1074,6 +1090,8 @@ gaweat:
 gacsph:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^4x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 80
@@ -1127,7 +1145,7 @@ gacsph:
 		SelectionCursor: chronosphere
 		TargetCursor: chronosphere
 		TargetOverlayPalette: effect75alpha
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		Dimensions: 3, 3
 		Footprint: xxx xxx xxx
 	SpawnSurvivors:
@@ -1171,13 +1189,13 @@ atesla:
 		BeamDuration: 15
 		BeamOffset: 0,0,2500
 		CooldownCondition: prism-cooldown
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	AttackTesla:
 		Voice: Attack
 		ReloadDelay: 60
 		ChargeAudio: bpripow.wav
-		PauseOnCondition: lowpower || prism-cooldown
+		PauseOnCondition: lowpower || prism-cooldown || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: -75

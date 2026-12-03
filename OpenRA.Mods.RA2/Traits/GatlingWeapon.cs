@@ -27,14 +27,23 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Maximum heat cap (retail Stage3 = 600).")]
 		public readonly int MaxHeat = 600;
 
+		[Desc("Elite rank Stage 1 -> Stage 2 threshold (retail EliteStage1 = 100).")]
+		public readonly int EliteStage1Threshold = 100;
+
+		[Desc("Elite rank Stage 2 -> Stage 3 threshold (retail EliteStage2 = 200).")]
+		public readonly int EliteStage2Threshold = 200;
+
+		[Desc("Elite rank maximum heat cap (retail EliteStage3 = 300).")]
+		public readonly int EliteMaxHeat = 300;
+
 		[Desc("Heat added each time a shot is fired (scaled so sustained fire crosses stages naturally).")]
 		public readonly int HeatPerShot = 20;
 
 		[Desc("Heat added per tick while actively firing.")]
 		public readonly int RateUp = 1;
 
-		[Desc("Heat removed per tick while idle after firing stops.")]
-		public readonly int RateDown = 25;
+		[Desc("Heat removed per tick while idle after firing stops (retail RateDown = 50).")]
+		public readonly int RateDown = 50;
 
 		[Desc("Ticks after the last shot before spin-down begins.")]
 		public readonly int SpinDownDelay = 25;
@@ -61,12 +70,21 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int stage2Token = Actor.InvalidConditionToken;
 		int stage3Token = Actor.InvalidConditionToken;
+		GainsExperience experience;
 
 		public GatlingWeapon(GatlingWeaponInfo info)
 			: base(info)
 		{
 			ticksSinceLastShot = info.SpinDownDelay;
 		}
+
+		protected override void Created(Actor self)
+		{
+			experience = self.TraitOrDefault<GainsExperience>();
+			base.Created(self);
+		}
+
+		bool IsElite => experience != null && experience.MaxLevel > 0 && experience.Level >= experience.MaxLevel;
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
@@ -75,8 +93,9 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled)
 				return;
 
+			var maxHeat = IsElite ? Info.EliteMaxHeat : Info.MaxHeat;
 			ticksSinceLastShot = 0;
-			Heat = Math.Min(Info.MaxHeat, Heat + Info.HeatPerShot);
+			Heat = Math.Min(maxHeat, Heat + Info.HeatPerShot);
 			UpdateStage(self);
 		}
 
@@ -94,10 +113,11 @@ namespace OpenRA.Mods.RA2.Traits
 			if (temporal != null && temporal.IsFrozen)
 				return;
 
+			var maxHeat = IsElite ? Info.EliteMaxHeat : Info.MaxHeat;
 			if (ticksSinceLastShot < Info.SpinDownDelay)
 			{
 				ticksSinceLastShot++;
-				Heat = Math.Min(Info.MaxHeat, Heat + Info.RateUp);
+				Heat = Math.Min(maxHeat, Heat + Info.RateUp);
 			}
 			else if (Heat > 0)
 			{
@@ -109,7 +129,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void UpdateStage(Actor self)
 		{
-			var nextStage = Heat >= Info.Stage2Threshold ? 3 : Heat >= Info.Stage1Threshold ? 2 : 1;
+			var s1 = IsElite ? Info.EliteStage1Threshold : Info.Stage1Threshold;
+			var s2 = IsElite ? Info.EliteStage2Threshold : Info.Stage2Threshold;
+			var nextStage = Heat >= s2 ? 3 : Heat >= s1 ? 2 : 1;
 			if (nextStage == CurrentStage)
 				return;
 

@@ -1,6 +1,6 @@
 GrandCannonWeapon:
 	Inherits: ^LargeBullet
-	ReloadDelay: 75
+	ReloadDelay: 120
 	Report: bgraatta.wav
 	Range: 15c0
 	MinRange: 3c0
@@ -8,6 +8,7 @@ GrandCannonWeapon:
 		Blockable: false
 		Speed: 682
 	Warhead@1Dam: SpreadDamage
+		Spread: 2c0
 		Damage: 150
 		Versus:
 			None: 100
@@ -57,6 +58,8 @@ sabotE:
 	Inherits: sabot
 	Range: 6c768
 	ReloadDelay: 60
+	Burst: 2
+	BurstDelays: 5
 	Projectile: Bullet
 		Blockable: false
 		Speed: 682
@@ -222,9 +225,9 @@ MirageGunE:
 			Flak: 100
 			Plate: 100
 			Light: 100
-			Wood: 50
-			Steel: 100
-			Concrete: 50
+			Wood: 65
+			Steel: 45
+			Concrete: 60
 	Warhead@2Eff: CreateEffect
 		Explosions: elite_explosion
 		ImpactSounds: gexpapoa.wav
@@ -234,6 +237,7 @@ MirageGunE:
 
 120mmx:
 	Inherits: 120mm
+	ReloadDelay: 80
 	Report: vapoat1a.wav
 	Burst: 2
 	Projectile: Bullet

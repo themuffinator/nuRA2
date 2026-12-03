@@ -99,7 +99,6 @@ dog:
 	AttackLeap:
 		Voice: Attack
 		PauseOnCondition: attacking || attack-cooldown
-	ClearsGarrison:
 	AutoTarget:
 		InitialStance: AttackAnything
 	AutoTargetPriority@DEFAULT:
@@ -385,8 +384,14 @@ ghost:
 	Armament@elite:
 		Weapon: MP5E
 		RequiresCondition: rank-elite
+	Armament@sapper:
+		Name: sapper
+		Weapon: Sapper
+		Cursor: c4
+		OutsideRangeCursor: c4
 	AttackFrontal:
 		Voice: Attack
+		Armaments: primary, sapper
 		FacingTolerance: 0
 	RenderSprites:
 		Image: seal
@@ -423,6 +428,14 @@ ccomand:
 	Mobile:
 		Locomotor: foot
 	-Crushable:
+	Demolition:
+		Voice: SpecialAttack
+		RequiresCondition: !chronodisable
+	AttackFrontal:
+		Voice: Attack
+		Armaments: primary, sapper
+		FacingTolerance: 0
+		PauseOnCondition: chronodisable
 	ChronoTeleport:
 		TeleportSound: ichrmova.wav
 		DeployCursor: chronosphere
@@ -484,8 +497,14 @@ ptroop:
 		MuzzleSequence: muzzle
 		LocalOffset: 0,0,960
 	-Armament@elite:
+	-Armament@sapper:
+	AttackFrontal:
+		Armaments: primary
+		-PauseOnCondition:
 	Demolition:
 		Voice: Attack
+		-RequiresCondition:
+	IgnoresDisguise:
 	WithMuzzleOverlay:
 	MindController:
 		ControllingCondition: controlling
@@ -548,8 +567,14 @@ tany:
 	Armament@elite:
 		Weapon: DoublePistolsE
 		RequiresCondition: rank-elite
+	Armament@sapper:
+		Name: sapper
+		Weapon: Sapper
+		Cursor: c4
+		OutsideRangeCursor: c4
 	AttackFrontal:
 		Voice: Attack
+		Armaments: primary, sapper
 		FacingTolerance: 0
 	VoiceAnnouncement:
 		Voice: Build

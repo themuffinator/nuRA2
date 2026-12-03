@@ -72,6 +72,11 @@ cmin:
 		WarpOutSound: vchrtele.wav
 	Health:
 		HP: 1000
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Medium
 	Targetable@RadiationImmunity:
@@ -259,7 +264,7 @@ fv:
 			terror: ifv-terror
 			yuri: ifv-psi
 			yuripr: ifv-psi
-			ptroop: ifv-psi
+			ptroop: ifv-hero
 			deso: ifv-deso
 			tany: ifv-hero
 			ghost: ifv-hero
@@ -271,8 +276,16 @@ fv:
 		Weapon: HoverMissile
 		LocalOffset: 128,-128,1024, 128,128,1024
 		RequiresCondition: !rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
+	Armament@primary-aa:
+		Weapon: HoverMissileAA
+		LocalOffset: 128,-128,1024, 128,128,1024
+		RequiresCondition: !rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
 	Armament@elite:
 		Weapon: HoverMissileE
+		LocalOffset: 128,-128,1024, 128,128,1024
+		RequiresCondition: rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
+	Armament@elite-aa:
+		Weapon: HoverMissileEAA
 		LocalOffset: 128,-128,1024, 128,128,1024
 		RequiresCondition: rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono
 	Armament@mg:
@@ -288,13 +301,9 @@ fv:
 		TargetRelationships: Ally
 		ForceTargetRelationships: None
 	Armament@sniper:
-		Weapon: awp
-		LocalOffset: 188,0,600
-		RequiresCondition: ifv-sniper && !rank-elite
-	Armament@sniper-elite:
 		Weapon: AWPE
 		LocalOffset: 188,0,600
-		RequiresCondition: ifv-sniper && rank-elite
+		RequiresCondition: ifv-sniper
 	Armament@hero:
 		Weapon: CRMP5
 		LocalOffset: 200,0,800
@@ -307,6 +316,9 @@ fv:
 		RequiresCondition: ifv-deso
 	Armament@flak:
 		Weapon: CRFlakGuyGun
+		RequiresCondition: ifv-flak
+	Armament@flak-aa:
+		Weapon: CRFlakGuyGunAA
 		RequiresCondition: ifv-flak
 	Armament@chrono:
 		Weapon: CRNeutronRifle

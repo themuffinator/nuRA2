@@ -20,8 +20,11 @@ namespace OpenRA.Mods.RA2.Traits
 	[Desc("Allows this unit to enter a friendly Yuri Grinder structure for cash recycling.")]
 	public sealed class GrindableInfo : ConditionalTraitInfo
 	{
-		[Desc("Override cash value refunded when ground. Negative uses Valued.Cost.")]
+		[Desc("Override cash value refunded when ground. Negative uses Valued.Cost scaled by RefundPercentage.")]
 		public readonly int CustomRefundValue = -1;
+
+		[Desc("Percentage of Valued.Cost refunded when CustomRefundValue is negative (retail YR: 100 for vehicles, 50 for infantry).")]
+		public readonly int RefundPercentage = 100;
 
 		[CursorReference]
 		public readonly string EnterCursor = "enter";

@@ -199,8 +199,13 @@ namespace OpenRA.Mods.RA2.Traits
 							carryValue = 0;
 							carryResourceType = null;
 							self.Owner.PlayerActor.TraitOrDefault<PlayerResources>()?.GiveCash(delivered);
-							foreach (var notify in self.Owner.PlayerActor.TraitsImplementing<INotifyResourceAccepted>())
-								notify.OnResourceAccepted(self.Owner.PlayerActor, ParentMiner, resType, 1, delivered);
+							foreach (var notify in self.World.ActorsWithTrait<INotifyResourceAccepted>())
+							{
+								if (notify.Actor.Owner != self.Owner)
+									continue;
+
+								notify.Trait.OnResourceAccepted(notify.Actor, ParentMiner, resType, 1, delivered);
+							}
 						}
 
 						workTicks = 0;

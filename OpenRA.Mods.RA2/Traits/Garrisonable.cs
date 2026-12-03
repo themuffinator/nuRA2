@@ -347,6 +347,30 @@ namespace OpenRA.Mods.RA2.Traits
 			ResetEmptyState();
 		}
 
+		public void DisposeOccupants()
+		{
+			if (occupants.Count == 0)
+				return;
+
+			var victims = occupants.ToArray();
+			occupants.Clear();
+
+			foreach (var unit in victims)
+			{
+				foreach (var n in notifyGarrisonChanged)
+					n.OnOccupantExited(self, unit);
+
+				if (unit.Disposed)
+					continue;
+
+				var garrisoner = unit.TraitOrDefault<Garrisoner>();
+				garrisoner?.OnExitedGarrison(unit);
+				unit.Dispose();
+			}
+
+			ResetEmptyState();
+		}
+
 		void ResetEmptyState()
 		{
 			occupantOwner = null;

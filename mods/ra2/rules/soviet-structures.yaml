@@ -23,6 +23,7 @@ nacnst:
 		Cost: 3000
 	Production:
 		Produces: Building, Support
+		PauseOnCondition: temporal-frozen
 	Tooltip:
 		Name: actor-nacnst.name
 	BaseBuilding:
@@ -103,7 +104,7 @@ napowr:
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: 150
-		RequiresCondition: !power-outage
+		RequiresCondition: !power-outage && !temporal-frozen
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
 		Duration: 1000
@@ -197,6 +198,7 @@ nahand:
 		ExitCell: 2, 2
 	Production:
 		Produces: Infantry
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -261,7 +263,7 @@ narefn:
 		TickRate: 10
 		UseStorage: false
 	CustomSellValue:
-		Value: 300
+		Value: 600
 	InfiltrateForCash:
 		Types: SpyInfiltrate
 		Percentage: 50
@@ -319,7 +321,7 @@ naradr:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	ProvidesRadar:
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !temporal-frozen
 	RevealsShroud:
 		Range: 10c0
 	WithIdleOverlay@dish:
@@ -384,6 +386,7 @@ naweap:
 		ExitCell: 4,1
 	Production:
 		Produces: Vehicle
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -438,6 +441,10 @@ naweap:
 nayard:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^4x4Shape
+	-Capturable:
+	-CaptureNotification:
+	MustBeDestroyed:
+		RequiredForShortGame: false
 	Valued:
 		Cost: 1000
 	Tooltip:
@@ -533,6 +540,7 @@ nayard:
 		ExitCell: 5,5
 	Production:
 		Produces: Ship
+		PauseOnCondition: temporal-frozen
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -658,7 +666,7 @@ nanrct:
 		EmptyWeapon: NukePayload
 	Power:
 		Amount: 2000
-		RequiresCondition: !power-outage
+		RequiresCondition: !power-outage && !temporal-frozen
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
 		Duration: 1000
@@ -716,6 +724,8 @@ natech:
 naclon:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^2x2Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 100
@@ -787,6 +797,7 @@ naclon:
 	ClonesProducedUnits:
 		CloneableTypes: infantry
 		ProductionType: Cloning
+		RequiresCondition: !temporal-frozen
 	AcceptsDeliveredCash:
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
@@ -818,10 +829,14 @@ napsis:
 	RenderDetectionCircle:
 	DetectCloaked:
 		Range: 15c0
-		RequiresCondition: !lowpower
+		DetectionTypes: Cloak, Underwater
+		RequiresCondition: !lowpower && !temporal-frozen
 	RevealsDisguise:
 		Range: 15c0
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
+	PsychicSensor:
+		Range: 15c0
+		PauseOnCondition: lowpower || temporal-frozen
 	WithIdleOverlay@spin:
 		Sequence: idle-spin
 		PauseOnCondition: lowpower
@@ -838,6 +853,8 @@ napsis:
 nairon:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 80
@@ -877,7 +894,7 @@ nairon:
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
 		Condition: invulnerability
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		Dimensions: 3, 3
 		Footprint: xxx xxx xxx
 		Cursor: iron-curtain
@@ -899,6 +916,8 @@ nairon:
 namisl:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 90
@@ -960,7 +979,7 @@ namisl:
 		TrailDelay: 0
 		TrailInterval: 2
 		FlightDelay: 200
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		SelectTargetSpeechNotification: SelectTarget
 		MissileImage: atomic
 		CircleRanges: 9c0, 8c0, 7c0, 6c0, 5c0, 4c0, 3c0, 2c0, 1c0
@@ -1018,7 +1037,7 @@ naflak:
 		Offset: 450,0,0
 	AttackTurreted:
 		Voice: Attack
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Armament:
 		Weapon: FlakWeapon
@@ -1070,21 +1089,24 @@ tesla:
 	Armament:
 		Weapon: CoilBolt
 		LocalOffset: 0,0,3072
-		RequiresCondition: !charged
+		RequiresCondition: !tesla-overcharged
 	Armament@charged:
 		Weapon: OPCoilBolt
 		LocalOffset: 0,0,3072
-		RequiresCondition: charged
+		RequiresCondition: tesla-overcharged
 	AttackTesla:
 		Voice: Attack
-		MaxCharges: 3
+		MaxCharges: 1
 		ReloadDelay: 120
 		ChargeAudio: btespow.wav
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
+	ReloadDelayMultiplier@OVERCHARGED:
+		RequiresCondition: tesla-overcharged
+		Modifier: 83
 	AutoTarget:
 	GrantConditionOnPowerState@LOWPOWER:
-		RequiresCondition: !charged
+		RequiresCondition: !tesla-powered
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	WithRangeCircle:
@@ -1095,8 +1117,13 @@ tesla:
 	WithIdleOverlay@powered:
 		Sequence: idle-powered
 		RequiresCondition: !lowpower && !build-incomplete
-	ExternalCondition@CHARGED:
-		Condition: charged
+	TeslaChargeable:
+		ChargersToPower: 2
+		ChargersToOverchargeOnline: 1
+		ChargersToOverchargeOffline: 3
+		PoweredCondition: tesla-powered
+		OverchargedCondition: tesla-overcharged
+		PauseOnCondition: temporal-frozen
 
 nalasr:
 	Inherits: ^VoxelLighting
@@ -1127,6 +1154,7 @@ nalasr:
 		Offset: 320,0,0
 	AttackTurreted:
 		Voice: Attack
+		PauseOnCondition: temporal-frozen
 		RequiresCondition: !build-incomplete
 	Armament:
 		Weapon: vulcan

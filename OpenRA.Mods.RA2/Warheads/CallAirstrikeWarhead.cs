@@ -15,6 +15,7 @@ using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
+using OpenRA.Mods.RA2.Traits;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Warheads
@@ -80,6 +81,8 @@ namespace OpenRA.Mods.RA2.Warheads
 						new OwnerInit(owner),
 						new FacingInit(facing),
 					]);
+
+					plane.TraitOrDefault<AirstrikeExperienceForwarder>()?.SetCaller(firedBy);
 
 					var bomber = plane.TraitOrDefault<AttackBomber>();
 					bomber?.SetTarget(flyTarget);

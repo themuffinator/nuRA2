@@ -121,6 +121,7 @@ namespace OpenRA.Mods.RA2.Traits
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel)
 		{
 			activeSupportCount = 0;
+			LastSupportCount = 0;
 			if (IsTraitDisabled || IsTraitPaused || supportCooldown > 0 || Info.MaxSupportTowers <= 0
 				|| !self.IsInWorld || self.IsDead || self.Disposed)
 				return;
@@ -177,6 +178,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			var count = activeSupportCount;
 			activeSupportCount = 0;
+			StartSupportCooldown(Info.SupportCooldown);
 
 			if (count > 0 && Game.Renderer != null && target.IsValidFor(self))
 			{

@@ -20,6 +20,18 @@ smin:
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Crushable@VEHICLE:
+	-Parasiteable:
+	-Targetable@PARASITEVEHICLE:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+	SlaveCarrier:
+		SlaveActor: slav
+		SlaveCount: 5
+	ProvidesPrerequisite@refinery:
+		Prerequisite: refinery
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	Buildable:
 		Queue: Vehicle
 		Prerequisites: ~yaweap, ~techlevel.1
@@ -41,6 +53,8 @@ smin:
 		Locomotor: heavytracked
 	Targetable:
 		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
+	Targetable@REPAIR:
+		RequiresCondition: damaged
 	RevealsShroud:
 		Range: 5c0
 	Turreted:
@@ -96,6 +110,8 @@ ltnk:
 	Mobile:
 		Speed: 105
 		Locomotor: tracked
+	Passenger:
+		CargoType: BunkerableVehicle
 	RevealsShroud:
 		Range: 8c0
 	Turreted:
@@ -142,7 +158,9 @@ ytnk:
 		Type: Light
 	Mobile:
 		Speed: 90
-		Locomotor: tracked
+		Locomotor: tracked-nocrush
+	Passenger:
+		CargoType: BunkerableVehicle
 	RevealsShroud:
 		Range: 10c0
 	Turreted:
@@ -155,7 +173,7 @@ ytnk:
 		MaxHeat: 600
 		HeatPerShot: 22
 		RateUp: 1
-		RateDown: 25
+		RateDown: 50
 		SpinDownDelay: 30
 		Stage2Condition: gatling-stage-2
 		Stage3Condition: gatling-stage-3
@@ -199,9 +217,9 @@ ytnk:
 		Prerequisites: warfactory.infiltrated
 
 caos:
-	Inherits@1: ^Vehicle
-	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@1: ^NonTrainableVehicle
 	-Berserkable:
+	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:
 	Buildable:
 		Queue: Vehicle
@@ -227,6 +245,15 @@ caos:
 		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
 	RevealsShroud:
 		Range: 6c0
+	GrantTimedConditionOnDeploy:
+		DeployedCondition: chaos-deploy
+		DeployedTicks: 20
+		CooldownTicks: 45
+		DeployCursor: deploy
+		Voice: Attack
+	PeriodicExplosion:
+		Weapon: ChaosAttack
+		RequiresCondition: chaos-deploy
 	AttackOmni:
 		Voice: Attack
 	Armament@primary:
@@ -259,9 +286,11 @@ tele:
 		Type: Light
 	Mobile:
 		Speed: 75
-		Locomotor: tracked
+		Locomotor: tracked-nocrush
 	RevealsShroud:
 		Range: 10c0
+	AutoTarget:
+		InitialStance: HoldFire
 	Turreted:
 		TurnSpeed: 28
 		Offset: -100,0,0
@@ -271,6 +300,12 @@ tele:
 		Name: primary
 		Weapon: MagneticBeam
 		LocalOffset: 85,0,130
+		RequiresCondition: !rank-elite
+	Armament@primary-elite:
+		Name: primary
+		Weapon: MagneticBeamE
+		LocalOffset: 85,0,130
+		RequiresCondition: rank-elite
 	Armament@secondary:
 		Name: secondary
 		Weapon: MagneShake
@@ -285,8 +320,11 @@ tele:
 		Prerequisites: warfactory.infiltrated
 
 mind:
-	Inherits@1: ^Vehicle
+	Inherits@1: ^NonTrainableVehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	Buildable:
 		Queue: Vehicle
 		Prerequisites: yatech, ~yaweap, ~techlevel.8
@@ -305,7 +343,7 @@ mind:
 		Type: Heavy
 	Mobile:
 		Speed: 60
-		Locomotor: tracked
+		Locomotor: tracked-nocrush
 	RevealsShroud:
 		Range: 9c0
 	ChangesHealth:
@@ -325,7 +363,7 @@ mind:
 		DiscardOldest: false
 		ControllingCondition: mindcontrol-active
 		OverloadCounts: 3, 6, 10
-		OverloadDamages: 50, 100, 250
+		OverloadDamages: 50, 100, 500
 		OverloadIntervals: 60, 60, 60
 		OverloadCondition: mastermind-overload
 		Sounds: iyurat1a.wav
@@ -352,6 +390,9 @@ disk:
 	Inherits@1: ^Aircraft
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled && !airborne
 	Buildable:
 		Queue: Vehicle
 		BuildAtProductionType: Vehicle
@@ -366,6 +407,11 @@ disk:
 		Name: actor-disk.name
 	Health:
 		HP: 600
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	HitShape:
 	Armor:
 		Type: Light
@@ -389,10 +435,18 @@ disk:
 		Name: primary
 		Weapon: DiskLaser
 		LocalOffset: 0,0,75
+		RequiresCondition: !rank-elite
+	Armament@primary-elite:
+		Name: primary
+		Weapon: DiskLaserE
+		LocalOffset: 0,0,75
+		RequiresCondition: rank-elite
 	Armament@drain:
 		Name: secondary
 		Weapon: DiskDrain
 		LocalOffset: 0,0,-128
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:

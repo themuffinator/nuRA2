@@ -138,8 +138,8 @@ namespace OpenRA.Test
 		public void LowPowerGatingMatchesRetail()
 		{
 			Assert.That(resolvedActors["gacnst"].NodeWithKeyOrDefault("GrantConditionOnPowerState@LOWPOWER"), Is.Null);
-			Assert.That(GetField("gaorep", "ResourcePurifier", "RequiresCondition"), Is.EqualTo("!lowpower"));
-			Assert.That(GetField("napsis", "DetectCloaked", "RequiresCondition"), Is.EqualTo("!lowpower"));
+			Assert.That(GetField("gaorep", "ResourcePurifier", "RequiresCondition"), Is.EqualTo("!lowpower && !temporal-frozen"));
+			Assert.That(GetField("napsis", "DetectCloaked", "RequiresCondition"), Is.EqualTo("!lowpower && !temporal-frozen"));
 			Assert.That(GetField("nairon", "WithSpriteBody", "PauseOnCondition"), Is.EqualTo("lowpower"));
 		}
 

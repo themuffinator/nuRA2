@@ -2,6 +2,7 @@
 	ReloadDelay: 25
 	Range: 5c0
 	Report: vflaat1a.wav, vflaat1b.wav
+	InvalidTargets: Wall
 	Projectile: Bullet
 		Image: 120mm
 		LaunchAngle: 128
@@ -9,6 +10,7 @@
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 20
+		InvalidTargets: Wall
 		Versus:
 			None: 150
 			Flak: 100
@@ -124,11 +126,13 @@
 	ReloadDelay: 20
 	Range: 4c0
 	Report: igiat1a.wav, igiat1b.wav, igiat1c.wav
+	InvalidTargets: Wall
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
 		Damage: 20
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 80

@@ -39,8 +39,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Inner permanent mind-control cells marked with 'x'.")]
 		public readonly string CaptureFootprint = "xxx xxx xxx";
 
-		[Desc("Target types excluded from permanent mind control (structures are damaged instead of captured).")]
-		public readonly BitSet<TargetableType> ExcludedCaptureTargetTypes = new("Structure");
+		[Desc("Target types excluded from permanent mind control (structures are damaged instead of captured; airborne units are immune).")]
+		public readonly BitSet<TargetableType> ExcludedCaptureTargetTypes = new("Structure", "Air");
 
 		[Desc("Sound played when the Psychic Dominator activates.")]
 		public readonly string ActivateSound = "spsyact.wav";

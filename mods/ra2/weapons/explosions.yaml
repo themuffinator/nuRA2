@@ -271,8 +271,8 @@ demobomb:
 		ImpactSounds: vdemdiea.wav
 	Warhead@4Radiation: CreateTintedCells
 		Spread: 2c0
-		Level: 500
-		MaxLevel: 500
+		Level: 100
+		MaxLevel: 100
 	Warhead@5Smu: LeaveSmudge
 		SmudgeType: LargeScorch
 		Size: 2

@@ -203,7 +203,8 @@ namespace OpenRA.Test
 				Assert.That(yrRules.Actors.ContainsKey(actor), Is.True, $"Missing Yuri actor `{actor}`.");
 
 			var yuriClonePrereqs = yrRules.Actors["yuri"].TraitInfo<BuildableInfo>().Prerequisites;
-			Assert.That(yuriClonePrereqs.Any(p => p.Contains("yabrck", StringComparison.OrdinalIgnoreCase)), Is.True);
+			Assert.That(yuriClonePrereqs.Any(p => p.Contains("infantry.yuri", StringComparison.OrdinalIgnoreCase)), Is.True);
+			Assert.That(yrRules.Actors["yabrck"].TraitInfos<ProvidesPrerequisiteInfo>().Any(p => p.Prerequisite == "infantry.yuri"), Is.True);
 			Assert.That(yuriClonePrereqs.Any(p => p.Contains("nahand", StringComparison.OrdinalIgnoreCase)), Is.False);
 
 			var cloningPrereqs = yrRules.Actors["naclon"].TraitInfo<BuildableInfo>().Prerequisites;
@@ -394,7 +395,8 @@ namespace OpenRA.Test
 				"Mastermind controlling more than 3 units should take psychic overload damage.");
 
 			var yuriPrimeMc = yrRules.Actors["yuripr"].TraitInfo<MindControllerInfo>();
-			Assert.That(yuriPrimeMc.InvalidTargetTypes.IsEmpty, Is.True, "Yuri Prime should be allowed to mind-control buildings.");
+			Assert.That(yuriPrimeMc.InvalidTargetTypes.Contains("Structure"), Is.False, "Yuri Prime should be allowed to mind-control buildings.");
+			Assert.That(yuriPrimeMc.InvalidTargetTypes.Contains("Air"), Is.True, "Yuri Prime must not mind-control airborne aircraft.");
 
 			var mutatorBldg = sim.Spawn("yagntc", sim.Yuri, sim.Cell(4, 14));
 			var victimInf = sim.Spawn("e1", sim.Allies, sim.Cell(11, 14));
@@ -567,7 +569,7 @@ namespace OpenRA.Test
 			Assert.That(slaves.All(s => !s.IsDead && !s.Disposed && s.Owner == sim.Allies), Is.True,
 				"Captured Slave Miner slaves must transfer cleanly to the new owner.");
 
-			// 5. Grinder refunds loaded transport + passengers' combined cost
+			// 5. Grinder refunds loaded transport (100% vehicle) + infantry passenger (50% retail Soylent)
 			var grinder = sim.Spawn("yagrnd", sim.Yuri, sim.Cell(18, 14));
 			var bfrt = sim.Spawn("bfrt", sim.Yuri, sim.Cell(17, 14));
 			var passenger = sim.Spawn("e1", sim.Yuri, sim.Cell(16, 14));
@@ -575,11 +577,11 @@ namespace OpenRA.Test
 			sim.Tick(1);
 
 			var yuriRes = sim.Yuri.PlayerActor.Trait<PlayerResources>();
-			var expectedCost = yrRules.Actors["bfrt"].TraitInfo<ValuedInfo>().Cost + yrRules.Actors["e1"].TraitInfo<ValuedInfo>().Cost;
+			var expectedCost = yrRules.Actors["bfrt"].TraitInfo<ValuedInfo>().Cost + yrRules.Actors["e1"].TraitInfo<ValuedInfo>().Cost / 2;
 			var cashBefore = yuriRes.Cash;
 			var refunded = grinder.Trait<Grinder>().GrindUnit(grinder, bfrt);
 			sim.Tick(2);
-			Assert.That(refunded, Is.EqualTo(expectedCost), "Grinder must refund both the Battle Fortress and its loaded passenger.");
+			Assert.That(refunded, Is.EqualTo(expectedCost), "Grinder must refund full vehicle cost plus 50% Soylent for loaded infantry.");
 			Assert.That(yuriRes.Cash, Is.EqualTo(cashBefore + expectedCost));
 
 			// 6. GatlingWeapon stays at Heat == 0 when idle from spawn (does not ramp spontaneously)
@@ -597,7 +599,8 @@ namespace OpenRA.Test
 			bfrt2.Trait<Cargo>().Load(bfrt2, gi);
 			sim.Tick(1);
 
-			var giArmament = gi.TraitsImplementing<Armament>().First(a => a.Info.Name == "primary" && !a.IsTraitDisabled);
+			// Inside Battle Fortress (in-open-topped), retail GI switches to its deployed para armament (OpenTransportWeapon=1)
+			var giArmament = gi.TraitsImplementing<Armament>().First(a => a.Info.Name == "deployed" && !a.IsTraitDisabled);
 			bfrt2.Trait<AttackOpenTopped>().DoAttack(bfrt2, Target.FromActor(targetTank));
 			var reloadAfterShot = giArmament.FireDelay;
 			Assert.That(reloadAfterShot, Is.GreaterThan(1), "Passenger armament should enter reload after firing out of Battle Fortress.");

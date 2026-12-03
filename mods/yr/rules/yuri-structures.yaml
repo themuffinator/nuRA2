@@ -23,6 +23,7 @@ yacnst:
 		Cost: 3000
 	Production:
 		Produces: Building, Support
+		PauseOnCondition: temporal-frozen
 	Tooltip:
 		Name: actor-yacnst.name
 	BaseBuilding:
@@ -86,22 +87,22 @@ yapowr:
 		Palette: pips
 	Power@base:
 		Amount: 150
-		RequiresCondition: !power-outage
+		RequiresCondition: !power-outage && !temporal-frozen
 	Power@slot1:
 		Amount: 100
-		RequiresCondition: !power-outage && bio-infantry >= 1
+		RequiresCondition: !power-outage && !temporal-frozen && bio-infantry >= 1
 	Power@slot2:
 		Amount: 100
-		RequiresCondition: !power-outage && bio-infantry >= 2
+		RequiresCondition: !power-outage && !temporal-frozen && bio-infantry >= 2
 	Power@slot3:
 		Amount: 100
-		RequiresCondition: !power-outage && bio-infantry >= 3
+		RequiresCondition: !power-outage && !temporal-frozen && bio-infantry >= 3
 	Power@slot4:
 		Amount: 100
-		RequiresCondition: !power-outage && bio-infantry >= 4
+		RequiresCondition: !power-outage && !temporal-frozen && bio-infantry >= 4
 	Power@slot5:
 		Amount: 100
-		RequiresCondition: !power-outage && bio-infantry >= 5
+		RequiresCondition: !power-outage && !temporal-frozen && bio-infantry >= 5
 	InfiltrateForPowerOutage:
 		Types: SpyInfiltrate
 		Duration: 1000
@@ -112,7 +113,7 @@ yapowr:
 	ScalePowerWithHealth:
 	PowerTooltip:
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Drainable
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: init, init
@@ -131,6 +132,9 @@ yabrck:
 		Name: actor-yabrck.name
 	ProvidesPrerequisite:
 		Prerequisite: barracks
+	ProvidesPrerequisite@yuri-infantry:
+		Prerequisite: infantry.yuri
+		Factions: yuri
 	ProvidesPrerequisite@megawealth-refinery:
 		Prerequisite: refinery
 		RequiresPrerequisites: mode.megawealth
@@ -150,6 +154,7 @@ yabrck:
 		Amount: -10
 	Production:
 		Produces: Infantry
+		PauseOnCondition: temporal-frozen
 	ProductionBar:
 		ProductionType: Infantry
 	PrimaryBuilding:
@@ -181,6 +186,15 @@ yarefn:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^2x2Shape
 	Inherits@AUTOTARGET: ^AutoTargetGround
+	-Capturable:
+	-CaptureNotification:
+	-Sellable:
+	-RepairableBuilding:
+	-WithBuildingRepairDecoration:
+	-InstantlyRepairable:
+	-GivesBuildableArea:
+	MustBeDestroyed:
+		RequiredForShortGame: false
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
@@ -213,16 +227,29 @@ yarefn:
 	SlaveMiner:
 		SlaveActor: slav
 		MaxSlaves: 5
-		RespawnTicks: 150
+		RespawnTicks: 500
 		ScanRadius: 14
+		RequiresCondition: !temporal-frozen
+	ChangesHealth@SELFHEAL:
+		Step: 5
+		Delay: 100
+		StartIfBelow: 100
+		DamageCooldown: 125
+	Inherits@XP: ^GainsExperience
 	Turreted:
 		TurnSpeed: 28
 		Offset: 0,0,185
 	AttackTurreted:
 		Voice: Attack
+		PauseOnCondition: temporal-frozen
 	Armament@primary:
 		Weapon: 20mmRapid
 		LocalOffset: 120,0,185
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: 20mmRapidE
+		LocalOffset: 120,0,185
+		RequiresCondition: rank-elite
 	Transforms:
 		IntoActor: smin
 		Offset: 0,0
@@ -267,11 +294,10 @@ yaweap:
 	Power:
 		Amount: -25
 	Production:
-		Produces: Vehicle, Aircraft
+		Produces: Vehicle
+		PauseOnCondition: temporal-frozen
 	ProductionBar@Vehicle:
 		ProductionType: Vehicle
-	ProductionBar@Aircraft:
-		ProductionType: Aircraft
 	PrimaryBuilding:
 		PrimaryCondition: primary
 		SelectionNotification: PrimaryBuildingSelected
@@ -300,6 +326,14 @@ yaweap:
 yayard:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^4x4Shape
+	-Capturable:
+	-CaptureNotification:
+	-GivesBuildableArea:
+	-SpawnActorsOnSell@allies:
+	-SpawnActorsOnSell@soviets:
+	-SpawnActorsOnSell@yuri:
+	MustBeDestroyed:
+		RequiredForShortGame: false
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 45
@@ -328,6 +362,7 @@ yayard:
 		Amount: -25
 	Production:
 		Produces: Ship
+		PauseOnCondition: temporal-frozen
 	ProductionBar:
 		ProductionType: Ship
 	PrimaryBuilding:
@@ -355,6 +390,8 @@ yayard:
 yagrnd:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 50
@@ -380,6 +417,7 @@ yagrnd:
 		Amount: -50
 	Grinder:
 		RefundPercentage: 100
+		RequiresCondition: !temporal-frozen
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure
 
@@ -398,7 +436,7 @@ napsis:
 	Power:
 		Amount: -50
 	ProvidesRadar:
-		RequiresCondition: !lowpower
+		RequiresCondition: !lowpower && !temporal-frozen
 	ProvidesPrerequisite@radar:
 		Prerequisite: radar
 	ProvidesPrerequisite@default:
@@ -415,8 +453,19 @@ napsis:
 		LifeTime: 250
 		EffectImage: explosion
 		EffectSequence: psi_wave
-		PauseOnCondition: lowpower
+		PauseOnCondition: temporal-frozen
 	SupportPowerChargeBar:
+	InfiltrateForExploration:
+		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltratedRadarSabotaged
+		InfiltratedNotification: RadarSabotaged
+		SabotageCondition: sabotaged
+		SabotageDuration: 750
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init
 
 yuri.tech.infiltrated:
 	ProvidesPrerequisite:
@@ -478,7 +527,7 @@ yatech:
 		Description: support-power-force-shield.description
 		EndChargeSpeechNotification: ForceShieldReady
 		SelectTargetSpeechNotification: SelectTarget
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPower:
 		Types: SpyInfiltrate
@@ -492,12 +541,16 @@ yatech:
 		Actors: init, init
 
 naclon:
+	-AcceptsDeliveredCash:
 	Buildable:
 		Prerequisites: yatech, ~structures.yuri, ~techlevel.9
 		BuildPaletteOrder: 70
 		Description: actor-naclon-yr.description
 	Tooltip:
 		Name: actor-naclon-yr.name
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init
 
 gafwll:
 	Inherits: ^Wall
@@ -518,7 +571,7 @@ gafwll:
 natbnk:
 	Inherits: ^SupportBuilding
 	Inherits@shape: ^2x2Shape
-	Inherits@AUTOTARGET: ^AutoTargetGround
+	Inherits@AUTOTARGET: ^AutoTargetAll
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 20
@@ -540,7 +593,7 @@ natbnk:
 	RevealsShroud:
 		Range: 6c0
 	Cargo:
-		Types: Vehicle
+		Types: BunkerableVehicle
 		MaxWeight: 3
 		LoadedCondition: tank-bunkered
 		EjectOnDeath: true
@@ -552,12 +605,15 @@ natbnk:
 	AttackOpenTopped:
 		PassengerCondition: in-tank-bunker
 		FireZOffset: 384
-		PauseOnCondition: disk-disabled
+		PauseOnCondition: disk-disabled || temporal-frozen
 	DamageMultiplier@BUNKERED:
 		Modifier: 75
 		RequiresCondition: tank-bunkered
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled && !tank-bunkered
 
 yaggun:
 	Inherits: ^VoxelLighting
@@ -588,13 +644,13 @@ yaggun:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	Turreted:
 		TurnSpeed: 40
 		InitialFacing: 896
 	AttackTurreted:
 		Voice: Attack
-		PauseOnCondition: lowpower || disk-disabled
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 		RequiresCondition: !build-incomplete
 	GatlingWeapon:
 		Stage1Threshold: 200
@@ -602,7 +658,7 @@ yaggun:
 		MaxHeat: 600
 		HeatPerShot: 22
 		RateUp: 1
-		RateDown: 25
+		RateDown: 50
 		SpinDownDelay: 30
 		Stage2Condition: gatling-stage-2
 		Stage3Condition: gatling-stage-3
@@ -649,6 +705,9 @@ yaggun:
 yapsyt:
 	Inherits: ^SupportBuilding
 	Inherits@AUTOTARGET: ^AutoTargetGround
+	-MindControllable:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 40
@@ -668,17 +727,20 @@ yapsyt:
 	Armor:
 		Type: Steel
 	RevealsShroud:
-		Range: 8c0
+		Range: 5c0
+	RevealsDisguise:
+		Range: 5c0
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	Power:
 		Amount: -100
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	AttackOmni:
 		Voice: Attack
-		PauseOnCondition: lowpower || disk-disabled
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Armament@primary:
 		Name: primary
@@ -690,6 +752,7 @@ yapsyt:
 		DiscardOldest: false
 		ControllingCondition: mindcontrol-active
 		Sounds: iyurat1a.wav
+		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	WithColoredOverlay@MINDCONTROL:
 		RequiresCondition: mindcontrol-active
 		Color: D040FF24
@@ -704,13 +767,19 @@ yapsyt:
 		Type: teslacoil
 
 yagntc:
-	Inherits: ^SupportBuilding
+	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 	Buildable:
 		Queue: Support
 		BuildLimit: 1
 		BuildPaletteOrder: 80
-		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, global-superweapons
+		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: actor-yagntc.description
 	Valued:
 		Cost: 2500
@@ -750,21 +819,30 @@ yagntc:
 		EndChargeSpeechNotification: GeneticMutatorReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: GeneticMutatorActivated
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init, init
 
 yappet:
-	Inherits: ^SupportBuilding
+	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 	Buildable:
 		Queue: Support
 		BuildLimit: 1
 		BuildPaletteOrder: 90
-		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, global-superweapons
+		Prerequisites: yatech, ~structures.yuri, ~techlevel.10, ~global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: actor-yappet.description
 	Valued:
 		Cost: 5000
@@ -805,9 +883,12 @@ yappet:
 		EndChargeSpeechNotification: PsychicDominatorReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: PsychicDominatorActivated
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
+	SpawnSurvivors:
+		DeathTypes: ExplosionDeath, BulletDeath
+		Actors: init, init, init, init

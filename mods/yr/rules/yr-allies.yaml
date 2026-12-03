@@ -27,15 +27,14 @@ ggi:
 	Mobile:
 		Speed: 48
 		PauseOnCondition: !undeployed || chronodisable
+	Crushable:
+		RequiresCondition: undeployed
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+		RequiresCondition: !undeployed
 	Passenger:
 		CustomPipType: red
-	Garrisoner:
-		CustomPipType: blue
-		RequiresCondition: undeployed
-	Armament@garrison:
-		Name: garrison
-		Weapon: AlliedOccupyW
-		RequiresCondition: in-garrison
 	RevealsShroud:
 		Range: 6c0
 	AttackFrontal:
@@ -48,19 +47,19 @@ ggi:
 	Armament@primary:
 		Name: primary
 		Weapon: M60
-		RequiresCondition: undeployed && !rank-elite
+		RequiresCondition: undeployed && !in-open-topped && !rank-elite
 	Armament@primary-elite:
 		Name: primary
 		Weapon: M60E
-		RequiresCondition: undeployed && rank-elite
+		RequiresCondition: undeployed && !in-open-topped && rank-elite
 	Armament@deployed:
 		Name: deployed
 		Weapon: GuardianMissile
-		RequiresCondition: !undeployed && !rank-elite
+		RequiresCondition: (!undeployed || in-open-topped) && !rank-elite
 	Armament@deployed-elite:
 		Name: deployed
 		Weapon: GuardianMissileE
-		RequiresCondition: !undeployed && rank-elite
+		RequiresCondition: (!undeployed || in-open-topped) && rank-elite
 	GrantConditionOnDeploy:
 		DeployedCondition: deployed
 		UndeployedCondition: undeployed
@@ -86,9 +85,10 @@ ggi:
 		Prerequisites: barracks.infiltrated
 
 robo:
-	Inherits@1: ^Vehicle
+	Inherits@1: ^NonTrainableVehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Berserkable:
+	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:
 	Buildable:
 		Queue: Vehicle
@@ -106,10 +106,14 @@ robo:
 	HitShape:
 	Armor:
 		Type: Heavy
+	Targetable:
+		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
 	Mobile:
 		Speed: 150
 		Locomotor: hover
 		PauseOnCondition: !robot-online || chronodisable
+	Passenger:
+		CargoType: BunkerableVehicle
 	RevealsShroud:
 		Range: 6c0
 	GrantConditionOnPrerequisite@ROBOTCONTROL:
@@ -133,8 +137,6 @@ robo:
 	WithVoxelTurret:
 	Voiced:
 		VoiceSet: RobotTankVoice
-	ProducibleWithLevel:
-		Prerequisites: warfactory.infiltrated
 
 garobo:
 	Inherits: ^BaseBuilding
@@ -166,7 +168,7 @@ garobo:
 		ValidPowerStates: Low, Critical
 	ProvidesPrerequisite@robotcontrol:
 		Prerequisite: robotcontrol
-		RequiresCondition: !lowpower && !disk-disabled
+		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	ProvidesPrerequisite@default:
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
@@ -207,6 +209,7 @@ bfrt:
 		Palette: pips
 	AttackOpenTopped:
 		Armaments: primary
+		PassengerCondition: in-open-topped
 		FireZOffset: 512
 		Voice: Attack
 	Armament@primary:
@@ -239,65 +242,269 @@ gatech:
 		Description: support-power-force-shield.description
 		EndChargeSpeechNotification: ForceShieldReady
 		SelectTargetSpeechNotification: SelectTarget
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
+
+gapowr:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Drainable
 
 garefn:
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash, Drainable
+
+gaweat:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+
+gacsph:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+
+gaorep:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+
+gaspysat:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 
 # YR v1.001 Allied balance & infiltration updates
+e1:
+	Armament@primary:
+		RequiresCondition: !deployed && !in-open-topped && !rank-elite
+	Armament@elite:
+		RequiresCondition: !deployed && !in-open-topped && rank-elite
+	Armament@deployed:
+		RequiresCondition: (deployed || in-open-topped) && !rank-elite
+	Armament@elite-deployed:
+		RequiresCondition: (deployed || in-open-topped) && rank-elite
+
 ghost:
 	Buildable:
-		Prerequisites: gatech, ~gapile, ~techlevel.9, ~!mode.meatgrinder
+		Prerequisites: radar, ~gapile, ~techlevel.9, ~!mode.meatgrinder
 
 tany:
+	Buildable:
+		BuildLimit: 1
 	Valued:
 		Cost: 1500
 	Health:
 		HP: 200
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Mobile:
 		Speed: 90
+	-Crushable:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	Armament@c4vehicle:
 		Name: secondary
 		Weapon: TanyaVehicleC4
+		RequiresCondition: !in-open-topped
+	Armament@sapper:
+		RequiresCondition: !in-open-topped
 
 ccomand:
 	Buildable:
 		Prerequisites: ~barracks, ~allies.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+
+cleg:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
 
 ptroop:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	Buildable:
 		Prerequisites: ~barracks, ~yuri.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
 
 civan:
 	Valued:
 		Cost: 1750
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
 	Buildable:
 		Prerequisites: ~barracks, ~soviets.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
 
 gapill:
 	AttackTurreted:
-		PauseOnCondition: disk-disabled
+		PauseOnCondition: disk-disabled || temporal-frozen
 
 nasam:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	AttackTurreted:
-		PauseOnCondition: lowpower || disk-disabled
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 
 gtgcan:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	AttackTurreted:
-		PauseOnCondition: lowpower || disk-disabled
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 
 atesla:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	PrismSupport:
-		PauseOnCondition: lowpower || disk-disabled
+		SupportCooldown: 45
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	AttackTesla:
-		PauseOnCondition: lowpower || prism-cooldown || disk-disabled
+		ReloadDelay: 45
+		PauseOnCondition: lowpower || prism-cooldown || disk-disabled || temporal-frozen
 
 jumpjet:
 	DamagedByTintedCells@VIRUS:
 		RequiresCondition: !airborne
 
+orca:
+	Armament@elite:
+		AmmoUsage: 4
+
+beag:
+	Armament@elite:
+		AmmoUsage: 4
+
 dlph:
+	Inherits@INDPLANT: ^IndustrialPlantDiscount
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard
+
+lcrf:
+	Cargo:
+		Types: Infantry, Vehicle, BunkerableVehicle
+
+amcv:
+	-Crushable@VEHICLE:
+
+cmin:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+
+mtnk:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+sref:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+mgtk:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+tnkd:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+fv:
+	Passenger:
+		CargoType: BunkerableVehicle
+	Cargo:
+		PassengerConditions:
+			e1: ifv-mg
+			e2: ifv-mg
+			engineer: ifv-repair
+			yengineer: ifv-repair
+			flakt: ifv-flak
+			shk: ifv-tesla
+			ivan: ifv-ivan
+			civan: ifv-ivan
+			terror: ifv-terror
+			yuri: ifv-psi
+			yuripr: ifv-yuripr
+			ptroop: ifv-hero
+			deso: ifv-deso
+			tany: ifv-hero
+			boris: ifv-hero
+			ghost: ifv-hero
+			ccomand: ifv-hero
+			snipe: ifv-sniper
+			spy: ifv-mg
+			cleg: ifv-chrono
+			ggi: ifv-ggi
+			init: ifv-init
+			virus: ifv-virus
+			slav: ifv-mg
+			lunr: ifv-mg
+	Armament@primary:
+		RequiresCondition: !rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
+	Armament@primary-aa:
+		RequiresCondition: !rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
+	Armament@elite:
+		RequiresCondition: rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
+	Armament@elite-aa:
+		RequiresCondition: rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
+	Armament@ggi:
+		Weapon: CRMissileLauncher
+		LocalOffset: 128,-128,1024, 128,128,1024
+		RequiresCondition: ifv-ggi
+	Armament@init:
+		Weapon: CRPsychicJab
+		LocalOffset: 188,0,600
+		RequiresCondition: ifv-init
+	Armament@virus:
+		Weapon: CRVirusGun
+		LocalOffset: 188,0,600
+		RequiresCondition: ifv-virus
+	Armament@yuripr:
+		Weapon: CRSuperMindBlast
+		RequiresCondition: ifv-yuripr
+	AutoTargetPriority@DEFAULT:
+		RequiresCondition: !stance-attackanything && !assault-move && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+	AutoTargetPriority@ATTACKANYTHING:
+		RequiresCondition: (stance-attackanything || assault-move) && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+	AutoTargetPriority@DEFAULT_GROUND:
+		RequiresCondition: (!stance-attackanything && !assault-move) && (ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr)
+	AutoTargetPriority@ATTACKANYTHING_GROUND:
+		RequiresCondition: (stance-attackanything || assault-move) && (ifv-mg || ifv-tesla || ifv-chrono || ifv-init || ifv-yuripr)
+	AutoTargetPriority@INFONLY:
+		RequiresCondition: ifv-sniper || ifv-hero || ifv-psi || ifv-virus
+	WithVoxelTurret@default:
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+	WithVoxelTurret@mg:
+		RequiresCondition: ifv-mg || ifv-sniper || ifv-flak || ifv-hero || ifv-virus
+	WithVoxelTurret@hitech:
+		RequiresCondition: ifv-tesla || ifv-deso || ifv-ivan || ifv-terror || ifv-psi || ifv-chrono || ifv-init || ifv-yuripr
+
+gapile:
+	ProvidesPrerequisite@nonyuri-barracks:
+		Prerequisite: nonyuri.barracks
+
+gayard:
+	-SpawnActorsOnSell@yuri:
+
+engineer:
+	Buildable:
+		Prerequisites: ~nonyuri.barracks, ~techlevel.1
+
+dog:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+	Armament:
+		RequiresCondition: !in-open-topped
+	Buildable:
+		Prerequisites: ~nonyuri.barracks, ~techlevel.2

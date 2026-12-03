@@ -1,11 +1,24 @@
 ^BaseWorld:
 	Locomotor@OMNICRUSHER:
 		Name: omnicrusher
-		Crushes: wall, fence, crate, infantry, vehicle
+		Crushes: wall, fence, crate, infantry, heavyinfantry, vehicle
 		TerrainSpeeds:
 			Clear: 100
 			Rough: 100
-			Rail: 50
+			Rail: 100
+			Road: 100
+			Bridge: 100
+			DirtRoad: 100
+			Beach: 100
+			Ore: 70
+			Gems: 70
+	Locomotor@TRACKEDNOCRUSH:
+		Name: tracked-nocrush
+		Crushes: crate, fence
+		TerrainSpeeds:
+			Clear: 100
+			Rough: 100
+			Rail: 100
 			Road: 100
 			Bridge: 100
 			DirtRoad: 100
@@ -14,7 +27,22 @@
 			Gems: 70
 	Locomotor@HOVER:
 		Name: hover
+		Crushes: crate, infantry
+		TerrainSpeeds:
+			Clear: 50
+			Rough: 50
+			Rail: 50
+			Road: 75
+			Bridge: 75
+			DirtRoad: 75
+			Beach: 75
+			Ore: 50
+			Gems: 50
+			Water: 100
+	Locomotor@HOVERINF:
+		Name: hoverinf
 		Crushes: crate
+		SharesCell: true
 		TerrainSpeeds:
 			Clear: 100
 			Rough: 100

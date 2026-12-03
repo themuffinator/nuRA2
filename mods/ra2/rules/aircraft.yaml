@@ -3,6 +3,9 @@ shad:
 	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled && !airborne
 	Tooltip:
 		Name: actor-shad.name
 	Selectable:
@@ -11,10 +14,16 @@ shad:
 		HP: 175
 	Armor:
 		Type: Light
-	Armament:
+	Armament@primary:
 		Weapon: BlackHawkCannon
 		LocalOffset: 928,0,128
 		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: BlackHawkCannonE
+		LocalOffset: 928,0,128
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite
 	WithMuzzleOverlay:
 	Voiced:
 		VoiceSet: NighthawkVoice
@@ -376,7 +385,7 @@ hornet:
 		Voice: Attack
 		RequiresCondition: ammo
 	AmmoPool:
-		Ammo: 5
+		Ammo: 1
 		AmmoCondition: ammo
 	HitShape:
 	CarrierChild:
@@ -417,7 +426,7 @@ asw:
 	Tooltip:
 		Name: actor-asw.name
 	Health:
-		HP: 135
+		HP: 30
 	Armor:
 		Type: Light
 	RevealsShroud:
@@ -444,7 +453,7 @@ asw:
 		TakeoffSounds: vospstaa.wav
 		LandingSounds: vosplana.wav
 	AmmoPool:
-		Ammo: 5
+		Ammo: 1
 		AmmoCondition: ammo
 	RejectsOrders:
 	SpawnActorOnDeath:

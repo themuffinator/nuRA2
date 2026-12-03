@@ -29,12 +29,18 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Award cash only if the capturer's CaptureTypes overlap with these types. Leave empty to allow all types.")]
 		public readonly BitSet<CaptureType> CaptureTypes = default;
 
+		[Desc("If true, cash is awarded only on the first capture (matching retail Oil Derrick ProduceCashStartup).")]
+		public readonly bool OnlyOnce = false;
+
 		public override object Create(ActorInitializer init) { return new GivesCashOnCapture(this); }
 	}
 
-	public class GivesCashOnCapture : ConditionalTrait<GivesCashOnCaptureInfo>, INotifyCapture
+	public class GivesCashOnCapture : ConditionalTrait<GivesCashOnCaptureInfo>, INotifyCapture, ISync
 	{
 		readonly GivesCashOnCaptureInfo info;
+
+		[VerifySync]
+		bool awarded;
 
 		public GivesCashOnCapture(GivesCashOnCaptureInfo info)
 			: base(info)
@@ -44,11 +50,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCapture.OnCapture(Actor self, Actor captor, Player oldOwner, Player newOwner, BitSet<CaptureType> captureTypes)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || (info.OnlyOnce && awarded))
 				return;
 
 			if (!info.CaptureTypes.IsEmpty && !info.CaptureTypes.Overlaps(captureTypes))
 				return;
+
+			awarded = true;
 
 			var resources = newOwner.PlayerActor.Trait<PlayerResources>();
 			var amount = resources.ChangeCash(info.Amount);

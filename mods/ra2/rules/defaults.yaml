@@ -183,25 +183,25 @@
 		Modifier: 110
 	FirepowerMultiplier@ELITE:
 		RequiresCondition: rank-elite
-		Modifier: 130
+		Modifier: 110
 	DamageMultiplier@VETERAN:
 		RequiresCondition: rank-veteran && !rank-elite
-		Modifier: 90
+		Modifier: 67
 	DamageMultiplier@ELITE:
 		RequiresCondition: rank-elite
-		Modifier: 75
+		Modifier: 67
 	SpeedMultiplier@VETERAN:
 		RequiresCondition: rank-veteran && !rank-elite
 		Modifier: 120
 	SpeedMultiplier@ELITE:
 		RequiresCondition: rank-elite
-		Modifier: 140
+		Modifier: 120
 	ReloadDelayMultiplier@VETERAN:
 		RequiresCondition: rank-veteran && !rank-elite
-		Modifier: 90
+		Modifier: 60
 	ReloadDelayMultiplier@ELITE:
 		RequiresCondition: rank-elite
-		Modifier: 75
+		Modifier: 60
 	ChangesHealth@ELITE:
 		Step: 2
 		Delay: 100
@@ -396,12 +396,14 @@
 		Weapon: BuildingExplode
 	RepairableBuilding:
 		RepairingNotification: Repairing
+		RequiresCondition: !temporal-frozen
 	InstantlyRepairable:
+		RequiresCondition: !temporal-frozen
 	SpawnActorsOnSell@allies:
-		ActorTypes: e1, e1, e1
+		ActorTypes: e1
 		Factions: america, germany, england, france, korea
 	SpawnActorsOnSell@soviets:
-		ActorTypes: e2, e2, e2, e2
+		ActorTypes: e2, e2
 		Factions: cuba, libya, iraq, russia
 	MustBeDestroyed:
 		RequiredForShortGame: true
@@ -435,6 +437,7 @@
 		LoopCount: 2, 4
 	CaptureManager:
 	TemporalErasable:
+		ErasingCondition: temporal-frozen
 	IvanBombable:
 	FootprintPlaceBuildingPreview:
 		Palette: effect75alpha
@@ -445,7 +448,7 @@
 		Condition: build-incomplete
 	Sellable:
 		SellSounds: uselbuil.wav
-		RequiresCondition: !build-incomplete
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	RequiresBuildableArea:
 		AreaTypes: building
 		Adjacent: 3
@@ -457,6 +460,11 @@
 	-Capturable:
 	-CaptureNotification:
 	-ShakeOnDeath:
+	-SpawnActorsOnSell@allies:
+	-SpawnActorsOnSell@soviets:
+	-GivesBuildableArea:
+	MustBeDestroyed:
+		RequiredForShortGame: false
 
 ^CivBuilding:
 	Inherits: ^Building
@@ -483,7 +491,7 @@
 	Garrisonable:
 		MaxOccupants: 10
 		GarrisonedCondition: garrisoned
-		ClearDamageTypes: RadiationDeath, FlameDeath
+		ClearDamageTypes: RadiationDeath
 	WithGarrisonAnimation:
 		RequiresCondition: garrisoned
 	RevealsShroud@garrisoned:
@@ -493,6 +501,7 @@
 		Armaments: garrison
 		Voice: Attack
 		RequiresCondition: garrisoned
+		PauseOnCondition: temporal-frozen
 	AutoTarget:
 		RequiresCondition: garrisoned
 	Targetable@GARRISONED:
@@ -961,6 +970,8 @@
 	Inherits@6: ^ParachutableVehicle
 	Inherits@7: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 100
 	TemporalErasable:
 		FreezeCondition: chronodisable
 	IvanBombable:
@@ -1109,6 +1120,12 @@
 	Inherits@1: ^NeutralAircraft
 	Inherits@2: ^GainsExperience
 	Inherits@handicaps: ^PlayerHandicaps
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 100
+	TemporalErasable:
+		ErasingCondition: temporal-frozen
+	Aircraft:
+		PauseOnCondition: temporal-frozen
 	WithTextControlGroupDecoration:
 
 ^Plane:
@@ -1190,6 +1207,7 @@
 		AcceptedTypes: GiantSquid
 		ParasitizedCondition: parasitized
 		PurgeOnRepair: false
+		SuppressionThreshold: 250
 	OwnerLostAction:
 		Action: Kill
 		DeathTypes: BulletDeath
@@ -1207,7 +1225,7 @@
 	Selectable:
 		Bounds: 772, 1544
 	Targetable:
-		TargetTypes: Ground, Water
+		TargetTypes: Ground, Water, ShipC4
 	Targetable@GRAPPLEABLE:
 		RequiresCondition: !parasitized
 		TargetTypes: GrappleableShip

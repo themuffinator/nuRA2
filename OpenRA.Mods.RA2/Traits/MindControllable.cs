@@ -42,6 +42,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[VerifySync]
 		public Actor Master { get; private set; }
 
+		[VerifySync]
+		public bool IsPermanentlyDominated { get; private set; }
+
 		public Player CreatorOwner { get; private set; }
 
 		public MindControllable(MindControllableInfo info)
@@ -70,6 +73,10 @@ namespace OpenRA.Mods.RA2.Traits
 			self.CancelActivity();
 			UnlinkMaster(self, Master);
 			CreatorOwner = newOwner;
+			IsPermanentlyDominated = true;
+
+			if (token == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.Condition))
+				token = self.GrantCondition(Info.Condition);
 
 			if ((pendingOwner ?? self.Owner) != newOwner)
 				QueueOwnerChange(self, newOwner);
@@ -114,7 +121,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!master.IsDead && !master.Disposed)
 				master.TraitOrDefault<MindController>()?.UnlinkSlave(master, self);
 
-			if (Master == null && token != Actor.InvalidConditionToken)
+			if (Master == null && !IsPermanentlyDominated && token != Actor.InvalidConditionToken)
 				token = self.RevokeCondition(token);
 		}
 

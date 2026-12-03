@@ -32,7 +32,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly int MinPhaseDelay = 16;
 
 		[Desc("Maximum phase-in freeze duration (in ticks) after teleporting.")]
-		public readonly int MaxPhaseDelay = 250;
+		public readonly int MaxPhaseDelay = 750;
 
 		[Desc("Phase-in freeze ticks added per cell of teleport distance.")]
 		public readonly int PhaseDelayPerCell = 6;
@@ -90,6 +90,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[VerifySync]
 		int phaseDuration;
+
+		[VerifySync]
+		bool hasPendingTeleport;
+
+		[VerifySync]
+		CPos pendingTeleportCell;
 
 		public bool IsPhasing => PhaseRemaining > 0;
 		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0 && (temporal == null || !temporal.IsFrozen);
@@ -213,11 +219,26 @@ namespace OpenRA.Mods.RA2.Traits
 				if (PhaseRemaining <= 0 && phaseToken != Actor.InvalidConditionToken)
 					phaseToken = self.RevokeCondition(phaseToken);
 			}
+
+			if (hasPendingTeleport)
+			{
+				if (self.IsIdle)
+				{
+					hasPendingTeleport = false;
+				}
+				else if (CanTeleport)
+				{
+					var dest = pendingTeleportCell;
+					hasPendingTeleport = false;
+					TryTeleportTo(self, dest);
+				}
+			}
 		}
 
 		protected override void TraitDisabled(Actor self)
 		{
 			PhaseRemaining = 0;
+			hasPendingTeleport = false;
 			if (phaseToken != Actor.InvalidConditionToken)
 				phaseToken = self.RevokeCondition(phaseToken);
 		}
@@ -242,7 +263,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (IsTraitDisabled || IsTraitPaused || order.Target.Type == TargetType.Invalid)
+			if (IsTraitDisabled || IsTraitPaused)
+				return;
+
+			if (!order.Queued)
+				hasPendingTeleport = false;
+
+			if (order.Target.Type == TargetType.Invalid)
 				return;
 
 			if (order.OrderString == TeleportOrderID)
@@ -259,7 +286,7 @@ namespace OpenRA.Mods.RA2.Traits
 				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
 					&& self.Owner.Shroud.IsExplored(cell)
-					&& self.Trait<IPositionable>().CanEnterCell(cell))
+					&& FindBestLandingCell(self, self.Trait<IPositionable>(), cell) != null)
 				{
 					if (!order.Queued)
 						self.CancelActivity();
@@ -268,6 +295,118 @@ namespace OpenRA.Mods.RA2.Traits
 					self.ShowTargetLines();
 				}
 			}
+			else if (!order.Queued && (order.OrderString == "AttackMove" || order.OrderString == "AssaultMove"))
+			{
+				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
+				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
+					&& self.Owner.Shroud.IsExplored(cell))
+				{
+					var landing = FindBestLandingCell(self, self.Trait<IPositionable>(), cell);
+					if (landing != null && landing.Value.Cell != self.Location)
+					{
+						hasPendingTeleport = true;
+						pendingTeleportCell = landing.Value.Cell;
+					}
+				}
+			}
+			else if (!order.Queued && (order.OrderString == "Attack" || order.OrderString == "ForceAttack"))
+			{
+				var targetCell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
+				var maxRange = GetMaxAttackRange(self);
+				if (maxRange > WDist.Zero && !order.Target.IsInRange(self.CenterPosition, maxRange))
+				{
+					var desiredRadius = Math.Max(1, maxRange.Length / 1024 - 1);
+					var landing = FindNearestStandOffCell(self, targetCell, desiredRadius);
+					if (landing != null && landing.Value != self.Location)
+					{
+						hasPendingTeleport = true;
+						pendingTeleportCell = landing.Value;
+					}
+				}
+			}
+			else if (!order.Queued && order.OrderString == "C4")
+			{
+				var targetCell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
+				if ((targetCell - self.Location).Length > 2)
+				{
+					var landing = FindNearestAdjacentTargetCell(self, order.Target, targetCell);
+					if (landing != null && landing.Value != self.Location)
+					{
+						hasPendingTeleport = true;
+						pendingTeleportCell = landing.Value;
+					}
+				}
+			}
+		}
+
+		static WDist GetMaxAttackRange(Actor self)
+		{
+			var maxRange = WDist.Zero;
+			foreach (var attack in self.TraitsImplementing<AttackBase>())
+			{
+				if (attack.IsTraitDisabled)
+					continue;
+
+				var range = attack.GetMaximumRange();
+				if (range > maxRange)
+					maxRange = range;
+			}
+
+			return maxRange;
+		}
+
+		static CPos? FindNearestStandOffCell(Actor self, CPos targetCell, int maxRadius)
+		{
+			var pos = self.Trait<IPositionable>();
+			CPos? best = null;
+			var bestDistSq = int.MaxValue;
+
+			foreach (var tile in self.World.Map.FindTilesInCircle(targetCell, Math.Clamp(maxRadius, 1, 8)))
+			{
+				if (!self.World.Map.Contains(tile) || !self.Owner.Shroud.IsExplored(tile) || !pos.CanEnterCell(tile))
+					continue;
+
+				if (pos.GetAvailableSubCell(tile) == SubCell.Invalid)
+					continue;
+
+				var distSq = (tile - self.Location).LengthSquared;
+				if (distSq < bestDistSq)
+				{
+					bestDistSq = distSq;
+					best = tile;
+				}
+			}
+
+			return best;
+		}
+
+		static CPos? FindNearestAdjacentTargetCell(Actor self, in Target target, CPos fallbackCell)
+		{
+			var pos = self.Trait<IPositionable>();
+			CPos? best = null;
+			var bestDistSq = int.MaxValue;
+
+			var candidates = target.Type == TargetType.Actor && target.Actor != null && !target.Actor.Disposed
+				? Common.Util.AdjacentCells(self.World, target)
+				: self.World.Map.FindTilesInCircle(fallbackCell, 2);
+
+			foreach (var tile in candidates)
+			{
+				if (!self.World.Map.Contains(tile) || !self.Owner.Shroud.IsExplored(tile) || !pos.CanEnterCell(tile))
+					continue;
+
+				if (pos.GetAvailableSubCell(tile) == SubCell.Invalid)
+					continue;
+
+				var distSq = (tile - self.Location).LengthSquared;
+				if (distSq < bestDistSq)
+				{
+					bestDistSq = distSq;
+					best = tile;
+				}
+			}
+
+			return best ?? FindNearestStandOffCell(self, fallbackCell, 3);
 		}
 
 		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)

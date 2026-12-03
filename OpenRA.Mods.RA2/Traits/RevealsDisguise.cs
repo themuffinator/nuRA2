@@ -60,6 +60,17 @@ namespace OpenRA.Mods.RA2.Traits
 				if ((actor.CenterPosition - selfPos).HorizontalLengthSquared <= rangeSq)
 					disguise.DisguiseAs(null);
 			}
+
+			var revealTicks = Info.ScanInterval + 15;
+			foreach (var tp in self.World.ActorsWithTrait<Mirage>())
+			{
+				var actor = tp.Actor;
+				if (actor.IsDead || actor.Disposed || !actor.IsInWorld || self.Owner.RelationshipWith(actor.Owner) != PlayerRelationship.Enemy)
+					continue;
+
+				if ((actor.CenterPosition - selfPos).HorizontalLengthSquared <= rangeSq)
+					tp.Trait.Reveal(revealTicks);
+			}
 		}
 	}
 }

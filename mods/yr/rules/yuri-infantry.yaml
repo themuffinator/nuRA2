@@ -69,11 +69,22 @@ brute:
 		Bounds: 600, 1600, 0, -550
 	Health:
 		HP: 200
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Plate
 	Mobile:
 		Speed: 90
 	-Crushable:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	-TakeCover:
 	Passenger:
 		Weight: 2
@@ -85,8 +96,10 @@ brute:
 		FacingTolerance: 0
 	Armament@primary:
 		Weapon: BrutePunch
+		RequiresCondition: !in-open-topped
 	Armament@secondary:
 		Weapon: BruteSmash
+		RequiresCondition: !in-open-topped
 	Voiced:
 		VoiceSet: BruteVoice
 	ProducibleWithLevel:
@@ -114,6 +127,8 @@ virus:
 		HP: 100
 	Armor:
 		Type: None
+	Targetable@POISONIMMUNE:
+		TargetTypes: ImmuneToPoison
 	Mobile:
 		Speed: 60
 	Passenger:
@@ -154,8 +169,11 @@ viruscloud:
 		RemoveInstead: true
 
 yuri:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	Buildable:
-		Prerequisites: napsis, ~yabrck, ~techlevel.7
+		Prerequisites: radar, ~barracks, ~infantry.yuri, ~techlevel.7
 		BuildPaletteOrder: 80
 		Description: actor-yuriclone.description
 	Valued:
@@ -164,6 +182,8 @@ yuri:
 		Name: actor-yuriclone.name
 	RevealsShroud:
 		Range: 12c0
+	GrantTimedConditionOnDeploy:
+		CooldownTicks: 150
 	Voiced:
 		VoiceSet: YuriCloneVoice
 
@@ -179,15 +199,33 @@ yuripr:
 		Name: actor-yuripr.name
 	Health:
 		HP: 150
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
+	Mobile:
+		Locomotor: hoverinf
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
 	RevealsShroud:
 		Range: 9c0
+	GrantTimedConditionOnDeploy:
+		DeployedTicks: 25
+		CooldownTicks: 75
 	PeriodicExplosion:
 		Weapon: SuperPsiWave
 	Armament:
 		Weapon: SuperMindControl
 		-MuzzleSequence:
+		RequiresCondition: !in-open-topped
+	Armament@open-topped:
+		Name: secondary
+		Weapon: SuperPsiWave
+		RequiresCondition: in-open-topped
 	MindController:
-		InvalidTargetTypes:
+		InvalidTargetTypes: Air
 	Voiced:
 		VoiceSet: YuriPrimeVoice
 	RenderSprites:
@@ -198,6 +236,11 @@ slav:
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Grindable:
 	-Cloneable:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+	RejectsOrders@ENSLAVED:
+		RequiresCondition: !freed
 	Valued:
 		Cost: 10
 	Tooltip:

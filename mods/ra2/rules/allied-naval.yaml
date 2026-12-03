@@ -32,7 +32,7 @@ lcrf:
 		Condition: on-water
 	Targetable:
 		RequiresCondition: on-water
-		TargetTypes: Ground, Water, DetonateAttack
+		TargetTypes: Ground, Water, DetonateAttack, ShipC4
 	Targetable@LAND:
 		RequiresCondition: !on-water
 		TargetTypes: Ground, Vehicle, DetonateAttack
@@ -129,7 +129,7 @@ dest:
 	WithMuzzleOverlay:
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 4c0
+		Range: 8c0
 	RenderDetectionCircle:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
@@ -172,8 +172,12 @@ aegis:
 		Speed: 60
 	RevealsShroud:
 		Range: 8c0
-	Armament:
+	Armament@primary:
 		Weapon: Medusa
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: MedusaE
+		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 512
@@ -239,6 +243,10 @@ dlph:
 		Armaments: primary, detach
 		FacingTolerance: 0
 	AutoTarget:
+	AutoTargetPriority@DETACH:
+		Priority: 3
+		ValidRelationships: Ally
+		ValidTargets: GrappledShip
 	RevealsShroud:
 		Range: 4c0
 	Cloak:
@@ -260,7 +268,7 @@ dlph:
 		TargetTypes: Organic
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 4c0
+		Range: 8c0
 	HiddenUnderFog:
 	WithTextControlGroupDecoration:
 	ActorLostNotification:

@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
@@ -77,6 +78,21 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Measured in game ticks.")]
 		public readonly int RevealDelay = 25;
 
+		[Desc("Visual-only disguise blink duration (in ticks) when firing (retail MirageGun DisguiseFakeBlinkTime = 15).")]
+		public readonly int FireBlinkTicks = 15;
+
+		[Desc("Range at which nearby hostile infantry expose a disguised Mirage Tank (retail InfantryBlinkDisguiseTime = 20).")]
+		public readonly WDist InfantryBlinkRange = new(1536);
+
+		[Desc("Duration in ticks that adjacent hostile infantry expose a disguised Mirage Tank.")]
+		public readonly int InfantryBlinkTicks = 20;
+
+		[Desc("Interval in ticks between proximity checks for adjacent hostile infantry.")]
+		public readonly int InfantryScanInterval = 5;
+
+		[Desc("Target types identifying infantry that expose adjacent Mirage Tanks.")]
+		public readonly BitSet<TargetableType> InfantryTargetTypes = new("Infantry");
+
 		[Desc("Events leading to the actor getting revealed. Possible values are: Attack, Move, Unload, Infiltrate, Demolish, Dock, Damage, Heal and SelfHeal.")]
 		public readonly MirageRevealType RevealOn = MirageRevealType.Attack
 			| MirageRevealType.Unload | MirageRevealType.Infiltrate | MirageRevealType.Demolish | MirageRevealType.Dock;
@@ -99,12 +115,20 @@ namespace OpenRA.Mods.RA2.Traits
 		INotifyAttack, ITick, INotifyCreated, ISync
 	{
 		readonly Actor self;
+		INotifyEffectiveOwnerChanged[] notifyEffectiveOwnerChanged;
 
 		[VerifySync]
 		int remainingTime;
 
+		[VerifySync]
+		int visualBlinkTime;
+
+		[VerifySync]
+		int infantryScanTicks;
+
 		CPos? lastPos;
 		bool wasMirage;
+		bool wasVisuallyMiraged;
 		int mirageToken = Actor.InvalidConditionToken;
 
 		public bool Disguised => IsMirage;
@@ -142,17 +166,22 @@ namespace OpenRA.Mods.RA2.Traits
 
 		protected override void Created(Actor self)
 		{
+			notifyEffectiveOwnerChanged = self.TraitsImplementing<INotifyEffectiveOwnerChanged>().ToArray();
 			base.Created(self);
 
 			if (IsMirage)
-			{
 				wasMirage = true;
+
+			if (IsVisuallyMiraged)
+			{
+				wasVisuallyMiraged = true;
 				if (mirageToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.MirageCondition))
 					mirageToken = self.GrantCondition(Info.MirageCondition);
 			}
 		}
 
 		public bool IsMirage => ActorType != null && !IsTraitDisabled && !IsTraitPaused && remainingTime <= 0;
+		public bool IsVisuallyMiraged => IsMirage && visualBlinkTime <= 0;
 
 		public void Reveal() { Reveal(Info.RevealDelay); }
 
@@ -161,7 +190,22 @@ namespace OpenRA.Mods.RA2.Traits
 			remainingTime = Math.Max(remainingTime, time);
 		}
 
-		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel) { if (Info.RevealOn.HasFlag(MirageRevealType.Attack)) Reveal(); }
+		public void VisualBlink(int time)
+		{
+			visualBlinkTime = Math.Max(visualBlinkTime, time);
+		}
+
+		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
+		{
+			if (!Info.RevealOn.HasFlag(MirageRevealType.Attack))
+				return;
+
+			// Retail MirageGun uses DisguiseFakeBlinkTime=15: briefly flashes out of disguise visually without breaking logical stealth.
+			if (Info.FireBlinkTicks > 0)
+				VisualBlink(Info.FireBlinkTicks);
+			else
+				Reveal();
+		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
@@ -177,6 +221,16 @@ namespace OpenRA.Mods.RA2.Traits
 				Reveal();
 		}
 
+		void NotifyEffectiveOwnerToggle(Actor self)
+		{
+			if (notifyEffectiveOwnerChanged != null)
+				for (var i = 0; i < notifyEffectiveOwnerChanged.Length; i++)
+					notifyEffectiveOwnerChanged[i].OnEffectiveOwnerChanged(self, EffectiveOwner, Owner);
+
+			if (self.IsInWorld && !self.Disposed && self.OccupiesSpace != null)
+				self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
+		}
+
 		void ITick.Tick(Actor self)
 		{
 			if (!IsTraitDisabled && !IsTraitPaused)
@@ -184,26 +238,55 @@ namespace OpenRA.Mods.RA2.Traits
 				if (remainingTime > 0)
 					remainingTime--;
 
+				if (visualBlinkTime > 0)
+					visualBlinkTime--;
+
 				if (Info.RevealOn.HasFlag(MirageRevealType.Move) && (lastPos == null || lastPos.Value != self.Location))
 				{
 					Reveal();
 					lastPos = self.Location;
 				}
+
+				if (Info.InfantryBlinkTicks > 0 && Info.InfantryBlinkRange > WDist.Zero && self.IsInWorld && --infantryScanTicks <= 0)
+				{
+					infantryScanTicks = Math.Max(1, Info.InfantryScanInterval);
+					foreach (var nearby in self.World.FindActorsInCircle(self.CenterPosition, Info.InfantryBlinkRange))
+					{
+						if (nearby == self || nearby.IsDead || nearby.Disposed || !nearby.IsInWorld)
+							continue;
+
+						if (self.Owner.RelationshipWith(nearby.Owner) != PlayerRelationship.Enemy)
+							continue;
+
+						if (nearby.GetEnabledTargetTypes().Overlaps(Info.InfantryTargetTypes))
+						{
+							Reveal(Info.InfantryBlinkTicks);
+							break;
+						}
+					}
+				}
 			}
 
 			var isMirage = IsMirage;
-			if (isMirage && !wasMirage)
+			if (isMirage != wasMirage)
+			{
+				wasMirage = isMirage;
+				NotifyEffectiveOwnerToggle(self);
+			}
+
+			var isVisuallyMiraged = IsVisuallyMiraged;
+			if (isVisuallyMiraged && !wasVisuallyMiraged)
 			{
 				if (mirageToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.MirageCondition))
 					mirageToken = self.GrantCondition(Info.MirageCondition);
 			}
-			else if (!isMirage && wasMirage)
+			else if (!isVisuallyMiraged && wasVisuallyMiraged)
 			{
 				if (mirageToken != Actor.InvalidConditionToken)
 					mirageToken = self.RevokeCondition(mirageToken);
 			}
 
-			wasMirage = isMirage;
+			wasVisuallyMiraged = isVisuallyMiraged;
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -213,17 +296,27 @@ namespace OpenRA.Mods.RA2.Traits
 
 		protected override void TraitPaused(Actor self)
 		{
+			var changed = wasMirage;
 			wasMirage = false;
+			wasVisuallyMiraged = false;
+			visualBlinkTime = 0;
 			if (mirageToken != Actor.InvalidConditionToken)
 				mirageToken = self.RevokeCondition(mirageToken);
+			if (changed)
+				NotifyEffectiveOwnerToggle(self);
 		}
 
 		protected override void TraitDisabled(Actor self)
 		{
 			Reveal();
+			var changed = wasMirage;
 			wasMirage = false;
+			wasVisuallyMiraged = false;
+			visualBlinkTime = 0;
 			if (mirageToken != Actor.InvalidConditionToken)
 				mirageToken = self.RevokeCondition(mirageToken);
+			if (changed)
+				NotifyEffectiveOwnerToggle(self);
 		}
 
 		void INotifyDemolition.Demolishing(Actor self)

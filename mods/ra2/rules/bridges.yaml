@@ -46,7 +46,7 @@ cabhut:
 		RequiresForceFire: true
 		RequiresCondition: !indestructible-bridge
 	Health:
-		HP: 500
+		HP: 1500
 	Armor:
 		Type: Concrete
 	HitShape:
@@ -370,7 +370,7 @@ lobrdg_r_sw:
 		RequiresForceFire: true
 		RequiresCondition: !indestructible-bridge
 	Health:
-		HP: 500
+		HP: 1500
 	Armor:
 		Type: Concrete
 	HitShape:

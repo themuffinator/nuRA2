@@ -306,7 +306,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 				if (!self.Disposed)
 				{
-					// Dispose cargo without dropping survivors or firing death warheads
+					// Dispose cargo and garrisoned occupants without dropping survivors or firing death warheads
 					var cargo = self.TraitOrDefault<Cargo>();
 					if (cargo != null)
 					{
@@ -317,6 +317,8 @@ namespace OpenRA.Mods.RA2.Traits
 						}
 					}
 
+					self.TraitOrDefault<Garrisonable>()?.DisposeOccupants();
+
 					self.Dispose();
 				}
 			});
@@ -324,8 +326,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int IDamageModifier.GetDamageModifier(Actor attacker, Damage damage)
 		{
-			// Temporally frozen or erasing targets cannot be damaged by conventional weapons
-			if (IsFrozen && (damage == null || damage.Value > 0))
+			// Temporally frozen or erasing targets cannot be damaged, healed, or repaired
+			if (IsFrozen && (damage == null || damage.Value != 0))
 				return 0;
 
 			return 100;

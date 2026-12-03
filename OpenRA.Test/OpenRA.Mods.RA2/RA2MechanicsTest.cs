@@ -235,7 +235,7 @@ namespace OpenRA.Test
 			// Prism Tank & Prism Tower
 			Assert.That(Actor("sref").TraitInfo<ArmorInfo>().Type, Is.EqualTo("Light"));
 			Assert.That(Weapon("Comet").Warheads.OfType<PrismDispersalWarhead>().First().MaxTargets, Is.EqualTo(5));
-			Assert.That(Weapon("SuperComet").Warheads.OfType<PrismDispersalWarhead>().First().MaxTargets, Is.EqualTo(9));
+			Assert.That(Weapon("SuperComet").Warheads.OfType<PrismDispersalWarhead>().First().MaxTargets, Is.EqualTo(5));
 
 			var prismTower = Actor("atesla").TraitInfo<PrismSupportInfo>();
 			Assert.That(prismTower.MaxSupportTowers, Is.EqualTo(8));
@@ -290,8 +290,8 @@ namespace OpenRA.Test
 
 			// Verify key IFV weapon warhead/target behavior
 			Assert.That(Weapon("CRM60").Warheads.OfType<SpreadDamageWarhead>().First().Damage, Is.EqualTo(20));
-			Assert.That(Weapon("CRFlakGuyGun").ValidTargets.Contains("Air"), Is.True);
 			Assert.That(Weapon("CRFlakGuyGun").ValidTargets.Contains("Ground"), Is.True);
+			Assert.That(Weapon("CRFlakGuyGunAA").ValidTargets.Contains("Air"), Is.True);
 			Assert.That(Weapon("CRNeutronRifle").Warheads.OfType<TemporalEraseWarhead>().First().PowerPerTick, Is.EqualTo(5));
 			Assert.That(Weapon("RepairBullet").Warheads.OfType<RemoveParasiteWarhead>().First().ParasiteTypes, Does.Contain("TerrorDrone"));
 			Assert.That(Weapon("CRNuke").Warheads.OfType<SpreadDamageWarhead>().First().Damage, Is.EqualTo(600));
@@ -413,12 +413,12 @@ namespace OpenRA.Test
 			Assert.That(Actor("smcv").TraitInfo<TransformsInfo>().IntoActor, Is.EqualTo("nacnst"));
 			Assert.That(Actor("nacnst").TraitInfo<TransformsInfo>().IntoActor, Is.EqualTo("smcv"));
 
-			// Engineer capture/repair/bridge-repair/bomb-defusal + Dog garrison clearing
+			// Engineer capture/repair/bridge-repair/bomb-defusal; Attack Dog does NOT clear garrisons in retail RA2
 			var eng = Actor("engineer");
 			Assert.That(eng.TraitInfos<CapturesInfo>().Count, Is.GreaterThanOrEqualTo(1));
 			Assert.That(eng.TraitInfoOrDefault<RepairsBridgesInfo>(), Is.Not.Null);
 			Assert.That(eng.TraitInfoOrDefault<DefusesIvanBombInfo>(), Is.Not.Null);
-			Assert.That(Actor("dog").TraitInfoOrDefault<ClearsGarrisonInfo>(), Is.Not.Null);
+			Assert.That(Actor("dog").TraitInfoOrDefault<ClearsGarrisonInfo>(), Is.Null);
 
 			// Tech buildings: Oil Derrick, Airport, Hospital (global infantry heal), Outpost
 			Assert.That(Actor("caoild").TraitInfoOrDefault<CashTricklerInfo>(), Is.Not.Null);

@@ -546,7 +546,7 @@ namespace OpenRA.Test
 				options: new Dictionary<string, string> { { "destroyablebridges", "True" } }))
 			{
 				var highBridge = destructibleSim.Spawn("bridge1", destructibleSim.Neutral, destructibleSim.Cell(14, 12));
-				highBridge.InflictDamage(destructibleSim.World.WorldActor, new Damage(1000));
+				highBridge.InflictDamage(destructibleSim.World.WorldActor, new Damage(2000));
 				destructibleSim.Tick(2);
 				Assert.That(highBridge.IsDead, Is.True, "Bridge must remain destructible when Destroyable Bridges is ON.");
 			}

@@ -148,6 +148,10 @@ shk:
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+	AutoTargetPriority@TESLABOOST:
+		Priority: 1
+		ValidRelationships: Ally
+		ValidTargets: TeslaBoost
 	Armament@primary:
 		Weapon: ElectricBolt
 		RequiresCondition: !rank-elite
@@ -160,14 +164,11 @@ shk:
 		Weapon: AssaultBolt
 		LocalOffset: 320,128,1024
 		TargetRelationships: Ally
-		ForceTargetRelationships: None
+		ForceTargetRelationships: Ally
 		Cursor: ability
 		OutsideRangeCursor: ability
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
-	ProximityExternalCondition:
-		Condition: charged
-		Range: 1c256
 	Voiced:
 		VoiceSet: TeslaTrooperVoice
 	ProducibleWithLevel:
@@ -514,5 +515,7 @@ yuripr:
 		Speed: 90
 	RevealsShroud:
 		Range: 8c0
+	AutoTarget:
+		InitialStance: HoldFire
 	Armament:
 		Weapon: SuperMindControl

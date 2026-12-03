@@ -57,15 +57,23 @@ namespace OpenRA.Mods.RA2.Traits
 			return grindable != null && !grindable.IsTraitDisabled;
 		}
 
+		static long ResolveUnitRefundValue(Actor actor, Grindable grindable)
+		{
+			if (grindable != null && grindable.Info.CustomRefundValue >= 0)
+				return grindable.Info.CustomRefundValue;
+
+			long cost = actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+			var pct = grindable != null ? System.Math.Clamp(grindable.Info.RefundPercentage, 0, 100) : 100;
+			return cost * pct / 100L;
+		}
+
 		public int GrindUnit(Actor self, Actor unit)
 		{
 			if (!CanAccept(self, unit))
 				return 0;
 
 			var grindable = unit.Trait<Grindable>();
-			long baseValue = grindable.Info.CustomRefundValue >= 0
-				? grindable.Info.CustomRefundValue
-				: unit.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+			var baseValue = ResolveUnitRefundValue(unit, grindable);
 
 			// Also include passenger value when recycling loaded transports so passengers are never silently vaporized for $0
 			var cargo = unit.TraitOrDefault<Cargo>();
@@ -77,10 +85,7 @@ namespace OpenRA.Mods.RA2.Traits
 						continue;
 
 					var pGrindable = passenger.TraitOrDefault<Grindable>();
-					var pCost = pGrindable != null && pGrindable.Info.CustomRefundValue >= 0
-						? pGrindable.Info.CustomRefundValue
-						: passenger.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-					baseValue += pCost;
+					baseValue += ResolveUnitRefundValue(passenger, pGrindable);
 
 					var pMc = passenger.TraitOrDefault<MindControllable>();
 					if (pMc != null && pMc.Master != null)

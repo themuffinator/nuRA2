@@ -6,6 +6,10 @@ boris:
 	Inherits@1: ^Infantry
 	Inherits@2: ^Parachutable
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-Cloneable:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
 	Buildable:
 		Queue: Infantry
 		BuildLimit: 1
@@ -22,11 +26,19 @@ boris:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 200
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Flak
 	Mobile:
 		Speed: 75
 	-Crushable:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
 	-TakeCover:
 	Passenger:
 		CustomPipType: red
@@ -46,6 +58,11 @@ boris:
 	Armament@flare:
 		Name: secondary
 		Weapon: BorisFlare
+		RequiresCondition: !in-open-topped && !rank-elite
+	Armament@flare-elite:
+		Name: secondary
+		Weapon: BorisFlareE
+		RequiresCondition: !in-open-topped && rank-elite
 	Voiced:
 		VoiceSet: BorisVoice
 	ProducibleWithLevel:
@@ -53,6 +70,7 @@ boris:
 
 bpln:
 	Inherits: ^SpawnedPlane
+	AirstrikeExperienceForwarder:
 	Tooltip:
 		Name: actor-bpln.name
 	Health:
@@ -107,12 +125,15 @@ spyp:
 
 schp:
 	Inherits@1: ^Aircraft
-	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
+	Targetable@MC:
+		TargetTypes: MindControl
+		RequiresCondition: !controlled && !airborne
 	Buildable:
 		Queue: Vehicle
 		BuildAtProductionType: Vehicle
-		Prerequisites: naradr, ~naweap, ~techlevel.7
+		Prerequisites: natech, ~naweap, ~techlevel.7
 		BuildPaletteOrder: 75
 		Description: actor-schp.description
 	Valued:
@@ -135,7 +156,7 @@ schp:
 		CanSlide: true
 		IdleBehavior: None
 		LandableTerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
-		PauseOnCondition: deployed
+		PauseOnCondition: deployed || temporal-frozen
 	RevealsShroud:
 		Range: 7c0
 		Type: CenterPosition
@@ -188,6 +209,8 @@ schp:
 		RequiresCondition: deployed
 	Voiced:
 		VoiceSet: SiegeChopperVoice
+	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
 	Selectable:
 		Bounds: 1200, 1200, 0, -200
 
@@ -195,6 +218,10 @@ nabnkr:
 	Inherits: ^SupportBuilding
 	Inherits@shape: ^2x2Shape
 	Inherits@AUTOTARGET: ^AutoTargetGround
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 15
@@ -218,6 +245,7 @@ nabnkr:
 	Garrisonable:
 		MaxOccupants: 5
 		GarrisonedCondition: garrisoned
+		ClearDamageTypes: RadiationDeath
 		RequiresCondition: !build-incomplete
 	WithGarrisonAnimation:
 		RequiresCondition: garrisoned
@@ -228,7 +256,7 @@ nabnkr:
 		Armaments: garrison
 		Voice: Attack
 		RequiresCondition: garrisoned
-		PauseOnCondition: disk-disabled
+		PauseOnCondition: disk-disabled || temporal-frozen
 	AutoTarget:
 		RequiresCondition: garrisoned
 	WithGarrisonPipsDecoration:
@@ -252,6 +280,12 @@ nabnkr:
 naindp:
 	Inherits: ^BaseBuilding
 	Inherits@shape: ^3x3Shape
+	-Capturable:
+	-CaptureNotification:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 	Buildable:
 		Queue: Building
 		BuildLimit: 1
@@ -280,7 +314,7 @@ naindp:
 		ValidPowerStates: Low, Critical
 	ProvidesPrerequisite@industrialplant:
 		Prerequisite: industrialplant
-		RequiresCondition: !lowpower && !disk-disabled
+		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
 
@@ -301,7 +335,7 @@ naradr:
 		Description: support-power-spy-plane.description
 		EndChargeSpeechNotification: SpyPlaneReady
 		SelectTargetSpeechNotification: SelectTarget
-		PauseOnCondition: lowpower
+		PauseOnCondition: temporal-frozen
 	SupportPowerChargeBar:
 
 natech:
@@ -322,21 +356,92 @@ natech:
 		Description: support-power-force-shield.description
 		EndChargeSpeechNotification: ForceShieldReady
 		SelectTargetSpeechNotification: SelectTarget
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
+
+napowr:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Drainable
+
+nanrct:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Drainable
 
 narefn:
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash, Drainable
+
+nairon:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+
+namisl:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
+
+naclon:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithColoredOverlay@MC_BLD:
 
 # YR v1.001 Soviet balance updates
+shk:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+
+deso:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+
+ivan:
+	Armament@primary:
+		RequiresCondition: !in-open-topped && !rank-elite
+	Armament@elite:
+		RequiresCondition: !in-open-topped && rank-elite
+
+smcv:
+	-Crushable@VEHICLE:
+
+harv:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+
+dron:
+	-Berserkable:
+	-RejectsOrders@BERSERK:
+	-WithColoredOverlay@BERSERK:
+
+htnk:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+htk:
+	Passenger:
+		CargoType: BunkerableVehicle
+
+ttnk:
+	Passenger:
+		CargoType: BunkerableVehicle
+
 dtruck:
 	Mobile:
 		Speed: 75
+	Passenger:
+		CargoType: BunkerableVehicle
 
 terror:
 	Health:
 		HP: 75
+	Armament@PRIMARY:
+		RequiresCondition: !in-open-topped
 
 zep:
 	Armor:
@@ -344,16 +449,35 @@ zep:
 
 nalasr:
 	AttackTurreted:
-		PauseOnCondition: disk-disabled
+		PauseOnCondition: disk-disabled || temporal-frozen
 
 naflak:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
 	AttackTurreted:
-		PauseOnCondition: lowpower || disk-disabled
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 
 tesla:
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, TeslaBoost, Drainable
 	AttackTesla:
-		PauseOnCondition: lowpower || disk-disabled
+		ReloadDelay: 80
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
+	ReloadDelayMultiplier@OVERCHARGED:
+		Modifier: 100
+
+nahand:
+	ProvidesPrerequisite@nonyuri-barracks:
+		Prerequisite: nonyuri.barracks
+
+nayard:
+	-SpawnActorsOnSell@yuri:
+
+sapc:
+	Cargo:
+		Types: Infantry, Vehicle, BunkerableVehicle
 
 sqd:
+	Inherits@INDPLANT: ^IndustrialPlantDiscount
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard

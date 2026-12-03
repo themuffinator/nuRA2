@@ -32,6 +32,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("If true, healing this actor from an external repair source (Service Depot, Tech Outpost, Repair IFV) kills and purges the parasite.")]
 		public readonly bool PurgeOnRepair = true;
 
+		[Desc("Cumulative non-parasite external damage required to force a grappling parasite (Giant Squid) to release. 0 disables.")]
+		public readonly int SuppressionThreshold = 0;
+
 		[Desc("Color of the parasite status selection bar.")]
 		public readonly Color BarColor = Color.FromArgb(255, 255, 140, 0);
 
@@ -65,6 +68,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[VerifySync]
 		int tickCountdown;
+
+		[VerifySync]
+		int suppressionDamage;
 
 		[VerifySync]
 		public bool IsParasitized => Parasite != null;
@@ -149,6 +155,7 @@ namespace OpenRA.Mods.RA2.Traits
 			overlaySequence = attachOverlaySequence;
 			overlayPalette = attachOverlayPalette;
 			tickCountdown = 1;
+			suppressionDamage = 0;
 
 			if (Game.Renderer != null && !string.IsNullOrEmpty(overlaySequence)
 				&& self.World.Map.Sequences.HasImage(overlayImage)
@@ -274,6 +281,7 @@ namespace OpenRA.Mods.RA2.Traits
 			surviveExternalKill = false;
 			overlayAnim = null;
 			tickCountdown = 0;
+			suppressionDamage = 0;
 
 			if (parasitizedToken != Actor.InvalidConditionToken)
 				parasitizedToken = self.RevokeCondition(parasitizedToken);
@@ -343,7 +351,18 @@ namespace OpenRA.Mods.RA2.Traits
 
 			// External repair (Service Depot, Tech Outpost, Repair IFV) kills and removes Terror Drones
 			if (Info.PurgeOnRepair && e.Damage.Value < 0 && e.Attacker != null && e.Attacker != self)
+			{
 				PurgeParasite(killParasite: true, purgedBy: e.Attacker);
+				return;
+			}
+
+			// Retail Giant Squid suppression: external non-parasite damage above SuppressionThreshold forces the squid to release its grip
+			if (Info.SuppressionThreshold > 0 && paralyze && e.Damage.Value > 0 && e.Attacker != Parasite)
+			{
+				suppressionDamage += e.Damage.Value;
+				if (suppressionDamage >= Info.SuppressionThreshold)
+					PurgeParasite(killParasite: false, purgedBy: e.Attacker);
+			}
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)

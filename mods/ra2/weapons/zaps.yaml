@@ -1,5 +1,8 @@
 ElectricBolt:
 	Inherits: ^TeslaZap
+	InvalidTargets: Wall
+	Warhead@1Dam: SpreadDamage
+		InvalidTargets: Wall
 
 ElectricBoltE:
 	Inherits: ElectricBolt
@@ -10,22 +13,20 @@ ElectricBoltE:
 CRElectricBolt:
 	Inherits: ElectricBolt
 	Range: 6c0
-	ReloadDelay: 45
+	ReloadDelay: 30
 	Warhead@1Dam: SpreadDamage
 		Damage: 60
 
 AssaultBolt:
-	ReloadDelay: 70
-	Range: 2c0
+	ReloadDelay: 25
+	Range: 1c850
 	Report: iteschaa.wav
 	ValidTargets: TeslaBoost
 	Projectile: ElectricBolt
 		Colors: FFFF54, FFFF54, FFFFFF
 		ZOffset: 2047
-	Warhead@charge: GrantExternalCondition
-		Range: 42
-		Duration: 75
-		Condition: charged
+	Warhead@charge: ChargeTesla
+		HoldTicks: 60
 		ValidRelationships: Ally
 		ValidTargets: TeslaBoost
 
@@ -51,9 +52,8 @@ OPCoilBolt:
 TankBolt:
 	Inherits: ^TeslaZap
 	Range: 4c0
-	ReloadDelay: 75
-	Burst: 2
-	BurstDelays: 6
+	ReloadDelay: 60
+	Burst: 1
 	Report: vtesatta.wav, vtesattb.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 135
@@ -61,13 +61,12 @@ TankBolt:
 TankBoltE:
 	Inherits: TankBolt
 	Range: 6c0
-	ReloadDelay: 60
-	BurstDelays: 6
+	ReloadDelay: 50
 	Warhead@1Dam: SpreadDamage
 		Damage: 150
 
 SonicZap:
-	ReloadDelay: 180
+	ReloadDelay: 120
 	Range: 6c0
 	Report: vdolatta.wav
 	ValidTargets: Water, Underwater
@@ -88,7 +87,9 @@ SonicZap:
 		AffectsParent: false
 		ValidRelationships: Neutral, Enemy
 		Versus:
+			Medium: 80
 			Heavy: 80
+			Steel: 60
 			Concrete: 60
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 		ValidTargets: Water, Underwater
@@ -99,7 +100,9 @@ SonicZap:
 		AffectsParent: false
 		ValidRelationships: Ally
 		Versus:
+			Medium: 80
 			Heavy: 80
+			Steel: 60
 			Concrete: 60
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 		ValidTargets: Water, Underwater
@@ -158,6 +161,7 @@ PrismShot:
 
 Comet:
 	ValidTargets: Ground, Water
+	InvalidTargets: Wall
 	ReloadDelay: 100
 	Range: 10c0
 	Report: vpriatta.wav
@@ -167,19 +171,21 @@ Comet:
 		UsePlayerColor: true
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 800
+		Spread: 64
 		Damage: 100
+		ValidRelationships: Enemy, Neutral
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 100
 			Plate: 100
-			Light: 75
-			Medium: 50
-			Heavy: 50
-			Wood: 200
-			Steel: 200
-			Concrete: 200
-			Drone: 200
+			Light: 100
+			Medium: 100
+			Heavy: 100
+			Wood: 30
+			Steel: 20
+			Concrete: 20
+			Drone: 100
 			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ElectroDeath
 	Warhead@2Eff: CreateEffect
@@ -195,23 +201,24 @@ Comet:
 	Warhead@5Dispersal: PrismDispersal
 		MaxTargets: 5
 		DispersalRange: 3c0
-		Damage: 50
+		Damage: 30
 		BeamWidth: 42
 		BeamDuration: 12
 		UsePlayerColor: true
 		ValidRelationships: Enemy, Neutral
 		ValidTargets: Ground, Water
+		InvalidTargets: Wall
 		Versus:
 			None: 100
 			Flak: 100
 			Plate: 100
-			Light: 75
-			Medium: 50
-			Heavy: 50
-			Wood: 200
-			Steel: 200
-			Concrete: 200
-			Drone: 200
+			Light: 100
+			Medium: 100
+			Heavy: 100
+			Wood: 30
+			Steel: 20
+			Concrete: 20
+			Drone: 100
 			Rocket: 100
 		DamageTypes: ElectroDeath
 
@@ -220,13 +227,14 @@ SuperComet:
 	Warhead@1Dam: SpreadDamage
 		Damage: 150
 	Warhead@5Dispersal: PrismDispersal
-		MaxTargets: 9
-		Damage: 75
+		MaxTargets: 5
+		DispersalRange: 5c0
+		Damage: 50
 
 RadBeamWeapon:
 	ValidTargets: Ground
 	Range: 6c0
-	ReloadDelay: 100
+	ReloadDelay: 50
 	Report: idesat1a.wav
 	Projectile: RadBeam
 		Amplitude: 476

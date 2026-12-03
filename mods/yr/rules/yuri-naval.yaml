@@ -28,18 +28,18 @@ bsub:
 		InitialDelay: 125
 		CloakDelay: 125
 		CloakedCondition: underwater
-		UncloakOn: Attack, Damage
+		UncloakOn: Damage
 		IsPlayerPalette: true
 		DetectionTypes: Underwater
 	Targetable:
-		TargetTypes: Ground, Water, Submergeable
+		TargetTypes: Ground, Water, Submergeable, ShipC4
 		RequiresCondition: !underwater
 	Targetable@underwater:
 		TargetTypes: Underwater, Submergeable
 		RequiresCondition: underwater
 	DetectCloaked:
 		DetectionTypes: Underwater
-		Range: 4c0
+		Range: 8c0
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 64
@@ -57,11 +57,27 @@ bsub:
 		Name: secondary
 		Weapon: CruiseLauncher
 		LocalOffset: -70,0,128
+		RequiresCondition: loaded
+	MissileSpawnerParent:
+		MissileActor: cmisl
+		ImpactWeapon: CMislImpact
+		EliteImpactWeapon: CMislEliteImpact
+		MaxMissiles: 2
+		RegenTicks: 80
+		ArmamentNames: secondary
+		LaunchOffsets: 128,128,640, 128,-128,640
+		LaunchSound: vbooat1a.wav
+		LoadedCondition: loaded
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
 	Voiced:
 		VoiceSet: BoomerVoice
+
+cmisl:
+	Inherits: dmisl
+	RenderVoxels:
+		Image: bsubmisl
 
 yhvr:
 	Inherits: lcrf
@@ -72,6 +88,10 @@ yhvr:
 		Description: actor-yhvr.description
 	Tooltip:
 		Name: actor-yhvr.name
+	Armor:
+		Type: Heavy
+	Cargo:
+		Types: Infantry, Vehicle, BunkerableVehicle
 	Voiced:
 		VoiceSet: YuriHoverVoice
 	RenderVoxels:

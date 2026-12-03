@@ -37,6 +37,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly List<Armament> selectedArmaments = [];
 
 		protected Target target;
+		public Target CurrentTarget => target;
 		Target lastVisibleTarget;
 		WDist lastVisibleMaximumRange;
 		BitSet<TargetableType> lastVisibleTargetTypes;

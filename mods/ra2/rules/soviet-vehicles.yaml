@@ -69,6 +69,11 @@ harv:
 		HarvestVoice: Move
 	Health:
 		HP: 1000
+	ChangesHealth@SELFHEAL:
+		Step: 2
+		Delay: 100
+		StartIfBelow: 50
+		DamageCooldown: 125
 	Armor:
 		Type: Medium
 	Targetable@RadiationImmunity:

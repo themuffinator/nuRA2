@@ -25,6 +25,7 @@ caoild:
 		Offset: 1000,0,0
 	GivesCashOnCapture:
 		Amount: 1000
+		OnlyOnce: true
 	FireWarheadsOnDeath:
 		Weapon: DerrickExplode
 	SpawnActorOnDeath:
