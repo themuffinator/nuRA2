@@ -82,7 +82,7 @@ namespace OpenRA.Mods.RA2.Traits
 		sealed class ClearGarrisonOrderTargeter : UnitOrderTargeter
 		{
 			public ClearGarrisonOrderTargeter(ClearsGarrisonInfo info)
-				: base(ClearOrderID, 6, info.Cursor, targetEnemyUnits: true, targetAllyUnits: false)
+				: base(ClearOrderID, 7, info.Cursor, targetEnemyUnits: true, targetAllyUnits: false)
 			{
 				ForceAttack = false;
 			}

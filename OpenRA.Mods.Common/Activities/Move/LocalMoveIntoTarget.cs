@@ -23,6 +23,7 @@ namespace OpenRA.Mods.Common.Activities
 		readonly Target target;
 		readonly Color? targetLineColor;
 		readonly WDist targetMovementThreshold;
+		readonly bool stationaryTarget;
 		WPos targetStartPos;
 
 		public LocalMoveIntoTarget(Actor self, in Target target, WDist targetMovementThreshold, Color? targetLineColor = null)
@@ -31,6 +32,7 @@ namespace OpenRA.Mods.Common.Activities
 			this.target = target;
 			this.targetMovementThreshold = targetMovementThreshold;
 			this.targetLineColor = targetLineColor;
+			stationaryTarget = target.Type == TargetType.Actor && !target.Actor.Info.HasTraitInfo<IMoveInfo>();
 		}
 
 		protected override void OnFirstRun(Actor self)
@@ -47,10 +49,10 @@ namespace OpenRA.Mods.Common.Activities
 				return false;
 
 			var currentPos = self.CenterPosition;
-			var targetPos = target.Positions.ClosestToIgnoringPath(currentPos);
+			var targetPos = stationaryTarget ? targetStartPos : target.Positions.ClosestToIgnoringPath(currentPos);
 
 			// Give up if the target has moved too far
-			if (targetMovementThreshold > WDist.Zero && (targetPos - targetStartPos).LengthSquared > targetMovementThreshold.LengthSquared)
+			if (!stationaryTarget && targetMovementThreshold > WDist.Zero && (targetPos - targetStartPos).LengthSquared > targetMovementThreshold.LengthSquared)
 				return true;
 
 			// Turn if required

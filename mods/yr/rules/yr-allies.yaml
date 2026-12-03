@@ -31,6 +31,7 @@ ggi:
 		CustomPipType: red
 	Garrisoner:
 		CustomPipType: blue
+		RequiresCondition: undeployed
 	Armament@garrison:
 		Name: garrison
 		Weapon: AlliedOccupyW

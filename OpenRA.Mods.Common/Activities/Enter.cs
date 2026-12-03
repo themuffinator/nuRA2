@@ -30,6 +30,7 @@ namespace OpenRA.Mods.Common.Activities
 		Target target;
 		Target lastVisibleTarget;
 		bool useLastVisibleTarget;
+		bool targetRefreshed;
 		EnterState lastState = EnterState.Approaching;
 
 		protected Enter(Actor self, in Target target, Color? targetLineColor = null)
@@ -40,6 +41,12 @@ namespace OpenRA.Mods.Common.Activities
 			ChildHasPriority = false;
 			moveCooldownHelper = new MoveCooldownHelper(self.World, move as Mobile) { RetryIfDestinationBlocked = true };
 		}
+
+		/// <summary>
+		/// Called after recalculating the target to allow subclasses to recover from expected
+		/// target generation changes (for example, friendly garrison ownership claims).
+		/// </summary>
+		protected virtual Target RefreshTarget(Actor self, in Target target) { return target; }
 
 		/// <summary>
 		/// Called early in the activity tick to allow subclasses to update state.
@@ -65,6 +72,19 @@ namespace OpenRA.Mods.Common.Activities
 		{
 			// Update our view of the target
 			target = target.Recalculate(self.Owner, out var targetIsHiddenActor);
+			if (target.Type == TargetType.Invalid)
+			{
+				var refreshed = RefreshTarget(self, target);
+				if (refreshed.Type == TargetType.Actor)
+				{
+					target = refreshed;
+					targetIsHiddenActor = false;
+					targetRefreshed = true;
+				}
+			}
+			else if (target.Type == TargetType.Actor)
+				RefreshTarget(self, target);
+
 			if (!targetIsHiddenActor && target.Type == TargetType.Actor)
 				lastVisibleTarget = Target.FromTargetPositions(target);
 
@@ -81,9 +101,12 @@ namespace OpenRA.Mods.Common.Activities
 			if (!TickChild(self))
 				return false;
 
-			var result = moveCooldownHelper.Tick(targetIsHiddenActor);
-			if (result != null)
-				return result.Value;
+			if (lastState == EnterState.Approaching && (targetIsHiddenActor || target.Type == TargetType.Invalid || !move.CanEnterTargetNow(self, target)))
+			{
+				var result = moveCooldownHelper.Tick(targetIsHiddenActor);
+				if (result != null)
+					return result.Value;
+			}
 
 			// Note that lastState refers to what we have just *finished* doing
 			switch (lastState)
@@ -117,7 +140,7 @@ namespace OpenRA.Mods.Common.Activities
 					// Are we ready to move into the target?
 					if (TryStartEnter(self, target.Actor))
 					{
-						moveCooldownHelper.NotifyMoveQueued();
+						targetRefreshed = false;
 						lastState = EnterState.Entering;
 						QueueChild(move.MoveIntoTarget(self, target));
 						return false;
@@ -135,16 +158,25 @@ namespace OpenRA.Mods.Common.Activities
 				{
 					// Check that we reached the requested position
 					var targetPos = target.Positions.ClosestToIgnoringPath(self.CenterPosition);
-					if (!IsCanceling && self.CenterPosition == targetPos && target.Type == TargetType.Actor)
-						OnEnterComplete(self, target.Actor);
+					if (!IsCanceling && target.Type == TargetType.Actor)
+					{
+						if (self.CenterPosition == targetPos)
+							OnEnterComplete(self, target.Actor);
+						else if (targetRefreshed)
+						{
+							targetRefreshed = false;
+							QueueChild(move.MoveIntoTarget(self, target));
+							return false;
+						}
+					}
 
+					targetRefreshed = false;
 					lastState = EnterState.Exiting;
 					return false;
 				}
 
 				case EnterState.Exiting:
 				{
-					moveCooldownHelper.NotifyMoveQueued();
 					QueueChild(move.ReturnToCell(self));
 					lastState = EnterState.Finished;
 					return false;

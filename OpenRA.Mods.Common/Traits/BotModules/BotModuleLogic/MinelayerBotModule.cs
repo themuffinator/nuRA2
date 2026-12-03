@@ -308,7 +308,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IsPreferredEnemyUnit(Actor actor)
 		{
-			if (actor == null || actor.IsDead || player.RelationshipWith(actor.Owner) != PlayerRelationship.Enemy || actor.Info.HasTraitInfo<HuskInfo>())
+			if (actor == null || actor.IsDead || !actor.AppearsHostileTo(player.PlayerActor) || actor.Info.HasTraitInfo<HuskInfo>())
 				return false;
 
 			var targetTypes = actor.GetEnabledTargetTypes();

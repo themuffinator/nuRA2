@@ -936,7 +936,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyBlockingMove.OnNotifyBlockingMove(Actor self, Actor blocking)
 		{
-			if (!self.AppearsFriendlyTo(blocking))
+			if (!blocking.AppearsFriendlyTo(self))
 				return;
 
 			if (self.IsIdle)

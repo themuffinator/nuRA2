@@ -137,6 +137,7 @@ namespace OpenRA.Mods.Common.Traits
 		public readonly IEnumerable<AttackBase> ActiveAttackBases;
 
 		readonly bool allowMovement;
+		readonly bool ignoresDisguise;
 
 		[VerifySync]
 		int nextScanTime = 0;
@@ -193,6 +194,7 @@ namespace OpenRA.Mods.Common.Traits
 			PredictedStance = Stance;
 
 			allowMovement = Info.AllowMovement && self.TraitOrDefault<IMove>() != null;
+			ignoresDisguise = self.Info.HasTraitInfo<IgnoresDisguiseInfo>();
 		}
 
 		protected override void Created(Actor self)
@@ -240,10 +242,22 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (!attacker.IsInWorld)
 			{
-				// If the aggressor is in a transport, then attack the transport instead
+				// If the aggressor is in a transport or garrison, attack the containing actor instead
 				var passenger = attacker.TraitOrDefault<Passenger>();
 				if (passenger != null && passenger.Transport != null)
 					attacker = passenger.Transport;
+				else
+				{
+					foreach (var redirect in attacker.TraitsImplementing<IAttackerRedirect>())
+					{
+						var redirected = redirect.RedirectAttacker(attacker);
+						if (redirected != null && redirected.IsInWorld && !redirected.IsDead)
+						{
+							attacker = redirected;
+							break;
+						}
+					}
+				}
 			}
 
 			// Don't fire at an invisible enemy when we can't move to reveal it
@@ -513,7 +527,9 @@ namespace OpenRA.Mods.Common.Traits
 
 				var target = Target.FromActor(actor);
 				var effectiveOwner = actor.EffectiveOwner;
-				var apparentOwner = effectiveOwner != null && effectiveOwner.Disguised ? effectiveOwner.Owner : actor.Owner;
+				var apparentOwner = !ignoresDisguise && effectiveOwner != null && effectiveOwner.Disguised
+					? effectiveOwner.Owner
+					: actor.Owner;
 				ConsiderCandidate(target, apparentOwner, targetTypes);
 			}
 

@@ -163,7 +163,8 @@ e1:
 	Passenger:
 		CustomPipType: green
 	Garrisoner:
-		CustomPipType: green
+		CustomPipType: blue
+		RequiresCondition: undeployed
 	Armament@garrison:
 		Name: garrison
 		Weapon: AlliedOccupyW

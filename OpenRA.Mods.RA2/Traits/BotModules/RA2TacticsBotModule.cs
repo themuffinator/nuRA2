@@ -217,12 +217,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (a == actor || a.IsDead)
 						continue;
 
-					if (!enemyGroundNearby && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+					if (!enemyGroundNearby && a.AppearsHostileTo(actor)
 						&& a.Info.HasTraitInfo<MobileInfo>() && !a.Info.HasTraitInfo<AircraftInfo>())
 					{
 						enemyGroundNearby = true;
 					}
-					else if (!friendlyInfantryTooClose && a.Owner.IsAlliedWith(player)
+					else if (!friendlyInfantryTooClose && a.AppearsFriendlyTo(actor)
 						&& (a.CenterPosition - actorPos).HorizontalLengthSquared <= friendlySafeRangeSq
 						&& a.GetEnabledTargetTypes().Contains("Infantry"))
 					{
@@ -261,7 +261,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				var enemyInRange = false;
 				foreach (var a in world.FindActorsInCircle(actor.CenterPosition, enemyRange))
 				{
-					if (!a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+					if (!a.IsDead && a.AppearsHostileTo(actor)
 						&& a.Info.HasTraitInfo<ITargetableInfo>() && !a.Info.HasTraitInfo<AircraftInfo>())
 					{
 						enemyInRange = true;

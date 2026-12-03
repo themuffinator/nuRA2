@@ -484,6 +484,8 @@
 		MaxOccupants: 10
 		GarrisonedCondition: garrisoned
 		ClearDamageTypes: RadiationDeath, FlameDeath
+	WithGarrisonAnimation:
+		RequiresCondition: garrisoned
 	RevealsShroud@garrisoned:
 		Range: 8c0
 		RequiresCondition: garrisoned
@@ -498,14 +500,18 @@
 		RequiresCondition: garrisoned
 	WithGarrisonPipsDecoration:
 		Position: BottomLeft
-		RequiresSelection: true
+		Margin: 6, 4
+		RequiresSelection: false
 		RequiresCondition: garrisoned
+		EmptySequence: pip-person-empty
+		FullSequence: pip-person-green
 		Palette: pips
 		CustomPipSequences:
-			blue: pip-blue
-			yellow: pip-yellow
-			green: pip-green
-			red: pip-red
+			blue: pip-person-blue
+			yellow: pip-person-yellow
+			green: pip-person-green
+			red: pip-person-red
+			white: pip-person-white
 
 ^Rubble:
 	Inherits@1: ^SpriteActor

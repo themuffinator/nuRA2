@@ -35,6 +35,22 @@ namespace OpenRA.Mods.Common.Orders
 			HasIssuedQueuedCommand = false;
 		}
 
+		protected static List<Target> ActorTargetsForInput(World world, int2 worldPixel, MouseInput mi)
+		{
+			var targets = new List<Target>();
+			foreach (var actor in world.ScreenMap.ActorsAtMouse(mi)
+				.Where(a => !a.Actor.IsDead && a.Actor.Info.HasTraitInfo<ITargetableInfo>() && !world.FogObscures(a.Actor))
+				.OrderedBySelectionPriority(worldPixel, mi.Modifiers))
+				targets.Add(Target.FromActor(actor));
+
+			foreach (var frozen in world.ScreenMap.FrozenActorsAtMouse(world.RenderPlayer, mi)
+				.Where(a => a.Info.HasTraitInfo<ITargetableInfo>() && a.Visible && a.HasRenderables)
+				.OrderedBySelectionPriority(worldPixel, mi.Modifiers))
+				targets.Add(Target.FromFrozenActor(frozen));
+
+			return targets;
+		}
+
 		protected static Target TargetForInput(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
 			var actor = world.ScreenMap.ActorsAtMouse(mi)
@@ -66,11 +82,23 @@ namespace OpenRA.Mods.Common.Orders
 
 		protected virtual IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
-			var target = TargetForInput(world, cell, worldPixel, mi);
-			var orders = world.Selection.Actors
-				.Select(a => OrderForUnit(a, target, cell, mi))
-				.Where(o => o != null)
-				.ToList();
+			List<UnitOrderResult> orders;
+			if (gameSettings.MouseControlStyle != MouseControlStyle.Classic)
+			{
+				var actorTargets = ActorTargetsForInput(world, worldPixel, mi);
+				orders = world.Selection.Actors
+					.Select(a => OrderForUnit(a, actorTargets, cell, mi))
+					.Where(o => o != null)
+					.ToList();
+			}
+			else
+			{
+				var target = TargetForInput(world, cell, worldPixel, mi);
+				orders = world.Selection.Actors
+					.Select(a => OrderForUnit(a, target, cell, mi))
+					.Where(o => o != null)
+					.ToList();
+			}
 
 			var actorsInvolved = orders.Select(o => o.Actor).Distinct().ToArray();
 			if (actorsInvolved.Length == 0)
@@ -99,14 +127,34 @@ namespace OpenRA.Mods.Common.Orders
 				useSelect = target.Type == TargetType.Actor && target.Actor.Info.HasTraitInfo<ISelectableInfo>();
 			else
 			{
-				var ordersWithCursor = world.Selection.Actors
-					.Select(a => OrderForUnit(a, target, cell, mi))
-					.Where(o => o != null && o.Cursor != null);
+				IEnumerable<UnitOrderResult> ordersWithCursor;
+				if (gameSettings.MouseControlStyle != MouseControlStyle.Classic)
+				{
+					var actorTargets = ActorTargetsForInput(world, worldPixel, mi);
+					ordersWithCursor = world.Selection.Actors
+						.Select(a => OrderForUnit(a, actorTargets, cell, mi))
+						.Where(o => o != null && o.Cursor != null);
+				}
+				else
+				{
+					ordersWithCursor = world.Selection.Actors
+						.Select(a => OrderForUnit(a, target, cell, mi))
+						.Where(o => o != null && o.Cursor != null);
+				}
 
 				var cursorOrder = ordersWithCursor.MaxByOrDefault(o => o.Order.OrderPriority);
 
-				useSelect = target.Type == TargetType.Actor && target.Actor.Info.HasTraitInfo<ISelectableInfo>() &&
-					(cursorOrder == null || world.Selection.Actors.Count == 0 || !InputOverridesSelection(world, worldPixel, mi));
+				// In non-classic modes, if an overlapping higher-priority actor (e.g. a friendly infantryman standing
+				// in front of a garrisonable building) yielded no order and we matched a lower-priority actor target
+				// that overrides selection (e.g. EnterGarrison), show that action cursor rather than Select.
+				var matchedUnderlyingActorOrder = gameSettings.MouseControlStyle != MouseControlStyle.Classic
+					&& cursorOrder != null
+					&& cursorOrder.Target.Type != TargetType.Terrain
+					&& cursorOrder.Target != target;
+
+				useSelect = !matchedUnderlyingActorOrder
+					&& target.Type == TargetType.Actor && target.Actor.Info.HasTraitInfo<ISelectableInfo>()
+					&& (cursorOrder == null || world.Selection.Actors.Count == 0 || !InputOverridesSelection(world, worldPixel, mi));
 
 				if (!useSelect && cursorOrder != null)
 					return cursorOrder.Cursor;
@@ -155,6 +203,64 @@ namespace OpenRA.Mods.Common.Orders
 		}
 
 		public virtual void SelectionChanged(World world, IEnumerable<Actor> selected) { }
+
+		protected UnitOrderResult OrderForUnit(Actor self, IReadOnlyList<Target> actorTargets, CPos xy, MouseInput mi)
+		{
+			if (self.Owner != self.World.LocalPlayer || self.World.IsGameOver || self.Disposed)
+				return null;
+
+			var modifiers = TargetModifiers.None;
+			if (mi.Modifiers.HasModifier(Modifiers.Ctrl))
+				modifiers |= TargetModifiers.ForceAttack;
+			if (mi.Modifiers.HasModifier(Modifiers.Shift))
+				modifiers |= TargetModifiers.ForceQueue;
+			if (mi.Modifiers.HasModifier(Modifiers.Alt))
+				modifiers |= TargetModifiers.ForceMove;
+
+			var orders = self.TraitsImplementing<IIssueOrder>()
+				.SelectMany(trait => trait.Orders.Select(x => new { Trait = trait, Order = x }))
+				.OrderByDescending(x => x.Order.OrderPriority)
+				.ToList();
+
+			for (var t = 0; t < actorTargets.Count; t++)
+			{
+				var candidate = actorTargets[t];
+				if (!candidate.IsValidFor(self))
+					continue;
+
+				// When force-attacking a cell outside an allied production building's solid footprint (e.g. a War Factory exit cell),
+				// target the ground cell directly instead of accidentally shooting the friendly factory.
+				if (modifiers.HasModifier(TargetModifiers.ForceAttack)
+					&& candidate.Type == TargetType.Actor
+					&& candidate.Actor.Owner.IsAlliedWith(self.Owner)
+					&& candidate.Actor.Info.HasTraitInfo<ProductionInfo>()
+					&& candidate.Actor.OccupiesSpace != null
+					&& !candidate.Actor.OccupiesSpace.OccupiedCells().Any(c => c.Cell == xy))
+					continue;
+
+				foreach (var o in orders)
+				{
+					var localModifiers = modifiers;
+					string cursor = null;
+					if (o.Order.CanTarget(self, candidate, ref localModifiers, ref cursor))
+						return new UnitOrderResult(self, o.Order, o.Trait, cursor, candidate);
+				}
+			}
+
+			var cellTarget = Target.FromCell(self.World, xy);
+			if (!cellTarget.IsValidFor(self))
+				return null;
+
+			foreach (var o in orders)
+			{
+				var localModifiers = modifiers;
+				string cursor = null;
+				if (o.Order.CanTarget(self, cellTarget, ref localModifiers, ref cursor))
+					return new UnitOrderResult(self, o.Order, o.Trait, cursor, cellTarget);
+			}
+
+			return null;
+		}
 
 		/// <summary>
 		/// Returns the most appropriate order for a given actor and target.

@@ -43,7 +43,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCrushed.WarnCrush(Actor self, Actor crusher, BitSet<CrushClass> crushClasses)
 		{
-			if (!CrushableInner(crushClasses, crusher.Owner))
+			if (!CrushableInner(crushClasses, crusher))
 				return;
 
 			var mobile = self.TraitOrDefault<Mobile>();
@@ -67,7 +67,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void INotifyCrushed.OnCrush(Actor self, Actor crusher, BitSet<CrushClass> crushClasses)
 		{
-			if (!CrushableInner(crushClasses, crusher.Owner))
+			if (!CrushableInner(crushClasses, crusher))
 				return;
 
 			Game.Sound.Play(SoundType.World, Info.CrushSound, crusher.CenterPosition);
@@ -78,7 +78,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool ICrushable.CrushableBy(Actor self, Actor crusher, BitSet<CrushClass> crushClasses)
 		{
-			return CrushableInner(crushClasses, crusher.Owner);
+			return CrushableInner(crushClasses, crusher);
 		}
 
 		LongBitSet<PlayerBitMask> ICrushable.CrushableBy(Actor self, BitSet<CrushClass> crushClasses)
@@ -86,15 +86,22 @@ namespace OpenRA.Mods.Common.Traits
 			if (IsTraitDisabled || !Info.CrushClasses.Overlaps(crushClasses))
 				return self.World.NoPlayersMask;
 
-			return Info.CrushedByFriendlies ? self.World.AllPlayersMask : self.World.AllPlayersMask.Except(self.Owner.AlliedPlayersMask);
+			if (Info.CrushedByFriendlies)
+				return self.World.AllPlayersMask;
+
+			var mask = self.World.AllPlayersMask.Except(self.Owner.AlliedPlayersMask);
+			if (self.EffectiveOwner != null && self.EffectiveOwner.Disguised && self.EffectiveOwner.Owner != null)
+				mask = mask.Except(self.EffectiveOwner.Owner.AlliedPlayersMask);
+
+			return mask;
 		}
 
-		bool CrushableInner(BitSet<CrushClass> crushClasses, Player crushOwner)
+		bool CrushableInner(BitSet<CrushClass> crushClasses, Actor crusher)
 		{
 			if (IsTraitDisabled)
 				return false;
 
-			if (!Info.CrushedByFriendlies && crushOwner.IsAlliedWith(self.Owner))
+			if (!Info.CrushedByFriendlies && (crusher == null || self.AppearsFriendlyTo(crusher)))
 				return false;
 
 			return Info.CrushClasses.Overlaps(crushClasses);

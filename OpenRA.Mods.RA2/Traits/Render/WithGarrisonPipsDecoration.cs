@@ -11,6 +11,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Traits;
@@ -31,11 +32,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[SequenceReference(nameof(Image))]
 		[Desc("Sequence used for empty garrison slots.")]
-		public readonly string EmptySequence = "pip-empty";
+		public readonly string EmptySequence = "pip-person-empty";
 
 		[SequenceReference(nameof(Image))]
 		[Desc("Sequence used for occupied slots that aren't defined in CustomPipSequences.")]
-		public readonly string FullSequence = "pip-green";
+		public readonly string FullSequence = "pip-person-green";
 
 		[SequenceReference(nameof(Image), dictionaryReference: LintDictionaryReference.Values)]
 		[Desc("Pip sequence to use for specific occupant pip types.")]
@@ -43,6 +44,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[PaletteReference]
 		public readonly string Palette = "pips";
+
+		[Desc("Uniform scale multiplier applied when rendering garrison pips.")]
+		public readonly float Scale = 1f;
 
 		public override object Create(ActorInitializer init) { return new WithGarrisonPipsDecoration(init.Self, this); }
 	}
@@ -79,16 +83,24 @@ namespace OpenRA.Mods.RA2.Traits
 			pips.PlayRepeating(Info.EmptySequence);
 
 			var palette = wr.Palette(Info.Palette);
-			var pipSize = int2.FromVector(pips.Image.Size);
-			var pipStride = Info.PipStride != int2.Zero ? Info.PipStride : new int2(pipSize.X, 0);
+			var scale = Info.Scale > 0f ? Info.Scale : 1f;
+			var emptySize = pips.Image.Size;
+			var slotSize = new int2((int)(emptySize.X * scale), (int)(emptySize.Y * scale));
+			var pipStride = Info.PipStride != int2.Zero
+				? Info.PipStride
+				: new int2(slotSize.X + 1, 0);
 
-			screenPos -= pipSize / 2;
+			var cursorPos = screenPos - slotSize / 2;
 			for (var i = 0; i < pipCount; i++)
 			{
 				pips.PlayRepeating(GetPipSequence(i));
-				yield return new UISpriteRenderable(pips.Image, self.CenterPosition, screenPos.ToVector2(), 0, palette);
+				var currentSize = pips.Image.Size;
+				var centerOffsetX = (slotSize.X - currentSize.X * scale) * 0.5f;
+				var centerOffsetY = (slotSize.Y - currentSize.Y * scale) * 0.5f;
+				var drawPos = cursorPos.ToVector2() + new Vector2(centerOffsetX, centerOffsetY);
+				yield return new UISpriteRenderable(pips.Image, self.CenterPosition, drawPos, 0, palette, scale);
 
-				screenPos += pipStride;
+				cursorPos += pipStride;
 			}
 		}
 	}

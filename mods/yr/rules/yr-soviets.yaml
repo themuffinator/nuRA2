@@ -218,15 +218,34 @@ nabnkr:
 	Garrisonable:
 		MaxOccupants: 5
 		GarrisonedCondition: garrisoned
+		RequiresCondition: !build-incomplete
+	WithGarrisonAnimation:
+		RequiresCondition: garrisoned
 	DamageMultiplier@GARRISONED:
 		Modifier: 80
 		RequiresCondition: garrisoned
 	AttackGarrison:
 		Armaments: garrison
+		Voice: Attack
+		RequiresCondition: garrisoned
 		PauseOnCondition: disk-disabled
+	AutoTarget:
+		RequiresCondition: garrisoned
 	WithGarrisonPipsDecoration:
 		Position: BottomLeft
-		Margin: 4, 3
+		Margin: 6, 4
+		RequiresSelection: false
+		RequiresCondition: garrisoned
+		EmptySequence: pip-person-empty
+		FullSequence: pip-person-green
+		Palette: pips
+		CustomPipSequences:
+			blue: pip-person-blue
+			yellow: pip-person-yellow
+			green: pip-person-green
+			red: pip-person-red
+			white: pip-person-white
+			purple: pip-person-purple
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense
 

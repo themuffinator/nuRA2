@@ -992,6 +992,12 @@ namespace OpenRA.Mods.Common.Traits
 		bool PathMightExistForLocomotorBlockedByImmovable(Locomotor locomotor, CPos source, CPos target);
 	}
 
+	[RequireExplicitImplementation]
+	public interface IAttackerRedirect
+	{
+		Actor RedirectAttacker(Actor self);
+	}
+
 	public interface IEditorTool
 	{
 		string Label { get; }

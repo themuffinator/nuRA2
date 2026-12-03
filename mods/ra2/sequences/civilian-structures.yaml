@@ -95,6 +95,8 @@ cawash06:
 		ShadowStart: 1
 	damaged-idle:
 		Filename: cuwash06.shp
+	garrison:
+		Filename: cuwash06.shp
 	rubble:
 		Filename: cuwash06.shp
 
@@ -682,6 +684,7 @@ camisc05:
 		ShadowStart: 2
 	damaged-idle:
 		ShadowStart: 3
+	-garrison:
 
 camisc06:
 	Inherits: ^Prop
@@ -1185,6 +1188,9 @@ carus02g:
 		ShadowStart: 3
 	damaged-idle:
 		ShadowStart: 4
+	garrison:
+		Start: 2
+		ShadowStart: 5
 	rubble:
 		Start: 2
 		ShadowStart: 5

@@ -259,6 +259,9 @@ namespace OpenRA.Mods.Cnc.Traits
 			foreach (var t in self.TraitsImplementing<INotifyEffectiveOwnerChanged>())
 				t.OnEffectiveOwnerChanged(self, oldEffectiveOwner, AsPlayer);
 
+			if ((Disguised != oldDisguiseSetting || AsPlayer != oldEffectiveOwner) && self.IsInWorld && self.OccupiesSpace != null)
+				self.World.ActorMap.UpdateOccupiedCells(self.OccupiesSpace);
+
 			if (Disguised != oldDisguiseSetting)
 			{
 				if (Disguised && disguisedToken == Actor.InvalidConditionToken)

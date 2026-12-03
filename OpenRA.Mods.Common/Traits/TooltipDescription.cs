@@ -31,7 +31,7 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		readonly Actor self;
 
-		public Player Owner => self.EffectiveOwner != null ? self.EffectiveOwner.Owner : self.Owner;
+		public Player Owner => self.EffectiveOwner != null && self.EffectiveOwner.Disguised ? self.EffectiveOwner.Owner : self.Owner;
 
 		public TooltipDescription(Actor self, TooltipDescriptionInfo info)
 			: base(info)

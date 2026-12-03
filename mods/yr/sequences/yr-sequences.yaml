@@ -730,6 +730,12 @@ nabnkr:
 			SNOW: nabnkr.shp
 		Start: 2
 		ShadowStart: 6
+	damaged-garrison:
+		Filename: ngbnkr.shp
+		TilesetFilenames:
+			SNOW: nabnkr.shp
+		Start: 3
+		ShadowStart: 7
 	make:
 		Filename: ngbnkrmk.shp
 		TilesetFilenames:
@@ -802,3 +808,7 @@ capowr:
 		Length: 15
 		ShadowStart: 15
 		Tick: 160
+
+pips:
+	pip-person-purple:
+		Start: 12

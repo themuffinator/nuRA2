@@ -86,6 +86,7 @@ namespace OpenRA.Mods.Common.Traits
 		protected Func<IEnumerable<Armament>> getArmaments;
 
 		readonly Actor self;
+		readonly bool ignoresDisguise;
 
 		bool wasAiming;
 
@@ -93,6 +94,7 @@ namespace OpenRA.Mods.Common.Traits
 			: base(info)
 		{
 			this.self = self;
+			ignoresDisguise = self.Info.HasTraitInfo<IgnoresDisguiseInfo>();
 		}
 
 		protected override void Created(Actor self)
@@ -368,6 +370,22 @@ namespace OpenRA.Mods.Common.Traits
 			return max != WDist.Zero ? max : maxFallback;
 		}
 
+		Player TargetOwner(in Target t, bool forceAttack)
+		{
+			if (t.Type == TargetType.FrozenActor)
+				return t.FrozenActor.Owner;
+
+			if (t.Type == TargetType.Actor)
+			{
+				if (!forceAttack && !ignoresDisguise && t.Actor.EffectiveOwner != null && t.Actor.EffectiveOwner.Disguised)
+					return t.Actor.EffectiveOwner.Owner;
+
+				return t.Actor.Owner;
+			}
+
+			return null;
+		}
+
 		// Enumerates all armaments, that this actor possesses, that can be used against Target t
 		public IEnumerable<Armament> ChooseArmamentsForTarget(Target t, bool forceAttack)
 		{
@@ -379,11 +397,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Get target's owner; in case of terrain or invalid target there will be no problems
 			// with owner == null since forceFire will have to be true in this part of the method
 			// (short-circuiting in the logical expression below)
-			Player owner = null;
-			if (t.Type == TargetType.FrozenActor)
-				owner = t.FrozenActor.Owner;
-			else if (t.Type == TargetType.Actor)
-				owner = t.Actor.Owner;
+			var owner = TargetOwner(t, forceAttack);
 
 			return Armaments.Where(a =>
 				!a.IsTraitDisabled
@@ -391,16 +405,12 @@ namespace OpenRA.Mods.Common.Traits
 				&& a.Weapon.IsValidAgainst(t, self.World, self));
 		}
 
-		internal bool HasValidArmamentForTarget(in Target t, bool forceAttack, bool requireInRange)
+		public bool HasValidArmamentForTarget(in Target t, bool forceAttack, bool requireInRange)
 		{
 			if (!forceAttack && ((t.Type == TargetType.Terrain && !Info.TargetTerrainWithoutForceFire) || t.Type == TargetType.Invalid || t.RequiresForceFire))
 				return false;
 
-			Player owner = null;
-			if (t.Type == TargetType.FrozenActor)
-				owner = t.FrozenActor.Owner;
-			else if (t.Type == TargetType.Actor)
-				owner = t.Actor.Owner;
+			var owner = TargetOwner(t, forceAttack);
 
 			var hasOwner = owner != null;
 			var relationship = hasOwner ? self.Owner.RelationshipWith(owner) : PlayerRelationship.None;
@@ -506,14 +516,6 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (ab.Info.ForceFireIgnoresActors && modifiers.HasModifier(TargetModifiers.ForceAttack))
 					return false;
-
-				// Disguised actors are revealed by the attack cursor
-				// HACK: works around limitations in the targeting code that force the
-				// targeting and attacking logic (which should be logically separate)
-				// to use the same code
-				if (target.Type == TargetType.Actor && target.Actor.EffectiveOwner != null &&
-						target.Actor.EffectiveOwner.Disguised && self.Owner.RelationshipWith(target.Actor.Owner) == PlayerRelationship.Enemy)
-					modifiers |= TargetModifiers.ForceAttack;
 
 				var forceAttack = modifiers.HasModifier(TargetModifiers.ForceAttack);
 

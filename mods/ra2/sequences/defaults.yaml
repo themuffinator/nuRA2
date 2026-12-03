@@ -170,6 +170,9 @@
 	damaged-idle:
 		Start: 1
 		ShadowStart: 5
+	garrison:
+		Start: 2
+		ShadowStart: 6
 	rubble:
 		Start: 3
 		ShadowStart: 7
@@ -181,6 +184,9 @@
 		ShadowStart: 3
 	damaged-idle:
 		ShadowStart: 4
+	garrison:
+		Start: 2
+		ShadowStart: 5
 	-rubble:
 
 ^Flag:

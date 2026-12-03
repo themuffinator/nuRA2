@@ -18,8 +18,37 @@ namespace OpenRA.Mods.RA2.Activities
 {
 	public class EnterGarrison : Enter
 	{
+		Actor rememberedTargetActor;
+
 		public EnterGarrison(Actor self, in Target target, Color targetLineColor)
-			: base(self, target, targetLineColor) { }
+			: base(self, target, targetLineColor)
+		{
+			if (target.Type == TargetType.Actor)
+				rememberedTargetActor = target.Actor;
+		}
+
+		protected override Target RefreshTarget(Actor self, in Target target)
+		{
+			if (target.Type == TargetType.Actor)
+			{
+				rememberedTargetActor = target.Actor;
+				return target;
+			}
+
+			// When another friendly unit enters an empty neutral civilian building,
+			// Garrisonable claims ownership via ChangeOwner, which increments Actor.Generation
+			// and invalidates the cached Target of every other approaching/entering unit.
+			// Re-bind to the same building if we are still allowed to enter it.
+			if (target.Type == TargetType.Invalid && rememberedTargetActor != null
+				&& !rememberedTargetActor.IsDead && !rememberedTargetActor.Disposed && rememberedTargetActor.IsInWorld)
+			{
+				var garrisonable = rememberedTargetActor.TraitOrDefault<Garrisonable>();
+				if (garrisonable != null && garrisonable.CanEnter(self))
+					return Target.FromActor(rememberedTargetActor);
+			}
+
+			return target;
+		}
 
 		protected override void TickInner(Actor self, in Target target, bool targetIsDeadOrHiddenActor)
 		{

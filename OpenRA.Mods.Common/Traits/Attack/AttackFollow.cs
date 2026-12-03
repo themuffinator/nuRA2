@@ -139,7 +139,15 @@ namespace OpenRA.Mods.Common.Traits
 				IsAiming = false;
 
 				if (OpportunityTarget.IsValidFor(self))
-					IsAiming = CanAimAtTarget(self, OpportunityTarget, opportunityForceAttack);
+				{
+					if (opportunityTargetIsPersistentTarget && !HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false))
+					{
+						OpportunityTarget = Target.Invalid;
+						opportunityTargetIsPersistentTarget = false;
+					}
+					else
+						IsAiming = CanAimAtTarget(self, OpportunityTarget, opportunityForceAttack);
+				}
 
 				if (!IsAiming && Info.OpportunityFire && autoTarget != null &&
 					!autoTarget.IsTraitDisabled && autoTarget.Stance >= UnitStance.Defend)
@@ -199,7 +207,8 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			if (opportunityTargetIsPersistentTarget && OpportunityTarget.Type != TargetType.Invalid &&
-				(autoTarget == null || autoTarget.Stance > UnitStance.HoldFire))
+				(autoTarget == null || autoTarget.Stance > UnitStance.HoldFire) &&
+				HasValidArmamentForTarget(OpportunityTarget, opportunityForceAttack, false))
 			{
 				target = OpportunityTarget;
 				return true;

@@ -752,6 +752,10 @@ yagntc:
 		LaunchSpeechNotification: GeneticMutatorActivated
 		PauseOnCondition: lowpower
 	SupportPowerChargeBar:
+	InfiltrateForSupportPowerReset:
+		Types: SpyInfiltrate
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 
 yappet:
 	Inherits: ^SupportBuilding
@@ -803,3 +807,7 @@ yappet:
 		LaunchSpeechNotification: PsychicDominatorActivated
 		PauseOnCondition: lowpower
 	SupportPowerChargeBar:
+	InfiltrateForSupportPowerReset:
+		Types: SpyInfiltrate
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate

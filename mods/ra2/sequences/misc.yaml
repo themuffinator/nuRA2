@@ -189,6 +189,18 @@ pips:
 		Start: 4
 	pip-blue-building:
 		Start: 5
+	pip-person-empty:
+		Start: 6
+	pip-person-green:
+		Start: 7
+	pip-person-yellow:
+		Start: 8
+	pip-person-white:
+		Start: 9
+	pip-person-red:
+		Start: 10
+	pip-person-blue:
+		Start: 11
 	pip-disguise:
 		Filename: pip-disguise.shp
 		Length: *

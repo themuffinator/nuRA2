@@ -176,7 +176,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (anchor.IsDead || anchor.Disposed || !anchor.IsInWorld)
 					continue;
 
-				if (player.RelationshipWith(anchor.Owner) != PlayerRelationship.Enemy)
+				if (!anchor.AppearsHostileTo(player.PlayerActor))
 					continue;
 
 				if (!player.Shroud.IsExplored(anchor.Location))
@@ -204,10 +204,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					var val = nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
-					var rel = player.RelationshipWith(nearby.Owner);
-					if (rel == PlayerRelationship.Enemy)
+					if (nearby.AppearsHostileTo(player.PlayerActor))
 						score += val;
-					else if (rel == PlayerRelationship.Ally)
+					else if (nearby.AppearsFriendlyTo(player.PlayerActor))
 						score -= val * 3;
 				}
 
@@ -314,7 +313,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 				// Prefer armored squads actively engaged or close to enemy threats
 				var nearbyEnemy = world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12))
-					.Any(a => !a.IsDead && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy && a.Info.HasTraitInfo<ITargetableInfo>());
+					.Any(a => !a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<ITargetableInfo>());
 
 				if (!nearbyEnemy)
 					continue;
@@ -619,14 +618,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		{
 			var enemies = world.ActorsHavingTrait<ITargetable>()
 				.Where(a => !a.IsDead && a.IsInWorld
-					&& player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy
+					&& a.AppearsHostileTo(player.PlayerActor)
 					&& (!preferStructures || a.Info.HasTraitInfo<BuildingInfo>()))
 				.ToList();
 
 			if (enemies.Count == 0 && preferStructures)
 			{
 				enemies = world.ActorsHavingTrait<ITargetable>()
-					.Where(a => !a.IsDead && a.IsInWorld && player.RelationshipWith(a.Owner) == PlayerRelationship.Enemy)
+					.Where(a => !a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
 					.ToList();
 			}
 
@@ -645,10 +644,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (nearby.IsDead || nearby.Disposed)
 						continue;
 
-					var rel = player.RelationshipWith(nearby.Owner);
-					if (rel == PlayerRelationship.Enemy)
+					if (nearby.AppearsHostileTo(player.PlayerActor))
 						score += GetTargetPriorityValue(nearby);
-					else if (rel == PlayerRelationship.Ally)
+					else if (nearby.AppearsFriendlyTo(player.PlayerActor))
 						score -= (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500) * 4;
 				}
 

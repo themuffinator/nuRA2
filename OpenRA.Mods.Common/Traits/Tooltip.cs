@@ -90,7 +90,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public ITooltipInfo TooltipInfo => info;
 
-		public Player Owner => self.EffectiveOwner != null ? self.EffectiveOwner.Owner : self.Owner;
+		public Player Owner => self.EffectiveOwner != null && self.EffectiveOwner.Disguised ? self.EffectiveOwner.Owner : self.Owner;
 
 		public Tooltip(Actor self, TooltipInfo info)
 			: base(info)

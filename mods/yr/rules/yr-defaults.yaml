@@ -58,6 +58,16 @@
 		RequiresCondition: disk-disabled
 		Color: A040FF60
 
+^GarrisonableCivBuilding:
+	WithGarrisonPipsDecoration:
+		CustomPipSequences:
+			blue: pip-person-blue
+			yellow: pip-person-yellow
+			green: pip-person-green
+			red: pip-person-red
+			white: pip-person-white
+			purple: pip-person-purple
+
 ^Infantry:
 	Grindable:
 	Berserkable:

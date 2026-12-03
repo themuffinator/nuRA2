@@ -46,7 +46,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new Garrisoner(this); }
 	}
 
-	public class Garrisoner : ConditionalTrait<GarrisonerInfo>, IIssueOrder, IResolveOrder, IOrderVoice
+	public class Garrisoner : ConditionalTrait<GarrisonerInfo>, IIssueOrder, IResolveOrder, IOrderVoice, IAttackerRedirect
 	{
 		public const string EnterOrderID = "EnterGarrison";
 
@@ -54,6 +54,8 @@ namespace OpenRA.Mods.RA2.Traits
 		int garrisonConditionToken = Actor.InvalidConditionToken;
 
 		public Actor GarrisonBuilding { get; private set; }
+
+		Actor IAttackerRedirect.RedirectAttacker(Actor self) => GarrisonBuilding;
 
 		public Garrisoner(GarrisonerInfo info)
 			: base(info)
@@ -92,13 +94,30 @@ namespace OpenRA.Mods.RA2.Traits
 			if (order.OrderString != EnterOrderID || IsTraitDisabled)
 				return;
 
-			if (order.Target.Type != TargetType.Actor && order.Target.Type != TargetType.FrozenActor)
+			var target = order.Target;
+			if (target.Type == TargetType.Invalid && target.Actor != null && !target.Actor.IsDead && !target.Actor.Disposed && target.Actor.IsInWorld)
+			{
+				// Recover from an actor generation bump caused by another friendly unit entering or evacuating
+				// this building while the order was in flight.
+				var staleGarrisonable = target.Actor.TraitOrDefault<Garrisonable>();
+				if (staleGarrisonable != null && staleGarrisonable.CanEnter(self))
+					target = Target.FromActor(target.Actor);
+			}
+
+			if (target.Type != TargetType.Actor && target.Type != TargetType.FrozenActor)
 				return;
 
-			if (order.Target.Type == TargetType.Actor && order.Target.Actor == self)
-				return;
+			if (target.Type == TargetType.Actor)
+			{
+				if (target.Actor == self)
+					return;
 
-			self.QueueActivity(order.Queued, new EnterGarrison(self, order.Target, Info.TargetLineColor));
+				var garrisonable = target.Actor.TraitOrDefault<Garrisonable>();
+				if (garrisonable == null || !garrisonable.CanEnter(self))
+					return;
+			}
+
+			self.QueueActivity(order.Queued, new EnterGarrison(self, target, Info.TargetLineColor));
 			self.ShowTargetLines();
 		}
 
@@ -122,7 +141,7 @@ namespace OpenRA.Mods.RA2.Traits
 			readonly GarrisonerInfo info;
 
 			public EnterGarrisonOrderTargeter(GarrisonerInfo info)
-				: base(EnterOrderID, 6, info.EnterCursor, targetEnemyUnits: false, targetAllyUnits: true)
+				: base(EnterOrderID, 7, info.EnterCursor, targetEnemyUnits: false, targetAllyUnits: true)
 			{
 				this.info = info;
 				ForceAttack = false;

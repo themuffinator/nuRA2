@@ -419,8 +419,15 @@ namespace OpenRA.Mods.Common.Activities
 
 				// Calculate a new path
 				mobile.RemoveInfluence();
-				var (_, newPath) = EvalPath(BlockedByActor.All);
+				var (repathAtDestination, newPath) = EvalPath(BlockedByActor.All);
 				mobile.AddInfluence();
+
+				if (repathAtDestination)
+				{
+					alreadyAtDestination = true;
+					path = newPath;
+					return (null, true);
+				}
 
 				if (newPath.Count != 0)
 				{
