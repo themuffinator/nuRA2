@@ -19,6 +19,7 @@ using NUnit.Framework;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Network;
@@ -1504,8 +1505,13 @@ namespace OpenRA.Test
 					break;
 			}
 
-			Assert.That(requestedOrBuiltAaDefense, Is.True, "Allied Medium AI must adaptively request/build Patriot AA defense against visible Kirovs.");
-			Assert.That(requestedOrBuiltAaUnit, Is.True, "Allied Medium AI must adaptively request/build IFV AA units against visible Kirovs.");
+			var alliesLive = string.Join(", ", sim.World.Actors
+				.Where(a => a.Owner == allies && !a.IsDead && a.OccupiesSpace != null)
+				.Select(a => a.Info.Name));
+			Assert.That(requestedOrBuiltAaDefense, Is.True,
+				$"Allied Medium AI must adaptively request/build Patriot AA defense against visible Kirovs. Live: [{alliesLive}]");
+			Assert.That(requestedOrBuiltAaUnit, Is.True,
+				$"Allied Medium AI must adaptively request/build IFV AA units against visible Kirovs. Live: [{alliesLive}]");
 		}
 
 		[Test]
@@ -1538,6 +1544,362 @@ namespace OpenRA.Test
 				"Priority target selection must ignore a nearby cheap wall when high-value enemy threats/ConYard are present.");
 			Assert.That(chosen.Actor == enemyConYard || chosen.Actor == enemyTank, Is.True,
 				$"Expected squad to target enemy ConYard or tank over wall, got {chosen.Actor.Info.Name}.");
+		}
+
+		[Test]
+		public void OpeningBuildOrder_AlliesAndSovietsBrutalRampUpBarracksWarFactoryAndCombatArmyFast()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "15000",
+				["shortgame"] = "false",
+				["explored"] = "false"
+			};
+
+			// Both Brutal Allies and Brutal Soviets ramp on the same team vs a passive opponent so neither interrupts
+			// the other's refinery/war-factory construction mid-opening on the compact 34x34 test map.
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia", "america"],
+				bots: ["brutal", "brutal", null],
+				options: options,
+				teams: [1, 1, 2]);
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+
+			var alliesBuiltBarracks = false;
+			var alliesBuiltWarFactory = false;
+			var sovietsBuiltBarracks = false;
+			var sovietsBuiltWarFactory = false;
+			var alliesPeakCombatUnits = 0;
+			var sovietsPeakCombatUnits = 0;
+
+			for (var step = 0; step < 76; step++)
+			{
+				sim.Tick(50);
+
+				var alliesCombat = 0;
+				var sovietsCombat = 0;
+				foreach (var a in sim.World.Actors)
+				{
+					if (a.IsDead || !a.IsInWorld || a.OccupiesSpace == null)
+						continue;
+
+					if (a.Owner == allies)
+					{
+						if (a.Info.Name == "gapile")
+							alliesBuiltBarracks = true;
+						else if (a.Info.Name == "gaweap")
+							alliesBuiltWarFactory = true;
+						else if (a.Info.HasTraitInfo<MobileInfo>() && a.Info.HasTraitInfo<AttackBaseInfo>())
+							alliesCombat++;
+					}
+					else if (a.Owner == soviets)
+					{
+						if (a.Info.Name == "nahand")
+							sovietsBuiltBarracks = true;
+						else if (a.Info.Name == "naweap")
+							sovietsBuiltWarFactory = true;
+						else if (a.Info.HasTraitInfo<MobileInfo>() && a.Info.HasTraitInfo<AttackBaseInfo>())
+							sovietsCombat++;
+					}
+				}
+
+				alliesPeakCombatUnits = Math.Max(alliesPeakCombatUnits, alliesCombat);
+				sovietsPeakCombatUnits = Math.Max(sovietsPeakCombatUnits, sovietsCombat);
+			}
+
+			var alliesBuildings = string.Join(", ", sim.World.Actors
+				.Where(a => a.Owner == allies && !a.IsDead && a.Info.HasTraitInfo<BuildingInfo>())
+				.Select(a => a.Info.Name));
+			var sovietsBuildings = string.Join(", ", sim.World.Actors
+				.Where(a => a.Owner == soviets && !a.IsDead && a.Info.HasTraitInfo<BuildingInfo>())
+				.Select(a => a.Info.Name));
+			Assert.That(alliesBuiltBarracks, Is.True,
+				$"Brutal Allied AI must build Barracks cleanly in its opening. Built: [{alliesBuildings}]");
+			Assert.That(alliesBuiltWarFactory, Is.True,
+				$"Brutal Allied AI must build War Factory cleanly before extra refineries/airfields. Built: [{alliesBuildings}]");
+			Assert.That(sovietsBuiltBarracks, Is.True,
+				$"Brutal Soviet AI must build Barracks cleanly in its opening. Built: [{sovietsBuildings}]");
+			Assert.That(sovietsBuiltWarFactory, Is.True,
+				$"Brutal Soviet AI must build War Factory cleanly before extra refineries. Built: [{sovietsBuildings}]");
+			Assert.That(alliesPeakCombatUnits, Is.GreaterThanOrEqualTo(5),
+				$"Brutal Allied AI must field a real combat force within 3800 ticks (peak combat units: {alliesPeakCombatUnits}).");
+			Assert.That(sovietsPeakCombatUnits, Is.GreaterThanOrEqualTo(5),
+				$"Brutal Soviet AI must field a real combat force within 3800 ticks (peak combat units: {sovietsPeakCombatUnits}).");
+		}
+
+		[Test]
+		public void CaptureIntelligence_PrioritizesOilDerrickOverCloserGenericTechAndDefendedTrap()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("gacnst", allies, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(21, 22));
+			allies.Shroud.ExploreAll();
+
+			var eng = sim.Spawn("engineer", allies, sim.Cell(10, 10));
+
+			// Closer neutral Hospital vs slightly farther neutral Oil Derrick vs heavily defended enemy Oil Derrick.
+			var hospital = sim.Spawn("cahosp", sim.Neutral, sim.Cell(14, 10));
+			var oilDerrick = sim.Spawn("caoild", sim.Neutral, sim.Cell(16, 12));
+			sim.Spawn("caoild", enemy, sim.Cell(10, 22));
+			sim.Spawn("gapill", enemy, sim.Cell(9, 21));
+			sim.Spawn("gapill", enemy, sim.Cell(12, 21));
+
+			var capturedOrTargetedDerrick = false;
+			for (var step = 0; step < 20; step++)
+			{
+				sim.Tick(25);
+				if (oilDerrick.Owner == allies)
+				{
+					capturedOrTargetedDerrick = true;
+					break;
+				}
+
+				if (!eng.IsDead && eng.CurrentActivity is CaptureActor)
+				{
+					// Verify engineer is moving toward the prioritized Oil Derrick rather than the closer Hospital.
+					if ((eng.Location - oilDerrick.Location).LengthSquared < (eng.Location - hospital.Location).LengthSquared)
+						capturedOrTargetedDerrick = true;
+				}
+			}
+
+			Assert.That(capturedOrTargetedDerrick, Is.True,
+				"CaptureManagerBotModule must prioritize neutral Oil Derricks ahead of closer generic tech buildings and defended traps.");
+		}
+
+		[Test]
+		public void HarvesterEvasion_AttackedHarvesterRespondsWithEvasiveOrder()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			RemoveStartingActors(sim, allies);
+			RemoveStartingActors(sim, enemy);
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(4, 4));
+			sim.Spawn("gapowr", allies, sim.Cell(4, 9));
+			var nearRef = sim.Spawn("garefn", allies, sim.Cell(17, 15));
+			var safeRef = sim.Spawn("garefn", allies, sim.Cell(5, 13));
+			var miner = sim.Spawn("cmin", allies, sim.Cell(18, 12));
+			var raider = sim.Spawn("htnk", enemy, sim.Cell(20, 12));
+
+			// Order the enemy Rhino tank to attack the Chrono Miner.
+			sim.IssuePlayerOrder(enemy, new Order("Attack", raider, Target.FromActor(miner), false));
+
+			var startLoc = miner.Location;
+			var movedAwayOrEvaded = false;
+			for (var step = 0; step < 14; step++)
+			{
+				sim.Tick(15);
+				if (miner.IsDead)
+					break;
+
+				if (miner.Location != startLoc
+					&& (miner.Location - raider.Location).LengthSquared > (startLoc - raider.Location).LengthSquared)
+				{
+					movedAwayOrEvaded = true;
+					break;
+				}
+			}
+
+			Assert.That(nearRef.IsDead, Is.False);
+			Assert.That(safeRef.IsDead, Is.False);
+			Assert.That(movedAwayOrEvaded, Is.True,
+				"HarvesterBotModule must actively evade when a harvester is attacked instead of idling under enemy fire.");
+		}
+
+		[Test]
+		public void SpecialistTactics_BorisCallsMigStrikeAndMagnetronEngagesHeavyArmor()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["fog"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["russia", "yuri", "america"], ["brutal", "brutal", null], options);
+			var soviets = sim.Players[0];
+			var yuri = sim.Players[1];
+			var allies = sim.Players[2];
+			soviets.Shroud.ExploreAll();
+			yuri.Shroud.ExploreAll();
+
+			sim.Spawn("nacnst", soviets, sim.Cell(4, 4));
+			var boris = sim.Spawn("boris", soviets, sim.Cell(10, 10));
+			var enemyWarFactory = sim.Spawn("gaweap", allies, sim.Cell(16, 10));
+
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 20));
+			var magnetron = sim.Spawn("tele", yuri, sim.Cell(10, 20));
+			var enemyHeavyTank = sim.Spawn("apoc", allies, sim.Cell(16, 20));
+
+			var borisEngagedOrDamagedBuilding = false;
+			var magnetronEngagedTank = false;
+			var initialFactoryHp = enemyWarFactory.Trait<IHealth>().HP;
+			var initialTankPos = enemyHeavyTank.CenterPosition;
+
+			for (var step = 0; step < 64; step++)
+			{
+				sim.Tick(5);
+
+				if (enemyWarFactory.IsDead || enemyWarFactory.Trait<IHealth>().HP < initialFactoryHp
+					|| (!boris.IsDead && boris.CurrentActivity?.ActivitiesImplementing<Attack>().Any() == true))
+					borisEngagedOrDamagedBuilding = true;
+
+				if (enemyHeavyTank.IsDead || enemyHeavyTank.CenterPosition != initialTankPos
+					|| (magnetron.CurrentActivity != null
+						&& (magnetron.CurrentActivity.ActivitiesImplementing<Attack>().Any()
+							|| magnetron.CurrentActivity.GetType().Name.Contains("Attack", StringComparison.Ordinal))))
+					magnetronEngagedTank = true;
+
+				if (borisEngagedOrDamagedBuilding && magnetronEngagedTank)
+					break;
+			}
+
+			Assert.That(borisEngagedOrDamagedBuilding, Is.True,
+				"Specialist tactics must task Boris to call MiG airstrikes on nearby enemy structures.");
+			Assert.That(magnetronEngagedTank, Is.True,
+				"Specialist tactics must task idle ReturnFire Magnetrons to pull/engage nearby enemy heavy armor.");
+		}
+
+		[Test]
+		public void SpecialistTactics_TanyaPlantsC4AndTerrorDroneHuntsHarvester()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", "brutal"], options);
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+			allies.Shroud.ExploreAll();
+			soviets.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(4, 4));
+			var tanya = sim.Spawn("tany", allies, sim.Cell(12, 8));
+			var sovietFactory = sim.Spawn("naweap", soviets, sim.Cell(17, 8));
+
+			sim.Spawn("nacnst", soviets, sim.Cell(4, 20));
+			var drone = sim.Spawn("dron", soviets, sim.Cell(12, 20));
+			var enemyMiner = sim.Spawn("cmin", allies, sim.Cell(17, 20));
+
+			var tanyaOrderedC4OrDestroyed = false;
+			var droneHuntedOrInfectedMiner = false;
+
+			for (var step = 0; step < 18; step++)
+			{
+				sim.Tick(20);
+
+				if (sovietFactory.IsDead || (!tanya.IsDead && tanya.CurrentActivity is Demolish))
+					tanyaOrderedC4OrDestroyed = true;
+
+				if (enemyMiner.IsDead || enemyMiner.TraitOrDefault<Parasiteable>()?.IsParasitized == true
+					|| (!drone.IsDead && drone.CurrentActivity is Attack))
+					droneHuntedOrInfectedMiner = true;
+
+				if (tanyaOrderedC4OrDestroyed && droneHuntedOrInfectedMiner)
+					break;
+			}
+
+			Assert.That(tanyaOrderedC4OrDestroyed, Is.True,
+				"Specialist tactics must direct Tanya to plant C4 on exposed high-value enemy structures.");
+			Assert.That(droneHuntedOrInfectedMiner, Is.True,
+				"Specialist tactics must direct Terror Drones to hunt enemy Harvesters.");
+		}
+
+		[Test]
+		public void SuperweaponCounterPriority_TargetsChargedEnemySuperweaponFirst()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["superweapons"] = "true",
+				["explored"] = "true"
+			};
+
+			var recordingConn = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "america"], ["brutal", null], options, connection: recordingConn);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			// Soviet Brutal AI with powered ready Nuclear Silo.
+			sim.Spawn("nacnst", soviets, sim.Cell(4, 4));
+			sim.Spawn("nanrct", soviets, sim.Cell(4, 9));
+			sim.Spawn("namisl", soviets, sim.Cell(9, 4));
+
+			// Enemy has a cluster of 4 generic Power Plants at (19, 6) (score 5600) AND a charged Weather Control Device at (20, 22).
+			var powerClusterAnchor = sim.Spawn("gapowr", enemy, sim.Cell(19, 6));
+			sim.Spawn("gapowr", enemy, sim.Cell(21, 6));
+			sim.Spawn("gapowr", enemy, sim.Cell(19, 8));
+			sim.Spawn("gapowr", enemy, sim.Cell(21, 8));
+			var weatherDevice = sim.Spawn("gaweat", enemy, sim.Cell(20, 22));
+			sim.Spawn("gapowr", enemy, sim.Cell(17, 22));
+
+			// Fully charge both the Soviet Nuke and the enemy Weather Control Device.
+			sim.Tick(2);
+			var sovietSpm = soviets.PlayerActor.Trait<SupportPowerManager>();
+			var enemySpm = enemy.PlayerActor.Trait<SupportPowerManager>();
+			foreach (var sp in sovietSpm.Powers.Values)
+				ReadyPower(sp);
+			foreach (var sp in enemySpm.Powers.Values)
+				ReadyPower(sp);
+
+			sim.Tick(2);
+			var nukeInstance = sovietSpm.Powers.Values.First(p => p.Info.OrderName == "NukePowerInfoOrder");
+			for (var step = 0; step < 10 && nukeInstance.Ready; step++)
+				sim.Tick(20);
+
+			Assert.That(nukeInstance.Ready, Is.False, "Soviet Brutal AI must launch its ready Nuclear Missile.");
+
+			// Inspect the exact wire-serialized NukePowerInfoOrder target cell (headless rules defer NukeLaunch flight).
+			CPos? nukeTargetCell = null;
+			foreach (var (_, data) in recordingConn.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == nukeInstance.Key)
+					{
+						nukeTargetCell = sim.World.Map.CellContaining(order.Target.CenterPosition);
+						break;
+					}
+				}
+
+				if (nukeTargetCell.HasValue)
+					break;
+			}
+
+			Assert.That(nukeTargetCell, Is.Not.Null, "Expected a recorded NukePowerInfoOrder from Soviet Brutal AI.");
+			var distToWeatherSq = (nukeTargetCell.Value - weatherDevice.Location).LengthSquared;
+			var distToPowerClusterSq = (nukeTargetCell.Value - powerClusterAnchor.Location).LengthSquared;
+			Assert.That(distToWeatherSq, Is.LessThan(distToPowerClusterSq),
+				$"Counter-superweapon targeting must strike Weather Control ({weatherDevice.Location}) over power ({powerClusterAnchor.Location}); struck {nukeTargetCell}.");
 		}
 
 		sealed class AIHeadlessSim : IDisposable
@@ -1716,6 +2078,9 @@ PlayerReference@Multi2:
 
 				if (modData.DefaultRules.Actors.ContainsKey("yengineer"))
 					nodes.Add(new MiniYamlNode("yengineer", new MiniYaml("", [new MiniYamlNode("-RenderSprites", "")])));
+
+				if (modData.Manifest.Id == "yr" && modData.DefaultRules.Actors.ContainsKey("yuripr"))
+					nodes.Add(new MiniYamlNode("yuripr", new MiniYaml("", [new MiniYamlNode("-RenderSprites", "")])));
 
 				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors)
 				{
@@ -2048,6 +2413,14 @@ PlayerReference@Multi2:
 				]);
 				Tick(1);
 				return actor;
+			}
+
+			public void IssuePlayerOrder(Player player, Order order)
+			{
+				if (queuedClientOrders.TryGetValue(player.ClientIndex, out var list))
+					list.Add(order);
+				else
+					World.IssueOrder(order);
 			}
 
 			public void Tick(int count)

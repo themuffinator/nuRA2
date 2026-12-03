@@ -7,7 +7,15 @@ Player:
 		RefineryTypes: garefn, narefn, yarefn
 		HarvesterTypes: cmin, harv, smin
 		EnemyBaseBuildingTypes: gacnst, nacnst, yacnst, garefn, narefn, yarefn, gaweap, naweap, yaweap, gapile, nahand, yabrck, gaairc, amradr, naradr, napsis, gayard, nayard, yayard, gatech, natech, yatech, garobo, naindp, yagrnd, gaweat, gacsph, nairon, namisl, yagntc, yappet, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan, yaggun, yapsyt, nabnkr, natbnk
-	McvManagerBotModule:
+	McvManagerBotModule@easy:
+		McvTypes: amcv, smcv, pcv
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvFactoryTypes: gaweap, naweap, yaweap
+	McvManagerBotModule@medium:
+		McvTypes: amcv, smcv, pcv
+		ConstructionYardTypes: gacnst, nacnst, yacnst
+		McvFactoryTypes: gaweap, naweap, yaweap
+	McvManagerBotModule@brutal:
 		McvTypes: amcv, smcv, pcv
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		McvFactoryTypes: gaweap, naweap, yaweap
@@ -64,6 +72,7 @@ Player:
 		RefineryTypes: garefn, narefn, yarefn
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
 		NavalProductionTypes: gayard, nayard, yayard
 		SiloTypes:
 		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
@@ -113,6 +122,7 @@ Player:
 		RefineryTypes: garefn, narefn, yarefn
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
 		NavalProductionTypes: gayard, nayard, yayard
 		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
 		TechTypes: naradr, napsis, gatech, natech, yatech, gadept, nadept, gaorep, naclon, yagrnd, garobo, naindp
@@ -160,6 +170,7 @@ Player:
 		RefineryTypes: garefn, narefn, yarefn
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
 		NavalProductionTypes: gayard, nayard, yayard
 		DefenseTypes: gapill, nasam, atesla, gtgcan, nalasr, naflak, tesla, nabnkr, yaggun, yapsyt, natbnk
 		TechTypes: naradr, napsis, gatech, natech, yatech, gadept, nadept, gaorep, naclon, yagrnd, garobo, naindp

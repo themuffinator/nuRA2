@@ -21,6 +21,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	{
 		protected const int MissileUnitMultiplier = 3;
 		protected static readonly BitSet<TargetableType> DrainPriorityTargets = new("Drainable", "DrainCash", "DrainDisable");
+		protected readonly List<Actor> AirScanBuffer = [];
 
 		protected static bool IsHeavyAssaultAir(Squad owner)
 		{
@@ -156,28 +157,31 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			return missileUnitsCount;
 		}
 
-		protected static bool NearToPosSafely(Squad owner, WPos loc)
+		protected bool NearToPosSafely(Squad owner, WPos loc)
 		{
 			return NearToPosSafely(owner, loc, out _);
 		}
 
-		protected static bool NearToPosSafely(Squad owner, WPos loc, out Actor detectedEnemyTarget)
+		protected bool NearToPosSafely(Squad owner, WPos loc, out Actor detectedEnemyTarget)
 		{
 			detectedEnemyTarget = null;
 			var dangerRadius = owner.SquadManager.Info.DangerScanRadius;
-			var unitsAroundPos = owner.World.FindActorsInCircle(loc, WDist.FromCells(dangerRadius))
-				.Where(owner.SquadManager.IsPreferredEnemyUnit).ToList();
+			AirScanBuffer.Clear();
+			foreach (var a in owner.World.FindActorsInCircle(loc, WDist.FromCells(dangerRadius)))
+				if (owner.SquadManager.IsPreferredEnemyUnit(a))
+					AirScanBuffer.Add(a);
 
-			if (unitsAroundPos.Count == 0)
+			if (AirScanBuffer.Count == 0)
 				return true;
 
-			if (IsHeavyAssaultAir(owner) || CountAntiAirUnits(owner, unitsAroundPos) * MissileUnitMultiplier < owner.Units.Count)
+			if (IsHeavyAssaultAir(owner) || CountAntiAirUnits(owner, AirScanBuffer) * MissileUnitMultiplier < owner.Units.Count)
 			{
 				// Pick the highest-value target that at least one aircraft in this squad can actually engage.
 				Actor bestTarget = null;
 				var bestScore = int.MinValue;
-				foreach (var candidate in unitsAroundPos)
+				for (var i = 0; i < AirScanBuffer.Count; i++)
 				{
+					var candidate = AirScanBuffer[i];
 					if (!CanAnyAirUnitAttack(owner, candidate))
 						continue;
 
@@ -273,11 +277,16 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				var wpos = map.CenterOfCell(pos);
 
 				// Skip corridors saturated with enemy anti-air unless flying heavy assault air
-				if (!IsHeavyAssaultAir(owner) &&
-					CountAntiAirUnits(owner, owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius))
-						.Where(owner.SquadManager.IsPreferredEnemyUnit).ToList()) * MissileUnitMultiplier
-					>= owner.Units.Count)
-					continue;
+				if (!IsHeavyAssaultAir(owner))
+				{
+					AirScanBuffer.Clear();
+					foreach (var a in owner.World.FindActorsOnLine(position, wpos, WDist.FromCells(dangerRadius)))
+						if (owner.SquadManager.IsPreferredEnemyUnit(a))
+							AirScanBuffer.Add(a);
+
+					if (CountAntiAirUnits(owner, AirScanBuffer) * MissileUnitMultiplier >= owner.Units.Count)
+						continue;
+				}
 
 				if (NearToPosSafely(owner, wpos, out var detectedEnemyTarget))
 				{

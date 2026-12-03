@@ -32,6 +32,18 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Try to maintain at least this many ConstructionYardTypes, build an MCV if number is below this.")]
 		public readonly int MinimumConstructionYardCount = 1;
 
+		[Desc("Maximum number of ConstructionYardTypes to expand up to when ExpandBaseCashThreshold is enabled (> 0).")]
+		public readonly int MaximumConstructionYardCount = 1;
+
+		[Desc("When > 0, request an additional expansion MCV once cash reaches this amount and a safe distant resource patch is available.")]
+		public readonly int ExpandBaseCashThreshold = 0;
+
+		[Desc("Minimum world ticks elapsed before considering building an optional expansion MCV.")]
+		public readonly int ExpansionMinMatchTicks = 4500;
+
+		[Desc("Minimum distance in cells from existing construction yards for a resource patch to qualify for MCV expansion.")]
+		public readonly int ExpansionMinDistanceFromConYard = 20;
+
 		[Desc("Delay (in ticks) between looking for and giving out orders to new MCVs.")]
 		public readonly int ScanForNewMcvInterval = 20;
 
@@ -64,9 +76,16 @@ namespace OpenRA.Mods.Common.Traits
 		readonly ActorIndex.OwnerAndNamesAndTrait<TransformsInfo> mcvs;
 		readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> constructionYards;
 		readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> mcvFactories;
+		readonly List<Actor> idleMcvsBuffer = [];
+		readonly List<string> buildableMcvsBuffer = [];
+		readonly List<CPos> footprintBuffer = [];
+		readonly List<(CPos Cell, int Score)> expansionSpotsBuffer = [];
 
 		IBotPositionsUpdated[] notifyPositionsUpdated;
 		IBotRequestUnitProduction[] requestUnitProduction;
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
+		PlayerResources playerResources;
+		ResourceMapBotModule resourceMapModule;
 		IPathFinder pathFinder;
 
 		CPos initialBaseCenter;
@@ -87,7 +106,21 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			notifyPositionsUpdated = self.Owner.PlayerActor.TraitsImplementing<IBotPositionsUpdated>().ToArray();
 			requestUnitProduction = self.Owner.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().ToArray();
+			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
+			playerResources = self.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
 			pathFinder = world.WorldActor.TraitOrDefault<IPathFinder>();
+		}
+
+		bool IsBaseBuildingPaused()
+		{
+			if (pauseBaseBuilding == null)
+				return false;
+
+			for (var i = 0; i < pauseBaseBuilding.Length; i++)
+				if (pauseBaseBuilding[i].PauseBaseBuilding)
+					return true;
+
+			return false;
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -107,6 +140,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (firstTick)
 			{
+				resourceMapModule = bot.Player.PlayerActor.TraitsImplementing<ResourceMapBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
 				DeployMcvs(bot, false);
 				firstTick = false;
 			}
@@ -116,20 +150,26 @@ namespace OpenRA.Mods.Common.Traits
 				scanInterval = Info.ScanForNewMcvInterval;
 				DeployMcvs(bot, true);
 
-				// No construction yards - Build a new MCV
+				// No construction yards (or rich late-game ore expansion) - Build a new MCV
 				var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
 				if (unitBuilder != null && Info.McvTypes.Count > 0 && ShouldBuildMCV(bot, unitBuilder))
 				{
-					var buildableMcvs = AIUtils.FindQueuesByCategory(player)
-						.SelectMany(g => g)
-						.SelectMany(q => q.BuildableItems())
-						.Where(a => Info.McvTypes.Contains(a.Name))
-						.Select(a => a.Name)
-						.Distinct()
-						.ToList();
-					if (buildableMcvs.Count > 0)
+					buildableMcvsBuffer.Clear();
+					foreach (var g in AIUtils.FindQueuesByCategory(player))
 					{
-						var mcvType = buildableMcvs.Random(world.LocalRandom);
+						foreach (var q in g)
+						{
+							foreach (var a in q.BuildableItems())
+							{
+								if (Info.McvTypes.Contains(a.Name) && !buildableMcvsBuffer.Contains(a.Name))
+									buildableMcvsBuffer.Add(a.Name);
+							}
+						}
+					}
+
+					if (buildableMcvsBuffer.Count > 0)
+					{
+						var mcvType = buildableMcvsBuffer[world.LocalRandom.Next(buildableMcvsBuffer.Count)];
 						if (unitBuilder.RequestedProductionCount(bot, mcvType) == 0)
 							unitBuilder.RequestUnitProduction(bot, mcvType);
 					}
@@ -139,28 +179,103 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool ShouldBuildMCV(IBot bot, IBotRequestUnitProduction unitBuilder)
 		{
-			// Only build MCV if we don't already have one in the field or queued in production.
-			var allowedToBuildMCV = AIUtils.CountActorByCommonName(mcvs) == 0
-				&& !Info.McvTypes.Any(t => unitBuilder.RequestedProductionCount(bot, t) > 0);
-			if (!allowedToBuildMCV)
+			if (IsBaseBuildingPaused())
 				return false;
 
-			// Build MCV if we don't have the desired number of construction yards, unless we have no factory (can't build it).
-			return AIUtils.CountActorByCommonName(constructionYards) < Info.MinimumConstructionYardCount &&
-				AIUtils.CountActorByCommonName(mcvFactories) > 0;
+			// Only build MCV if we don't already have one in the field or queued in production.
+			if (AIUtils.CountActorByCommonName(mcvs) != 0)
+				return false;
+
+			foreach (var t in Info.McvTypes)
+				if (unitBuilder.RequestedProductionCount(bot, t) > 0)
+					return false;
+
+			if (AIUtils.CountActorByCommonName(mcvFactories) <= 0)
+				return false;
+
+			var conYardCount = AIUtils.CountActorByCommonName(constructionYards);
+
+			// Build MCV if we don't have the minimum desired number of construction yards.
+			if (conYardCount < Info.MinimumConstructionYardCount)
+				return true;
+
+			// Optional late-game ore expansion when cash overflows and a safe, uncrowded distant ore field exists.
+			if (Info.ExpandBaseCashThreshold > 0
+				&& conYardCount < Info.MaximumConstructionYardCount
+				&& world.WorldTick >= Info.ExpansionMinMatchTicks
+				&& playerResources != null
+				&& playerResources.GetCashAndResources() >= Info.ExpandBaseCashThreshold
+				&& FindExpansionResourceCenters())
+				return true;
+
+			return false;
+		}
+
+		bool FindExpansionResourceCenters()
+		{
+			expansionSpotsBuffer.Clear();
+			if (resourceMapModule == null)
+				return false;
+
+			var len = resourceMapModule.GetIndicesLength();
+			var minDistSq = Info.ExpansionMinDistanceFromConYard * Info.ExpansionMinDistanceFromConYard;
+			for (var i = 0; i < len; i++)
+			{
+				var indice = resourceMapModule.GetIndice(i);
+				if (indice == null || indice.ResourceCellsCount < 12 || indice.PlayerRefineryCount > 0
+					|| indice.EnemyBaseCount > 0 || indice.EnemyUnitCount >= 3)
+					continue;
+
+				var (_, nearbyEnemyUnits, nearbyEnemyBases) = resourceMapModule.GetNearbyIndicesThreat(i);
+				if (nearbyEnemyBases > 0 || nearbyEnemyUnits >= 6)
+					continue;
+
+				var resCenter = indice.ResourceCellsCenter;
+				var tooClose = false;
+				var nearestConYardDistSq = int.MaxValue;
+				foreach (var cy in constructionYards.Actors)
+				{
+					if (cy.IsDead || !cy.IsInWorld)
+						continue;
+
+					var distSq = (resCenter - cy.Location).LengthSquared;
+					if (distSq < minDistSq)
+					{
+						tooClose = true;
+						break;
+					}
+
+					if (distSq < nearestConYardDistSq)
+						nearestConYardDistSq = distSq;
+				}
+
+				if (tooClose)
+					continue;
+
+				var score = indice.ResourceCellsCount * 20 - nearestConYardDistSq / 8 - indice.EnemyUnitCount * 250;
+				expansionSpotsBuffer.Add((resCenter, score));
+			}
+
+			if (expansionSpotsBuffer.Count == 0)
+				return false;
+
+			expansionSpotsBuffer.Sort((a, b) => b.Score.CompareTo(a.Score));
+			return true;
 		}
 
 		void DeployMcvs(IBot bot, bool chooseLocation)
 		{
-			var newMCVs = mcvs.Actors
-				.Where(a => !a.IsDead && a.IsInWorld && a.IsIdle)
-				.ToList();
-			if (newMCVs.Count == 0)
+			idleMcvsBuffer.Clear();
+			foreach (var a in mcvs.Actors)
+				if (!a.IsDead && a.IsInWorld && a.IsIdle)
+					idleMcvsBuffer.Add(a);
+
+			if (idleMcvsBuffer.Count == 0)
 				return;
 
-			HashSet<CPos> reservedCells = newMCVs.Count > 1 ? [] : null;
-			foreach (var mcv in newMCVs)
-				DeployMcv(bot, mcv, chooseLocation, reservedCells);
+			HashSet<CPos> reservedCells = idleMcvsBuffer.Count > 1 ? [] : null;
+			for (var i = 0; i < idleMcvsBuffer.Count; i++)
+				DeployMcv(bot, idleMcvsBuffer[i], chooseLocation, reservedCells);
 		}
 
 		// Find any MCV and deploy them at a sensible location.
@@ -191,8 +306,10 @@ namespace OpenRA.Mods.Common.Traits
 					return;
 
 				deployLocation = desiredLocation.Value;
-				var footprint = bi.Tiles(deployLocation + transformsInfo.Offset).ToList();
-				foreach (var clearOrder in AIUtils.ClearBlockersOrders(footprint, player, mcv))
+				footprintBuffer.Clear();
+				footprintBuffer.AddRange(bi.Tiles(deployLocation + transformsInfo.Offset));
+
+				foreach (var clearOrder in AIUtils.ClearBlockersOrders(footprintBuffer, player, mcv))
 					bot.QueueOrder(clearOrder);
 
 				bot.QueueOrder(new Order("Move", mcv, Target.FromCell(world, deployLocation), false)
@@ -220,15 +337,38 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var mobile = mcv.TraitOrDefault<Mobile>();
 			var hasConYard = AIUtils.CountActorByCommonName(constructionYards) > 0;
+
+			// When deploying an expansion MCV, prefer a safe, reachable, uncrowded distant resource field.
+			if (hasConYard && Info.MaximumConstructionYardCount > 1 && FindExpansionResourceCenters())
+			{
+				var maxCenters = System.Math.Min(4, expansionSpotsBuffer.Count);
+				for (var i = 0; i < maxCenters; i++)
+				{
+					var targetCenter = expansionSpotsBuffer[i].Cell;
+					foreach (var cell in world.Map.FindTilesInAnnulus(targetCenter, 2, 12))
+					{
+						var topLeft = cell + offset;
+						if (!world.CanPlaceBuilding(topLeft, actorInfo, bi, mcv))
+							continue;
+
+						if (reservedCells != null && bi.Tiles(topLeft).Any(reservedCells.Contains))
+							continue;
+
+						if (mobile != null && pathFinder != null
+							&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, mcv.Location, cell))
+							continue;
+
+						return cell;
+					}
+				}
+			}
+
 			var baseCenter = hasConYard ? GetRandomBaseCenter() : mcv.Location;
 			var maxRange = distanceToBaseIsImportant ? Info.MaxBaseRadius : world.Map.Grid.MaximumTileSearchRange;
 
-			// Prefer nearby reachable cells so MCVs deploy promptly near their starting resources or existing base.
-			var cells = world.Map.FindTilesInAnnulus(baseCenter, hasConYard ? Info.MinBaseRadius : 0, maxRange);
-			if (hasConYard)
-				cells = cells.OrderBy(c => (c - baseCenter).LengthSquared);
-
-			foreach (var cell in cells)
+			// FindTilesInAnnulus already yields tiles in expanding concentric rings around baseCenter,
+			// avoiding an O(N log N) full-map sort allocation.
+			foreach (var cell in world.Map.FindTilesInAnnulus(baseCenter, hasConYard ? Info.MinBaseRadius : 0, maxRange))
 			{
 				var topLeft = cell + offset;
 				if (!world.CanPlaceBuilding(topLeft, actorInfo, bi, mcv))

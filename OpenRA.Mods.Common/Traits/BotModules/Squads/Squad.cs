@@ -97,22 +97,28 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		/// </summary>
 		public bool IsTargetValid(Actor squadUnit)
 		{
-			var valid =
-				TargetActor != null &&
-				TargetActor.IsInWorld &&
-				!TargetActor.IsDead &&
-				Units.Any(Target.IsValidFor) &&
-				!TargetActor.Info.HasTraitInfo<HuskInfo>();
-			if (!valid)
+			if (TargetActor == null || !TargetActor.IsInWorld || TargetActor.IsDead || TargetActor.Info.HasTraitInfo<HuskInfo>())
+				return false;
+
+			var anyValid = false;
+			foreach (var u in Units)
+			{
+				if (Target.IsValidFor(u))
+				{
+					anyValid = true;
+					break;
+				}
+			}
+
+			if (!anyValid)
 				return false;
 
 			// Refresh the target location without mutating TargetActor to null on failure,
 			// so mixed squads checking Units.Any(IsTargetValid) don't wipe the target for other units.
-			var target = SquadManager.FindEnemies([TargetActor], squadUnit).FirstOrDefault();
-			if (target.Actor == null)
+			if (!SquadManager.TryValidateTarget(TargetActor, squadUnit, out var offset))
 				return false;
 
-			SetActorToTarget(target);
+			SetActorToTarget((TargetActor, offset));
 			return true;
 		}
 
@@ -122,13 +128,40 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		public WPos CenterPosition()
 		{
-			return Units.Select(a => a.CenterPosition).Average();
+			if (Units.Count == 0)
+				return WPos.Zero;
+
+			long sumX = 0;
+			long sumY = 0;
+			long sumZ = 0;
+			foreach (var a in Units)
+			{
+				var pos = a.CenterPosition;
+				sumX += pos.X;
+				sumY += pos.Y;
+				sumZ += pos.Z;
+			}
+
+			var count = Units.Count;
+			return new WPos((int)(sumX / count), (int)(sumY / count), (int)(sumZ / count));
 		}
 
 		public Actor CenterUnit()
 		{
 			var centerPosition = CenterPosition();
-			return Units.MinByOrDefault(a => (a.CenterPosition - centerPosition).LengthSquared);
+			Actor closest = null;
+			var bestDistSq = long.MaxValue;
+			foreach (var a in Units)
+			{
+				var distSq = (a.CenterPosition - centerPosition).LengthSquared;
+				if (distSq < bestDistSq)
+				{
+					bestDistSq = distSq;
+					closest = a;
+				}
+			}
+
+			return closest;
 		}
 
 		public MiniYaml Serialize()

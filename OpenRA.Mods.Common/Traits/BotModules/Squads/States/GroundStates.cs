@@ -19,6 +19,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	abstract class GroundStateBase : StateBase
 	{
 		Actor leader;
+		readonly HashSet<string> checkedTypesBuffer = [];
+		protected readonly List<Actor> OrderUnitsBuffer = [];
 
 		/// <summary>
 		/// Elects a unit to lead the squad, other units in the squad will regroup to the leader if they start to spread out.
@@ -79,10 +81,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return target;
 
 			// Fallback for mixed squads: check one representative of each other unit type before giving up.
-			var checkedTypes = new HashSet<string> { currentLeader.Info.Name };
+			checkedTypesBuffer.Clear();
+			checkedTypesBuffer.Add(currentLeader.Info.Name);
 			foreach (var unit in owner.Units)
 			{
-				if (!checkedTypes.Add(unit.Info.Name))
+				if (!checkedTypesBuffer.Add(unit.Info.Name))
 					continue;
 
 				target = owner.SquadManager.FindClosestEnemy(unit);
@@ -102,10 +105,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (owner.TargetActor == null || owner.TargetActor.IsDead || !owner.TargetActor.IsInWorld)
 				return false;
 
-			var checkedTypes = new HashSet<string> { currentLeader.Info.Name };
+			checkedTypesBuffer.Clear();
+			checkedTypesBuffer.Add(currentLeader.Info.Name);
 			foreach (var unit in owner.Units)
 			{
-				if (!checkedTypes.Add(unit.Info.Name))
+				if (!checkedTypesBuffer.Add(unit.Info.Name))
 					continue;
 
 				if (owner.IsTargetValid(unit))
@@ -318,6 +322,19 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var scanRadius = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius);
+			var scanRadiusSq = scanRadius.LengthSquared;
+
+			// If we are still marching toward a distant unarmed structure and an enemy combat threat intercepts
+			// our leader inside AttackScanRadius, pivot onto the interceptor instead of driving past enemy armor.
+			if (owner.TargetActor != null
+				&& !owner.TargetActor.Info.HasTraitInfo<AttackBaseInfo>()
+				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared > scanRadiusSq)
+			{
+				var interceptor = owner.SquadManager.FindClosestEnemy(leader, scanRadius);
+				if (interceptor.Actor != null && interceptor.Actor.Info.HasTraitInfo<AttackBaseInfo>())
+					owner.SetActorToTarget(interceptor);
+			}
+
 			var focusRangeSq = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius + 4).LengthSquared;
 			var focusMainTarget = owner.TargetActor != null
 				&& owner.Target.Type == TargetType.Actor
@@ -329,7 +346,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					|| owner.TargetActor.Info.HasTraitInfo<RefineryInfo>()
 					|| owner.TargetActor.Info.HasTraitInfo<ProductionInfo>());
 
-			var mainOrderUnits = new List<Actor>(owner.Units.Count);
+			OrderUnitsBuffer.Clear();
 			foreach (var a in owner.Units)
 			{
 				if (BusyAttack(a) || IsExecutingDedicatedTask(a))
@@ -350,15 +367,15 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					}
 				}
 
-				mainOrderUnits.Add(a);
+				OrderUnitsBuffer.Add(a);
 			}
 
-			if (mainOrderUnits.Count > 0)
+			if (OrderUnitsBuffer.Count > 0)
 			{
 				// Focus-fire high-priority enemy threats and critical structures within engagement range;
 				// use AttackMove while closing from farther out so units react to ambushes en route.
 				var orderName = focusMainTarget ? "Attack" : "AttackMove";
-				owner.Bot.QueueOrder(new Order(orderName, null, owner.Target, false, groupedActors: mainOrderUnits.ToArray()));
+				owner.Bot.QueueOrder(new Order(orderName, null, owner.Target, false, groupedActors: OrderUnitsBuffer.ToArray()));
 			}
 
 			if (ShouldFlee(owner))

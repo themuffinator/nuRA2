@@ -36,13 +36,35 @@ Player:
 		RefineryTypes: garefn, narefn
 		HarvesterTypes: cmin, harv
 		EnemyBaseBuildingTypes: gacnst, nacnst, garefn, narefn, gaweap, naweap, gapile, nahand, gaairc, amradr, naradr, napsis, gayard, nayard, gatech, natech, gaweat, gacsph, nairon, namisl, gapill, nalasr, nasam, naflak, tesla, atesla, gtgcan
-	McvManagerBotModule:
-		RequiresCondition: enable-ra2-ai
+	McvManagerBotModule@easy:
+		RequiresCondition: enable-easy-ai
 		McvTypes: amcv, smcv
 		ConstructionYardTypes: gacnst, nacnst
 		McvFactoryTypes: gaweap, naweap
 		MinimumConstructionYardCount: 1
+		MaximumConstructionYardCount: 1
+		ExpandBaseCashThreshold: 0
 		MaxBaseRadius: 35
+	McvManagerBotModule@medium:
+		RequiresCondition: enable-medium-ai
+		McvTypes: amcv, smcv
+		ConstructionYardTypes: gacnst, nacnst
+		McvFactoryTypes: gaweap, naweap
+		MinimumConstructionYardCount: 1
+		MaximumConstructionYardCount: 2
+		ExpandBaseCashThreshold: 7000
+		ExpansionMinMatchTicks: 5500
+		MaxBaseRadius: 45
+	McvManagerBotModule@brutal:
+		RequiresCondition: enable-brutal-ai
+		McvTypes: amcv, smcv
+		ConstructionYardTypes: gacnst, nacnst
+		McvFactoryTypes: gaweap, naweap
+		MinimumConstructionYardCount: 1
+		MaximumConstructionYardCount: 2
+		ExpandBaseCashThreshold: 5000
+		ExpansionMinMatchTicks: 4000
+		MaxBaseRadius: 50
 	BuildingRepairBotModule:
 		RequiresCondition: enable-ra2-ai
 		MinimumCashToRepair: 200
@@ -51,23 +73,27 @@ Player:
 		HarvesterTypes: cmin, harv
 		RefineryTypes: garefn, narefn
 		InitialHarvesters: 1
+		ExtraHarvesterRequestCooldown: 500
 		ScanForIdleHarvestersInterval: 80
 	HarvesterBotModule@medium:
 		RequiresCondition: enable-medium-ai
 		HarvesterTypes: cmin, harv
 		RefineryTypes: garefn, narefn
 		InitialHarvesters: 2
+		ExtraHarvesterRequestCooldown: 350
 		ScanForIdleHarvestersInterval: 50
 	HarvesterBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
 		HarvesterTypes: cmin, harv
 		RefineryTypes: garefn, narefn
-		InitialHarvesters: 4
+		InitialHarvesters: 3
+		ExtraHarvesterRequestCooldown: 250
 		ScanForIdleHarvestersInterval: 35
 	CaptureManagerBotModule@easy:
 		RequiresCondition: enable-easy-ai
 		CapturingActorTypes: engineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		PriorityCapturableActorTypes: caoild
 		MinimumCaptureDelay: 750
 		CheckCaptureTargetsForVisibility: false
 		CapturableRelationships: Neutral
@@ -75,6 +101,7 @@ Player:
 		RequiresCondition: enable-medium-ai
 		CapturingActorTypes: engineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		PriorityCapturableActorTypes: caoild
 		MinimumCaptureDelay: 400
 		CheckCaptureTargetsForVisibility: false
 		CapturableRelationships: Neutral, Enemy
@@ -82,6 +109,7 @@ Player:
 		RequiresCondition: enable-brutal-ai
 		CapturingActorTypes: engineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp
+		PriorityCapturableActorTypes: caoild
 		MinimumCaptureDelay: 225
 		CheckCaptureTargetsForVisibility: false
 		CapturableRelationships: Neutral, Enemy
@@ -234,6 +262,7 @@ Player:
 		EnableGrinderRecycling: false
 		EnableSpyInfiltration: false
 		EnableEmergencySalvage: false
+		EnableSpecialistTactics: false
 		SubFactionRequestInterval: 2400
 	RA2TacticsBotModule@medium:
 		RequiresCondition: enable-medium-ai
@@ -260,6 +289,7 @@ Player:
 		EnableSpyInfiltration: true
 		MaxSpies: 1
 		EnableEmergencySalvage: false
+		EnableSpecialistTactics: true
 		SubFactionRequestInterval: 1200
 	RA2TacticsBotModule@brutal:
 		RequiresCondition: enable-brutal-ai
@@ -286,6 +316,7 @@ Player:
 		EnableSpyInfiltration: true
 		MaxSpies: 2
 		EnableEmergencySalvage: true
+		EnableSpecialistTactics: true
 		SubFactionRequestInterval: 750
 	BaseBuilderBotModule@easy:
 		RequiresCondition: enable-easy-ai
@@ -294,12 +325,15 @@ Player:
 		RefineryTypes: garefn, narefn
 		PowerTypes: gapowr, napowr, nanrct
 		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, gaweap, naweap
 		NavalProductionTypes: nayard, gayard
 		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
 		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
 		MaxBaseRadius: 35
 		CheckForWaterRadius: 13
 		MinimumExcessPower: 50
+		ExcessPowerIncrement: 25
+		ExcessPowerIncreaseThreshold: 6
 		MaximumExcessPower: 150
 		InititalMinimumRefineryCount: 1
 		AdditionalMinimumRefineryCount: 0
@@ -393,12 +427,15 @@ Player:
 		RefineryTypes: garefn, narefn
 		PowerTypes: gapowr, napowr, nanrct
 		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, gaweap, naweap
 		NavalProductionTypes: nayard, gayard
 		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
 		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
 		MaxBaseRadius: 45
 		CheckForWaterRadius: 13
 		MinimumExcessPower: 50
+		ExcessPowerIncrement: 50
+		ExcessPowerIncreaseThreshold: 5
 		MaximumExcessPower: 250
 		InititalMinimumRefineryCount: 1
 		AdditionalMinimumRefineryCount: 1
@@ -490,13 +527,16 @@ Player:
 		RefineryTypes: garefn, narefn
 		PowerTypes: gapowr, napowr, nanrct
 		ProductionTypes: gapile, nahand, gaweap, naweap, gaairc, amradr
+		OpeningProductionTypes: gapile, nahand, gaweap, naweap
 		NavalProductionTypes: nayard, gayard
 		TechTypes: naradr, gatech, natech, gadept, nadept, gaorep, naclon
 		DefenseTypes: gapill, nasam, gtgcan, atesla, naflak, tesla, nalasr
 		MaxBaseRadius: 50
 		CheckForWaterRadius: 13
-		MinimumExcessPower: 100
-		MaximumExcessPower: 400
+		MinimumExcessPower: 50
+		ExcessPowerIncrement: 50
+		ExcessPowerIncreaseThreshold: 5
+		MaximumExcessPower: 350
 		InititalMinimumRefineryCount: 1
 		AdditionalMinimumRefineryCount: 1
 		StructureProductionInactiveDelay: 40
@@ -640,8 +680,6 @@ Player:
 			ccomand: 2
 			ptroop: 2
 			civan: 2
-			cmin: 8
-			harv: 8
 			mtnk: 40
 			htnk: 40
 			fv: 15
@@ -707,8 +745,6 @@ Player:
 			ccomand: 4
 			ptroop: 4
 			civan: 4
-			cmin: 10
-			harv: 10
 			mtnk: 45
 			htnk: 45
 			fv: 20
@@ -774,8 +810,6 @@ Player:
 			ccomand: 6
 			ptroop: 6
 			civan: 6
-			cmin: 12
-			harv: 12
 			mtnk: 45
 			htnk: 45
 			fv: 22

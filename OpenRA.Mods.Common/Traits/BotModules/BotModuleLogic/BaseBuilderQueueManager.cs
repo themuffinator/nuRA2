@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using OpenRA.Traits;
 
@@ -29,7 +30,14 @@ namespace OpenRA.Mods.Common.Traits
 		readonly PlayerResources playerResources;
 		readonly IResourceLayer resourceLayer;
 
-		Actor[] playerBuildings;
+		readonly List<Actor> playerBuildingsBuffer = [];
+		readonly List<ActorInfo> buildableThingsBuffer = [];
+		readonly List<ActorInfo> availableBuildingsBuffer = [];
+		readonly List<KeyValuePair<string, int>> shuffledFractionsBuffer = [];
+		readonly List<CPos> candidateCellsBuffer = [];
+		readonly List<CPos> nearbyResourcesBuffer = [];
+		readonly HashSet<CPos> blockedExitCellsBuffer = [];
+
 		int failCount;
 		int failRetryTicks;
 		string lastFailedBuilding;
@@ -163,10 +171,16 @@ namespace OpenRA.Mods.Common.Traits
 			if (WaitTicks > 0)
 				return;
 
-			playerBuildings = world.ActorsHavingTrait<Building>().Where(a => a.Owner == player).ToArray();
+			playerBuildingsBuffer.Clear();
+			foreach (var b in world.ActorsHavingTrait<Building>())
+			{
+				if (b.Owner == player && !b.IsDead && !b.Disposed)
+					playerBuildingsBuffer.Add(b);
+			}
+
 			var excessPowerBonus =
 				baseBuilder.Info.ExcessPowerIncrement *
-				(playerBuildings.Length / baseBuilder.Info.ExcessPowerIncreaseThreshold.Clamp(1, int.MaxValue));
+				(playerBuildingsBuffer.Count / baseBuilder.Info.ExcessPowerIncreaseThreshold.Clamp(1, int.MaxValue));
 			minimumExcessPower =
 				(baseBuilder.Info.MinimumExcessPower + excessPowerBonus)
 					.Clamp(baseBuilder.Info.MinimumExcessPower, baseBuilder.Info.MaximumExcessPower);
@@ -284,8 +298,12 @@ namespace OpenRA.Mods.Common.Traits
 
 						var numProd = baseBuilder.ProductionBuildings.Actors.Count(a => !a.IsDead) + (baseBuilder.Info.ProductionTypes.Contains(currentBuilding.Item) ? 1 : 0);
 
-						var numTech = playerBuildings.Count(a => baseBuilder.Info.TechTypes.Contains(a.Info.Name))
-							+ (baseBuilder.Info.TechTypes.Contains(currentBuilding.Item) ? 1 : 0);
+						var numTech = 0;
+						for (var idx = 0; idx < playerBuildingsBuffer.Count; idx++)
+							if (baseBuilder.Info.TechTypes.Contains(playerBuildingsBuffer[idx].Info.Name))
+								numTech++;
+						if (baseBuilder.Info.TechTypes.Contains(currentBuilding.Item))
+							numTech++;
 
 						var tolerateOnCash = playerResources.GetCashAndResources() / Math.Max(baseBuilder.Info.PerExpansionTolerateOnCash, 1);
 
@@ -310,61 +328,213 @@ namespace OpenRA.Mods.Common.Traits
 			return true;
 		}
 
-		ActorInfo GetProducibleBuilding(FrozenSet<string> actors, IEnumerable<ActorInfo> buildables, Func<ActorInfo, int> orderBy = null, int limitMultiplier = 1)
+		int CountOwnedBuilding(string name, ImmutableArray<string> variants = default)
 		{
-			var available = buildables.Where(actor =>
+			var hasVariants = !variants.IsDefaultOrEmpty;
+			var count = 0;
+			for (var i = 0; i < playerBuildingsBuffer.Count; i++)
 			{
-				// Are we able to build this?
+				var ownedName = playerBuildingsBuffer[i].Info.Name;
+				if (ownedName == name)
+				{
+					count++;
+					continue;
+				}
+
+				if (hasVariants)
+				{
+					for (var v = 0; v < variants.Length; v++)
+					{
+						if (ownedName == variants[v])
+						{
+							count++;
+							break;
+						}
+					}
+				}
+			}
+
+			return count;
+		}
+
+		static int GetDefaultPowerAmount(ActorInfo actorInfo)
+		{
+			var sum = 0;
+			foreach (var p in actorInfo.TraitInfos<PowerInfo>())
+				if (p.EnabledByDefault)
+					sum += p.Amount;
+
+			return sum;
+		}
+
+		ActorInfo GetProducibleBuilding(
+			FrozenSet<string> actors,
+			List<ActorInfo> buildables,
+			Func<ActorInfo, int> orderBy = null,
+			int limitMultiplier = 1,
+			bool preferMissingTypes = false)
+		{
+			availableBuildingsBuffer.Clear();
+			ActorInfo best = null;
+			var bestScore = int.MinValue;
+			var foundMissing = false;
+
+			for (var i = 0; i < buildables.Count; i++)
+			{
+				var actor = buildables[i];
 				if (!actors.Contains(actor.Name))
-					return false;
+					continue;
 
-				if (baseBuilder.Info.BuildingLimits == null || !baseBuilder.Info.BuildingLimits.TryGetValue(actor.Name, out var limit))
-					return true;
+				var owned = CountOwnedBuilding(actor.Name);
+				if (baseBuilder.Info.BuildingLimits != null && baseBuilder.Info.BuildingLimits.TryGetValue(actor.Name, out var limit))
+				{
+					var effectiveLimit = limitMultiplier > 1 ? Math.Max(limit, limit * limitMultiplier) : limit;
+					if (owned >= effectiveLimit)
+						continue;
+				}
 
-				var effectiveLimit = limitMultiplier > 1 ? Math.Max(limit, limit * limitMultiplier) : limit;
-				return playerBuildings.Count(a => a.Info.Name == actor.Name) < effectiveLimit;
-			});
+				if (orderBy != null)
+				{
+					var score = orderBy(actor);
+					if (best == null || score > bestScore)
+					{
+						best = actor;
+						bestScore = score;
+					}
+				}
+				else if (preferMissingTypes)
+				{
+					var isMissing = owned == 0 && !baseBuilder.BuildingsBeingProduced.ContainsKey(actor.Name);
+					if (isMissing && !foundMissing)
+					{
+						availableBuildingsBuffer.Clear();
+						foundMissing = true;
+					}
+
+					if (!foundMissing || isMissing)
+						availableBuildingsBuffer.Add(actor);
+				}
+				else
+					availableBuildingsBuffer.Add(actor);
+			}
 
 			if (orderBy != null)
-				return available.MaxByOrDefault(orderBy);
+				return best;
 
-			return available.RandomOrDefault(world.LocalRandom);
+			if (availableBuildingsBuffer.Count == 0)
+				return null;
+
+			return availableBuildingsBuffer[world.LocalRandom.Next(availableBuildingsBuffer.Count)];
+		}
+
+		ActorInfo ChooseMissingOpeningProduction(List<ActorInfo> buildableThings)
+		{
+			var openingTypes = baseBuilder.Info.OpeningProductionTypes;
+			if (openingTypes.Length == 0)
+				return null;
+
+			for (var i = 0; i < openingTypes.Length; i++)
+			{
+				var name = openingTypes[i];
+				if (baseBuilder.Info.BuildingDelays != null
+					&& baseBuilder.Info.BuildingDelays.TryGetValue(name, out var delay)
+					&& delay > world.WorldTick)
+					continue;
+
+				ActorInfo buildable = null;
+				for (var b = 0; b < buildableThings.Count; b++)
+				{
+					if (buildableThings[b].Name == name)
+					{
+						buildable = buildableThings[b];
+						break;
+					}
+				}
+
+				if (buildable == null)
+					continue;
+
+				var variants = buildable.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors ?? default;
+				var count = CountOwnedBuilding(name, variants)
+					+ baseBuilder.BuildingsBeingProduced.GetValueOrDefault(name);
+				if (count > 0)
+					continue;
+
+				if (baseBuilder.Info.BuildingLimits != null
+					&& baseBuilder.Info.BuildingLimits.TryGetValue(name, out var limit)
+					&& limit <= 0)
+					continue;
+
+				return buildable;
+			}
+
+			return null;
 		}
 
 		bool HasSufficientPowerForActor(ActorInfo actorInfo)
 		{
-			return playerPower == null || actorInfo.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault)
-				.Sum(p => p.Amount) + playerPower.ExcessPower >= baseBuilder.Info.MinimumExcessPower;
+			return playerPower == null || GetDefaultPowerAmount(actorInfo) + playerPower.ExcessPower >= baseBuilder.Info.MinimumExcessPower;
 		}
 
 		ActorInfo ChooseBuildingToBuild(ProductionQueue queue)
 		{
-			var buildableThings = queue.BuildableItems().ToList();
+			buildableThingsBuffer.Clear();
+			buildableThingsBuffer.AddRange(queue.BuildableItems());
 
 			// This gets used quite a bit, so let's cache it here.
 			// If we are in actual low power and hit the normal power-plant cap, allow emergency extra power plants up to 2x limit
 			// so late-game full-tech bases never permanently deadlock in low power.
-			var power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThings,
-				a => a.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(p => p.Amount));
+			var power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThingsBuffer, GetDefaultPowerAmount);
 			if (power == null && playerPower != null && playerPower.ExcessPower < 0)
-			{
-				power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThings,
-					a => a.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(p => p.Amount),
-					limitMultiplier: 2);
-			}
+				power = GetProducibleBuilding(baseBuilder.Info.PowerTypes, buildableThingsBuffer, GetDefaultPowerAmount, limitMultiplier: 2);
 
 			// First priority is to get out of a low power situation
 			if (playerPower != null && playerPower.ExcessPower < minimumExcessPower &&
-				power != null && power.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(p => p.Amount) > 0)
+				power != null && GetDefaultPowerAmount(power) > 0)
 			{
 				AIUtils.BotDebug("{0} decided to build {1}: Priority override (low power)", queue.Actor.Owner, power.Name);
 				return power;
 			}
 
-			// Next is to build up a strong economy
-			if (baseBuilder.RequestedRefineries.Count > 0 || !baseBuilder.HasAdequateRefineryCount())
+			// Second priority: ensure at least the initial refinery (or an explicit expansion refinery request) is online.
+			if (baseBuilder.RequestedRefineries.Count > 0 || !baseBuilder.HasMinimalRefineryCount())
 			{
-				var refinery = GetProducibleBuilding(baseBuilder.Info.RefineryTypes, buildableThings);
+				var refinery = GetProducibleBuilding(baseBuilder.Info.RefineryTypes, buildableThingsBuffer);
+				if (refinery != null && HasSufficientPowerForActor(refinery))
+				{
+					AIUtils.BotDebug("{0} decided to build {1}: Priority override (initial refinery)", queue.Actor.Owner, refinery.Name);
+					return refinery;
+				}
+
+				if (power != null && refinery != null && !HasSufficientPowerForActor(refinery))
+				{
+					AIUtils.BotDebug("{0} decided to build {1}: Priority override (would be low power)", queue.Actor.Owner, power.Name);
+					return power;
+				}
+			}
+
+			// Third priority: bring core opening production online in order (e.g. Barracks then War Factory)
+			// before getting sidetracked into additional refineries, airfields, shipyards, or optional structures.
+			var openingProduction = ChooseMissingOpeningProduction(buildableThingsBuffer);
+			if (openingProduction != null)
+			{
+				if (HasSufficientPowerForActor(openingProduction))
+				{
+					AIUtils.BotDebug("{0} decided to build {1}: Priority override (opening production)", queue.Actor.Owner, openingProduction.Name);
+					return openingProduction;
+				}
+
+				if (power != null && GetDefaultPowerAmount(power) > 0)
+				{
+					AIUtils.BotDebug("{0} decided to build {1}: Priority override (power for opening production)", queue.Actor.Owner, power.Name);
+					return power;
+				}
+			}
+
+			// Fourth priority: build up a strong economy (additional refineries once core production is online).
+			if (!baseBuilder.HasAdequateRefineryCount())
+			{
+				var refinery = GetProducibleBuilding(baseBuilder.Info.RefineryTypes, buildableThingsBuffer);
 				if (refinery != null && HasSufficientPowerForActor(refinery))
 				{
 					AIUtils.BotDebug("{0} decided to build {1}: Priority override (refinery)", queue.Actor.Owner, refinery.Name);
@@ -378,11 +548,11 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			// Make sure that we can spend as fast as we are earning
+			// Make sure that we can spend as fast as we are earning, preferring production types we don't own yet.
 			if (baseBuilder.Info.NewProductionCashThreshold > 0 && playerResources.GetCashAndResources() > baseBuilder.Info.NewProductionCashThreshold
 				&& world.LocalRandom.Next(100) < baseBuilder.Info.NewProductionChance)
 			{
-				var production = GetProducibleBuilding(baseBuilder.Info.ProductionTypes, buildableThings);
+				var production = GetProducibleBuilding(baseBuilder.Info.ProductionTypes, buildableThingsBuffer, preferMissingTypes: true);
 				if (production != null && HasSufficientPowerForActor(production))
 				{
 					AIUtils.BotDebug("{0} decided to build {1}: Priority override (production)", queue.Actor.Owner, production.Name);
@@ -401,7 +571,7 @@ namespace OpenRA.Mods.Common.Traits
 				&& playerResources.GetCashAndResources() > baseBuilder.Info.NewProductionCashThreshold
 				&& HasWaterForNavalBuilding<GivesBuildableArea>(baseBuilder.Info.CheckForWaterRadius))
 			{
-				var navalproduction = GetProducibleBuilding(baseBuilder.Info.NavalProductionTypes, buildableThings);
+				var navalproduction = GetProducibleBuilding(baseBuilder.Info.NavalProductionTypes, buildableThingsBuffer);
 				if (navalproduction != null && HasSufficientPowerForActor(navalproduction))
 				{
 					AIUtils.BotDebug("{0} decided to build {1}: Priority override (navalproduction)", queue.Actor.Owner, navalproduction.Name);
@@ -418,7 +588,7 @@ namespace OpenRA.Mods.Common.Traits
 			// Create some head room for resource storage if we really need it
 			if (playerResources.Resources > 0.8 * playerResources.ResourceCapacity)
 			{
-				var silo = GetProducibleBuilding(baseBuilder.Info.SiloTypes, buildableThings);
+				var silo = GetProducibleBuilding(baseBuilder.Info.SiloTypes, buildableThingsBuffer);
 				if (silo != null && HasSufficientPowerForActor(silo))
 				{
 					AIUtils.BotDebug("{0} decided to build {1}: Priority override (silo)", queue.Actor.Owner, silo.Name);
@@ -447,8 +617,8 @@ namespace OpenRA.Mods.Common.Traits
 					reqDelay > world.WorldTick)
 					continue;
 
-				var reqVariants = requestedInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors ?? [];
-				var reqCount = playerBuildings.Count(a => a.Info.Name == requestedName || reqVariants.Contains(a.Info.Name))
+				var reqVariants = requestedInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors ?? default;
+				var reqCount = CountOwnedBuilding(requestedName, reqVariants)
 					+ baseBuilder.BuildingsBeingProduced.GetValueOrDefault(requestedName);
 				if (baseBuilder.Info.BuildingLimits != null && baseBuilder.Info.BuildingLimits.TryGetValue(requestedName, out var reqLimit) && reqLimit <= reqCount)
 				{
@@ -456,13 +626,22 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 				}
 
-				var buildableRequested = buildableThings.FirstOrDefault(b => b.Name == requestedName);
+				ActorInfo buildableRequested = null;
+				for (var b = 0; b < buildableThingsBuffer.Count; b++)
+				{
+					if (buildableThingsBuffer[b].Name == requestedName)
+					{
+						buildableRequested = buildableThingsBuffer[b];
+						break;
+					}
+				}
+
 				if (buildableRequested == null)
 					continue;
 
 				if (playerPower != null && (playerPower.ExcessPower < minimumExcessPower || !HasSufficientPowerForActor(buildableRequested)))
 				{
-					if (power != null && power.TraitInfos<PowerInfo>().Where(p => p.EnabledByDefault).Sum(p => p.Amount) > 0)
+					if (power != null && GetDefaultPowerAmount(power) > 0)
 					{
 						AIUtils.BotDebug("{0} decided to build {1}: Priority override (power for tactical request {2})",
 							queue.Actor.Owner, power.Name, requestedName);
@@ -478,11 +657,22 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// Build everything else
-			if (baseBuilder.Info.BuildingFractions == null)
+			if (baseBuilder.Info.BuildingFractions == null || baseBuilder.Info.BuildingFractions.Count == 0)
 				return null;
 
-			foreach (var frac in baseBuilder.Info.BuildingFractions.Shuffle(world.LocalRandom))
+			shuffledFractionsBuffer.Clear();
+			shuffledFractionsBuffer.AddRange(baseBuilder.Info.BuildingFractions);
+
+			// In-place Fisher-Yates shuffle using LocalRandom.
+			for (var i = shuffledFractionsBuffer.Count - 1; i > 0; i--)
 			{
+				var j = world.LocalRandom.Next(i + 1);
+				(shuffledFractionsBuffer[i], shuffledFractionsBuffer[j]) = (shuffledFractionsBuffer[j], shuffledFractionsBuffer[i]);
+			}
+
+			for (var f = 0; f < shuffledFractionsBuffer.Count; f++)
+			{
+				var frac = shuffledFractionsBuffer[f];
 				var name = frac.Key;
 
 				// Does this building have initial delay, if so have we passed it?
@@ -492,20 +682,26 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				// Can we build this structure?
-				if (!buildableThings.Any(b => b.Name == name))
+				ActorInfo actorInfo = null;
+				for (var b = 0; b < buildableThingsBuffer.Count; b++)
+				{
+					if (buildableThingsBuffer[b].Name == name)
+					{
+						actorInfo = buildableThingsBuffer[b];
+						break;
+					}
+				}
+
+				if (actorInfo == null)
 					continue;
 
 				// Check the number of this structure and its variants
-				var actorInfo = world.Map.Rules.Actors[name];
-				var buildingVariantInfo = actorInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>();
-				var variants = buildingVariantInfo?.Actors ?? [];
-
-				var count = playerBuildings.Count(a =>
-					a.Info.Name == name || variants.Contains(a.Info.Name)) +
-					(baseBuilder.BuildingsBeingProduced.TryGetValue(name, out var num) ? num : 0);
+				var variants = actorInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors ?? default;
+				var count = CountOwnedBuilding(name, variants)
+					+ baseBuilder.BuildingsBeingProduced.GetValueOrDefault(name);
 
 				// Do we want to build this structure?
-				if (count * 100 > frac.Value * playerBuildings.Length)
+				if (count * 100 > frac.Value * playerBuildingsBuffer.Count)
 					continue;
 
 				if (baseBuilder.Info.BuildingLimits != null && baseBuilder.Info.BuildingLimits.TryGetValue(name, out var limit) && limit <= count)
@@ -522,11 +718,10 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				// Will this put us into low power?
-				var actor = world.Map.Rules.Actors[name];
-				if (playerPower != null && (playerPower.ExcessPower < minimumExcessPower || !HasSufficientPowerForActor(actor)))
+				if (playerPower != null && (playerPower.ExcessPower < minimumExcessPower || !HasSufficientPowerForActor(actorInfo)))
 				{
 					// Try building a power plant instead
-					if (power != null && power.TraitInfos<PowerInfo>().Where(i => i.EnabledByDefault).Sum(pi => pi.Amount) > 0)
+					if (power != null && GetDefaultPowerAmount(power) > 0)
 					{
 						if (playerPower.PowerOutageRemainingTicks > 0)
 							AIUtils.BotDebug("{0} decided to build {1}: Priority override (is low power)", queue.Actor.Owner, power.Name);
@@ -539,8 +734,8 @@ namespace OpenRA.Mods.Common.Traits
 
 				// Lets build this
 				AIUtils.BotDebug("{0} decided to build {1}: Desired is {2} ({3} / {4}); current is {5} / {4}",
-					queue.Actor.Owner, name, frac.Value, frac.Value * playerBuildings.Length, playerBuildings.Length, count);
-				return actor;
+					queue.Actor.Owner, name, frac.Value, frac.Value * playerBuildingsBuffer.Count, playerBuildingsBuffer.Count, count);
+				return actorInfo;
 			}
 
 			// Too spammy to keep enabled all the time, but very useful when debugging specific issues.
@@ -679,7 +874,7 @@ namespace OpenRA.Mods.Common.Traits
 					}
 				}
 
-				var candidateCells = new List<CPos>();
+				candidateCellsBuffer.Clear();
 				var filterTerrain = vbi.TerrainTypes.Count > 0;
 				foreach (var cell in world.Map.FindTilesInAnnulus(center, minRange, maxRange))
 				{
@@ -689,48 +884,54 @@ namespace OpenRA.Mods.Common.Traits
 					if (filterTerrain && !vbi.TerrainTypes.Contains(world.Map.GetTerrainInfo(cell).Type))
 						continue;
 
-					candidateCells.Add(cell);
+					candidateCellsBuffer.Add(cell);
 				}
 
-				if (candidateCells.Count == 0)
+				if (candidateCellsBuffer.Count == 0)
 					return (null, center, 0);
 
-				IEnumerable<CPos> cells;
 				if (center != target)
 				{
 					if (tryMaintainRange == null)
-						cells = candidateCells.OrderBy(c => (c - target).LengthSquared);
+						candidateCellsBuffer.Sort((a, b) => (a - target).LengthSquared.CompareTo((b - target).LengthSquared));
 					else
 					{
 						var theta = tryMaintainRange.Value;
 						var deta = Math.Max(1, (target - center).Length - theta);
-						cells = candidateCells.OrderBy(c => (long)deta * (c - target).LengthSquared + (long)theta * (c - center).LengthSquared);
+						candidateCellsBuffer.Sort((a, b) =>
+						{
+							var scoreA = (long)deta * (a - target).LengthSquared + (long)theta * (a - center).LengthSquared;
+							var scoreB = (long)deta * (b - target).LengthSquared + (long)theta * (b - center).LengthSquared;
+							return scoreA.CompareTo(scoreB);
+						});
 					}
 				}
 				else
-					cells = candidateCells.Shuffle(world.LocalRandom);
-
-				// Collect exit cells of friendly production buildings so we avoid walling off War Factory / Barracks exits.
-				HashSet<CPos> blockedExitCells = null;
-				if (playerBuildings != null && playerBuildings.Length > 0)
 				{
-					for (var i = 0; i < playerBuildings.Length; i++)
+					for (var i = candidateCellsBuffer.Count - 1; i > 0; i--)
 					{
-						var pb = playerBuildings[i];
-						if (pb.IsDead || !pb.IsInWorld)
-							continue;
-
-						foreach (var exit in pb.Info.TraitInfos<ExitInfo>())
-						{
-							blockedExitCells ??= [];
-							blockedExitCells.Add(pb.Location + exit.ExitCell);
-						}
+						var j = world.LocalRandom.Next(i + 1);
+						(candidateCellsBuffer[i], candidateCellsBuffer[j]) = (candidateCellsBuffer[j], candidateCellsBuffer[i]);
 					}
 				}
 
-				CPos? fallbackBlockingExit = null;
-				foreach (var cell in cells)
+				// Collect exit cells of friendly production buildings so we avoid walling off War Factory / Barracks exits.
+				blockedExitCellsBuffer.Clear();
+				for (var i = 0; i < playerBuildingsBuffer.Count; i++)
 				{
+					var pb = playerBuildingsBuffer[i];
+					if (pb.IsDead || !pb.IsInWorld)
+						continue;
+
+					foreach (var exit in pb.Info.TraitInfos<ExitInfo>())
+						blockedExitCellsBuffer.Add(pb.Location + exit.ExitCell);
+				}
+
+				var hasBlockedExits = blockedExitCellsBuffer.Count > 0;
+				CPos? fallbackBlockingExit = null;
+				for (var i = 0; i < candidateCellsBuffer.Count; i++)
+				{
+					var cell = candidateCellsBuffer[i];
 					if (!world.CanPlaceBuilding(cell, variantActorInfo, vbi, null))
 						continue;
 
@@ -740,10 +941,23 @@ namespace OpenRA.Mods.Common.Traits
 					if (distanceToBaseIsImportant && !vbi.IsCloseEnoughToBase(world, player, variantActorInfo, cell))
 						continue;
 
-					if (blockedExitCells != null && vbi.Tiles(cell).Any(blockedExitCells.Contains))
+					if (hasBlockedExits)
 					{
-						fallbackBlockingExit ??= cell;
-						continue;
+						var blocksExit = false;
+						foreach (var tile in vbi.Tiles(cell))
+						{
+							if (blockedExitCellsBuffer.Contains(tile))
+							{
+								blocksExit = true;
+								break;
+							}
+						}
+
+						if (blocksExit)
+						{
+							fallbackBlockingExit ??= cell;
+							continue;
+						}
 					}
 
 					return (cell, center, actorVariant);
@@ -788,16 +1002,36 @@ namespace OpenRA.Mods.Common.Traits
 
 					// Build near the closest visible hostile enemy (never leaking disguised Spies or cloaked units)
 					var baseCenterPos = world.Map.CenterOfCell(baseCenter);
-					var closestEnemy = world.ActorsHavingTrait<Targetable>()
-						.Where(a => !a.Disposed && !a.IsDead && a.IsInWorld
-							&& a.AppearsHostileTo(player.PlayerActor)
-							&& a.CanBeViewedByPlayer(player))
-						.ClosestToIgnoringPath(baseCenterPos)
-						?? world.ActorsHavingTrait<Building>()
-							.Where(a => !a.Disposed && !a.IsDead && a.IsInWorld
-								&& a.AppearsHostileTo(player.PlayerActor))
-							.ClosestToIgnoringPath(baseCenterPos);
+					Actor closestVisibleEnemy = null;
+					var closestVisibleDistSq = long.MaxValue;
+					Actor closestEnemyBuilding = null;
+					var closestBuildingDistSq = long.MaxValue;
 
+					foreach (var a in world.Actors)
+					{
+						if (a.Disposed || a.IsDead || !a.IsInWorld || a.OccupiesSpace == null || !a.AppearsHostileTo(player.PlayerActor))
+							continue;
+
+						var isTargetable = a.Info.HasTraitInfo<TargetableInfo>();
+						var isBuilding = a.Info.HasTraitInfo<BuildingInfo>();
+						if (!isTargetable && !isBuilding)
+							continue;
+
+						var distSq = (a.CenterPosition - baseCenterPos).HorizontalLengthSquared;
+						if (isTargetable && distSq < closestVisibleDistSq && a.CanBeViewedByPlayer(player))
+						{
+							closestVisibleDistSq = distSq;
+							closestVisibleEnemy = a;
+						}
+
+						if (isBuilding && distSq < closestBuildingDistSq)
+						{
+							closestBuildingDistSq = distSq;
+							closestEnemyBuilding = a;
+						}
+					}
+
+					var closestEnemy = closestVisibleEnemy ?? closestEnemyBuilding;
 					var targetCell = closestEnemy != null ? closestEnemy.Location : baseCenter;
 
 					return FindPos(baseCenter, targetCell, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius, baseBuilder.Info.TryMaintainDefenseRange);
@@ -815,34 +1049,63 @@ namespace OpenRA.Mods.Common.Traits
 
 						// If we have a ResourceMapModule, only consider the resource types it considers valuable
 						// Otherwise consider any resource type
-						var nearbyResources = world.Map
-							.FindTilesInAnnulus(resourceBaseCenter, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius)
-							.Where(c => baseBuilder.ResourceMapModule != null ?
-							baseBuilder.ResourceMapModule.Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type)
-							: resourceLayer.GetResource(c).Type != null);
+						nearbyResourcesBuffer.Clear();
+						var valuableResources = baseBuilder.ResourceMapModule?.Info.ValuableResourceTypes;
+						foreach (var c in world.Map.FindTilesInAnnulus(resourceBaseCenter, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius))
+						{
+							var resType = resourceLayer.GetResource(c).Type;
+							if (resType != null && (valuableResources == null || valuableResources.Contains(resType)))
+								nearbyResourcesBuffer.Add(c);
+						}
 
 						// Find the closest refinery we have if we have any when not failing to place for the first time
-						var closestRefinery = failCount <= 0
-							? baseBuilder.RefineryBuildings.Actors.Where(a => !a.IsDead)?.ClosestToIgnoringPath(world.Map.CenterOfCell(resourceBaseCenter))
-							: null;
-
-						IEnumerable<CPos> resourcesShouldCheck = null;
-
-						if (closestRefinery == null)
-							resourcesShouldCheck = nearbyResources.Shuffle(world.LocalRandom).Take(baseBuilder.Info.MaxResourceCellsToCheck);
-						else if (requestRef != null)
+						Actor closestRefinery = null;
+						if (failCount <= 0)
 						{
-							resourcesShouldCheck = nearbyResources.OrderBy(c => (c - baseBuilder.RequestedRefineries[requestRef].ResourceLoc).LengthSquared)
-								.Take(baseBuilder.Info.MaxResourceCellsToCheck);
+							var resourceBaseCenterPos = world.Map.CenterOfCell(resourceBaseCenter);
+							var closestRefDistSq = long.MaxValue;
+							foreach (var a in baseBuilder.RefineryBuildings.Actors)
+							{
+								if (a.IsDead || a.Disposed)
+									continue;
+
+								var distSq = (a.CenterPosition - resourceBaseCenterPos).HorizontalLengthSquared;
+								if (distSq < closestRefDistSq)
+								{
+									closestRefDistSq = distSq;
+									closestRefinery = a;
+								}
+							}
 						}
-						else
-							resourcesShouldCheck = nearbyResources.OrderByDescending(c => (c - closestRefinery.Location).LengthSquared)
-								.Take(baseBuilder.Info.MaxResourceCellsToCheck);
+
+						if (nearbyResourcesBuffer.Count > 0)
+						{
+							if (closestRefinery == null)
+							{
+								for (var i = nearbyResourcesBuffer.Count - 1; i > 0; i--)
+								{
+									var j = world.LocalRandom.Next(i + 1);
+									(nearbyResourcesBuffer[i], nearbyResourcesBuffer[j]) = (nearbyResourcesBuffer[j], nearbyResourcesBuffer[i]);
+								}
+							}
+							else if (requestRef != null)
+							{
+								var reqResLoc = baseBuilder.RequestedRefineries[requestRef].ResourceLoc;
+								nearbyResourcesBuffer.Sort((a, b) => (a - reqResLoc).LengthSquared.CompareTo((b - reqResLoc).LengthSquared));
+							}
+							else
+							{
+								var closestRefLoc = closestRefinery.Location;
+								nearbyResourcesBuffer.Sort((a, b) => (b - closestRefLoc).LengthSquared.CompareTo((a - closestRefLoc).LengthSquared));
+							}
+						}
 
 						var hasVariants = actorInfo.TraitInfoOrDefault<PlaceBuildingVariantsInfo>()?.Actors != null;
 						var checkedResourceBaseCenter = false;
-						foreach (var r in resourcesShouldCheck)
+						var maxChecks = Math.Min(nearbyResourcesBuffer.Count, baseBuilder.Info.MaxResourceCellsToCheck);
+						for (var idx = 0; idx < maxChecks; idx++)
 						{
+							var r = nearbyResourcesBuffer[idx];
 							checkedResourceBaseCenter = true;
 							var found = FindPos(resourceBaseCenter, r, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius);
 							if (found.Location != null)

@@ -12,7 +12,6 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
@@ -121,6 +120,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly Dictionary<string, int> powerCooldowns = [];
 		readonly HashSet<Actor> seenActors = [];
 		readonly HashSet<CPos> evaluatedCells = [];
+		readonly List<Actor> enemyBuildingsBuffer = [];
+		readonly List<Actor> candidateActorsBuffer = [];
+		readonly List<Actor> currentClusterBuffer = [];
+		readonly List<Actor> bestClusterBuffer = [];
+		readonly List<Actor> enemyAnchorsBuffer = [];
+		readonly List<CPos> annulusCellsBuffer = [];
 
 		SupportPowerManager supportPowerManager;
 		PowerManager powerManager;
@@ -262,6 +267,30 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			return true;
 		}
 
+		bool IsEnemyOffensiveSuperweaponImminent()
+		{
+			foreach (var p in world.Players)
+			{
+				if (p == player || p.Spectating || p.NonCombatant || player.RelationshipWith(p) != PlayerRelationship.Enemy)
+					continue;
+
+				var spm = p.PlayerActor.TraitOrDefault<SupportPowerManager>();
+				if (spm == null)
+					continue;
+
+				foreach (var sp in spm.Powers.Values)
+				{
+					if (!sp.Active || !Info.OffensiveOrderNames.Contains(sp.Info.OrderName))
+						continue;
+
+					if (sp.Ready || sp.RemainingTicks <= 150)
+						return true;
+				}
+			}
+
+			return false;
+		}
+
 		bool TryFireForceShield(IBot bot, SupportPowerInstance sp)
 		{
 			// Avoid stacking Force Shield during an active blackout.
@@ -271,6 +300,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var shieldInfo = sp.Info as ForceShieldPowerInfo;
 			var radius = shieldInfo?.Radius ?? WDist.FromCells(4);
 			var condition = shieldInfo?.Condition ?? "forceshield";
+			var superweaponImminent = IsEnemyOffensiveSuperweaponImminent();
+			var hpThresholdPct = superweaponImminent ? 85 : 75;
+			var threatRadius = WDist.FromCells(20);
 
 			CPos? bestCell = null;
 			var bestScore = Info.MinimumForceShieldValue - 1;
@@ -282,24 +314,28 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					continue;
 
 				var health = b.TraitOrDefault<IHealth>();
-				if (health == null || health.MaxHP <= 0 || health.HP * 100 >= health.MaxHP * 75)
+				if (health == null || health.MaxHP <= 0 || health.HP * 100 >= health.MaxHP * hpThresholdPct)
 					continue;
 
 				if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
 					continue;
 
-				// Only expend the blackout tradeoff when enemies are actively threatening the structure.
-				var enemyNearby = false;
-				foreach (var nearby in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(12)))
+				// Only expend the blackout tradeoff when enemies (or an imminent enemy superweapon) threaten the structure.
+				var enemyThreatening = superweaponImminent
+					&& (b.Info.HasTraitInfo<BaseBuildingInfo>() || b.Info.HasTraitInfo<SupportPowerInfo>());
+				if (!enemyThreatening)
 				{
-					if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+					foreach (var nearby in world.FindActorsInCircle(b.CenterPosition, threatRadius))
 					{
-						enemyNearby = true;
-						break;
+						if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+						{
+							enemyThreatening = true;
+							break;
+						}
 					}
 				}
 
-				if (!enemyNearby)
+				if (!enemyThreatening)
 					continue;
 
 				var score = 0;
@@ -309,7 +345,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					var fh = friendly.TraitOrDefault<IHealth>();
-					if (fh == null || fh.MaxHP <= 0 || fh.HP * 100 >= fh.MaxHP * 85)
+					if (fh == null || fh.MaxHP <= 0 || (!superweaponImminent && fh.HP * 100 >= fh.MaxHP * 85))
 						continue;
 
 					var canShield = false;
@@ -511,28 +547,43 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		bool TryFireParatroopers(IBot bot, SupportPowerInstance sp)
 		{
-			var enemyStructures = world.ActorsHavingTrait<Building>()
-				.Where(a => !a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
-				.ToList();
+			enemyBuildingsBuffer.Clear();
+			foreach (var a in world.ActorsHavingTrait<Building>())
+			{
+				if (!a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
+					enemyBuildingsBuffer.Add(a);
+			}
 
-			if (enemyStructures.Count == 0)
+			if (enemyBuildingsBuffer.Count == 0)
 				return false;
 
 			// Pick a land cell near a high-value enemy building while steering away from dense enemy base defenses.
-			var ordered = enemyStructures
-				.OrderByDescending(GetTargetPriorityValue)
-				.Take(6)
-				.Shuffle(world.LocalRandom);
-
-			foreach (var target in ordered)
+			enemyBuildingsBuffer.Sort((a, b) => GetTargetPriorityValue(b).CompareTo(GetTargetPriorityValue(a)));
+			var topCount = Math.Min(6, enemyBuildingsBuffer.Count);
+			for (var i = topCount - 1; i > 0; i--)
 			{
+				var j = world.LocalRandom.Next(i + 1);
+				(enemyBuildingsBuffer[i], enemyBuildingsBuffer[j]) = (enemyBuildingsBuffer[j], enemyBuildingsBuffer[i]);
+			}
+
+			for (var t = 0; t < topCount; t++)
+			{
+				var target = enemyBuildingsBuffer[t];
 				CPos? safestCell = null;
 				var lowestThreat = int.MaxValue;
-				var candidates = world.Map.FindTilesInAnnulus(target.Location, 2, 7).Shuffle(world.LocalRandom);
-				var evaluated = 0;
+				annulusCellsBuffer.Clear();
+				annulusCellsBuffer.AddRange(world.Map.FindTilesInAnnulus(target.Location, 2, 7));
 
-				foreach (var cell in candidates)
+				for (var i = annulusCellsBuffer.Count - 1; i > 0; i--)
 				{
+					var j = world.LocalRandom.Next(i + 1);
+					(annulusCellsBuffer[i], annulusCellsBuffer[j]) = (annulusCellsBuffer[j], annulusCellsBuffer[i]);
+				}
+
+				var evaluated = 0;
+				for (var c = 0; c < annulusCellsBuffer.Count; c++)
+				{
+					var cell = annulusCellsBuffer[c];
 					if (!world.Map.Contains(cell))
 						continue;
 
@@ -577,31 +628,44 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		bool TryFireIronCurtain(IBot bot, SupportPowerInstance sp)
 		{
-			var candidates = world.ActorsWithTrait<ExternalCondition>()
-				.Where(tp => tp.Trait.Info.Condition == "invulnerability"
-					&& tp.Actor.Owner == player
-					&& !tp.Actor.IsDead
-					&& tp.Actor.IsInWorld
-					&& tp.Actor.Info.HasTraitInfo<MobileInfo>()
-					&& !tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes)
-					&& !IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
-				.Select(tp => tp.Actor)
-				.Distinct()
-				.ToList();
+			candidateActorsBuffer.Clear();
+			seenActors.Clear();
+			foreach (var tp in world.ActorsWithTrait<ExternalCondition>())
+			{
+				if (tp.Trait.Info.Condition != "invulnerability"
+					|| tp.Actor.Owner != player
+					|| tp.Actor.IsDead
+					|| !tp.Actor.IsInWorld
+					|| !tp.Actor.Info.HasTraitInfo<MobileInfo>()
+					|| tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes)
+					|| !seenActors.Add(tp.Actor)
+					|| IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
+					continue;
+
+				candidateActorsBuffer.Add(tp.Actor);
+			}
 
 			CPos? bestCell = null;
 			var bestScore = 0;
 			evaluatedCells.Clear();
 
-			foreach (var unit in candidates)
+			for (var i = 0; i < candidateActorsBuffer.Count; i++)
 			{
+				var unit = candidateActorsBuffer[i];
 				var cell = unit.Location;
 				if (!evaluatedCells.Add(cell))
 					continue;
 
 				// Prefer armored squads actively engaged or close to enemy threats
-				var nearbyEnemy = world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12))
-					.Any(a => !a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<ITargetableInfo>());
+				var nearbyEnemy = false;
+				foreach (var a in world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12)))
+				{
+					if (!a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<ITargetableInfo>())
+					{
+						nearbyEnemy = true;
+						break;
+					}
+				}
 
 				if (!nearbyEnemy)
 					continue;
@@ -629,8 +693,16 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
 						continue;
 
-					var enemyNearby = world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(10))
-						.Any(a => !a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>());
+					var enemyNearby = false;
+					foreach (var a in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(14)))
+					{
+						if (!a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>())
+						{
+							enemyNearby = true;
+							break;
+						}
+					}
+
 					if (!enemyNearby)
 						continue;
 
@@ -712,34 +784,39 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		bool TryOffensiveChronoshift(IBot bot, SupportPowerInstance sp)
 		{
-			var ownArmor = world.ActorsWithTrait<Chronoshiftable>()
-				.Where(tp => !tp.Trait.IsTraitDisabled
-					&& !tp.Trait.Info.ExplodeInstead
-					&& tp.Actor.Owner == player
-					&& !tp.Actor.IsDead
-					&& tp.Actor.IsInWorld
-					&& tp.Actor.Info.HasTraitInfo<AttackBaseInfo>()
-					&& !Info.ExcludedChronoshiftActors.Contains(tp.Actor.Info.Name)
-					&& !tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes)
-					&& tp.Actor.TraitOrDefault<Mobile>()?.Locomotor.Info.Name != "naval")
-				.Select(tp => tp.Actor)
-				.ToList();
+			candidateActorsBuffer.Clear();
+			foreach (var tp in world.ActorsWithTrait<Chronoshiftable>())
+			{
+				if (tp.Trait.IsTraitDisabled
+					|| tp.Trait.Info.ExplodeInstead
+					|| tp.Actor.Owner != player
+					|| tp.Actor.IsDead
+					|| !tp.Actor.IsInWorld
+					|| !tp.Actor.Info.HasTraitInfo<AttackBaseInfo>()
+					|| Info.ExcludedChronoshiftActors.Contains(tp.Actor.Info.Name)
+					|| tp.Actor.GetEnabledTargetTypes().Overlaps(Info.OrganicTargetTypes)
+					|| tp.Actor.TraitOrDefault<Mobile>()?.Locomotor.Info.Name == "naval")
+					continue;
 
-			if (ownArmor.Count < Info.MinimumChronoshiftUnits)
+				candidateActorsBuffer.Add(tp.Actor);
+			}
+
+			if (candidateActorsBuffer.Count < Info.MinimumChronoshiftUnits)
 				return false;
 
 			// Find densest 3x3 cluster of own armor without friendly organic units
 			CPos? sourceCell = null;
-			List<Actor> bestCluster = null;
+			bestClusterBuffer.Clear();
 			var bestScore = 0;
 			evaluatedCells.Clear();
 
-			foreach (var anchor in ownArmor)
+			for (var idx = 0; idx < candidateActorsBuffer.Count; idx++)
 			{
+				var anchor = candidateActorsBuffer[idx];
 				if (!evaluatedCells.Add(anchor.Location))
 					continue;
 
-				var cluster = new List<Actor>();
+				currentClusterBuffer.Clear();
 				seenActors.Clear();
 				var score = 0;
 				var hasUnsafeUnit = false;
@@ -779,7 +856,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 								if (a.Owner == player && a.Info.HasTraitInfo<AttackBaseInfo>())
 								{
-									cluster.Add(a);
+									currentClusterBuffer.Add(a);
 									score += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 700;
 								}
 							}
@@ -787,40 +864,55 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					}
 				}
 
-				if (hasUnsafeUnit || cluster.Count < Info.MinimumChronoshiftUnits)
+				if (hasUnsafeUnit || currentClusterBuffer.Count < Info.MinimumChronoshiftUnits)
 					continue;
 
 				if (score > bestScore)
 				{
 					bestScore = score;
 					sourceCell = anchor.Location;
-					bestCluster = cluster;
+					bestClusterBuffer.Clear();
+					bestClusterBuffer.AddRange(currentClusterBuffer);
 				}
 			}
 
-			if (sourceCell == null || bestCluster == null)
+			if (sourceCell == null || bestClusterBuffer.Count == 0)
 				return false;
 
 			// Try top explored high-value enemy buildings in case the #1 building has no open adjacent 3x3 warp space.
-			var enemyTargets = world.ActorsHavingTrait<Building>()
-				.Where(a => !a.IsDead && a.IsInWorld
-					&& a.AppearsHostileTo(player.PlayerActor)
-					&& player.Shroud.IsExplored(a.Location))
-				.OrderByDescending(GetTargetPriorityValue)
-				.Take(5)
-				.ToList();
-
-			foreach (var enemyTarget in enemyTargets)
+			enemyBuildingsBuffer.Clear();
+			foreach (var a in world.ActorsHavingTrait<Building>())
 			{
-				foreach (var candidateDest in world.Map.FindTilesInAnnulus(enemyTarget.Location, 2, 7).Shuffle(world.LocalRandom))
+				if (!a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor) && player.Shroud.IsExplored(a.Location))
+					enemyBuildingsBuffer.Add(a);
+			}
+
+			enemyBuildingsBuffer.Sort((a, b) => GetTargetPriorityValue(b).CompareTo(GetTargetPriorityValue(a)));
+			var topCount = Math.Min(5, enemyBuildingsBuffer.Count);
+
+			for (var t = 0; t < topCount; t++)
+			{
+				var enemyTarget = enemyBuildingsBuffer[t];
+				annulusCellsBuffer.Clear();
+				annulusCellsBuffer.AddRange(world.Map.FindTilesInAnnulus(enemyTarget.Location, 2, 7));
+
+				for (var i = annulusCellsBuffer.Count - 1; i > 0; i--)
 				{
+					var j = world.LocalRandom.Next(i + 1);
+					(annulusCellsBuffer[i], annulusCellsBuffer[j]) = (annulusCellsBuffer[j], annulusCellsBuffer[i]);
+				}
+
+				for (var c = 0; c < annulusCellsBuffer.Count; c++)
+				{
+					var candidateDest = annulusCellsBuffer[c];
 					if (!world.Map.Contains(candidateDest) || !player.Shroud.IsExplored(candidateDest))
 						continue;
 
 					var delta = candidateDest - sourceCell.Value;
 					var allSafe = true;
-					foreach (var u in bestCluster)
+					for (var uIdx = 0; uIdx < bestClusterBuffer.Count; uIdx++)
 					{
+						var u = bestClusterBuffer[uIdx];
 						var targetCell = u.Location + delta;
 						var cs = u.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
 						if (!world.Map.Contains(targetCell) || !player.Shroud.IsExplored(targetCell) || cs == null || !cs.CanChronoshiftTo(u, targetCell))
@@ -848,25 +940,40 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		bool TryLethalChronoshift(IBot bot, SupportPowerInstance sp)
 		{
-			var enemyVehicles = world.ActorsWithTrait<Chronoshiftable>()
-				.Where(tp => !tp.Trait.IsTraitDisabled
-					&& !tp.Trait.Info.ExplodeInstead
-					&& tp.Actor.AppearsHostileTo(player.PlayerActor)
-					&& !tp.Actor.IsDead
-					&& tp.Actor.IsInWorld
-					&& tp.Actor.CanBeViewedByPlayer(player)
-					&& !IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
-				.OrderByDescending(tp => tp.Actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0)
-				.Take(8)
-				.ToList();
-
-			foreach (var enemy in enemyVehicles)
+			candidateActorsBuffer.Clear();
+			foreach (var tp in world.ActorsWithTrait<Chronoshiftable>())
 			{
-				var cost = enemy.Actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+				if (tp.Trait.IsTraitDisabled
+					|| tp.Trait.Info.ExplodeInstead
+					|| !tp.Actor.AppearsHostileTo(player.PlayerActor)
+					|| tp.Actor.IsDead
+					|| !tp.Actor.IsInWorld
+					|| !tp.Actor.CanBeViewedByPlayer(player)
+					|| IsActorProtectedFromSuperweapon(tp.Actor, supportPowerManager.Self))
+					continue;
+
+				var cost = tp.Actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
 				if (cost < 900)
 					continue;
 
-				var mobile = enemy.Actor.TraitOrDefault<Mobile>();
+				candidateActorsBuffer.Add(tp.Actor);
+			}
+
+			if (candidateActorsBuffer.Count == 0)
+				return false;
+
+			candidateActorsBuffer.Sort((a, b) =>
+				(b.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0).CompareTo(a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0));
+
+			var maxCheck = Math.Min(8, candidateActorsBuffer.Count);
+			for (var i = 0; i < maxCheck; i++)
+			{
+				var enemyActor = candidateActorsBuffer[i];
+				var enemyCs = enemyActor.TraitsImplementing<Chronoshiftable>().FirstEnabledConditionalTraitOrDefault();
+				if (enemyCs == null)
+					continue;
+
+				var mobile = enemyActor.TraitOrDefault<Mobile>();
 				if (mobile == null)
 					continue;
 
@@ -878,18 +985,26 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				{
 					for (var dy = -1; dy <= 1 && !hasFriendlyInFootprint; dy++)
 					{
-						var c = enemy.Actor.Location + new CVec(dx, dy);
+						var c = enemyActor.Location + new CVec(dx, dy);
 						if (!world.Map.Contains(c))
 							continue;
 
 						foreach (var a in world.ActorMap.GetActorsAt(c))
 						{
-							if (!a.IsDead && !a.Disposed && a.Owner.IsAlliedWith(player)
-								&& a.TraitsImplementing<Chronoshiftable>().Any(cs => !cs.IsTraitDisabled))
+							if (a.IsDead || a.Disposed || !a.Owner.IsAlliedWith(player))
+								continue;
+
+							foreach (var cs in a.TraitsImplementing<Chronoshiftable>())
 							{
-								hasFriendlyInFootprint = true;
-								break;
+								if (!cs.IsTraitDisabled)
+								{
+									hasFriendlyInFootprint = true;
+									break;
+								}
 							}
+
+							if (hasFriendlyInFootprint)
+								break;
 						}
 					}
 				}
@@ -901,12 +1016,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (lethalCell == null)
 					continue;
 
-				if (enemy.Trait.CanChronoshiftTo(enemy.Actor, lethalCell.Value))
+				if (enemyCs.CanChronoshiftTo(enemyActor, lethalCell.Value))
 					continue;
 
 				bot.QueueOrder(new Order(sp.Key, supportPowerManager.Self, Target.FromCell(world, lethalCell.Value), false)
 				{
-					ExtraLocation = enemy.Actor.Location,
+					ExtraLocation = enemyActor.Location,
 					SuppressVisualFeedback = true
 				});
 
@@ -952,25 +1067,31 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		CPos? FindBestEnemyClusterCell(WDist radius, int minValue, bool preferStructures, bool requireExplored = true)
 		{
-			var enemies = world.ActorsHavingTrait<ITargetable>()
-				.Where(a => !a.IsDead && a.IsInWorld
+			enemyAnchorsBuffer.Clear();
+			foreach (var a in world.ActorsHavingTrait<ITargetable>())
+			{
+				if (!a.IsDead && a.IsInWorld
 					&& a.AppearsHostileTo(player.PlayerActor)
 					&& (!preferStructures || a.Info.HasTraitInfo<BuildingInfo>()))
-				.ToList();
+					enemyAnchorsBuffer.Add(a);
+			}
 
-			if (enemies.Count == 0 && preferStructures)
+			if (enemyAnchorsBuffer.Count == 0 && preferStructures)
 			{
-				enemies = world.ActorsHavingTrait<ITargetable>()
-					.Where(a => !a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
-					.ToList();
+				foreach (var a in world.ActorsHavingTrait<ITargetable>())
+				{
+					if (!a.IsDead && a.IsInWorld && a.AppearsHostileTo(player.PlayerActor))
+						enemyAnchorsBuffer.Add(a);
+				}
 			}
 
 			CPos? bestCell = null;
 			var bestScore = minValue - 1;
 			evaluatedCells.Clear();
 
-			foreach (var anchor in enemies)
+			for (var i = 0; i < enemyAnchorsBuffer.Count; i++)
 			{
+				var anchor = enemyAnchorsBuffer[i];
 				if ((requireExplored && !player.Shroud.IsExplored(anchor.Location)) || !evaluatedCells.Add(anchor.Location))
 					continue;
 
@@ -996,10 +1117,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			return bestCell;
 		}
 
-		static int GetTargetPriorityValue(Actor actor)
+		int GetTargetPriorityValue(Actor actor)
 		{
 			var cost = actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
-			return actor.Info.Name switch
+			var baseScore = actor.Info.Name switch
 			{
 				"gaweat" or "gacsph" or "nairon" or "namisl" or "yagntc" or "yappet" => cost + 3000,
 				"gatech" or "natech" or "yatech" or "gacnst" or "nacnst" or "yacnst" => cost + 1500,
@@ -1007,6 +1128,25 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				"gapowr" or "napowr" or "nanrct" or "yapowr" => cost + 600,
 				_ => cost
 			};
+
+			// Prioritize neutralizing enemy superweapon buildings that are charged or nearly charged.
+			if (actor.Info.HasTraitInfo<SupportPowerInfo>() && actor.Owner != player && !actor.Owner.NonCombatant)
+			{
+				var enemySpm = actor.Owner.PlayerActor.TraitOrDefault<SupportPowerManager>();
+				if (enemySpm != null)
+				{
+					foreach (var sp in enemySpm.GetPowersForActor(actor))
+					{
+						if (sp.Active && (sp.Ready || sp.RemainingTicks <= 1500))
+						{
+							baseScore += Info.OffensiveOrderNames.Contains(sp.Info.OrderName) ? 5000 : 2500;
+							break;
+						}
+					}
+				}
+			}
+
+			return baseScore;
 		}
 	}
 }

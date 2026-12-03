@@ -112,6 +112,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		[Desc("Allow emergency salvage selling of doomed non-essential structures right before destruction.")]
 		public readonly bool EnableEmergencySalvage = false;
 
+		[Desc("Enable specialist combat micro for C4 commandos, Boris, Yuri Prime, Terror Drones, Magnetrons, and Demo units.")]
+		public readonly bool EnableSpecialistTactics = true;
+
 		[Desc("Ticks between sub-faction unique unit production nudges (0 disables).")]
 		public readonly int SubFactionRequestInterval = 1200;
 
@@ -143,6 +146,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		static readonly BitSet<TargetableType> InfantryTargetType = new("Infantry");
 		static readonly BitSet<TargetableType> VehicleOrAirTargetType = new("Vehicle", "Air");
 		static readonly BitSet<TargetableType> RepairTargetType = new("Repair");
+		static readonly BitSet<TargetableType> MindControlTargetType = new("MindControl");
+		static readonly BitSet<TargetableType> ParasiteVehicleTargetType = new("ParasiteVehicle");
 
 		readonly World world;
 		readonly Player player;
@@ -172,9 +177,16 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<(Actor Actor, Infiltrates Infiltrates, Disguise Disguise)> ownSpies = [];
 		readonly List<(Actor Actor, Passenger Passenger)> ownIdlePassengers = [];
 		readonly List<Actor> ownSalvageCandidates = [];
+		readonly List<Actor> ownC4Commandos = [];
+		readonly List<Actor> ownBorisUnits = [];
+		readonly List<(Actor Actor, MindController Controller)> ownYuriPrimes = [];
+		readonly List<Actor> ownTerrorDrones = [];
+		readonly List<Actor> ownMagnetrons = [];
+		readonly List<Actor> ownDemoUnits = [];
 		readonly List<Actor> enemyBuildings = [];
 		readonly List<Actor> enemyInfantry = [];
 		readonly List<Actor> visibleEnemyTargets = [];
+		readonly List<Actor> visibleEnemyVehicles = [];
 		readonly HashSet<Actor> usedActors = [];
 		readonly HashSet<CPos> reservedDeploySpots = [];
 		readonly List<(CPos Cell, int Score)> candidateMinerCenters = [];
@@ -242,7 +254,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				: 0;
 			spyRequestCooldownTicks = 2500;
 			counterCooldownTicks = Info.CounterResponseInterval > 0
-				? world.LocalRandom.Next(0, Info.CounterResponseInterval)
+				? world.LocalRandom.Next(0, Math.Max(1, Info.ScanInterval))
 				: 0;
 		}
 
@@ -321,6 +333,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (Info.EnableChronoTeleportTactics && ownChronoUnits.Count > 0)
 				ManageChronoTeleportTactics(bot);
 
+			if (Info.EnableSpecialistTactics)
+				ManageSpecialistTactics(bot);
+
 			if (Info.EnableTacticalRetreat && ownRetreatCandidates.Count > 0 && !lastStand)
 				ManageTacticalRetreat(bot);
 
@@ -383,9 +398,16 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			ownSpies.Clear();
 			ownIdlePassengers.Clear();
 			ownSalvageCandidates.Clear();
+			ownC4Commandos.Clear();
+			ownBorisUnits.Clear();
+			ownYuriPrimes.Clear();
+			ownTerrorDrones.Clear();
+			ownMagnetrons.Clear();
+			ownDemoUnits.Clear();
 			enemyBuildings.Clear();
 			enemyInfantry.Clear();
 			visibleEnemyTargets.Clear();
+			visibleEnemyVehicles.Clear();
 
 			hasNeutralTech = false;
 			hasNavalYard = false;
@@ -608,6 +630,26 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					ownChronoUnits.Add((a, chrono));
 			}
 
+			if (Info.EnableSpecialistTactics && a.IsIdle)
+			{
+				if (name is "tany" or "ghost" or "ccomand" && a.AcceptsOrder("C4"))
+					ownC4Commandos.Add(a);
+				else if (name == "boris" && a.AcceptsOrder("Attack"))
+					ownBorisUnits.Add(a);
+				else if (name == "yuripr" && a.AcceptsOrder("Attack"))
+				{
+					var mc = a.TraitOrDefault<MindController>();
+					if (mc != null && !mc.IsTraitDisabled)
+						ownYuriPrimes.Add((a, mc));
+				}
+				else if (name == "dron" && a.AcceptsOrder("Attack"))
+					ownTerrorDrones.Add(a);
+				else if (name == "tele" && a.AcceptsOrder("Attack"))
+					ownMagnetrons.Add(a);
+				else if (name is "dtruck" or "terror" && a.AcceptsOrder("Attack"))
+					ownDemoUnits.Add(a);
+			}
+
 			var infiltrates = a.TraitOrDefault<Infiltrates>();
 			if (infiltrates != null && !infiltrates.IsTraitDisabled)
 				ownSpies.Add((a, infiltrates, a.TraitOrDefault<Disguise>()));
@@ -656,6 +698,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				return;
 
 			visibleEnemyTargets.Add(a);
+
+			if (!a.Info.HasTraitInfo<AircraftInfo>() && a.Info.HasTraitInfo<MobileInfo>()
+				&& !a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
+				visibleEnemyVehicles.Add(a);
 
 			switch (name)
 			{
@@ -1411,11 +1457,374 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				{
 					SuppressVisualFeedback = true
 				});
-				bot.QueueOrder(new Order("Attack", unit, Target.FromActor(bestTarget), true)
+
+				// Chrono Commandos demolish structures via C4 rather than their anti-infantry weapon.
+				var useC4 = unit.AcceptsOrder("C4")
+					&& bestTarget.TraitsImplementing<IDemolishable>().Any(d => d.IsValidTarget(bestTarget, unit));
+				bot.QueueOrder(new Order(useC4 ? "C4" : "Attack", unit, Target.FromActor(bestTarget), true)
 				{
 					SuppressVisualFeedback = true
 				});
 			}
+		}
+
+		void ManageSpecialistTactics(IBot bot)
+		{
+			if (ownC4Commandos.Count > 0 && enemyBuildings.Count > 0)
+				ManageC4Commandos(bot);
+
+			if (ownBorisUnits.Count > 0 && enemyBuildings.Count > 0)
+				ManageBorisStructureStrikes(bot);
+
+			if (ownYuriPrimes.Count > 0 && enemyBuildings.Count > 0)
+				ManageYuriPrimeBuildingCapture(bot);
+
+			if (ownTerrorDrones.Count > 0 && visibleEnemyVehicles.Count > 0)
+				ManageTerrorDroneHunting(bot);
+
+			if (ownMagnetrons.Count > 0 && (visibleEnemyVehicles.Count > 0 || enemyBuildings.Count > 0))
+				ManageMagnetronTargeting(bot);
+
+			if (ownDemoUnits.Count > 0 && (enemyBuildings.Count > 0 || visibleEnemyVehicles.Count > 0))
+				ManageDemoUnitTargeting(bot);
+		}
+
+		void ManageC4Commandos(IBot bot)
+		{
+			var rangeSq = WDist.FromCells(14).LengthSquared;
+			var defenseRadius = WDist.FromCells(6);
+
+			for (var i = 0; i < ownC4Commandos.Count; i++)
+			{
+				var commando = ownC4Commandos[i];
+				var mobile = commando.TraitOrDefault<Mobile>();
+				Actor bestBuilding = null;
+				var bestScore = int.MinValue;
+
+				for (var b = 0; b < enemyBuildings.Count; b++)
+				{
+					var target = enemyBuildings[b];
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					var distSq = (target.CenterPosition - commando.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					var canDemolish = false;
+					foreach (var d in target.TraitsImplementing<IDemolishable>())
+					{
+						if (d.IsValidTarget(target, commando))
+						{
+							canDemolish = true;
+							break;
+						}
+					}
+
+					if (!canDemolish)
+						continue;
+
+					if (mobile != null && pathFinder != null
+						&& !Common.Util.AdjacentCells(world, Target.FromActor(target))
+							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, commando.Location, c)))
+						continue;
+
+					var closeDefenses = 0;
+					foreach (var nearby in world.FindActorsInCircle(target.CenterPosition, defenseRadius))
+					{
+						if (!nearby.IsDead && nearby.AppearsHostileTo(commando)
+							&& (nearby.Info.Name == "dog" || (nearby.Info.HasTraitInfo<BuildingInfo>() && nearby.Info.HasTraitInfo<AttackBaseInfo>())))
+							closeDefenses++;
+					}
+
+					if (closeDefenses >= 2)
+						continue;
+
+					var score = ScoreSpecialistBuildingTarget(target) - (int)(distSq / (1024L * 1024L)) * 120 - closeDefenses * 900;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestBuilding = target;
+					}
+				}
+
+				if (bestBuilding != null)
+				{
+					bot.QueueOrder(new Order("C4", commando, Target.FromActor(bestBuilding), false)
+					{
+						SuppressVisualFeedback = true
+					});
+				}
+			}
+		}
+
+		void ManageBorisStructureStrikes(IBot bot)
+		{
+			var rangeSq = WDist.FromCells(16).LengthSquared;
+			for (var i = 0; i < ownBorisUnits.Count; i++)
+			{
+				var boris = ownBorisUnits[i];
+				Actor bestBuilding = null;
+				var bestScore = int.MinValue;
+
+				for (var b = 0; b < enemyBuildings.Count; b++)
+				{
+					var target = enemyBuildings[b];
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					var distSq = (target.CenterPosition - boris.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					var score = ScoreSpecialistBuildingTarget(target) - (int)(distSq / (1024L * 1024L)) * 90;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestBuilding = target;
+					}
+				}
+
+				if (bestBuilding != null)
+				{
+					bot.QueueOrder(new Order("Attack", boris, Target.FromActor(bestBuilding), false)
+					{
+						SuppressVisualFeedback = true
+					});
+				}
+			}
+		}
+
+		void ManageYuriPrimeBuildingCapture(IBot bot)
+		{
+			var rangeSq = WDist.FromCells(20).LengthSquared;
+			for (var i = 0; i < ownYuriPrimes.Count; i++)
+			{
+				var (yuriPrime, controller) = ownYuriPrimes[i];
+
+				// Do not drop an already mind-controlled high-value structure just to chase a weaker target.
+				if (controller.SlaveCount > 0)
+					continue;
+
+				Actor bestBuilding = null;
+				var bestScore = int.MinValue;
+
+				for (var b = 0; b < enemyBuildings.Count; b++)
+				{
+					var target = enemyBuildings[b];
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					if (!target.GetEnabledTargetTypes().Overlaps(MindControlTargetType))
+						continue;
+
+					var distSq = (target.CenterPosition - yuriPrime.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					var score = ScoreSpecialistBuildingTarget(target) - (int)(distSq / (1024L * 1024L)) * 80;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestBuilding = target;
+					}
+				}
+
+				if (bestBuilding != null)
+				{
+					bot.QueueOrder(new Order("Attack", yuriPrime, Target.FromActor(bestBuilding), false)
+					{
+						SuppressVisualFeedback = true
+					});
+				}
+			}
+		}
+
+		void ManageTerrorDroneHunting(IBot bot)
+		{
+			var rangeSq = WDist.FromCells(16).LengthSquared;
+			usedActors.Clear();
+
+			for (var i = 0; i < ownTerrorDrones.Count; i++)
+			{
+				var drone = ownTerrorDrones[i];
+				var mobile = drone.TraitOrDefault<Mobile>();
+				Actor bestVehicle = null;
+				var bestScore = int.MinValue;
+
+				for (var v = 0; v < visibleEnemyVehicles.Count; v++)
+				{
+					var target = visibleEnemyVehicles[v];
+					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target))
+						continue;
+
+					if (!target.GetEnabledTargetTypes().Overlaps(ParasiteVehicleTargetType))
+						continue;
+
+					var parasiteable = target.TraitOrDefault<Parasiteable>();
+					if (parasiteable == null || parasiteable.IsParasitized)
+						continue;
+
+					var distSq = (target.CenterPosition - drone.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					if (mobile != null && pathFinder != null
+						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, drone.Location, target.Location))
+						continue;
+
+					var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+					var bonus = target.Info.HasTraitInfo<HarvesterInfo>() || target.Info.Name == "smin" ? 2200 : 0;
+					var score = cost + bonus - (int)(distSq / (1024L * 1024L)) * 80;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestVehicle = target;
+					}
+				}
+
+				if (bestVehicle != null)
+				{
+					bot.QueueOrder(new Order("Attack", drone, Target.FromActor(bestVehicle), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					usedActors.Add(bestVehicle);
+				}
+			}
+		}
+
+		void ManageMagnetronTargeting(IBot bot)
+		{
+			// Magnetrons default to ReturnFire stance; actively task idle Magnetrons onto high-value armor or structures.
+			var rangeSq = WDist.FromCells(16).LengthSquared;
+			for (var i = 0; i < ownMagnetrons.Count; i++)
+			{
+				var mag = ownMagnetrons[i];
+				Actor bestTarget = null;
+				var bestScore = int.MinValue;
+
+				for (var v = 0; v < visibleEnemyVehicles.Count; v++)
+				{
+					var target = visibleEnemyVehicles[v];
+					if (target.IsDead || !target.IsInWorld)
+						continue;
+
+					var distSq = (target.CenterPosition - mag.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+					var score = cost + 800 - (int)(distSq / (1024L * 1024L)) * 75;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = target;
+					}
+				}
+
+				if (bestTarget == null)
+				{
+					for (var b = 0; b < enemyBuildings.Count; b++)
+					{
+						var target = enemyBuildings[b];
+						if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+							continue;
+
+						var distSq = (target.CenterPosition - mag.CenterPosition).HorizontalLengthSquared;
+						if (distSq > rangeSq)
+							continue;
+
+						var score = ScoreSpecialistBuildingTarget(target) - (int)(distSq / (1024L * 1024L)) * 90;
+						if (score > bestScore)
+						{
+							bestScore = score;
+							bestTarget = target;
+						}
+					}
+				}
+
+				if (bestTarget != null)
+				{
+					bot.QueueOrder(new Order("Attack", mag, Target.FromActor(bestTarget), false)
+					{
+						SuppressVisualFeedback = true
+					});
+				}
+			}
+		}
+
+		void ManageDemoUnitTargeting(IBot bot)
+		{
+			var rangeSq = WDist.FromCells(18).LengthSquared;
+			var clusterRadius = WDist.FromCells(4);
+
+			for (var i = 0; i < ownDemoUnits.Count; i++)
+			{
+				var demo = ownDemoUnits[i];
+				var mobile = demo.TraitOrDefault<Mobile>();
+				Actor bestTarget = null;
+				var bestScore = 1000;
+
+				for (var b = 0; b < enemyBuildings.Count; b++)
+				{
+					var target = enemyBuildings[b];
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					var distSq = (target.CenterPosition - demo.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					if (mobile != null && pathFinder != null
+						&& !Common.Util.AdjacentCells(world, Target.FromActor(target))
+							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, demo.Location, c)))
+						continue;
+
+					var clusterValue = ScoreSpecialistBuildingTarget(target);
+					foreach (var nearby in world.FindActorsInCircle(target.CenterPosition, clusterRadius))
+					{
+						if (nearby != target && !nearby.IsDead && nearby.AppearsHostileTo(demo))
+							clusterValue += (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200) / 2;
+					}
+
+					var score = clusterValue - (int)(distSq / (1024L * 1024L)) * 75;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = target;
+					}
+				}
+
+				if (bestTarget != null)
+				{
+					bot.QueueOrder(new Order("Attack", demo, Target.FromActor(bestTarget), false)
+					{
+						SuppressVisualFeedback = true
+					});
+				}
+			}
+		}
+
+		static int ScoreSpecialistBuildingTarget(Actor building)
+		{
+			var cost = building.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 300;
+			if (building.Info.HasTraitInfo<SupportPowerInfo>())
+				return cost + 3000;
+
+			if (building.Info.HasTraitInfo<BaseBuildingInfo>())
+				return cost + 2400;
+
+			if (building.Info.HasTraitInfo<ProductionInfo>() || building.Info.HasTraitInfo<RefineryInfo>())
+				return cost + 1400;
+
+			if (building.Info.HasTraitInfo<AttackBaseInfo>())
+				return cost + 1200;
+
+			if (building.Info.HasTraitInfo<PowerInfo>())
+				return cost + 800;
+
+			return cost;
 		}
 
 		static int ScoreChronoTarget(Actor target)

@@ -51,6 +51,10 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("How many harvester should player owned at least.")]
 		public readonly int InitialHarvesters = 4;
 
+		[Desc("Minimum cooldown (in ticks) between requesting extra harvesters above the refinery count.",
+			"Allows factories to interleave combat vehicles with bonus harvesters while still replacing lost harvesters immediately.")]
+		public readonly int ExtraHarvesterRequestCooldown = 300;
+
 		public override object Create(ActorInitializer init) { return new HarvesterBotModule(init.Self, this); }
 	}
 
@@ -83,15 +87,28 @@ namespace OpenRA.Mods.Common.Traits
 		readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> refineries;
 		readonly ActorIndex.OwnerAndNamesAndTrait<HarvesterInfo> harvestersIndex;
 		readonly Dictionary<CPos, string> resourceTypesByCell = [];
+		readonly List<Actor> staleHarvestersBuffer = [];
+		readonly List<string> buildableHarvestersBuffer = [];
+		readonly List<(int Attraction, int LackHarvs, CPos ResourceCenter)> lackHarvesterIndicesBuffer = [];
+		readonly List<Actor> lowEffectHarvestersBuffer = [];
+		readonly List<CPos> nearbyResourcesBuffer = [];
+		readonly HashSet<Actor> usedHarvsBuffer = [];
+		readonly List<CPos> allCandidatesBuffer = [];
+		readonly List<CPos> sampledTargetsBuffer = [];
+		readonly HashSet<int2> seenDistantBinsBuffer = [];
+		readonly Dictionary<int2, int> avoidanceCostForBinBuffer = [];
+		readonly Dictionary<Actor, int> evadeCooldownUntil = [];
+		readonly List<Actor> staleEvadeKeysBuffer = [];
 
 		IResourceLayer resourceLayer;
 		ResourceClaimLayer claimLayer;
 		IBotRequestUnitProduction[] requestUnitProduction;
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
 		ResourceMapBotModule resourceMapModule;
 
 		int scanForLowEffectHarvestersTicks;
 		int scanForIdleHarvestersTicks;
-		int respondToAttackCooldown = 40; // prevent too many responses to the same wave of attacks
+		int extraHarvesterCooldownTicks;
 		bool firstTick = true;
 		bool resourceTypesInitialized;
 
@@ -108,8 +125,21 @@ namespace OpenRA.Mods.Common.Traits
 		protected override void Created(Actor self)
 		{
 			requestUnitProduction = self.Owner.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().ToArray();
+			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
 			resourceLayer = world.WorldActor.TraitOrDefault<IResourceLayer>();
 			claimLayer = world.WorldActor.TraitOrDefault<ResourceClaimLayer>();
+		}
+
+		bool IsBaseBuildingPaused()
+		{
+			if (pauseBaseBuilding == null)
+				return false;
+
+			for (var i = 0; i < pauseBaseBuilding.Length; i++)
+				if (pauseBaseBuilding[i].PauseBaseBuilding)
+					return true;
+
+			return false;
 		}
 
 		public void WorldLoaded(World w, WorldRenderer wr)
@@ -151,7 +181,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotTick.BotTick(IBot bot)
 		{
-			respondToAttackCooldown--;
+			if (extraHarvesterCooldownTicks > 0)
+				extraHarvesterCooldownTicks--;
 
 			if (resourceLayer == null || resourceLayer.IsEmpty)
 				return;
@@ -176,13 +207,16 @@ namespace OpenRA.Mods.Common.Traits
 				scanForIdleHarvestersTicks = Info.ScanForIdleHarvestersInterval;
 				FindIdleHarvester();
 
-				// Less harvesters than refineries - build a new harvester
+				// Less harvesters than refineries or initial target - build a new harvester unless Last Stand paused base building.
 				var unitBuilder = requestUnitProduction.FirstEnabledTraitOrDefault();
-				if (unitBuilder != null && Info.HarvesterTypes.Count > 0)
+				if (unitBuilder != null && Info.HarvesterTypes.Count > 0 && !IsBaseBuildingPaused())
 				{
 					var harvsNum = AIUtils.CountActorByCommonName(harvestersIndex);
-					var harvCountTooLow = harvsNum < Info.InitialHarvesters || harvsNum < AIUtils.CountActorByCommonName(refineries);
-					if (harvCountTooLow)
+					var refineryNum = AIUtils.CountActorByCommonName(refineries);
+					var urgentReplacement = harvsNum == 0 || harvsNum < refineryNum;
+					var wantsBonusHarvester = !urgentReplacement && harvsNum < Info.InitialHarvesters && extraHarvesterCooldownTicks <= 0;
+
+					if (urgentReplacement || wantsBonusHarvester)
 					{
 						var anyRequested = false;
 						foreach (var ht in Info.HarvesterTypes)
@@ -196,15 +230,27 @@ namespace OpenRA.Mods.Common.Traits
 
 						if (!anyRequested)
 						{
-							var buildableHarvesters = AIUtils.FindQueuesByCategory(player)
-								.SelectMany(g => g)
-								.SelectMany(q => q.BuildableItems())
-								.Where(a => Info.HarvesterTypes.Contains(a.Name) && a.HasTraitInfo<HarvesterInfo>())
-								.Select(a => a.Name)
-								.Distinct()
-								.ToArray();
-							if (buildableHarvesters.Length > 0)
-								unitBuilder.RequestUnitProduction(bot, buildableHarvesters.Random(world.LocalRandom));
+							buildableHarvestersBuffer.Clear();
+							foreach (var group in AIUtils.FindQueuesByCategory(player))
+							{
+								foreach (var q in group)
+								{
+									foreach (var a in q.BuildableItems())
+									{
+										if (Info.HarvesterTypes.Contains(a.Name) && a.HasTraitInfo<HarvesterInfo>()
+											&& !buildableHarvestersBuffer.Contains(a.Name))
+											buildableHarvestersBuffer.Add(a.Name);
+									}
+								}
+							}
+
+							if (buildableHarvestersBuffer.Count > 0)
+							{
+								var chosen = buildableHarvestersBuffer[world.LocalRandom.Next(buildableHarvestersBuffer.Count)];
+								unitBuilder.RequestUnitProduction(bot, chosen);
+								if (wantsBonusHarvester)
+									extraHarvesterCooldownTicks = Info.ExtraHarvesterRequestCooldown;
+							}
 						}
 					}
 				}
@@ -223,7 +269,7 @@ namespace OpenRA.Mods.Common.Traits
 			CPos? worstEffectIndice = null;
 			var worstEffectHarvesterCount = int.MaxValue;
 
-			var lackHarvesterIndices = new List<(int Attraction, int LackHarvs, CPos ResoueceCenter)>();
+			lackHarvesterIndicesBuffer.Clear();
 
 			/*
 			 * indiceSideLengthSquare (which is equal to indiceSideLength * indiceSideLength) is used as the basic unit to calculate the attraction of a candidate,
@@ -266,7 +312,7 @@ namespace OpenRA.Mods.Common.Traits
 					attraction += indiceSideLengthSquare;
 
 				if (baseIndice.ResourceCellsCount > 0 && attraction > 0 && lackHarvs > 0)
-					lackHarvesterIndices.Add((attraction, lackHarvs, baseIndice.ResourceCellsCenter));
+					lackHarvesterIndicesBuffer.Add((attraction, lackHarvs, baseIndice.ResourceCellsCenter));
 
 				if (lackHarvs < worstEffectHarvesterCount && lackHarvs < 0)
 				{
@@ -275,7 +321,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			if (worstEffectIndice == null)
+			if (worstEffectIndice == null || lackHarvesterIndicesBuffer.Count == 0)
 				return;
 
 			var harvestersCanAssign = -worstEffectHarvesterCount;
@@ -283,57 +329,74 @@ namespace OpenRA.Mods.Common.Traits
 			// Try to find a new resource patch for the worst effect harvester
 			var searchRadius = resourceMapModule.GetIndiceScanRadius();
 
-			var harvesters = world.FindActorsInCircle(world.Map.CenterOfCell(worstEffectIndice.Value), WDist.FromCells(searchRadius))
-				.Where(a => a.Owner == player && !a.IsDead && resourceMapModule.Info.HarvesterTypes.Contains(a.Info.Name) && a.Info.HasTraitInfo<HarvesterInfo>()).ToList();
+			lowEffectHarvestersBuffer.Clear();
+			foreach (var a in world.FindActorsInCircle(world.Map.CenterOfCell(worstEffectIndice.Value), WDist.FromCells(searchRadius)))
+			{
+				if (a.Owner == player && !a.IsDead && resourceMapModule.Info.HarvesterTypes.Contains(a.Info.Name) && a.Info.HasTraitInfo<HarvesterInfo>())
+					lowEffectHarvestersBuffer.Add(a);
+			}
 
 			var pathDistanceSquareFactor = Math.Max(1, resourceMapModule.GetIndiceRowCount() * resourceMapModule.GetIndiceRowCount()
 					+ resourceMapModule.GetIndiceColumnCount() * resourceMapModule.GetIndiceColumnCount());
 
-			harvestersCanAssign = Math.Min(harvestersCanAssign, harvesters.Count - 1);
+			harvestersCanAssign = Math.Min(harvestersCanAssign, lowEffectHarvestersBuffer.Count - 1);
 			if (harvestersCanAssign > 0)
 			{
-				foreach (var (_, lackHarvs, resourceCenter) in
-					lackHarvesterIndices.OrderByDescending(d => d.Attraction - (harvesters[0].Location - d.ResoueceCenter).LengthSquared / pathDistanceSquareFactor))
+				var firstHarvLoc = lowEffectHarvestersBuffer[0].Location;
+				lackHarvesterIndicesBuffer.Sort((a, b) =>
 				{
-					if (harvestersCanAssign <= 0)
+					var scoreA = a.Attraction - (firstHarvLoc - a.ResourceCenter).LengthSquared / pathDistanceSquareFactor;
+					var scoreB = b.Attraction - (firstHarvLoc - b.ResourceCenter).LengthSquared / pathDistanceSquareFactor;
+					return scoreB.CompareTo(scoreA);
+				});
+
+				for (var idx = 0; idx < lackHarvesterIndicesBuffer.Count; idx++)
+				{
+					if (harvestersCanAssign <= 0 || lowEffectHarvestersBuffer.Count == 0)
 						break;
 
+					var (_, lackHarvs, resourceCenter) = lackHarvesterIndicesBuffer[idx];
 					var needHarvs = lackHarvs;
-					var nearbyResources = world.Map.FindTilesInAnnulus(resourceCenter, 0, resourceMapModule.GetIndiceScanRadius())
-					.Where(c =>
+					var refHarvLoc = lowEffectHarvestersBuffer[0].Location;
+					var maxDistSq = (refHarvLoc - resourceCenter).LengthSquared;
+
+					nearbyResourcesBuffer.Clear();
+					foreach (var c in world.Map.FindTilesInAnnulus(resourceCenter, 0, searchRadius))
 					{
 						var rtype = resourceLayer.GetResource(c).Type;
-						return rtype != null && resourceMapModule.Info.ValuableResourceTypes.Contains(rtype)
-							&& (harvesters[0].Location - resourceCenter).LengthSquared >= (c - harvesters[0].Location).LengthSquared;
-					}).ToArray();
+						if (rtype != null && resourceMapModule.Info.ValuableResourceTypes.Contains(rtype)
+							&& (c - refHarvLoc).LengthSquared <= maxDistSq)
+							nearbyResourcesBuffer.Add(c);
+					}
 
-					if (nearbyResources.Length <= 0 || needHarvs <= 0)
+					if (nearbyResourcesBuffer.Count <= 0 || needHarvs <= 0)
 						continue;
 
-					var usedHarvs = new HashSet<Actor>();
-					foreach (var harv in harvesters)
+					usedHarvsBuffer.Clear();
+					for (var h = 0; h < lowEffectHarvestersBuffer.Count; h++)
 					{
 						if (needHarvs <= 0 || harvestersCanAssign <= 0)
 							break;
 
+						var harv = lowEffectHarvestersBuffer[h];
 						var parach = harv.TraitOrDefault<Parachutable>();
 						if (parach != null && parach.IsInAir)
 						{
 							harvestersCanAssign--;
-							usedHarvs.Add(harv);
+							usedHarvsBuffer.Add(harv);
 							continue;
 						}
 
 						var mobile = harv.TraitOrDefault<Mobile>();
+						var tcell = nearbyResourcesBuffer[world.LocalRandom.Next(nearbyResourcesBuffer.Count)];
 						if (mobile != null)
 						{
-							var tcell = nearbyResources.Random(world.LocalRandom);
 							if (mobile.PathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, harv.Location, tcell))
 							{
 								bot.QueueOrder(new Order("Harvest", harv, Target.FromCell(world, tcell), false));
 								needHarvs--;
 								harvestersCanAssign--;
-								usedHarvs.Add(harv);
+								usedHarvsBuffer.Add(harv);
 							}
 							else
 							{
@@ -345,28 +408,34 @@ namespace OpenRA.Mods.Common.Traits
 						}
 						else
 						{
-							bot.QueueOrder(new Order("Harvest", harv, Target.FromCell(world, nearbyResources.Random(world.LocalRandom)), false));
+							bot.QueueOrder(new Order("Harvest", harv, Target.FromCell(world, tcell), false));
 							needHarvs--;
 							harvestersCanAssign--;
-							usedHarvs.Add(harv);
+							usedHarvsBuffer.Add(harv);
 						}
 					}
 
-					harvesters.RemoveAll(usedHarvs.Contains);
+					if (usedHarvsBuffer.Count > 0)
+						lowEffectHarvestersBuffer.RemoveAll(usedHarvsBuffer.Contains);
 				}
 			}
 		}
 
 		void FindIdleHarvester()
 		{
-			var toRemove = harvesters.Keys.Where(unitCannotBeOrdered).ToList();
-			foreach (var a in toRemove)
-				harvesters.Remove(a);
+			staleHarvestersBuffer.Clear();
+			foreach (var kvp in harvesters)
+				if (unitCannotBeOrdered(kvp.Key))
+					staleHarvestersBuffer.Add(kvp.Key);
+
+			for (var i = 0; i < staleHarvestersBuffer.Count; i++)
+				harvesters.Remove(staleHarvestersBuffer[i]);
+			staleHarvestersBuffer.Clear();
 
 			// Find new harvesters
-			var newHarvesters = world.ActorsHavingTrait<Harvester>().Where(a => !unitCannotBeOrdered(a) && !harvesters.ContainsKey(a));
-			foreach (var a in newHarvesters)
-				harvesters[a] = new HarvesterTraitWrapper(a);
+			foreach (var a in world.ActorsHavingTrait<Harvester>())
+				if (!unitCannotBeOrdered(a) && !harvesters.ContainsKey(a))
+					harvesters[a] = new HarvesterTraitWrapper(a);
 
 			harvestersNeedingOrders.Clear();
 			foreach (var h in harvesters)
@@ -406,7 +475,7 @@ namespace OpenRA.Mods.Common.Traits
 			return true;
 		}
 
-		Target FindNextResource(Actor actor, HarvesterTraitWrapper harv)
+		Target FindNextResource(Actor actor, HarvesterTraitWrapper harv, CPos? avoidCell = null)
 		{
 			// Prefer resource nearby to the nearest drop off point, otherwise scan from the current location.
 			var scanFromActor = harv.DockClientManager.ClosestDock(null, ignoreOccupancy: true)?.Actor ?? actor;
@@ -414,11 +483,15 @@ namespace OpenRA.Mods.Common.Traits
 			var pathFinder = harv.Mobile.PathFinder;
 			var locomotor = harv.Mobile.Locomotor;
 			var harvResources = harv.Harvester.Info.Resources;
+			const int AvoidRadiusSq = 8 * 8;
 
-			var allCandidates = new List<CPos>();
+			allCandidatesBuffer.Clear();
 			foreach (var kvp in resourceTypesByCell)
 			{
 				if (!harvResources.Contains(kvp.Value))
+					continue;
+
+				if (avoidCell.HasValue && (kvp.Key - avoidCell.Value).LengthSquared <= AvoidRadiusSq)
 					continue;
 
 				if (claimLayer != null && !claimLayer.CanClaimCell(actor, kvp.Key))
@@ -427,13 +500,13 @@ namespace OpenRA.Mods.Common.Traits
 				if (!pathFinder.PathMightExistForLocomotorBlockedByImmovable(locomotor, originCell, kvp.Key))
 					continue;
 
-				allCandidates.Add(kvp.Key);
+				allCandidatesBuffer.Add(kvp.Key);
 			}
 
-			if (allCandidates.Count == 0)
+			if (allCandidatesBuffer.Count == 0)
 				return Target.Invalid;
 
-			var avoidanceCostForBin = new Dictionary<int2, int>();
+			avoidanceCostForBinBuffer.Clear();
 			var cellRadius = Math.Max(1, Info.HarvesterEnemyAvoidanceRadius.Length / 1024);
 			var minCellCost = locomotor.MinTerrainCost;
 			var cellCostMultiplier = Info.HarvesterEnemyAvoidanceCostMultipler;
@@ -467,14 +540,14 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				// Avoid areas with enemies.
 				var bin = CellToBin(loc, cellRadius);
-				if (avoidanceCostForBin.TryGetValue(bin, out var avoidanceCost))
+				if (avoidanceCostForBinBuffer.TryGetValue(bin, out var avoidanceCost))
 					return avoidanceCost;
 
 				// PERF: Calculate a "bin" for a threat area.
 				// This allows future custom cost checks to reuse the result for that area,
 				// rather than calculating it fresh for every cell explored for the path.
 				avoidanceCost = CalculateAvoidanceCostForBin(world, bin, cellRadius, actor, minCellCost, cellCostMultiplier);
-				avoidanceCostForBin.Add(bin, avoidanceCost);
+				avoidanceCostForBinBuffer.Add(bin, avoidanceCost);
 				return avoidanceCost;
 			}
 
@@ -484,27 +557,27 @@ namespace OpenRA.Mods.Common.Traits
 			const int NearestExactTargetCount = 128;
 			const int DistantBinShift = 2;
 			List<CPos> path;
-			if (allCandidates.Count > NearestExactTargetCount)
+			if (allCandidatesBuffer.Count > NearestExactTargetCount)
 			{
-				allCandidates.Sort((a, b) => (a - originCell).LengthSquared.CompareTo((b - originCell).LengthSquared));
-				var sampledTargets = new List<CPos>(NearestExactTargetCount + 64);
+				allCandidatesBuffer.Sort((a, b) => (a - originCell).LengthSquared.CompareTo((b - originCell).LengthSquared));
+				sampledTargetsBuffer.Clear();
 				for (var i = 0; i < NearestExactTargetCount; i++)
-					sampledTargets.Add(allCandidates[i]);
+					sampledTargetsBuffer.Add(allCandidatesBuffer[i]);
 
-				var seenDistantBins = new HashSet<int2>();
-				for (var i = NearestExactTargetCount; i < allCandidates.Count; i++)
+				seenDistantBinsBuffer.Clear();
+				for (var i = NearestExactTargetCount; i < allCandidatesBuffer.Count; i++)
 				{
-					var cell = allCandidates[i];
-					if (seenDistantBins.Add(new int2(cell.X >> DistantBinShift, cell.Y >> DistantBinShift)))
-						sampledTargets.Add(cell);
+					var cell = allCandidatesBuffer[i];
+					if (seenDistantBinsBuffer.Add(new int2(cell.X >> DistantBinShift, cell.Y >> DistantBinShift)))
+						sampledTargetsBuffer.Add(cell);
 				}
 
-				path = pathFinder.FindPathToTargetCells(actor, originCell, sampledTargets, BlockedByActor.Stationary, CustomCost);
-				if (path.Count == 0 && sampledTargets.Count < allCandidates.Count)
-					path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidates, BlockedByActor.Stationary, CustomCost);
+				path = pathFinder.FindPathToTargetCells(actor, originCell, sampledTargetsBuffer, BlockedByActor.Stationary, CustomCost);
+				if (path.Count == 0 && sampledTargetsBuffer.Count < allCandidatesBuffer.Count)
+					path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidatesBuffer, BlockedByActor.Stationary, CustomCost);
 			}
 			else
-				path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidates, BlockedByActor.Stationary, CustomCost);
+				path = pathFinder.FindPathToTargetCells(actor, originCell, allCandidatesBuffer, BlockedByActor.Stationary, CustomCost);
 
 			if (path.Count == 0)
 				return Target.Invalid;
@@ -521,11 +594,47 @@ namespace OpenRA.Mods.Common.Traits
 				resourceLayer.CellChanged -= ResourceCellChanged;
 		}
 
+		Actor FindSafestRefinery(Actor attacker, DockClientManager dockClientManager)
+		{
+			Actor safest = null;
+			var bestDistSq = -1L;
+			var attackerPos = attacker.CenterPosition;
+			foreach (var r in refineries.Actors)
+			{
+				if (r.IsDead || !r.IsInWorld)
+					continue;
+
+				var distSq = (r.CenterPosition - attackerPos).HorizontalLengthSquared;
+				if (distSq > bestDistSq)
+				{
+					bestDistSq = distSq;
+					safest = r;
+				}
+			}
+
+			return safest ?? dockClientManager.ClosestDock(null, forceEnter: true, ignoreOccupancy: true)?.Actor;
+		}
+
 		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
 		{
-			if (respondToAttackCooldown > 0 || !Info.HarvesterTypes.Contains(self.Info.Name)
+			if (!Info.HarvesterTypes.Contains(self.Info.Name)
 				|| e.Attacker == null || e.Attacker.IsDead || !e.Attacker.AppearsHostileTo(self))
 				return;
+
+			if (evadeCooldownUntil.TryGetValue(self, out var cooldownUntil) && world.WorldTick < cooldownUntil)
+				return;
+
+			if (evadeCooldownUntil.Count > 16)
+			{
+				staleEvadeKeysBuffer.Clear();
+				foreach (var kv in evadeCooldownUntil)
+					if (kv.Key == null || kv.Key.IsDead || kv.Key.Disposed || world.WorldTick >= kv.Value)
+						staleEvadeKeysBuffer.Add(kv.Key);
+
+				for (var i = 0; i < staleEvadeKeysBuffer.Count; i++)
+					evadeCooldownUntil.Remove(staleEvadeKeysBuffer[i]);
+				staleEvadeKeysBuffer.Clear();
+			}
 
 			var parach = self.TraitOrDefault<Parachutable>();
 			if (parach != null && parach.IsInAir)
@@ -540,10 +649,24 @@ namespace OpenRA.Mods.Common.Traits
 				|| self.CurrentActivity.ActivitiesImplementing<MoveToDock>().Any()))
 				return;
 
-			respondToAttackCooldown = 30;
-			var scanFromActor = dockClientManager.ClosestDock(null, forceEnter: true, ignoreOccupancy: true)?.Actor;
-			if (scanFromActor != null)
-				bot.QueueOrder(new Order("Dock", self, Target.FromActor(scanFromActor), false));
+			evadeCooldownUntil[self] = world.WorldTick + 50;
+
+			// If carrying resources, bank the load at the safest refinery away from the attacker.
+			// If empty, relocate to a safer ore patch away from the threat (or shelter at the safest refinery if none exists).
+			var harvester = self.TraitOrDefault<Harvester>();
+			if (harvester != null && harvester.IsEmpty && harvesters.TryGetValue(self, out var wrapper) && wrapper.Mobile != null)
+			{
+				var safePatch = FindNextResource(self, wrapper, avoidCell: e.Attacker.Location);
+				if (safePatch.Type != TargetType.Invalid)
+				{
+					bot.QueueOrder(new Order("Harvest", self, safePatch, false));
+					return;
+				}
+			}
+
+			var safeRefinery = FindSafestRefinery(e.Attacker, dockClientManager);
+			if (safeRefinery != null)
+				bot.QueueOrder(new Order("Dock", self, Target.FromActor(safeRefinery), false));
 		}
 	}
 }

@@ -34,6 +34,10 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Tells the AI what building types are considered production facilities.")]
 		public readonly FrozenSet<string> ProductionTypes = [];
 
+		[Desc("Ordered list of core production building types (e.g. Barracks then War Factory) to prioritize building once",
+			"after the initial refinery and before additional refineries, airfields, or optional structures.")]
+		public readonly ImmutableArray<string> OpeningProductionTypes = [];
+
 		[Desc("Tells the AI what building types are considered tech buildings.")]
 		public readonly FrozenSet<string> TechTypes = [];
 
@@ -206,6 +210,9 @@ namespace OpenRA.Mods.Common.Traits
 		public Dictionary<Actor, (CPos ConyardLoc, CPos ResourceLoc)> RequestedRefineries = [];
 
 		readonly Stack<TraitPair<RallyPoint>> rallyPoints = [];
+		readonly List<CPos> possibleRallyPointsBuffer = [];
+		readonly List<Actor> staleRequestedRefineryKeys = [];
+		readonly string[] singlePrereqBuffer = new string[1];
 		int assignRallyPointsTicks;
 		int checkBestResourceLocationTicks;
 		int sellRefineryTick;
@@ -308,21 +315,27 @@ namespace OpenRA.Mods.Common.Traits
 				checkBestResourceLocationTicks = Info.CheckBestResourceLocationInterval;
 
 				// Clear outdated refinery requests or requests from dead/disposed MCVs
-				foreach (var mcv in RequestedRefineries.Keys.ToList())
+				staleRequestedRefineryKeys.Clear();
+				foreach (var kvp in RequestedRefineries)
 				{
+					var mcv = kvp.Key;
 					if (mcv == null || mcv.IsDead || mcv.Disposed)
 					{
-						RequestedRefineries.Remove(mcv);
+						staleRequestedRefineryKeys.Add(mcv);
 						continue;
 					}
 
 					if (ResourceMapModule != null)
 					{
-						var indice = ResourceMapModule.FindClosestIndiceFromCPos(RequestedRefineries[mcv].ResourceLoc);
+						var indice = ResourceMapModule.FindClosestIndiceFromCPos(kvp.Value.ResourceLoc);
 						if (indice != null && indice.PlayerRefineryCount >= Info.MaxRefineryPerIndice)
-							RequestedRefineries.Remove(mcv);
+							staleRequestedRefineryKeys.Add(mcv);
 					}
 				}
+
+				for (var i = 0; i < staleRequestedRefineryKeys.Count; i++)
+					RequestedRefineries.Remove(staleRequestedRefineryKeys[i]);
+				staleRequestedRefineryKeys.Clear();
 
 				Actor bestconyard = null;
 				var best = int.MinValue;
@@ -368,6 +381,7 @@ namespace OpenRA.Mods.Common.Traits
 			// PERF: We tick only one type of valid queue at a time
 			// if AI gets enough cash, it can fill all of its queues with enough ticks
 			var findQueue = false;
+			var canProduce = playerResources.GetCashAndResources() >= Info.ProductionMinCashRequirement;
 			var queuesByCategory = AIUtils.FindQueuesByCategory(player);
 			for (int i = 0, builderIndex = currentBuilderIndex; i < builders.Length; i++)
 			{
@@ -376,28 +390,30 @@ namespace OpenRA.Mods.Common.Traits
 
 				--builders[builderIndex].WaitTicks;
 
-				var queues = queuesByCategory[builders[builderIndex].Category].ToArray();
-				if (queues.Length != 0)
+				var hasQueue = false;
+				foreach (var queue in queuesByCategory[builders[builderIndex].Category])
 				{
-					if (!findQueue)
+					if (!hasQueue)
 					{
-						currentBuilderIndex = builderIndex;
-						findQueue = true;
+						hasQueue = true;
+						if (!findQueue)
+						{
+							currentBuilderIndex = builderIndex;
+							findQueue = true;
+						}
 					}
 
 					// Refresh "BuildingsBeingProduced" only when AI can produce
-					if (playerResources.GetCashAndResources() >= Info.ProductionMinCashRequirement)
+					if (canProduce)
 					{
-						foreach (var queue in queues)
+						foreach (var producing in queue.AllQueued())
 						{
-							var producing = queue.AllQueued().FirstOrDefault();
-							if (producing == null)
-								continue;
-
 							if (BuildingsBeingProduced.TryGetValue(producing.Item, out var number))
 								BuildingsBeingProduced[producing.Item] = number + 1;
 							else
 								BuildingsBeingProduced.Add(producing.Item, 1);
+
+							break;
 						}
 					}
 				}
@@ -468,17 +484,48 @@ namespace OpenRA.Mods.Common.Traits
 
 		CPos ChooseRallyLocationNear(Actor producer, CPos exitCell, Locomotor[] locomotors, BuildingInfo buildingInfo)
 		{
-			var possibleRallyPoints = world.Map.FindTilesInCircle(exitCell, Info.RallyPointScanRadius)
-				.Where(c => IsRallyPointValid(exitCell, c, locomotors, buildingInfo))
-				.ToList();
+			possibleRallyPointsBuffer.Clear();
+			foreach (var c in world.Map.FindTilesInCircle(exitCell, Info.RallyPointScanRadius))
+			{
+				if (IsRallyPointValid(exitCell, c, locomotors, buildingInfo))
+					possibleRallyPointsBuffer.Add(c);
+			}
 
-			if (possibleRallyPoints.Count == 0)
+			if (possibleRallyPointsBuffer.Count == 0)
 			{
 				AIUtils.BotDebug("{0} has no possible rallypoint near {1}", producer.Owner, producer.Location);
 				return exitCell;
 			}
 
-			return possibleRallyPoints.Random(world.LocalRandom);
+			// Prefer rallying a few cells clear of the factory exit (and angled toward DefenseCenter when known)
+			// so idle base units stage cleanly on the perimeter instead of clogging production exits.
+			var biasTarget = DefenseCenter;
+			var hasBias = biasTarget.HasValue && biasTarget.Value != exitCell;
+			var bestScore = int.MinValue;
+			var bestCell = possibleRallyPointsBuffer[0];
+			var preferredCount = 0;
+
+			for (var i = 0; i < possibleRallyPointsBuffer.Count; i++)
+			{
+				var c = possibleRallyPointsBuffer[i];
+				var distFromExitSq = (c - exitCell).LengthSquared;
+				if (distFromExitSq >= 9)
+					preferredCount++;
+
+				var score = distFromExitSq >= 9 ? 500 : distFromExitSq * 30;
+				if (hasBias)
+					score -= (c - biasTarget.Value).LengthSquared;
+
+				// Deterministic jitter via LocalRandom so multiple factories spread staging points cleanly.
+				score += world.LocalRandom.Next(0, 24);
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestCell = c;
+				}
+			}
+
+			return preferredCount > 0 || hasBias ? bestCell : possibleRallyPointsBuffer.Random(world.LocalRandom);
 		}
 
 		Locomotor[] LocomotorsForProducibles(Actor producer)
@@ -573,7 +620,7 @@ namespace OpenRA.Mods.Common.Traits
 			? Info.InititalMinimumRefineryCount + Info.AdditionalMinimumRefineryCount
 			: Info.InititalMinimumRefineryCount;
 
-		bool HasMinimalRefineryCount() =>
+		public bool HasMinimalRefineryCount() =>
 			Info.RefineryTypes.Count == 0 ||
 			!HasBuildableRefineryOption() ||
 			AIUtils.CountActorByCommonName(RefineryBuildings) >= Info.InititalMinimumRefineryCount;
@@ -593,9 +640,19 @@ namespace OpenRA.Mods.Common.Traits
 				if (bi == null)
 					continue;
 
-				var blockedByNegative = bi.Prerequisites
-					.Any(p => (p.StartsWith('!') || p.StartsWith("~!", StringComparison.Ordinal))
-						&& !techTree.HasPrerequisites([p]));
+				var blockedByNegative = false;
+				foreach (var p in bi.Prerequisites)
+				{
+					if (p.StartsWith('!') || p.StartsWith("~!", StringComparison.Ordinal))
+					{
+						singlePrereqBuffer[0] = p;
+						if (!techTree.HasPrerequisites(singlePrereqBuffer))
+						{
+							blockedByNegative = true;
+							break;
+						}
+					}
+				}
 
 				if (!blockedByNegative)
 					return true;

@@ -22,6 +22,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	{
 		static readonly BitSet<TargetableType> StructureTargetType = new("Structure");
 		static readonly BitSet<TargetableType> GroundTargetType = new("Ground");
+		readonly List<Actor> enemyAroundUnitBuffer = [];
 
 		protected static void GoToRandomOwnBuilding(Squad squad)
 		{
@@ -33,13 +34,46 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		protected static CPos RandomBuildingLocation(Squad squad)
 		{
-			var location = squad.SquadManager.GetRandomBaseCenter();
-			var buildings = squad.World.ActorsHavingTrait<Building>()
-				.Where(a => a.Owner == squad.Bot.Player).ToList();
-			if (buildings.Count > 0)
-				location = buildings.Random(squad.Random).Location;
+			var player = squad.Bot.Player;
+			var isNaval = squad.Type == SquadType.Naval;
+			var navalProductionTypes = squad.SquadManager.Info.NavalProductionTypes;
 
-			return location;
+			if (isNaval)
+			{
+				// Naval squads must rally to an own naval yard (not an inland Power Plant that ships cannot path to).
+				Actor chosenShipyard = null;
+				var shipyardCount = 0;
+				if (navalProductionTypes.Count > 0)
+				{
+					foreach (var b in squad.World.ActorsHavingTrait<Building>())
+					{
+						if (b.Owner != player || b.IsDead || !b.IsInWorld || !navalProductionTypes.Contains(b.Info.Name))
+							continue;
+
+						if (squad.Random.Next(++shipyardCount) == 0)
+							chosenShipyard = b;
+					}
+				}
+
+				if (chosenShipyard != null)
+					return chosenShipyard.Location;
+
+				// No shipyard left: hold at current water position rather than trying to path inland.
+				return squad.World.Map.CellContaining(squad.CenterPosition());
+			}
+
+			Actor chosen = null;
+			var count = 0;
+			foreach (var b in squad.World.ActorsHavingTrait<Building>())
+			{
+				if (b.Owner != player || b.IsDead || !b.IsInWorld)
+					continue;
+
+				if (squad.Random.Next(++count) == 0)
+					chosen = b;
+			}
+
+			return chosen?.Location ?? squad.SquadManager.GetRandomBaseCenter();
 		}
 
 		internal static bool IsExecutingDedicatedTask(Actor a)
@@ -57,7 +91,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			var activity = a.CurrentActivity;
 			while (activity != null)
 			{
-				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock || activity is Resupply)
+				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock || activity is Resupply || activity is Demolish)
 					return true;
 
 				// Preserve allied-support tasks such as Repair IFV field repairs and Tesla Trooper coil charging.
@@ -157,7 +191,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return false;
 
 			var dangerRadius = squad.SquadManager.Info.DangerScanRadius;
-			var enemyAroundUnit = new List<Actor>();
+			enemyAroundUnitBuffer.Clear();
 			foreach (var u in squad.World.FindActorsInCircle(squad.CenterPosition(), WDist.FromCells(dangerRadius)))
 			{
 				// If there are any own buildings within the DangerRadius, don't flee.
@@ -171,16 +205,16 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				{
 					if (CanAttackTarget(u, su))
 					{
-						enemyAroundUnit.Add(u);
+						enemyAroundUnitBuffer.Add(u);
 						break;
 					}
 				}
 			}
 
-			if (enemyAroundUnit.Count == 0)
+			if (enemyAroundUnitBuffer.Count == 0)
 				return false;
 
-			return flee(enemyAroundUnit);
+			return flee(enemyAroundUnitBuffer);
 		}
 
 		protected static bool IsRearming(Actor a)

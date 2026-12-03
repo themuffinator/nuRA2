@@ -29,6 +29,12 @@ namespace OpenRA.Mods.Common.Traits
 			"Leave this empty to include all actors.")]
 		public readonly FrozenSet<string> CapturableActorTypes = [];
 
+		[Desc("High-value capturable actor types (e.g. Oil Derricks) prioritized above generic neutral structures.")]
+		public readonly FrozenSet<string> PriorityCapturableActorTypes = [];
+
+		[Desc("Radius in cells around a capture target scanned for hostile defenses/units to avoid suicide runs (0 disables).")]
+		public readonly int AvoidDefenseRadius = 7;
+
 		[Desc("Minimum delay (in ticks) between trying to capture with CapturingActorTypes.")]
 		public readonly int MinimumCaptureDelay = 375;
 
@@ -57,8 +63,13 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Dictionary<Actor, Actor> activeCapturers = [];
 		readonly List<Actor> staleCapturers = [];
 		readonly HashSet<Actor> claimedTargets = [];
+		readonly List<TraitPair<CaptureManager>> capturersBuffer = [];
+		readonly List<TraitPair<CaptureManager>> neutralTargetsBuffer = [];
+		readonly List<TraitPair<CaptureManager>> enemyTargetsBuffer = [];
 
 		readonly ActorIndex.OwnerAndNamesAndTrait<CapturesInfo> capturingActors;
+		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
+		IPathFinder pathFinder;
 
 		public CaptureManagerBotModule(Actor self, CaptureManagerBotModuleInfo info)
 			: base(info)
@@ -74,6 +85,25 @@ namespace OpenRA.Mods.Common.Traits
 			maximumCaptureTargetOptions = Math.Max(1, Info.MaximumCaptureTargetOptions);
 
 			capturingActors = new ActorIndex.OwnerAndNamesAndTrait<CapturesInfo>(world, Info.CapturingActorTypes, player);
+		}
+
+		protected override void Created(Actor self)
+		{
+			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
+			pathFinder = world.WorldActor.TraitOrDefault<IPathFinder>();
+			base.Created(self);
+		}
+
+		bool IsBaseBuildingPaused()
+		{
+			if (pauseBaseBuilding == null)
+				return false;
+
+			for (var i = 0; i < pauseBaseBuilding.Length; i++)
+				if (pauseBaseBuilding[i].PauseBaseBuilding)
+					return true;
+
+			return false;
 		}
 
 		protected override void TraitEnabled(Actor self)
@@ -93,7 +123,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void QueueCaptureOrders(IBot bot)
 		{
-			if (Info.CapturingActorTypes.Count == 0 || player.WinState != WinState.Undefined)
+			if (Info.CapturingActorTypes.Count == 0 || player.WinState != WinState.Undefined || IsBaseBuildingPaused())
 				return;
 
 			staleCapturers.Clear();
@@ -110,17 +140,22 @@ namespace OpenRA.Mods.Common.Traits
 				activeCapturers.Remove(staleCapturers[i]);
 			staleCapturers.Clear();
 
-			var capturers = capturingActors.Actors
-				.Where(a => !a.IsDead && a.IsInWorld && a.IsIdle && a.Info.HasTraitInfo<IPositionableInfo>() && !activeCapturers.ContainsKey(a))
-				.Select(a => new TraitPair<CaptureManager>(a, a.TraitOrDefault<CaptureManager>()))
-				.Where(tp => tp.Trait != null)
-				.ToArray();
+			capturersBuffer.Clear();
+			foreach (var a in capturingActors.Actors)
+			{
+				if (a.IsDead || !a.IsInWorld || !a.IsIdle || !a.Info.HasTraitInfo<IPositionableInfo>() || activeCapturers.ContainsKey(a))
+					continue;
 
-			if (capturers.Length == 0)
+				var cm = a.TraitOrDefault<CaptureManager>();
+				if (cm != null)
+					capturersBuffer.Add(new TraitPair<CaptureManager>(a, cm));
+			}
+
+			if (capturersBuffer.Count == 0)
 				return;
 
-			var neutralTargets = new List<Actor>();
-			var enemyTargets = new List<Actor>();
+			neutralTargetsBuffer.Clear();
+			enemyTargetsBuffer.Clear();
 			var restrictTypes = Info.CapturableActorTypes.Count > 0;
 
 			foreach (var tp in world.ActorsWithTrait<CaptureManager>())
@@ -140,9 +175,9 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var canAnyCapture = false;
-				for (var i = 0; i < capturers.Length; i++)
+				for (var i = 0; i < capturersBuffer.Count; i++)
 				{
-					if (capturers[i].Trait.CanTarget(tp.Trait))
+					if (capturersBuffer[i].Trait.CanTarget(tp.Trait))
 					{
 						canAnyCapture = true;
 						break;
@@ -153,28 +188,29 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				if (rel == PlayerRelationship.Neutral)
-					neutralTargets.Add(target);
+					neutralTargetsBuffer.Add(tp);
 				else
-					enemyTargets.Add(target);
+					enemyTargetsBuffer.Add(tp);
 			}
 
-			if (neutralTargets.Count == 0 && enemyTargets.Count == 0)
+			if (neutralTargetsBuffer.Count == 0 && enemyTargetsBuffer.Count == 0)
 				return;
 
-			// Prefer Neutral tech/resource structures first; cap enemy candidate list by value.
-			var candidatePool = neutralTargets.Count > 0
-				? neutralTargets
-				: enemyTargets.OrderByDescending(t => t.GetSellValue()).Take(maximumCaptureTargetOptions).ToList();
-
-			var enemyFallbackPool = neutralTargets.Count > 0 && enemyTargets.Count > 0
-				? enemyTargets.OrderByDescending(t => t.GetSellValue()).Take(maximumCaptureTargetOptions).ToList()
-				: null;
-
-			foreach (var capturer in capturers)
+			if (enemyTargetsBuffer.Count > maximumCaptureTargetOptions)
 			{
-				var targetActor = SelectBestTarget(capturer, candidatePool, claimedTargets);
-				if (targetActor == null && enemyFallbackPool != null)
-					targetActor = SelectBestTarget(capturer, enemyFallbackPool, claimedTargets);
+				enemyTargetsBuffer.Sort((a, b) => b.Actor.GetSellValue().CompareTo(a.Actor.GetSellValue()));
+				enemyTargetsBuffer.RemoveRange(maximumCaptureTargetOptions, enemyTargetsBuffer.Count - maximumCaptureTargetOptions);
+			}
+
+			var primaryPool = neutralTargetsBuffer.Count > 0 ? neutralTargetsBuffer : enemyTargetsBuffer;
+			var fallbackPool = neutralTargetsBuffer.Count > 0 && enemyTargetsBuffer.Count > 0 ? enemyTargetsBuffer : null;
+
+			for (var i = 0; i < capturersBuffer.Count; i++)
+			{
+				var capturer = capturersBuffer[i];
+				var targetActor = SelectBestTarget(capturer, primaryPool, claimedTargets);
+				if (targetActor == null && fallbackPool != null)
+					targetActor = SelectBestTarget(capturer, fallbackPool, claimedTargets);
 
 				if (targetActor == null)
 					continue;
@@ -186,18 +222,96 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		static Actor SelectBestTarget(TraitPair<CaptureManager> capturer, List<Actor> candidates, HashSet<Actor> alreadyClaimed)
+		Actor SelectBestTarget(TraitPair<CaptureManager> capturer, List<TraitPair<CaptureManager>> candidates, HashSet<Actor> alreadyClaimed)
 		{
-			var unclaimed = candidates
-				.Where(t => !alreadyClaimed.Contains(t) && capturer.Trait.CanTarget(t.Trait<CaptureManager>()))
-				.ClosestToWithPathFrom(capturer.Actor);
-			if (unclaimed != null)
-				return unclaimed;
+			var bestUnclaimed = SelectBestTargetPass(capturer, candidates, alreadyClaimed, skipClaimed: true);
+			if (bestUnclaimed != null)
+				return bestUnclaimed;
 
 			// Fallback: if all targets are already claimed (e.g. Multi-Engineer enemy capture), allow assisting.
-			return candidates
-				.Where(t => capturer.Trait.CanTarget(t.Trait<CaptureManager>()))
-				.ClosestToWithPathFrom(capturer.Actor);
+			return SelectBestTargetPass(capturer, candidates, alreadyClaimed, skipClaimed: false);
+		}
+
+		Actor SelectBestTargetPass(
+			TraitPair<CaptureManager> capturer,
+			List<TraitPair<CaptureManager>> candidates,
+			HashSet<Actor> alreadyClaimed,
+			bool skipClaimed)
+		{
+			var mobile = capturer.Actor.TraitOrDefault<Mobile>();
+			var capturerLoc = capturer.Actor.Location;
+			var threatRadius = Info.AvoidDefenseRadius > 0 ? WDist.FromCells(Info.AvoidDefenseRadius) : WDist.Zero;
+			Actor best = null;
+			var bestScore = int.MinValue;
+
+			for (var i = 0; i < candidates.Count; i++)
+			{
+				var candidate = candidates[i];
+				var target = candidate.Actor;
+				if (skipClaimed && alreadyClaimed.Contains(target))
+					continue;
+
+				if (!capturer.Trait.CanTarget(candidate.Trait))
+					continue;
+
+				if (mobile != null && pathFinder != null)
+				{
+					var reachable = false;
+					foreach (var adj in Util.AdjacentCells(world, Target.FromActor(target)))
+					{
+						if (pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, capturerLoc, adj))
+						{
+							reachable = true;
+							break;
+						}
+					}
+
+					if (!reachable)
+						continue;
+				}
+
+				var score = 0;
+				if (Info.PriorityCapturableActorTypes.Contains(target.Info.Name))
+					score += 4000;
+				else if (player.RelationshipWith(target.Owner) == PlayerRelationship.Neutral)
+					score += 2000;
+				else
+					score += Math.Min(3000, target.GetSellValue());
+
+				var distCells = (target.Location - capturerLoc).Length;
+				score -= distCells * 25;
+
+				// Avoid sending lone Engineers straight into visible enemy defenses or combat groups.
+				if (threatRadius > WDist.Zero)
+				{
+					var defenseCount = 0;
+					var combatUnitCount = 0;
+					foreach (var nearby in world.FindActorsInCircle(target.CenterPosition, threatRadius))
+					{
+						if (nearby.IsDead || !nearby.IsInWorld || !nearby.AppearsHostileTo(capturer.Actor)
+							|| !nearby.Info.HasTraitInfo<AttackBaseInfo>() || !nearby.CanBeViewedByPlayer(player))
+							continue;
+
+						if (nearby.Info.HasTraitInfo<BuildingInfo>())
+							defenseCount++;
+						else
+							combatUnitCount++;
+					}
+
+					if (defenseCount >= 2 && player.RelationshipWith(target.Owner) == PlayerRelationship.Enemy)
+						continue;
+
+					score -= defenseCount * 1500 + combatUnitCount * 400;
+				}
+
+				if (score > bestScore)
+				{
+					bestScore = score;
+					best = target;
+				}
+			}
+
+			return best;
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)

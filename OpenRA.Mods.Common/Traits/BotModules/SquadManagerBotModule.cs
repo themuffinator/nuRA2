@@ -130,6 +130,8 @@ namespace OpenRA.Mods.Common.Traits
 		public List<Squad> Squads = [];
 		readonly Stack<Squad> squadsPendingUpdate = [];
 		readonly List<(Actor Actor, long Score)> enemyCandidates = [];
+		readonly List<AttackBase> activeAttackBasesBuffer = [];
+		readonly List<Actor> availableUnitsBuffer = [];
 		readonly ActorIndex.NamesAndTrait<BuildingInfo> constructionYardBuildings;
 
 		IBot bot;
@@ -263,12 +265,12 @@ namespace OpenRA.Mods.Common.Traits
 				});
 		}
 
-		internal static bool TryGetMaxWeaponRange(Actor targetActor, AttackBase[] activeAttackBases, out WDist maxRange)
+		internal static bool TryGetMaxWeaponRange(Actor targetActor, List<AttackBase> activeAttackBases, out WDist maxRange)
 		{
 			var target = Target.FromActor(targetActor);
 			var found = false;
 			maxRange = WDist.Zero;
-			for (var i = 0; i < activeAttackBases.Length; i++)
+			for (var i = 0; i < activeAttackBases.Count; i++)
 			{
 				var ab = activeAttackBases[i];
 				if (!ab.HasAnyValidWeapons(target))
@@ -283,6 +285,32 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			return found;
+		}
+
+		internal bool TryValidateTarget(Actor targetActor, Actor sourceActor, out WVec offset)
+		{
+			offset = WVec.Zero;
+			if (!IsPreferredEnemyUnit(targetActor))
+				return false;
+
+			activeAttackBasesBuffer.Clear();
+			foreach (var ab in sourceActor.TraitsImplementing<AttackBase>())
+				if (ab.IsTraitEnabled())
+					activeAttackBasesBuffer.Add(ab);
+
+			if (activeAttackBasesBuffer.Count == 0)
+				return false;
+
+			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
+			if (!isAircraft && sourceMobile == null)
+				return false;
+
+			if (!TryGetMaxWeaponRange(targetActor, activeAttackBasesBuffer, out var maxRange))
+				return false;
+
+			var pathFinder = isAircraft ? null : World.WorldActor.TraitOrDefault<PathFinder>();
+			return TryFindReachableOffset(World, sourceActor, sourceMobile, pathFinder, targetActor, maxRange, out offset);
 		}
 
 		static bool TryFindReachableOffset(
@@ -368,8 +396,12 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			// Check units are in fact enemies and not hidden.
 			// Then check which are in weapons range and reachable from the source.
-			var activeAttackBases = sourceActor.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled).ToArray();
-			if (activeAttackBases.Length == 0)
+			var activeAttackBases = new List<AttackBase>();
+			foreach (var ab in sourceActor.TraitsImplementing<AttackBase>())
+				if (ab.IsTraitEnabled())
+					activeAttackBases.Add(ab);
+
+			if (activeAttackBases.Count == 0)
 				yield break;
 
 			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
@@ -402,7 +434,7 @@ namespace OpenRA.Mods.Common.Traits
 			return FindClosestEnemy(World.FindActorsInCircle(sourceActor.CenterPosition, radius), sourceActor);
 		}
 
-		static long ComputeTargetPriorityBias(Actor candidate)
+		long ComputeTargetPriorityBias(Actor candidate, bool isNavalAttacker)
 		{
 			const long CellSq = 1024L * 1024L;
 			var cost = candidate.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
@@ -419,6 +451,14 @@ namespace OpenRA.Mods.Common.Traits
 				return 64L * CellSq;
 
 			var bias = 0L;
+			if (isNavalAttacker)
+			{
+				if (Info.NavalProductionTypes.Contains(candidate.Info.Name))
+					bias -= 45L * CellSq;
+				else if (Info.NavalUnitsTypes.Contains(candidate.Info.Name))
+					bias -= 30L * CellSq;
+			}
+
 			if (candidate.Info.HasTraitInfo<BaseBuildingInfo>() || candidate.Info.HasTraitInfo<SupportPowerInfo>())
 				bias -= 36L * CellSq;
 			else if (candidate.Info.HasTraitInfo<HarvesterInfo>() || candidate.Info.HasTraitInfo<RefineryInfo>() || candidate.Info.HasTraitInfo<ProductionInfo>())
@@ -438,8 +478,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		(Actor Actor, WVec Offset) FindClosestEnemy(IEnumerable<Actor> actors, Actor sourceActor)
 		{
-			var activeAttackBases = sourceActor.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled).ToArray();
-			if (activeAttackBases.Length == 0)
+			activeAttackBasesBuffer.Clear();
+			foreach (var ab in sourceActor.TraitsImplementing<AttackBase>())
+				if (ab.IsTraitEnabled())
+					activeAttackBasesBuffer.Add(ab);
+
+			if (activeAttackBasesBuffer.Count == 0)
 				return default;
 
 			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
@@ -447,6 +491,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (!isAircraft && sourceMobile == null)
 				return default;
 
+			var isNavalAttacker = Info.NavalUnitsTypes.Contains(sourceActor.Info.Name);
 			var pathFinder = isAircraft ? null : World.WorldActor.TraitOrDefault<PathFinder>();
 			var sourcePos = sourceActor.CenterPosition;
 			enemyCandidates.Clear();
@@ -457,7 +502,7 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var distSq = (a.CenterPosition - sourcePos).LengthSquared;
-				var score = distSq + ComputeTargetPriorityBias(a);
+				var score = distSq + ComputeTargetPriorityBias(a, isNavalAttacker);
 				enemyCandidates.Add((a, score));
 			}
 
@@ -469,7 +514,7 @@ namespace OpenRA.Mods.Common.Traits
 			for (var i = 0; i < enemyCandidates.Count; i++)
 			{
 				var candidate = enemyCandidates[i].Actor;
-				if (!TryGetMaxWeaponRange(candidate, activeAttackBases, out var maxRange))
+				if (!TryGetMaxWeaponRange(candidate, activeAttackBasesBuffer, out var maxRange))
 					continue;
 
 				if (TryFindReachableOffset(World, sourceActor, sourceMobile, pathFinder, candidate, maxRange, out var offset))
@@ -558,17 +603,15 @@ namespace OpenRA.Mods.Common.Traits
 
 		void FindNewUnits(IBot bot)
 		{
-			var newUnits = World.ActorsHavingTrait<IPositionable>()
-				.Where(a => a.Owner == Player &&
-					!a.IsDead &&
-					a.IsInWorld &&
-					!Info.ExcludeFromSquadsTypes.Contains(a.Info.Name) &&
-					!activeUnits.Contains(a) &&
-					a.Info.HasTraitInfo<AttackBaseInfo>() &&
-					(a.AcceptsOrder("AttackMove") || a.AcceptsOrder("Move")));
-
-			foreach (var a in newUnits)
+			foreach (var a in World.ActorsHavingTrait<IPositionable>())
 			{
+				if (a.Owner != Player || a.IsDead || !a.IsInWorld
+					|| Info.ExcludeFromSquadsTypes.Contains(a.Info.Name)
+					|| activeUnits.Contains(a)
+					|| !a.Info.HasTraitInfo<AttackBaseInfo>()
+					|| !(a.AcceptsOrder("AttackMove") || a.AcceptsOrder("Move")))
+					continue;
+
 				if (Info.AirUnitsTypes.Contains(a.Info.Name))
 				{
 					var air = GetSquadOfType(SquadType.Air);
@@ -599,12 +642,18 @@ namespace OpenRA.Mods.Common.Traits
 			// Create an attack force when we have enough available units around our base
 			// (or immediately during a Last Stand so Fire Sale survivors join the final push).
 			var randomizedSquadSize = IsLastStandActive ? 1 : Info.SquadSize + World.LocalRandom.Next(Info.SquadSizeRandomBonus);
-			var available = unitsHangingAroundTheBase.Where(a => !StateBase.IsExecutingDedicatedTask(a)).ToList();
+			availableUnitsBuffer.Clear();
+			for (var i = 0; i < unitsHangingAroundTheBase.Count; i++)
+			{
+				var a = unitsHangingAroundTheBase[i];
+				if (!StateBase.IsExecutingDedicatedTask(a))
+					availableUnitsBuffer.Add(a);
+			}
 
-			if (available.Count >= randomizedSquadSize)
+			if (availableUnitsBuffer.Count >= randomizedSquadSize)
 			{
 				var attackForce = RegisterNewSquad(bot, SquadType.Assault);
-				attackForce.Units.UnionWith(available);
+				attackForce.Units.UnionWith(availableUnitsBuffer);
 
 				unitsHangingAroundTheBase.RemoveAll(attackForce.Units.Contains);
 				foreach (var n in notifyIdleBaseUnits)
@@ -686,9 +735,17 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var inProtectRange = (s.CenterUnit().Location - attacker.Location).LengthSquared <= protectRadiusSq;
-				if ((inProtectRange || s.Type == SquadType.Air)
-					&& s.Units.Any(u => FindEnemies([attacker], u).Any()))
-					s.SetActorToTarget((attacker, WVec.Zero));
+				if (!inProtectRange && s.Type != SquadType.Air)
+					continue;
+
+				foreach (var u in s.Units)
+				{
+					if (TryValidateTarget(attacker, u, out var offset))
+					{
+						s.SetActorToTarget((attacker, offset));
+						break;
+					}
+				}
 			}
 
 			var protectSq = GetSquadOfType(SquadType.Protection);
@@ -697,8 +754,9 @@ namespace OpenRA.Mods.Common.Traits
 			if (unitsHangingAroundTheBase.Count > 0)
 			{
 				var unusedUnits = new List<Actor>(unitsHangingAroundTheBase.Count);
-				foreach (var a in unitsHangingAroundTheBase)
+				for (var i = 0; i < unitsHangingAroundTheBase.Count; i++)
 				{
+					var a = unitsHangingAroundTheBase[i];
 					if (StateBase.IsExecutingDedicatedTask(a))
 					{
 						unusedUnits.Add(a);
@@ -718,7 +776,7 @@ namespace OpenRA.Mods.Common.Traits
 						continue;
 					}
 
-					if (FindEnemies([attacker], a).Any())
+					if (TryValidateTarget(attacker, a, out _))
 						protectSq.Units.Add(a);
 					else
 						unusedUnits.Add(a);
