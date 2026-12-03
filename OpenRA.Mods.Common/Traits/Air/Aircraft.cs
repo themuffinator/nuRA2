@@ -240,6 +240,7 @@ namespace OpenRA.Mods.Common.Traits
 		IEnumerable<int> speedModifiers;
 		INotifyMoving[] notifyMoving;
 		INotifyCenterPositionChanged[] notifyCenterPositionChanged;
+		IWrapMove[] moveWrappers;
 		IOverrideAircraftLanding overrideAircraftLanding;
 
 		[VerifySync]
@@ -366,6 +367,7 @@ namespace OpenRA.Mods.Common.Traits
 			positionOffsets = self.TraitsImplementing<IAircraftCenterPositionOffset>().ToArray();
 			overrideAircraftLanding = self.TraitOrDefault<IOverrideAircraftLanding>();
 			notifyCenterPositionChanged = self.TraitsImplementing<INotifyCenterPositionChanged>().ToArray();
+			moveWrappers = self.TraitsImplementing<IWrapMove>().ToArray();
 			base.Created(self);
 		}
 
@@ -917,10 +919,18 @@ namespace OpenRA.Mods.Common.Traits
 
 		#region Implement IMove
 
+		Activity WrapMove(Activity moveInner)
+		{
+			foreach (var w in moveWrappers)
+				moveInner = w.WrapMove(moveInner);
+
+			return moveInner;
+		}
+
 		public Activity MoveTo(CPos cell, int nearEnough = 0, Actor ignoreActor = null,
 			bool evaluateNearestMovableCell = false, Color? targetLineColor = null)
 		{
-			return new Fly(self, Target.FromCell(self.World, cell), WDist.FromCells(nearEnough), targetLineColor: targetLineColor);
+			return WrapMove(new Fly(self, Target.FromCell(self.World, cell), WDist.FromCells(nearEnough), targetLineColor: targetLineColor));
 		}
 
 		public Activity MoveWithinRange(in Target target, WDist range,
@@ -1098,7 +1108,7 @@ namespace OpenRA.Mods.Common.Traits
 				var target = Target.FromCell(self.World, cell);
 
 				// TODO: this should scale with unit selection group size.
-				self.QueueActivity(order.Queued, new Fly(self, target, WDist.FromCells(8), targetLineColor: Info.TargetLineColor));
+				self.QueueActivity(order.Queued, WrapMove(new Fly(self, target, WDist.FromCells(8), targetLineColor: Info.TargetLineColor)));
 				self.ShowTargetLines();
 			}
 			else if (orderString == "Land")

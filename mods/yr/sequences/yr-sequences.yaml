@@ -344,6 +344,47 @@ schp:
 	Inherits@Muzzle: ^WithCannonMuzzle
 	icon:
 		Filename: schpicon.shp
+	deploy:
+		Filename: schpdepl.shp
+		Length: 11
+		ShadowStart: 11
+		Tick: 60
+	muzzle-mg:
+		Facings: 8
+		Length: 6
+		Combine:
+			0:
+				Filename: mgun-n.shp
+				Length: 6
+				Offset: 0, 0
+			1:
+				Filename: mgun-nw.shp
+				Length: 6
+				Offset: 0, 0
+			2:
+				Filename: mgun-w.shp
+				Length: 6
+				Offset: 0, 0
+			3:
+				Filename: mgun-sw.shp
+				Length: 6
+				Offset: 0, 0
+			4:
+				Filename: mgun-s.shp
+				Length: 6
+				Offset: 0, 0
+			5:
+				Filename: mgun-se.shp
+				Length: 6
+				Offset: 0, 0
+			6:
+				Filename: mgun-e.shp
+				Length: 6
+				Offset: 0, 0
+			7:
+				Filename: mgun-ne.shp
+				Length: 6
+				Offset: 0, 0
 
 bpln:
 	icon:

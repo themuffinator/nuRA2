@@ -719,7 +719,7 @@ BorisMigMissile:
 SiegeChopperCannon:
 	ReloadDelay: 40
 	Range: 6c0
-	Report: vchoa1a.wav, vchoa1b.wav, vchoa1c.wav, vchoa1d.wav, vchoa1e.wav
+	Report: vblhatta.wav, vblhattb.wav
 	ValidTargets: Ground, Water, Air
 	Projectile: InstantHit
 		Blockable: false
@@ -747,6 +747,19 @@ SiegeChopperCannonE:
 	Inherits: SiegeChopperCannon
 	Warhead@1Dam: SpreadDamage
 		Damage: 40
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 60
+			Medium: 40
+			Heavy: 40
+			Wood: 75
+			Steel: 50
+			Concrete: 25
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
 
 SiegeChopper160mm:
 	Inherits: ^LargeBullet
@@ -754,11 +767,14 @@ SiegeChopper160mm:
 	Range: 12c0
 	Report: vchoat2a.wav
 	Projectile: Bullet
+		Blockable: false
 		Speed: 280
 		LaunchAngle: 128
 	Warhead@1Dam: SpreadDamage
-		Spread: 1c0
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 25, 0
 		Damage: 90
+		ValidTargets: Building, Ground, Water, Wall
 		Versus:
 			None: 100
 			Flak: 80
@@ -774,12 +790,26 @@ SiegeChopper160mm:
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: large_explosion
-		ImpactSounds: gexp14a.wav
+		ImpactSounds: gexp14a.wav, gexp14b.wav, gexp14c.wav, gexp14d.wav
+	Warhead@3EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+	Warhead@4Smu: LeaveSmudge
+		SmudgeType: SmallCrater, SmallScorch
 
 SiegeChopper160mmE:
 	Inherits: SiegeChopper160mm
 	Burst: 2
 	BurstDelays: 8
+
+SiegeChopperCrash:
+	Inherits: UnitExplode
+	Warhead@1Eff: CreateEffect
+		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
+		ImpactSounds: vaircraa.wav, vaircrab.wav, vaircrac.wav
+	Warhead@2Smu: LeaveSmudge
+		SmudgeType: SmallCrater, SmallScorch
 
 TanyaVehicleC4:
 	ReloadDelay: 40

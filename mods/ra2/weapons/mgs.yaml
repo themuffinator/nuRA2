@@ -167,9 +167,11 @@ BlackHawkCannonE:
 		Damage: 40
 		Versus:
 			Flak: 100
+			Plate: 100
 			Light: 60
 			Medium: 40
 			Heavy: 40
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
 
 AlliedOccupyW:
 	Inherits: ^MG

@@ -314,7 +314,7 @@ actor-schp =
     .description =
         Versatile Soviet gunship armed with heavy machine guns in
         flight. Deploy onto flat ground to transform into a
-        long-range 155mm siege artillery cannon.
+        long-range 160mm siege artillery cannon.
           Strong vs Infantry (air), Buildings & Armor (deployed)
           Weak vs Anti-Air (air), Close Assault (deployed)
 

@@ -336,7 +336,10 @@ namespace OpenRA.Test
 			Assert.That(yrRules.Weapons["flakguyaagun"].Warheads.OfType<SpreadDamageWarhead>().First().Versus["Medium"], Is.EqualTo(80));
 			Assert.That(yrRules.Weapons["mammothtusk"].Warheads.OfType<SpreadDamageWarhead>().First().Versus["Medium"], Is.EqualTo(70));
 			Assert.That(yrRules.Weapons["siegechoppercannon"].ValidTargets.Contains("Air"), Is.True);
-			Assert.That(yrRules.Actors["schp"].TraitInfo<BuildableInfo>().Prerequisites, Does.Contain("natech"));
+			Assert.That(yrRules.Actors["schp"].TraitInfo<BuildableInfo>().Prerequisites, Does.Contain("tech"));
+			Assert.That(yrRules.Actors["natech"].TraitInfos<ProvidesPrerequisiteInfo>().Any(p => p.Prerequisite == "tech"), Is.True);
+			Assert.That(yrRules.Actors["gatech"].TraitInfos<ProvidesPrerequisiteInfo>().Any(p => p.Prerequisite == "tech"), Is.True);
+			Assert.That(yrRules.Actors["yatech"].TraitInfos<ProvidesPrerequisiteInfo>().Any(p => p.Prerequisite == "tech"), Is.True);
 			Assert.That(yrRules.Actors["schp"].TraitInfos<ProductionCostMultiplierInfo>().Count, Is.GreaterThan(0));
 			Assert.That(yrRules.Actors["zep"].TraitInfos<ProductionCostMultiplierInfo>().Count, Is.GreaterThan(0));
 			Assert.That(yrRules.Actors["disk"].TraitInfos<ProductionCostMultiplierInfo>().Count, Is.GreaterThan(0));

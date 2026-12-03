@@ -128,6 +128,8 @@ spyp:
 
 schp:
 	Inherits@1: ^Aircraft
+	Inherits@IC: ^IronCurtainable
+	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
 	Targetable@MC:
@@ -136,7 +138,7 @@ schp:
 	Buildable:
 		Queue: Vehicle
 		BuildAtProductionType: Vehicle
-		Prerequisites: natech, ~naweap, ~techlevel.7
+		Prerequisites: tech, ~naweap, ~techlevel.7, ~!mode.navalwar
 		BuildPaletteOrder: 75
 		Description: actor-schp.description
 	Valued:
@@ -151,15 +153,35 @@ schp:
 	Armor:
 		Type: Light
 	Aircraft:
-		CruiseAltitude: 2560
+		CruiseAltitude: 3072
 		Speed: 140
-		TurnSpeed: 24
+		TurnSpeed: 40
+		AltitudeVelocity: 120
+		CruisingCondition: cruising
 		CanHover: true
+		CanForceLand: false
 		VTOL: true
 		CanSlide: true
 		IdleBehavior: None
 		LandableTerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
 		PauseOnCondition: deployed || temporal-frozen
+	Hovers@CRUISING:
+		RequiresCondition: cruising && undeployed
+		BobDistance: -45
+	AmbientSound@ROTOR:
+		SoundFiles: vcholo2a.wav, vcholo2b.wav, vcholo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 5
+		RequiresCondition: damaged-heavy
 	RevealsShroud:
 		Range: 7c0
 		Type: CenterPosition
@@ -168,54 +190,109 @@ schp:
 		UndeployedCondition: undeployed
 		AllowedTerrainTypes: Clear, Rough, Road, DirtRoad, Beach, Ore, Gems
 		CanDeployOnRamps: true
+		SmartDeploy: true
+		Facing: 640
+		DeploySounds: vchodepa.wav
+		UndeploySounds: vchodepa.wav
 		LandBeforeDeploy: true
 		UndeployOnMove: true
+		PauseOnCondition: temporal-frozen
 		Voice: Move
 	AttackAircraft:
-		Voice: Attack
+		Voice: AttackAir
 		FacingTolerance: 512
 		AttackType: Hover
 		RequiresCondition: undeployed
 	AttackTurreted:
-		Voice: Attack
+		Voice: AttackDeployed
 		RequiresCondition: deployed
 	Turreted:
 		TurnSpeed: 24
-		RequiresCondition: deployed
+		PauseOnCondition: !deployed
 	Armament@air:
 		Name: primary
 		Weapon: SiegeChopperCannon
+		LocalOffset: 0,0,50
+		MuzzleSequence: muzzle-mg
 		RequiresCondition: undeployed && !rank-elite
 	Armament@air-elite:
 		Name: primary
 		Weapon: SiegeChopperCannonE
+		LocalOffset: 0,0,50
+		MuzzleSequence: muzzle-mg
 		RequiresCondition: undeployed && rank-elite
 	Armament@artillery:
 		Name: secondary
 		Weapon: SiegeChopper160mm
 		LocalOffset: 200,0,250
+		MuzzleSequence: muzzle
 		RequiresCondition: deployed && !rank-elite
 	Armament@artillery-elite:
 		Name: secondary
 		Weapon: SiegeChopper160mmE
 		LocalOffset: 200,0,250
+		MuzzleSequence: muzzle
 		RequiresCondition: deployed && rank-elite
+	WithMuzzleOverlay:
 	RenderSprites:
 	RenderVoxels:
-	WithVoxelBody:
+	WithVoxelHelicopterBody:
+		Sequence: idle
+		TickRate: 1
 		RequiresCondition: undeployed
+	WithVoxelDeployAnimation:
+		Sequence: deploy
+		Palette: player
+		IsPlayerPalette: true
 	WithVoxelBody@DEPLOYED:
 		Sequence: deployed
 		RequiresCondition: deployed
 	WithVoxelTurret@DEPLOYED:
 		Sequence: deployed-turret
 		RequiresCondition: deployed
+	SpawnActorOnDeath@AIR:
+		Actor: schphusk
+		RequiresCondition: airborne
+	FireWarheadsOnDeath@GROUND:
+		Weapon: UnitExplode
+		RequiresCondition: !airborne
 	Voiced:
 		VoiceSet: SiegeChopperVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
 	Selectable:
 		Bounds: 1200, 1200, 0, -200
+
+schphusk:
+	Inherits: ^HelicopterHusk
+	-WithVoxelBody:
+	Tooltip:
+		Name: actor-schp.name
+	Aircraft:
+		TurnSpeed: 40
+		Speed: 140
+	FallsToEarth:
+		Explosion: SiegeChopperCrash
+		Velocity: 86
+	AmbientSound@CRASH:
+		SoundFiles: vchodiea.wav
+		Interval: 0
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 4
+		MovingInterval: 3
+	RevealsShroud:
+		Range: 7c0
+		Type: CenterPosition
+	RenderVoxels:
+		Image: schp
+	WithVoxelHelicopterBody:
+		Sequence: idle
+		TickRate: 1
+	BodyOrientation:
+		UseClassicPerspectiveFudge: false
 
 nabnkr:
 	Inherits: ^SupportBuilding
@@ -343,6 +420,8 @@ naradr:
 	SupportPowerChargeBar:
 
 natech:
+	ProvidesPrerequisite@tech:
+		Prerequisite: tech
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -482,6 +561,10 @@ tesla:
 nahand:
 	ProvidesPrerequisite@nonyuri-barracks:
 		Prerequisite: nonyuri.barracks
+
+naweap:
+	GrantConditionOnProduction@helicopters:
+		Actors: shad, schp
 
 nayard:
 	-SpawnActorsOnSell@yuri:

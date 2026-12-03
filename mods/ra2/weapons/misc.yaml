@@ -2,16 +2,18 @@ BlimpBomb:
 	ReloadDelay: 50
 	Range: 1c512
 	Report: vkiratta.wav
-	Projectile: GravityBomb
+	Projectile: VoxelGravityBomb
 		Velocity: 0, 0, -50
 		Acceleration: 0, 0, -10
 		Image: zbomb
 		Palette: player
 		IsPlayerPalette: true
+		Shadow: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 2c0
+		Range: 0, 2c0, 2c1
+		Falloff: 100, 50, 0
 		Damage: 250
-		ValidTargets: Building, Ground, Water
+		ValidTargets: Building, Ground, Water, Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -24,10 +26,10 @@ BlimpBomb:
 			Concrete: 50
 			Drone: 100
 			Rocket: 100
-		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
+		DamageTypes: Prone70Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: medium_clsn
-		ImpactSounds: gexp14a.wav
+		Explosions: large_twlt
+		ImpactSounds: gexpifva.wav, gexpifvb.wav, gexpifvc.wav
 		ValidTargets: Ground, Air
 	Warhead@3EffWater: CreateEffect
 		Explosions: large_watersplash
@@ -40,6 +42,7 @@ BlimpBombE:
 	Inherits: BlimpBomb
 	Warhead@2Eff: CreateEffect
 		Explosions: kirovtesla
+		ImpactSounds: vkirbo2a.wav, vkirbo2b.wav
 
 RepairBullet:
 	ReloadDelay: 80

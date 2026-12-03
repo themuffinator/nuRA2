@@ -227,5 +227,5 @@ wini:
 zep:
 	idle:
 
-#zbomb: #Kirov bomb needs voxel projectiles
-#	idle:
+zbomb:
+	idle:

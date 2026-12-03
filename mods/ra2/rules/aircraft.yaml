@@ -102,6 +102,8 @@ shadhusk:
 
 zep:
 	Inherits: ^Aircraft
+	Inherits@IC: ^IronCurtainable
+	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Valued:
 		Cost: 2000
@@ -120,9 +122,13 @@ zep:
 		CruiseAltitude: 5600
 		TurnSpeed: 20
 		Speed: 25
+		AltitudeVelocity: 36
 		Voice: Move
 		AirborneCondition: airborne
 		CanHover: True
+		CanForceLand: false
+		IdleBehavior: None
+		TakeOffOnCreation: true
 		TakeOffOnResupply: true
 		VTOL: true
 		CanSlide: True
@@ -133,10 +139,20 @@ zep:
 	Health:
 		HP: 2000
 	ChangesHealth@SELFHEAL:
-		Step: 2
-		Delay: 100
+		Step: 5
+		Delay: 125
 		StartIfBelow: 50
 		DamageCooldown: 125
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 5
+		RequiresCondition: damaged-heavy
 	Armor:
 		Type: Light
 	RevealsShroud:
@@ -144,9 +160,11 @@ zep:
 		Type: CenterPosition
 	Armament:
 		Weapon: BlimpBomb
+		LocalOffset: -50,0,-140
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: BlimpBombE
+		LocalOffset: -50,0,-140
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
@@ -156,13 +174,12 @@ zep:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
-	Hovers:
-		BobDistance: -10
 	FireWarheadsOnDeath:
 		Weapon: UnitExplode
 		Chance: 75
 	VoiceAnnouncement:
 		Voice: Build
+		OneShot: true
 	Voiced:
 		VoiceSet: KirovVoice
 	SpawnActorOnDeath:
@@ -181,6 +198,16 @@ zephusk:
 	FallsToEarth:
 		Explosion: KirovExplode
 		MaximumSpinSpeed: 0
+		Velocity: 26
+	AmbientSound@CRASH:
+		SoundFiles: vkirdiea.wav
+		Interval: 0
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 4
+		MovingInterval: 3
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition

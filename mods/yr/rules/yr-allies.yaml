@@ -226,6 +226,8 @@ bfrt:
 		Prerequisites: warfactory.infiltrated
 
 gatech:
+	ProvidesPrerequisite@tech:
+		Prerequisite: tech
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -250,6 +252,10 @@ gatech:
 gapowr:
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Drainable
+
+gaweap:
+	GrantConditionOnProduction@helicopters:
+		Actors: shad, schp
 
 garefn:
 	Targetable:

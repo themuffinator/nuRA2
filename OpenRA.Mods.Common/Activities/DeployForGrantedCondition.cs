@@ -59,9 +59,13 @@ namespace OpenRA.Mods.Common.Activities
 			{
 				if (takeOffAfterUndeploy && !IsCanceling && deploy.DeployState == DeployState.Undeployed)
 				{
+					takeOffAfterUndeploy = false;
 					var aircraft = self.TraitOrDefault<Aircraft>();
 					if (aircraft != null && self.World.Map.DistanceAboveTerrain(self.CenterPosition) < aircraft.Info.CruiseAltitude)
+					{
 						QueueChild(new TakeOff(self));
+						return false;
+					}
 				}
 
 				return true;

@@ -65,21 +65,32 @@ BuildingExplode:
 
 KirovExplode:
 	Inherits: UnitExplode
+	Warhead@1Eff: CreateEffect
+		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
+		ImpactSounds: vkircraa.wav
 	Warhead@2Dam: SpreadDamage
 		Spread: 426
 		Damage: 75
 		Falloff: 100, 37, 14, 5, 2, 1, 0
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
+	Warhead@3Smu: LeaveSmudge
+		SmudgeType: MediumCrater, LargeScorch
 
 ApocExplode:
-	Inherits: KirovExplode
+	Inherits: UnitExplode
 	Warhead@2Dam: SpreadDamage
+		Spread: 426
 		Damage: 40
+		Falloff: 100, 37, 14, 5, 2, 1, 0
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 
 PlaneExplode:
-	Inherits: KirovExplode
+	Inherits: UnitExplode
 	Warhead@2Dam: SpreadDamage
+		Spread: 426
 		Damage: 20
+		Falloff: 100, 37, 14, 5, 2, 1, 0
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 
 IvanBombExplosion:
 	ValidTargets: Ground, Water, Air
