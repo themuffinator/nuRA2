@@ -1,8 +1,12 @@
 RedEye2:
 	Inherits: ^AAMissile
+	ReloadDelay: 55
 	Projectile: Missile
+		Speed: 400
+		RangeLimit: 18c0
+		CloseEnough: 400
 		TrailImage: smokey2
-		LockOnProbability: 80
+		LockOnProbability: 100
 
 MammothTusk:
 	Inherits: ^AAMissile
@@ -12,8 +16,8 @@ MammothTusk:
 	Burst: 2
 	Projectile: Missile
 		ContrailLength: 8
-		Speed: 170
-		RangeLimit: 10c204
+		Speed: 220
+		RangeLimit: 14c0
 		TrailImage: smokey2
 	Warhead@1Dam: SpreadDamage
 		Spread: 171
@@ -96,9 +100,11 @@ Medusa:
 	Report: vaegatta.wav, vaegattb.wav
 	Burst: 1
 	Projectile: Missile
+		Speed: 480
 		ContrailLength: 35
-		LockOnProbability: 85
-		RangeLimit: 15c409
+		LockOnProbability: 100
+		RangeLimit: 18c0
+		CloseEnough: 480
 	Warhead@1Dam: SpreadDamage
 		Spread: 60
 		Damage: 100
@@ -110,8 +116,9 @@ MedusaE:
 	Burst: 2
 	BurstDelays: 2
 	Projectile: Missile
-		Speed: 150
-		RangeLimit: 17c512
+		Speed: 600
+		RangeLimit: 20c0
+		CloseEnough: 600
 
 HoverMissile:
 	Inherits: ^Missile
@@ -160,6 +167,12 @@ HoverMissileAA:
 	Inherits: HoverMissile
 	Range: 10c0
 	ValidTargets: Air
+	Projectile: Missile
+		Speed: 256
+		Inaccuracy: 0
+		HorizontalRateOfTurn: 128
+		RangeLimit: 16c0
+		CloseEnough: 320
 	Warhead@1Dam: SpreadDamage
 		ValidTargets: Air, Aircraft
 
@@ -179,6 +192,12 @@ HoverMissileEAA:
 	Inherits: HoverMissileE
 	Range: 10c0
 	ValidTargets: Air
+	Projectile: Missile
+		Speed: 256
+		Inaccuracy: 0
+		HorizontalRateOfTurn: 128
+		RangeLimit: 16c0
+		CloseEnough: 320
 	Warhead@1Dam: SpreadDamage
 		ValidTargets: Air, Aircraft
 

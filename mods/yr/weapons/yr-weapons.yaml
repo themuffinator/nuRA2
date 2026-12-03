@@ -520,8 +520,9 @@ CruiseLauncher:
 CMislImpact:
 	Inherits: DredImpact
 	Warhead@1Dam: SpreadDamage
-		Spread: 1c512
+		Range: 0, 1c512, 1c513
 		Damage: 200
+		Falloff: 100, 25, 0
 		Versus:
 			Light: 100
 			Medium: 80
@@ -533,9 +534,9 @@ CMislImpact:
 CMislEliteImpact:
 	Inherits: CMislImpact
 	Warhead@1Dam: SpreadDamage
-		Spread: 3c0
+		Range: 0, 3c0, 3c1
 		Damage: 250
-		Falloff: 100, 75, 50, 0
+		Falloff: 100, 50, 0
 	Warhead@2Eff: CreateEffect
 		Explosions: terrorist_explosion
 

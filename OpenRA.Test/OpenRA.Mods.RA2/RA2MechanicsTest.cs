@@ -682,7 +682,7 @@ namespace OpenRA.Test
 			Assert.That(squid.Trait<Health>().HP, Is.EqualTo(squidHpBeforeDetach - 50), "Released Giant Squid must take 50 sonic damage");
 		}
 
-		[TestCase(TestName = "Simulation: V3 and Dreadnought spawn interceptable ballistic missiles, regenerate, and upgrade when Elite")]
+		[TestCase(TestName = "Simulation: V3 and Dreadnought spawn interceptable ballistic missiles, regenerate post-impact, and upgrade when Elite")]
 		public void Sim_V3AndDreadnought_SpawnInterceptableMissilesAndUpgradeOnElite()
 		{
 			using var sim = new HeadlessSim(modData, headlessMapDir);
@@ -693,7 +693,7 @@ namespace OpenRA.Test
 
 			Assert.That(spawner.LoadedMissiles, Is.EqualTo(1));
 
-			// Launch V3 rocket and let it reach target
+			// Launch V3 rocket and let it complete tilt (60t) + flight to target
 			((INotifyAttack)spawner).Attacking(v3, Target.FromActor(target), arm, arm.Barrels[0]);
 			sim.Tick(1);
 			Assert.That(spawner.LoadedMissiles, Is.EqualTo(0));
@@ -702,25 +702,27 @@ namespace OpenRA.Test
 			Assert.That(rocket, Is.Not.Null, "V3 launch must spawn an interceptable missile actor in world");
 
 			var targetHpBefore = target.Trait<Health>().HP;
-			sim.Tick(120);
+			sim.Tick(260);
 			Assert.That(rocket.Disposed, Is.True, "Rocket must dispose after detonating");
 			Assert.That(target.Trait<Health>().HP, Is.LessThan(targetHpBefore), "V3 impact must damage target");
+			Assert.That(spawner.LoadedMissiles, Is.EqualTo(0), "V3 must not finish 400-tick post-impact regen yet");
 
-			// Wait for V3 regeneration (400 ticks)
-			sim.Tick(300);
-			Assert.That(spawner.LoadedMissiles, Is.EqualTo(1), "V3 missile must regenerate after RegenTicks");
+			// Wait for V3 post-impact regeneration (400 ticks)
+			sim.Tick(405);
+			Assert.That(spawner.LoadedMissiles, Is.EqualTo(1), "V3 missile must regenerate after post-impact RegenTicks");
 
 			// Launch second rocket and shoot it down mid-flight -> target takes ZERO damage
 			var targetHpBeforeIntercept = target.Trait<Health>().HP;
 			((INotifyAttack)spawner).Attacking(v3, Target.FromActor(target), arm, arm.Barrels[0]);
-			sim.Tick(2);
+			sim.Tick(70);
 			var rocket2 = sim.World.Actors.First(a => a.Info.Name == "sim_v3rocket" && !a.Disposed);
 			rocket2.Kill(target);
-			sim.Tick(120);
+			sim.Tick(200);
 			Assert.That(target.Trait<Health>().HP, Is.EqualTo(targetHpBeforeIntercept), "Shot-down V3 rocket must not detonate on target");
 
-			// Dreadnought launches 2 missiles and regenerates every 80 ticks
-			var dred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(17, 12));
+			// Dreadnought launches 2 missiles: must NOT regenerate while missiles are preparing/in-flight,
+			// and must regenerate each slot 80 ticks AFTER its missile detonates or is destroyed.
+			var dred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(18, 12));
 			var dredSpawner = dred.Trait<MissileSpawnerParent>();
 			var dredArm = dred.Trait<Armament>();
 			Assert.That(dredSpawner.LoadedMissiles, Is.EqualTo(2));
@@ -730,8 +732,143 @@ namespace OpenRA.Test
 			Assert.That(dredSpawner.LoadedMissiles, Is.EqualTo(0));
 			Assert.That(sim.World.Actors.Count(a => a.Info.Name == "sim_dmisl" && !a.Disposed), Is.EqualTo(2));
 
+			// Still preparing/flying past 85 ticks -> retail SpawnManager does NOT regenerate until detonation
+			sim.Tick(90);
+			Assert.That(dredSpawner.LoadedMissiles, Is.EqualTo(0),
+				"Dreadnought must not regenerate missile slots while missiles are still preparing or in flight");
+
+			// Let missiles finish flight and detonate, then wait 80-tick post-impact regen
+			sim.Tick(130);
+			Assert.That(sim.World.Actors.Count(a => a.Info.Name == "sim_dmisl" && !a.Disposed), Is.EqualTo(0));
 			sim.Tick(85);
-			Assert.That(dredSpawner.LoadedMissiles, Is.EqualTo(1), "Dreadnought must regenerate first missile after 80 ticks");
+			Assert.That(dredSpawner.LoadedMissiles, Is.EqualTo(2),
+				"Dreadnought must regenerate both missile slots 80 ticks after their missiles detonate");
+		}
+
+		[TestCase(TestName = "Simulation: Dreadnought retail parity (blast radius, launch abort, VeteranROF non-scaling, and AA interception)")]
+		public void Sim_Dreadnought_RetailParity_SplashRadiusTimingAndAAInterception()
+		{
+			// 1. Verify real RA2 rules and weapon parity values
+			var dredImpact = Weapon("DredImpact").Warheads.OfType<SpreadDamageWarhead>().First();
+			var dredEliteImpact = Weapon("DredEliteImpact").Warheads.OfType<SpreadDamageWarhead>().First();
+			var v3Impact = Weapon("V3Impact").Warheads.OfType<SpreadDamageWarhead>().First();
+			var v3EliteImpact = Weapon("V3EliteImpact").Warheads.OfType<SpreadDamageWarhead>().First();
+			Assert.That(dredImpact.Range[^1], Is.LessThanOrEqualTo(new WDist(1537)), "DMISLWH max splash radius must match retail 1.5 cells");
+			Assert.That(dredEliteImpact.Range[^1], Is.LessThanOrEqualTo(new WDist(3073)), "DMISLEWH max splash radius must match retail 3.0 cells");
+			Assert.That(v3Impact.Range[^1], Is.LessThanOrEqualTo(new WDist(1025)), "V3WH max splash radius must match retail 1.0 cell");
+			Assert.That(v3EliteImpact.Range[^1], Is.LessThanOrEqualTo(new WDist(2049)), "V3EWH max splash radius must match retail 2.0 cells");
+
+			var dmislBallistic = Actor("dmisl").TraitInfo<SpawnedBallisticMissileInfo>();
+			Assert.That(dmislBallistic.PauseTicks, Is.EqualTo(20));
+			Assert.That(dmislBallistic.TiltTicks, Is.EqualTo(60));
+			Assert.That(dmislBallistic.Speed, Is.EqualTo(205));
+			Assert.That(dmislBallistic.CruiseAltitude, Is.EqualTo(3072));
+			Assert.That(Actor("dred").TraitInfo<AutoTargetInfo>().ScanRadius, Is.EqualTo(10));
+
+			var patriotMissile = (OpenRA.Mods.Common.Projectiles.MissileInfo)Weapon("RedEye2").Projectile;
+			var medusaMissile = (OpenRA.Mods.Common.Projectiles.MissileInfo)Weapon("Medusa").Projectile;
+			var medusaEliteMissile = (OpenRA.Mods.Common.Projectiles.MissileInfo)Weapon("MedusaE").Projectile;
+			Assert.That(Weapon("RedEye2").ReloadDelay, Is.EqualTo(55));
+			Assert.That(patriotMissile.Speed.Length, Is.GreaterThanOrEqualTo(400));
+			Assert.That(patriotMissile.LockOnProbability, Is.EqualTo(100));
+			Assert.That(medusaMissile.Speed.Length, Is.GreaterThanOrEqualTo(480));
+			Assert.That(medusaMissile.LockOnProbability, Is.EqualTo(100));
+			Assert.That(medusaEliteMissile.Speed.Length, Is.GreaterThanOrEqualTo(600));
+
+			using var sim = new HeadlessSim(modData, headlessMapDir);
+
+			// 2. Blast radius check: DredImpact hits at 1c but NOT at 3c; DredEliteImpact hits at 2c but NOT at 4c
+			var shooter = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(18, 4));
+			var impactCell = sim.Cell(6, 6);
+			var nearTarget = sim.Spawn("sim_tank", sim.Allies, sim.Cell(7, 6));
+			var farTarget = sim.Spawn("sim_tank", sim.Allies, sim.Cell(9, 6));
+			var nearHp = nearTarget.Trait<Health>().HP;
+			var farHp = farTarget.Trait<Health>().HP;
+			var dredWeapon = sim.World.Map.Rules.Weapons["dredimpact"];
+			dredWeapon.Impact(Target.FromCell(sim.World, impactCell), new WarheadArgs
+			{
+				Weapon = dredWeapon,
+				Source = sim.World.Map.CenterOfCell(impactCell),
+				SourceActor = shooter,
+				WeaponTarget = Target.FromCell(sim.World, impactCell),
+				ImpactPosition = sim.World.Map.CenterOfCell(impactCell)
+			});
+			Assert.That(nearTarget.Trait<Health>().HP, Is.LessThan(nearHp), "DredImpact must damage unit 1 cell away");
+			Assert.That(farTarget.Trait<Health>().HP, Is.EqualTo(farHp), "DredImpact must NOT damage unit 3 cells away (retail CellSpread=1.5)");
+
+			var eliteNear = sim.Spawn("sim_tank", sim.Allies, sim.Cell(8, 10));
+			var eliteFar = sim.Spawn("sim_tank", sim.Allies, sim.Cell(10, 10));
+			var eliteNearHp = eliteNear.Trait<Health>().HP;
+			var eliteFarHp = eliteFar.Trait<Health>().HP;
+			var eliteImpactCell = sim.Cell(6, 10);
+			var dredEliteWeapon = sim.World.Map.Rules.Weapons["dredeliteimpact"];
+			dredEliteWeapon.Impact(Target.FromCell(sim.World, eliteImpactCell), new WarheadArgs
+			{
+				Weapon = dredEliteWeapon,
+				Source = sim.World.Map.CenterOfCell(eliteImpactCell),
+				SourceActor = shooter,
+				WeaponTarget = Target.FromCell(sim.World, eliteImpactCell),
+				ImpactPosition = sim.World.Map.CenterOfCell(eliteImpactCell)
+			});
+			Assert.That(eliteNear.Trait<Health>().HP, Is.LessThan(eliteNearHp), "DredEliteImpact must damage unit 2 cells away");
+			Assert.That(eliteFar.Trait<Health>().HP, Is.EqualTo(eliteFarHp), "DredEliteImpact must NOT damage unit 4 cells away (retail CellSpread=3.0)");
+
+			// 3. Killing launcher during Pause+Tilt aborts unlaunched missile cleanly
+			var abortDred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(19, 14));
+			var abortTarget = sim.Spawn("sim_tank", sim.Allies, sim.Cell(6, 14));
+			var abortTargetHp = abortTarget.Trait<Health>().HP;
+			var abortSpawner = abortDred.Trait<MissileSpawnerParent>();
+			var abortArm = abortDred.Trait<Armament>();
+			((INotifyAttack)abortSpawner).Attacking(abortDred, Target.FromActor(abortTarget), abortArm, abortArm.Barrels[0]);
+			sim.Tick(20);
+			abortDred.Kill(abortTarget);
+			sim.Tick(220);
+			Assert.That(abortTarget.Trait<Health>().HP, Is.EqualTo(abortTargetHp),
+				"Missile still preparing on deck must abort without detonating when its Dreadnought is destroyed");
+
+			// 4. Elite Dreadnought SpawnRegenRate stays at full 80 ticks (VeteranROF does NOT shorten RegenTicks)
+			var eliteDred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(19, 17));
+			eliteDred.Trait<GainsExperience>().GiveLevels(2, true);
+			var eliteSpawner = eliteDred.Trait<MissileSpawnerParent>();
+			var eliteArm = eliteDred.Trait<Armament>();
+			((INotifyAttack)eliteSpawner).Attacking(eliteDred, Target.FromActor(abortTarget), eliteArm, eliteArm.Barrels[0]);
+			sim.Tick(2);
+			var eliteMissile = sim.World.Actors.First(a => a.Info.Name == "sim_dmisl" && !a.Disposed);
+			eliteMissile.Kill(abortTarget);
+			sim.Tick(60);
+			Assert.That(eliteSpawner.LoadedMissiles, Is.EqualTo(1),
+				"Elite Dreadnought must NOT regenerate before full 80-tick retail SpawnRegenRate");
+			sim.Tick(25);
+			Assert.That(eliteSpawner.LoadedMissiles, Is.EqualTo(2),
+				"Elite Dreadnought must finish regenerating after 80 ticks");
+
+			// 5. Aegis Cruiser (Medusa) reliably intercepts a full 2-missile Dreadnought salvo in flight
+			var aegisDred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(20, 19));
+			var aegis = sim.Spawn("sim_aegis", sim.Allies, sim.Cell(14, 19));
+			var protectedTarget = sim.Spawn("sim_tank", sim.Allies, sim.Cell(4, 19));
+			var protectedHp = protectedTarget.Trait<Health>().HP;
+			var aegisDredSpawner = aegisDred.Trait<MissileSpawnerParent>();
+			var aegisDredArm = aegisDred.Trait<Armament>();
+			((INotifyAttack)aegisDredSpawner).Attacking(aegisDred, Target.FromActor(protectedTarget), aegisDredArm, aegisDredArm.Barrels[0]);
+			sim.Tick(12);
+			((INotifyAttack)aegisDredSpawner).Attacking(aegisDred, Target.FromActor(protectedTarget), aegisDredArm, aegisDredArm.Barrels[0]);
+			sim.Tick(260);
+			Assert.That(aegis.IsDead, Is.False);
+			Assert.That(protectedTarget.Trait<Health>().HP, Is.EqualTo(protectedHp),
+				"Aegis Cruiser with retail Medusa speed/homing must shoot down both Dreadnought missiles before impact");
+
+			// 6. Patriot Missile (RedEye2) intercepts incoming Dreadnought missile in flight
+			var patDred = sim.Spawn("sim_dred", sim.Soviets, sim.Cell(20, 2));
+			var patriot = sim.Spawn("sim_patriot", sim.Allies, sim.Cell(10, 2));
+			var patTarget = sim.Spawn("sim_tank", sim.Allies, sim.Cell(3, 2));
+			var patTargetHp = patTarget.Trait<Health>().HP;
+			var patSpawner = patDred.Trait<MissileSpawnerParent>();
+			var patArm = patDred.Trait<Armament>();
+			((INotifyAttack)patSpawner).Attacking(patDred, Target.FromActor(patTarget), patArm, patArm.Barrels[0]);
+			sim.Tick(260);
+			Assert.That(patriot.IsDead, Is.False);
+			Assert.That(patTarget.Trait<Health>().HP, Is.EqualTo(patTargetHp),
+				"Patriot Missile with retail RedEye2 speed/homing must intercept incoming Dreadnought missile before impact");
 		}
 
 		[TestCase(TestName = "Simulation: Iron Curtain protects vehicles, purges Terror Drones, and fries infantry and organic sea creatures")]
@@ -1369,18 +1506,23 @@ sim_v3rocket:
 		QuantizedFacings: 0
 	HitShape:
 	Aircraft:
-		CruiseAltitude: 4608
+		CruiseAltitude: 3072
 		MinAirborneAltitude: 128
 		IdleBehavior: None
 		Repulsable: false
 		TakeOffOnCreation: false
 		TurnSpeed: 60
-		Speed: 220
+		Speed: 154
 	Targetable:
 		TargetTypes: Air, Missile
+		RequiresCondition: in-flight
 	SpawnedBallisticMissile:
-		Speed: 220
-		CruiseAltitude: 4608
+		Speed: 154
+		Acceleration: 2
+		PauseTicks: 0
+		TiltTicks: 60
+		CruiseAltitude: 3072
+		LazyCurve: true
 		TrailImage:
 	FireWarheadsOnDeath:
 		Weapon: V3AmmunitionExplode
@@ -1420,11 +1562,55 @@ sim_dred:
 sim_dmisl:
 	Inherits: sim_v3rocket
 	Aircraft:
-		Speed: 280
+		CruiseAltitude: 3072
+		Speed: 205
 	SpawnedBallisticMissile:
-		Speed: 280
-		CruiseAltitude: 4608
+		Speed: 205
+		Acceleration: 3
+		PauseTicks: 20
+		TiltTicks: 60
+		CruiseAltitude: 3072
+		LazyCurve: false
 		TrailImage:
+
+sim_aegis:
+	Inherits@AUTOTARGET: ^AutoTargetAir
+	Health:
+		HP: 800
+	Armor:
+		Type: Light
+	BodyOrientation:
+		QuantizedFacings: 0
+	HitShape:
+	Mobile:
+		Speed: 60
+		Locomotor: naval
+	Targetable:
+		TargetTypes: Ground, Water
+	Armament:
+		Weapon: Medusa
+	AttackFollow:
+		FacingTolerance: 512
+
+sim_patriot:
+	Inherits@AUTOTARGET: ^AutoTargetAir
+	Building:
+		Dimensions: 1,1
+		Footprint: x
+	Health:
+		HP: 900
+	Armor:
+		Type: Steel
+	BodyOrientation:
+		QuantizedFacings: 0
+	HitShape:
+	Turreted:
+		TurnSpeed: 64
+	Targetable:
+		TargetTypes: Ground, Building, Defense
+	Armament:
+		Weapon: RedEye2
+	AttackTurreted:
 
 sim_carrier:
 	Health:
@@ -1593,8 +1779,21 @@ V3Impact:
 	-Warhead@4Smu:
 V3EliteImpact:
 	-Warhead@2Eff:
+DredEliteImpact:
+	-Warhead@2Eff:
 V3AmmunitionExplode:
 	-Warhead@1Eff:
+RedEye2:
+	Projectile: Missile
+		-Image:
+		-TrailImage:
+	-Warhead@2Eff:
+	-Warhead@3EffWater:
+Medusa:
+	Projectile: Missile
+		-Image:
+	-Warhead@2Eff:
+	-Warhead@3EffWater:
 LightningStorm:
 	-Warhead@1Eff:
 	-Warhead@3Eff:

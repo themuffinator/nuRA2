@@ -20,7 +20,7 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
 {
-	[Desc("Spawns interceptable ballistic missile actors (V3 Rocket, Dreadnought Missile) when attacking, with regeneration and elite warhead upgrade.")]
+	[Desc("Spawns interceptable ballistic missiles (V3, Dreadnought, Boomer) with post-impact slot regeneration and elite upgrade.")]
 	public class MissileSpawnerParentInfo : ConditionalTraitInfo, IRulesetLoaded
 	{
 		[ActorReference]
@@ -37,11 +37,14 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Upgraded weapon detonated when this launcher is Elite rank.")]
 		public readonly string EliteImpactWeapon = null;
 
-		[Desc("Maximum number of ready missiles held by this launcher.")]
+		[Desc("Maximum number of missile slots held by this launcher.")]
 		public readonly int MaxMissiles = 1;
 
-		[Desc("Ticks required to regenerate one expended missile.")]
+		[Desc("Ticks required to regenerate one missile slot after its spawned missile detonates or is destroyed.")]
 		public readonly int RegenTicks = 400;
+
+		[Desc("Whether IReloadModifier traits (such as veterancy ROF) scale RegenTicks. Retail RA2/YR SpawnRegenRate is fixed and unaffected by VeteranROF.")]
+		public readonly bool ApplyReloadModifiersToRegen = false;
 
 		[Desc("Armament names that trigger missile launches.")]
 		public readonly HashSet<string> ArmamentNames = ["primary"];
@@ -49,11 +52,11 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Local spawn offsets rotated by launcher facing.")]
 		public readonly WVec[] LaunchOffsets = [new WVec(0, 0, 512)];
 
-		[Desc("Sound played when launching a missile.")]
+		[Desc("Sound played when a missile ignites and lifts off.")]
 		public readonly string LaunchSound = null;
 
 		[GrantedConditionReference]
-		[Desc("Condition granted while at least one missile is ready to launch.")]
+		[Desc("Condition granted while at least one missile slot is ready to launch.")]
 		public readonly string LoadedCondition = "loaded";
 
 		public WeaponInfo ImpactWeaponInfo { get; private set; }
@@ -83,8 +86,27 @@ namespace OpenRA.Mods.RA2.Traits
 	}
 
 	public class MissileSpawnerParent : ConditionalTrait<MissileSpawnerParentInfo>,
-		INotifyAttack, ITick, ISync, ISelectionBar
+		INotifyAttack, INotifyKilled, INotifyActorDisposing, ITick, ISync, ISelectionBar
 	{
+		enum SlotState
+		{
+			Ready = 0,
+			PendingLaunch = 1,
+			Active = 2,
+			Regenerating = 3
+		}
+
+		sealed class MissileSlot
+		{
+			public SlotState State = SlotState.Ready;
+			public Actor Missile;
+			public SpawnedBallisticMissile Ballistic;
+			public int RegenCountdown;
+			public int RegenDuration;
+		}
+
+		readonly MissileSlot[] slots;
+
 		IFacing facing;
 		GainsExperience experience;
 		IReloadModifier[] reloadModifiers;
@@ -98,17 +120,22 @@ namespace OpenRA.Mods.RA2.Traits
 		public int LoadedMissiles { get; private set; }
 
 		[VerifySync]
-		int regenCountdown;
+		public int ActiveMissiles { get; private set; }
 
 		[VerifySync]
-		int currentRegenDuration;
+		public int SlotSyncHash { get; private set; }
 
 		public int MaxMissiles => Info.MaxMissiles;
 
 		public MissileSpawnerParent(Actor self, MissileSpawnerParentInfo info)
 			: base(info)
 		{
-			LoadedMissiles = info.MaxMissiles;
+			var count = Math.Max(1, info.MaxMissiles);
+			slots = new MissileSlot[count];
+			for (var i = 0; i < count; i++)
+				slots[i] = new MissileSlot();
+
+			LoadedMissiles = count;
 		}
 
 		protected override void Created(Actor self)
@@ -138,7 +165,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int ComputeRegenDuration()
 		{
-			if (reloadModifiers == null || reloadModifiers.Length == 0)
+			if (!Info.ApplyReloadModifiersToRegen || reloadModifiers == null || reloadModifiers.Length == 0)
 				return Math.Max(1, Info.RegenTicks);
 
 			var mods = new int[reloadModifiers.Length];
@@ -160,6 +187,15 @@ namespace OpenRA.Mods.RA2.Traits
 			return mods;
 		}
 
+		void UpdateSyncHash()
+		{
+			var hash = 0;
+			for (var i = 0; i < slots.Length; i++)
+				hash = (hash * 31) ^ ((int)slots[i].State << 16) ^ slots[i].RegenCountdown;
+
+			SlotSyncHash = hash;
+		}
+
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
@@ -167,25 +203,34 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled || LoadedMissiles <= 0 || !Info.ArmamentNames.Contains(a.Info.Name) || !target.IsValidFor(self))
 				return;
 
+			MissileSlot readySlot = null;
+			for (var i = 0; i < slots.Length; i++)
+			{
+				if (slots[i].State == SlotState.Ready)
+				{
+					readySlot = slots[i];
+					break;
+				}
+			}
+
+			if (readySlot == null)
+				return;
+
+			readySlot.State = SlotState.PendingLaunch;
 			LoadedMissiles--;
+			ActiveMissiles++;
 			if (LoadedMissiles == 0 && loadedToken != Actor.InvalidConditionToken)
 				loadedToken = self.RevokeCondition(loadedToken);
 
-			if (regenCountdown <= 0)
-			{
-				currentRegenDuration = ComputeRegenDuration();
-				regenCountdown = currentRegenDuration;
-			}
-
 			var launcherFacing = facing?.Facing ?? WAngle.Zero;
-			var offset = WVec.Zero;
+			var localOffset = WVec.Zero;
 			if (Info.LaunchOffsets.Length > 0)
 			{
-				offset = Info.LaunchOffsets[nextOffsetIndex].Rotate(WRot.FromYaw(launcherFacing));
+				localOffset = Info.LaunchOffsets[nextOffsetIndex];
 				nextOffsetIndex = (nextOffsetIndex + 1) % Info.LaunchOffsets.Length;
 			}
 
-			var spawnPos = self.CenterPosition + offset;
+			var spawnPos = self.CenterPosition + localOffset.Rotate(WRot.FromYaw(launcherFacing));
 			var targetPos = target.CenterPosition;
 			var launchOwner = self.Owner;
 			var launchModifiers = SnapshotFirepowerModifiers();
@@ -194,14 +239,25 @@ namespace OpenRA.Mods.RA2.Traits
 				? Info.EliteImpactWeaponInfo
 				: Info.ImpactWeaponInfo;
 
-			if (!string.IsNullOrEmpty(Info.LaunchSound))
-				Game.Sound.Play(SoundType.World, Info.LaunchSound, self.CenterPosition);
-
 			var missileActorName = Info.MissileActor.ToLowerInvariant();
+			var launchSound = Info.LaunchSound;
+			UpdateSyncHash();
+
 			self.World.AddFrameEndTask(w =>
 			{
 				if (w.Disposing || self.IsDead || self.Disposed)
+				{
+					if (readySlot.State == SlotState.PendingLaunch)
+					{
+						ActiveMissiles = Math.Max(0, ActiveMissiles - 1);
+						readySlot.State = SlotState.Regenerating;
+						readySlot.RegenDuration = ComputeRegenDuration();
+						readySlot.RegenCountdown = readySlot.RegenDuration;
+						UpdateSyncHash();
+					}
+
 					return;
+				}
 
 				var td = new TypeDictionary
 				{
@@ -212,39 +268,94 @@ namespace OpenRA.Mods.RA2.Traits
 
 				var missile = w.CreateActor(missileActorName, td);
 				var ballistic = missile.TraitOrDefault<SpawnedBallisticMissile>();
-				ballistic?.Launch(missile, self, spawnPos, targetPos, impactWeapon, launchModifiers);
+				readySlot.Missile = missile;
+				readySlot.Ballistic = ballistic;
+				readySlot.State = SlotState.Active;
+				ballistic?.Launch(missile, self, localOffset, spawnPos, targetPos, impactWeapon, launchModifiers, launchSound);
+				UpdateSyncHash();
 			});
 		}
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled || LoadedMissiles >= Info.MaxMissiles)
-				return;
-
-			if (--regenCountdown <= 0)
+			var changed = false;
+			for (var i = 0; i < slots.Length; i++)
 			{
-				LoadedMissiles++;
-				if (loadedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.LoadedCondition))
-					loadedToken = self.GrantCondition(Info.LoadedCondition);
-
-				if (LoadedMissiles < Info.MaxMissiles)
+				var slot = slots[i];
+				if (slot.State == SlotState.Active)
 				{
-					currentRegenDuration = ComputeRegenDuration();
-					regenCountdown = currentRegenDuration;
+					// Retail RA2 SpawnManagerClass::UnlinkPointer starts RegenRate only after the spawned missile dies or detonates.
+					if (slot.Missile == null || slot.Missile.IsDead || slot.Missile.Disposed)
+					{
+						ActiveMissiles = Math.Max(0, ActiveMissiles - 1);
+						slot.Missile = null;
+						slot.Ballistic = null;
+						slot.State = SlotState.Regenerating;
+						slot.RegenDuration = ComputeRegenDuration();
+						slot.RegenCountdown = slot.RegenDuration;
+						changed = true;
+					}
 				}
-				else
+				else if (slot.State == SlotState.Regenerating && !IsTraitDisabled)
 				{
-					currentRegenDuration = 0;
+					if (--slot.RegenCountdown <= 0)
+					{
+						slot.State = SlotState.Ready;
+						slot.RegenCountdown = 0;
+						slot.RegenDuration = 0;
+						LoadedMissiles++;
+						if (loadedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.LoadedCondition))
+							loadedToken = self.GrantCondition(Info.LoadedCondition);
+					}
+
+					changed = true;
+				}
+			}
+
+			if (changed)
+				UpdateSyncHash();
+		}
+
+		void AbortUnlaunchedMissiles()
+		{
+			// Retail SpawnManagerClass::KillNodes removes missiles still preparing on deck,
+			// while already-airborne missiles continue on their kamikaze trajectory.
+			for (var i = 0; i < slots.Length; i++)
+			{
+				var slot = slots[i];
+				if (slot.State == SlotState.Active && slot.Missile != null && !slot.Missile.IsDead && !slot.Missile.Disposed
+					&& slot.Ballistic != null && slot.Ballistic.IsPreparingLaunch)
+				{
+					slot.Ballistic.AbortOnParentDeath(slot.Missile);
 				}
 			}
 		}
 
+		void INotifyKilled.Killed(Actor self, AttackInfo e)
+		{
+			AbortUnlaunchedMissiles();
+		}
+
+		void INotifyActorDisposing.Disposing(Actor self)
+		{
+			AbortUnlaunchedMissiles();
+		}
+
 		float ISelectionBar.GetValue()
 		{
-			if (LoadedMissiles >= Info.MaxMissiles || currentRegenDuration <= 0)
-				return 0f;
+			var bestProgress = 0f;
+			for (var i = 0; i < slots.Length; i++)
+			{
+				var slot = slots[i];
+				if (slot.State == SlotState.Regenerating && slot.RegenDuration > 0)
+				{
+					var progress = (float)(slot.RegenDuration - slot.RegenCountdown) / slot.RegenDuration;
+					if (progress > bestProgress)
+						bestProgress = progress;
+				}
+			}
 
-			return (float)(currentRegenDuration - regenCountdown) / currentRegenDuration;
+			return bestProgress;
 		}
 
 		Color ISelectionBar.GetColor() { return Color.FromArgb(255, 255, 192, 64); }

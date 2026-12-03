@@ -74,8 +74,23 @@ bsub:
 	Voiced:
 		VoiceSet: BoomerVoice
 
+dmisl:
+	Aircraft:
+		Speed: 184
+	SpawnedBallisticMissile:
+		Speed: 184
+
 cmisl:
 	Inherits: dmisl
+	Aircraft:
+		Speed: 205
+	SpawnedBallisticMissile:
+		Speed: 205
+		Acceleration: 4
+		PauseTicks: 20
+		TiltTicks: 100
+		CruiseAltitude: 3072
+		LazyCurve: false
 	RenderVoxels:
 		Image: bsubmisl
 

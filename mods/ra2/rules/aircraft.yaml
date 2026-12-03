@@ -516,22 +516,24 @@ v3rocket:
 		Range: 1c0
 		Type: CenterPosition
 	Aircraft:
-		CruiseAltitude: 4608
+		CruiseAltitude: 3072
 		MinAirborneAltitude: 128
 		IdleBehavior: None
 		Repulsable: false
 		TakeOffOnCreation: false
 		TurnSpeed: 60
-		Speed: 220
+		Speed: 154
 	Targetable@airborne:
 		TargetTypes: Air, Missile
-		RequiresCondition: airborne
-	Targetable@ground:
-		TargetTypes: Air, Missile
-		RequiresCondition: !airborne
+		RequiresCondition: in-flight
+	-Targetable@ground:
 	SpawnedBallisticMissile:
-		Speed: 220
-		CruiseAltitude: 4608
+		Speed: 154
+		Acceleration: 2
+		PauseTicks: 0
+		TiltTicks: 60
+		CruiseAltitude: 3072
+		LazyCurve: true
 	FireWarheadsOnDeath:
 		Weapon: V3AmmunitionExplode
 		EmptyWeapon: V3AmmunitionExplode
@@ -545,7 +547,12 @@ dmisl:
 		Name: actor-dmisl-name
 	-RevealsShroud:
 	Aircraft:
-		Speed: 280
+		CruiseAltitude: 3072
+		Speed: 205
 	SpawnedBallisticMissile:
-		Speed: 280
-		CruiseAltitude: 4608
+		Speed: 205
+		Acceleration: 3
+		PauseTicks: 20
+		TiltTicks: 60
+		CruiseAltitude: 3072
+		LazyCurve: false

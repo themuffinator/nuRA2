@@ -550,7 +550,7 @@ v3:
 		FacingTolerance: 64
 	AutoTarget:
 		InitialStance: ReturnFire
-		ScanRadius: 18
+		ScanRadius: 9
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody@FULL:

@@ -351,7 +351,7 @@ dred:
 		FacingTolerance: 512
 	AutoTarget:
 		InitialStance: ReturnFire
-		ScanRadius: 25
+		ScanRadius: 10
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
