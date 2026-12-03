@@ -229,11 +229,6 @@ yarefn:
 		RespawnTicks: 500
 		ScanRadius: 14
 		RequiresCondition: !temporal-frozen
-	ChangesHealth@SELFHEAL:
-		Step: 5
-		Delay: 100
-		StartIfBelow: 100
-		DamageCooldown: 125
 	Inherits@XP: ^GainsExperience
 	Turreted:
 		TurnSpeed: 28
@@ -379,8 +374,12 @@ yayard:
 		Path: 2,5
 		Notification: NewRallyPointEstablished
 	RepairsUnits:
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	RequiresBuildableArea:
 		Adjacent: 12
 	Targetable:

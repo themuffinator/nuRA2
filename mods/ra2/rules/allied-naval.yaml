@@ -213,6 +213,15 @@ dlph:
 		Type: Light
 	Health:
 		HP: 200
+	GrantConditionOnPrerequisite@HOSPITAL:
+		Condition: hospital-heal
+		Prerequisites: hospital
+	ChangesHealth@HOSPITAL:
+		Step: 20
+		Delay: 83
+		StartIfBelow: 100
+		DamageCooldown: 125
+		RequiresCondition: hospital-heal
 	Mobile:
 		TurnSpeed: 24
 		Speed: 120

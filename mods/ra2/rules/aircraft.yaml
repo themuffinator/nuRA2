@@ -258,6 +258,10 @@ orca:
 	HitShape:
 	Rearmable:
 		RearmActors: gaairc, amradr
+	Repairable:
+		Voice: Move
+		RepairActors: gaairc, amradr
+	-ChangesHealth@ELITE:
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
 		RequiresSelection: true

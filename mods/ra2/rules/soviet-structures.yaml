@@ -557,8 +557,12 @@ nayard:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	ProductionBar:
 		ProductionType: Ship
 	Power:
@@ -614,9 +618,12 @@ nadept:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
-		Interval: 50
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	WithIdleOverlay@normal:
 		Sequence: idle-normal
 		RequiresCondition: !build-incomplete

@@ -36,6 +36,10 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Boolean expression defining the condition under which the regular (non-force) enter cursor is disabled.")]
 		public readonly BooleanExpression RequireForceMoveCondition = null;
 
+		[ConsumedConditionReference]
+		[Desc("Boolean expression defining the condition under which the actor can enter a repair structure even while undamaged.")]
+		public readonly BooleanExpression ForceRepairCondition = null;
+
 		[CursorReference]
 		[Desc("Cursor to display when able to be repaired at target actor.")]
 		public readonly string EnterCursor = "enter";
@@ -54,6 +58,8 @@ namespace OpenRA.Mods.Common.Traits
 		Rearmable rearmable;
 		bool requireForceMove;
 		bool isAircraft;
+
+		public bool ForceRepair { get; private set; }
 
 		public Repairable(Actor self, RepairableInfo info)
 		{
@@ -105,7 +111,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool CanRepair()
 		{
-			return health.DamageState > DamageState.Undamaged;
+			return health.DamageState > DamageState.Undamaged || ForceRepair;
 		}
 
 		bool CanRearm()
@@ -146,11 +152,19 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			if (Info.RequireForceMoveCondition != null)
 				yield return new VariableObserver(RequireForceMoveConditionChanged, Info.RequireForceMoveCondition.Variables);
+
+			if (Info.ForceRepairCondition != null)
+				yield return new VariableObserver(ForceRepairConditionChanged, Info.ForceRepairCondition.Variables);
 		}
 
 		void RequireForceMoveConditionChanged(Actor self, IReadOnlyDictionary<string, int> conditions)
 		{
 			requireForceMove = Info.RequireForceMoveCondition.Evaluate(conditions);
+		}
+
+		void ForceRepairConditionChanged(Actor self, IReadOnlyDictionary<string, int> conditions)
+		{
+			ForceRepair = Info.ForceRepairCondition.Evaluate(conditions);
 		}
 
 		public Actor FindRepairBuilding(Actor self)

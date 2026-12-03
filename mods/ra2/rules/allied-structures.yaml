@@ -332,6 +332,11 @@ gaairc:
 		Amount: -50
 	Reservable:
 		MaxReservations: 4
+	RepairsUnits:
+		ValuePercentage: 0
+		HpPerStep: 8
+		Interval: 24
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	Exit@1:
 		SpawnOffset: -370,370,0
 		ExitCell: 1,1
@@ -617,8 +622,12 @@ gayard:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	ProductionBar:
 		ProductionType: Ship
 	Power:
@@ -669,9 +678,12 @@ gadept:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
-		Interval: 50
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !build-incomplete && !temporal-frozen
 	WithIdleOverlay@side:
 		Sequence: idle-side
 		RequiresCondition: !build-incomplete

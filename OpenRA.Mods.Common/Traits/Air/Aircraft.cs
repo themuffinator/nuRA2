@@ -423,6 +423,17 @@ namespace OpenRA.Mods.Common.Traits
 					self.QueueActivity(false, new TakeOff(self));
 			}
 
+			if (self.IsIdle && !IsTraitDisabled && !IsTraitPaused && AtLandAltitude)
+			{
+				var host = GetActorBelow();
+				if (host != null && !self.AppearsHostileTo(host))
+				{
+					var canRepair = CanRepairAt(host) && host.TraitsImplementing<RepairsUnits>().Any(r => !r.IsTraitDisabled && !r.IsTraitPaused);
+					if (canRepair || CanRearmAt(host))
+						self.QueueActivity(false, new Resupply(self, host, WDist.Zero, !Info.TakeOffOnResupply));
+				}
+			}
+
 			var oldCachedFacing = cachedFacing;
 			cachedFacing = Facing;
 

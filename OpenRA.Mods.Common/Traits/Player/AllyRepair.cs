@@ -14,17 +14,30 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.Common.Traits
 {
 	[TraitLocation(SystemActors.Player)]
-	[Desc("Attach this to the player actor to allow building repair by team mates.")]
-	sealed class AllyRepairInfo : TraitInfo<AllyRepair> { }
-
-	sealed class AllyRepair : IResolveOrder
+	[Desc("Attach this to the player actor to allow building repair.")]
+	public sealed class AllyRepairInfo : TraitInfo
 	{
+		[Desc("Allow repairing buildings owned by allied teammates.")]
+		public readonly bool AllowAllies = true;
+
+		public override object Create(ActorInitializer init) { return new AllyRepair(this); }
+	}
+
+	public sealed class AllyRepair : IResolveOrder
+	{
+		readonly AllyRepairInfo info;
+
+		public AllyRepair(AllyRepairInfo info)
+		{
+			this.info = info;
+		}
+
 		public void ResolveOrder(Actor self, Order order)
 		{
 			if (order.OrderString == "RepairBuilding" && order.Target.Type == TargetType.Actor)
 			{
 				var building = order.Target.Actor;
-				if (!building.AppearsFriendlyTo(self))
+				if (info.AllowAllies ? !building.AppearsFriendlyTo(self) : building.Owner != self.Owner)
 					return;
 
 				building.TraitOrDefault<RepairableBuilding>()?.RepairBuilding(building, self.Owner);

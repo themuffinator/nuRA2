@@ -68,7 +68,8 @@ namespace OpenRA.Mods.Common.Activities
 			var valued = self.Info.TraitInfoOrDefault<ValuedInfo>();
 			unitCost = valued != null ? valued.Cost : 0;
 
-			var cannotRepairAtHost = health == null || health.DamageState == DamageState.Undamaged
+			var cannotRepairAtHost = health == null
+				|| (health.DamageState == DamageState.Undamaged && (repairable == null || !repairable.ForceRepair))
 				|| allRepairsUnits.Length == 0
 				|| ((repairable == null || !repairable.Info.RepairActors.Contains(host.Info.Name))
 					&& (repairableNear == null || !repairableNear.Info.RepairActors.Contains(host.Info.Name)));
@@ -77,9 +78,11 @@ namespace OpenRA.Mods.Common.Activities
 			{
 				activeResupplyTypes |= ResupplyType.Repair;
 
-				// HACK: Reservable logic can't handle repairs, so force a take-off if resupply included repairs.
-				// TODO: Make reservation logic or future docking logic properly handle this.
-				wasRepaired = true;
+				// HACK: Reservable logic can't handle repairs at non-rearming pads, so force a take-off
+				// unless the aircraft is staying on a host that is also one of its own rearming pads.
+				var staysOnRearmPad = stayOnResupplier && rearmable != null && rearmable.Info.RearmActors.Contains(host.Info.Name);
+				if (!staysOnRearmPad)
+					wasRepaired = true;
 			}
 
 			var cannotRearmAtHost = rearmable == null || !rearmable.Info.RearmActors.Contains(host.Info.Name) || rearmable.RearmableAmmoPools.All(p => p.HasFullAmmo);
@@ -312,7 +315,8 @@ namespace OpenRA.Mods.Common.Activities
 				return;
 			}
 
-			if (health == null || health.MaxHP <= 0 || health.DamageState == DamageState.Undamaged)
+			var forceRepair = repairable != null && repairable.ForceRepair;
+			if (health == null || health.MaxHP <= 0 || (health.DamageState == DamageState.Undamaged && !forceRepair))
 			{
 				if (host.Actor.Owner != self.Owner)
 					host.Actor.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(repairsUnits.Info.PlayerExperience);
@@ -326,11 +330,14 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (remainingTicks == 0)
 			{
-				var hpToRepair = repairable != null && repairable.Info.HpPerStep > 0 ? repairable.Info.HpPerStep : repairsUnits.Info.HpPerStep;
+				var isUndamagedForceRepair = health.DamageState == DamageState.Undamaged && forceRepair;
+				var hpToRepair = isUndamagedForceRepair
+					? 1
+					: repairable != null && repairable.Info.HpPerStep > 0 ? repairable.Info.HpPerStep : repairsUnits.Info.HpPerStep;
 
 				// Cast to long to avoid overflow when multiplying by the health
 				var value = (long)unitCost * repairsUnits.Info.ValuePercentage;
-				var cost = value == 0 ? 0 : Math.Max(1, (int)(hpToRepair * value / (health.MaxHP * 100L)));
+				var cost = isUndamagedForceRepair || value == 0 ? 0 : Math.Max(1, (int)(hpToRepair * value / (health.MaxHP * 100L)));
 
 				if (!played)
 				{
@@ -339,8 +346,17 @@ namespace OpenRA.Mods.Common.Activities
 					TextNotificationsManager.AddTransientLine(self.Owner, repairsUnits.Info.StartRepairingTextNotification);
 				}
 
-				if (!playerResources.TakeCash(cost, true))
+				if (cost > 0 && !playerResources.TakeCash(cost, true))
 				{
+					// Even when the player cannot afford HP repairs, allow forced repair (e.g. Terror Drone purge)
+					// to trigger immediately on arrival instead of leaving a parasitized vehicle dying on the depot.
+					if (forceRepair)
+					{
+						self.InflictDamage(host.Actor, new Damage(-1, repairsUnits.Info.RepairDamageTypes));
+						remainingTicks = repairsUnits.Info.Interval;
+						return;
+					}
+
 					remainingTicks = 1;
 					return;
 				}

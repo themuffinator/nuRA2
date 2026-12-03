@@ -55,6 +55,8 @@ smin:
 		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
 	Targetable@REPAIR:
 		RequiresCondition: damaged
+	Repairable:
+		-ForceRepairCondition:
 	RevealsShroud:
 		Range: 5c0
 	Turreted:
@@ -71,9 +73,9 @@ smin:
 		LocalOffset: 120,0,185
 		RequiresCondition: rank-elite
 	ChangesHealth:
-		Step: 5
+		Step: 2
 		Delay: 100
-		StartIfBelow: 100
+		StartIfBelow: 50
 		DamageCooldown: 125
 	Transforms:
 		IntoActor: yarefn
@@ -348,9 +350,9 @@ mind:
 	RevealsShroud:
 		Range: 9c0
 	ChangesHealth:
-		Step: 5
+		Step: 2
 		Delay: 100
-		StartIfBelow: 100
+		StartIfBelow: 50
 		DamageCooldown: 125
 	AttackFollow:
 		Voice: Attack

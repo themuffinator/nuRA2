@@ -29,11 +29,15 @@ namespace OpenRA.Mods.Common.Orders
 			if (world.LocalPlayer == null)
 				yield break;
 
+			var allowAllyBuildingRepair = world.LocalPlayer.PlayerActor.Info.TraitInfoOrDefault<AllyRepairInfo>()?.AllowAllies ?? false;
+
 			var candidates = world.ScreenMap.ActorsAtMouse(mi)
 				.Select(a => a.Actor)
 				.Where(a => !a.IsDead && !a.Disposed && a.AppearsFriendlyTo(world.LocalPlayer.PlayerActor) && !world.FogObscures(a)
-					&& a.GetDamageState() != DamageState.Undamaged
-					&& (a.Info.HasTraitInfo<RepairableBuildingInfo>()
+					&& (a.GetDamageState() != DamageState.Undamaged || (a.TraitOrDefault<Repairable>()?.ForceRepair ?? false))
+					&& (((a.Owner == world.LocalPlayer || allowAllyBuildingRepair)
+							&& a.TraitOrDefault<RepairableBuilding>() is { IsTraitDisabled: false }
+							&& a.GetDamageState() != DamageState.Undamaged)
 						|| (a.Owner == world.LocalPlayer && (a.Info.HasTraitInfo<RepairableInfo>() || a.Info.HasTraitInfo<RepairableNearInfo>()))))
 				.ToList();
 
@@ -45,7 +49,9 @@ namespace OpenRA.Mods.Common.Orders
 				yield break;
 
 			// Repair a building.
-			if (underCursor.Info.HasTraitInfo<RepairableBuildingInfo>())
+			if ((underCursor.Owner == world.LocalPlayer || allowAllyBuildingRepair)
+				&& underCursor.TraitOrDefault<RepairableBuilding>() is { IsTraitDisabled: false }
+				&& underCursor.GetDamageState() != DamageState.Undamaged)
 				yield return new Order("RepairBuilding", world.LocalPlayer.PlayerActor, Target.FromActor(underCursor), false);
 
 			// Don't command allied units

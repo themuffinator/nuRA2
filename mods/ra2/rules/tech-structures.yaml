@@ -133,7 +133,11 @@ cahosp:
 		ResetOnOwnerChange: true
 	RepairsUnits:
 		ValuePercentage: 0
+		HpPerStep: 20
+		Interval: 2
 		StartRepairingNotification:
+		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !temporal-frozen
 	RallyPoint:
 		Notification: NewRallyPointEstablished
 	CommandBarBlacklist:
@@ -186,9 +190,13 @@ caoutp:
 	CommandBarBlacklist:
 		DisableStop: false
 	RepairsUnits:
-		Interval: 50
+		ValuePercentage: 15
+		HpPerStep: 8
+		Interval: 24
 		RepairOffset: 1024,0,0
+		StartRepairingNotification: Repairing
 		FinishRepairingNotification: UnitRepaired
+		RequiresCondition: !temporal-frozen
 	WithIdleOverlay@tower:
 		Sequence: idle-tower
 	WithIdleOverlay@tower-shadow:

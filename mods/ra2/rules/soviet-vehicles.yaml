@@ -154,6 +154,8 @@ dron:
 	-Targetable@PARASITEVEHICLE:
 	Targetable@REPAIR:
 		RequiresCondition: damaged
+	Repairable:
+		-ForceRepairCondition:
 	Targetable@RadiationImmunity:
 		TargetTypes: ImmuneToRadiation
 	RevealsShroud:
