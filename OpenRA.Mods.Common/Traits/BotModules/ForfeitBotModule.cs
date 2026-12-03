@@ -98,6 +98,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly List<Actor> ownSellableBuildings = [];
 		readonly List<Actor> enemyBuildingTargets = [];
 		readonly List<Actor> enemyUnitTargets = [];
+		readonly List<Actor> groundOrderUnitsBuffer = [];
 		readonly Dictionary<Player, int> enemyCombatValueByPlayer = [];
 		readonly Dictionary<Player, int> enemyBuildingCountByPlayer = [];
 		readonly Dictionary<Player, int> allyStrengthByPlayer = [];
@@ -386,15 +387,15 @@ namespace OpenRA.Mods.Common.Traits
 			if (Info.McvTypes.Count == 0)
 				return false;
 
-			foreach (var group in AIUtils.FindQueuesByCategory(player))
+			foreach (var tp in world.ActorsWithTrait<ProductionQueue>())
 			{
-				foreach (var q in group)
+				if (tp.Actor.Owner != player || !tp.Trait.Enabled)
+					continue;
+
+				foreach (var item in tp.Trait.AllQueued())
 				{
-					foreach (var item in q.AllQueued())
-					{
-						if (Info.McvTypes.Contains(item.Item))
-							return true;
-					}
+					if (Info.McvTypes.Contains(item.Item))
+						return true;
 				}
 			}
 
@@ -434,7 +435,7 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var target = Target.FromActor(targetActor);
-			var groundOrderUnits = new List<Actor>(ownCombatUnits.Count);
+			groundOrderUnitsBuffer.Clear();
 
 			for (var i = 0; i < ownCombatUnits.Count; i++)
 			{
@@ -451,7 +452,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 				else if (unit.AcceptsOrder("AttackMove"))
 				{
-					groundOrderUnits.Add(unit);
+					groundOrderUnitsBuffer.Add(unit);
 				}
 				else if (unit.AcceptsOrder("Attack"))
 				{
@@ -462,9 +463,9 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			if (groundOrderUnits.Count > 0)
+			if (groundOrderUnitsBuffer.Count > 0)
 			{
-				bot.QueueOrder(new Order("AttackMove", null, target, false, groupedActors: groundOrderUnits.ToArray())
+				bot.QueueOrder(new Order("AttackMove", null, target, false, groupedActors: groundOrderUnitsBuffer.ToArray())
 				{
 					SuppressVisualFeedback = true
 				});

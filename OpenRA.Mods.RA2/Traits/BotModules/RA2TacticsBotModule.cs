@@ -169,7 +169,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<(Actor Actor, MindController Controller)> ownMasterminds = [];
 		readonly List<(Actor Actor, ChronoTeleport Chrono)> ownChronoUnits = [];
 		readonly List<(Actor Actor, IHealth Health)> ownRetreatCandidates = [];
-		readonly List<(Actor Actor, Repairable Repairable, IHealth Health)> ownDamagedVehicles = [];
+		readonly List<(Actor Actor, Repairable Repairable, IHealth Health, bool IsParasitized)> ownDamagedVehicles = [];
 		readonly List<Actor> ownDepots = [];
 		readonly List<Actor> ownHospitals = [];
 		readonly List<(Actor Actor, Grinder Grinder)> ownGrinders = [];
@@ -183,6 +183,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<Actor> ownTerrorDrones = [];
 		readonly List<Actor> ownMagnetrons = [];
 		readonly List<Actor> ownDemoUnits = [];
+		readonly List<Actor> ownIvanBombers = [];
+		readonly List<Actor> ownIdleEngineers = [];
+		readonly List<Actor> ownBombedActors = [];
+		readonly List<(Actor Actor, int Score)> ownCriticalRepairBuildings = [];
+		readonly List<WPos> ownBaseAnchors = [];
 		readonly List<Actor> enemyBuildings = [];
 		readonly List<Actor> enemyInfantry = [];
 		readonly List<Actor> visibleEnemyTargets = [];
@@ -193,6 +198,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly Dictionary<Actor, int> retreatCooldownUntil = [];
 		readonly List<Actor> staleCooldownKeys = [];
 		readonly HashSet<Actor> salvagedBuildings = [];
+		readonly Dictionary<string, List<ProductionQueue>> queuesByCategoryBuffer = [];
 
 		IBotRequestUnitProduction[] requestUnitProduction;
 		IBotRequestBuildingProduction[] requestBuildingProduction;
@@ -215,6 +221,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		// Single-pass summary counters refreshed each tactical scan.
 		bool hasNeutralTech;
 		bool hasNavalYard;
+		bool anyParasitizedVehicle;
 		int ownEngineerCount;
 		int ownRequiredShortGameBuildings;
 		int ownAntiAirCount;
@@ -298,7 +305,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			CollectTacticalSnapshot();
 
 			if (!lastStand)
+			{
 				ManageTechEngineers(bot);
+				if (ownIdleEngineers.Count > 0 && (ownBombedActors.Count > 0 || ownCriticalRepairBuildings.Count > 0))
+					ManageEngineerSupport(bot);
+			}
 
 			if (Info.EnableSlaveMinerManagement && !lastStand)
 				ManageSlaveMiners(bot);
@@ -339,7 +350,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (Info.EnableTacticalRetreat && ownRetreatCandidates.Count > 0 && !lastStand)
 				ManageTacticalRetreat(bot);
 
-			if (Info.EnableServiceDepotRepair && (scanCount & 1) == 0 && ownDepots.Count > 0 && ownDamagedVehicles.Count > 0 && !lastStand)
+			if (Info.EnableServiceDepotRepair && (anyParasitizedVehicle || (scanCount & 1) == 0)
+				&& ownDepots.Count > 0 && ownDamagedVehicles.Count > 0 && !lastStand)
 				ManageServiceDepotRepairs(bot);
 
 			if (Info.EnableGrinderRecycling && (ownGrinders.Count > 0 || ownMasterminds.Count > 0))
@@ -404,6 +416,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			ownTerrorDrones.Clear();
 			ownMagnetrons.Clear();
 			ownDemoUnits.Clear();
+			ownIvanBombers.Clear();
+			ownIdleEngineers.Clear();
+			ownBombedActors.Clear();
+			ownCriticalRepairBuildings.Clear();
+			ownBaseAnchors.Clear();
 			enemyBuildings.Clear();
 			enemyInfantry.Clear();
 			visibleEnemyTargets.Clear();
@@ -411,6 +428,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			hasNeutralTech = false;
 			hasNavalYard = false;
+			anyParasitizedVehicle = false;
 			ownEngineerCount = 0;
 			ownRequiredShortGameBuildings = 0;
 			ownAntiAirCount = 0;
@@ -452,8 +470,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		void CollectOwnActor(Actor a, string name)
 		{
 			var isBuilding = a.Info.HasTraitInfo<BuildingInfo>();
+			if (a.TraitOrDefault<IvanBombable>()?.HasBomb == true)
+				ownBombedActors.Add(a);
+
 			if (isBuilding)
 			{
+				if (a.Info.HasTraitInfo<BaseBuildingInfo>() || a.Info.HasTraitInfo<RefineryInfo>())
+					ownBaseAnchors.Add(a.CenterPosition);
+
 				if (a.Info.TraitInfoOrDefault<MustBeDestroyedInfo>()?.RequiredForShortGame == true)
 					ownRequiredShortGameBuildings++;
 
@@ -510,6 +534,24 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						ownGrinders.Add((a, grinder));
 				}
 
+				if (a.Info.HasTraitInfo<InstantlyRepairableInfo>())
+				{
+					var bh = a.TraitOrDefault<IHealth>();
+					if (bh != null && bh.MaxHP > 0 && bh.HP < bh.MaxHP)
+					{
+						var hpPct = bh.HP * 100 / bh.MaxHP;
+						var isCore = a.Info.HasTraitInfo<BaseBuildingInfo>() || a.Info.HasTraitInfo<SupportPowerInfo>();
+						var isGarrison = !a.Info.HasTraitInfo<RepairableBuildingInfo>() && a.Info.HasTraitInfo<GarrisonableInfo>();
+						var isKeyInfra = a.Info.HasTraitInfo<ProductionInfo>() || a.Info.HasTraitInfo<RefineryInfo>()
+							|| name is "gatech" or "natech" or "yatech";
+						if ((isCore && hpPct < 65) || (isGarrison && hpPct < 65) || (isKeyInfra && hpPct < 45))
+						{
+							var repairScore = (isCore ? 4000 : isGarrison ? 2800 : 2000) + (100 - hpPct) * 15;
+							ownCriticalRepairBuildings.Add((a, repairScore));
+						}
+					}
+				}
+
 				if (Info.EnableEmergencySalvage
 					&& !salvagedBuildings.Contains(a)
 					&& !a.Info.HasTraitInfo<BaseBuildingInfo>()
@@ -530,6 +572,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if ((!string.IsNullOrEmpty(Info.EngineerType) && name == Info.EngineerType)
 				|| (!string.IsNullOrEmpty(Info.YuriEngineerType) && name == Info.YuriEngineerType))
 				ownEngineerCount++;
+
+			if (a.IsIdle && (a.AcceptsOrder(DefusesIvanBomb.DefuseOrderID) || a.AcceptsOrder("InstantRepair")))
+				ownIdleEngineers.Add(a);
 
 			if (name == "smin")
 				ownMobileMiners.Add(a);
@@ -623,7 +668,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (mc != null && !mc.IsTraitDisabled)
 					ownMasterminds.Add((a, mc));
 			}
-			else if (name is "cleg" or "ccomand")
+			else if (name is "cleg" or "ccomand" or "civan")
 			{
 				var chrono = a.TraitOrDefault<ChronoTeleport>();
 				if (chrono != null && chrono.CanTeleport)
@@ -648,6 +693,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					ownMagnetrons.Add(a);
 				else if (name is "dtruck" or "terror" && a.AcceptsOrder("Attack"))
 					ownDemoUnits.Add(a);
+				else if (name is "ivan" or "civan" && a.AcceptsOrder("Attack"))
+					ownIvanBombers.Add(a);
 			}
 
 			var infiltrates = a.TraitOrDefault<Infiltrates>();
@@ -671,7 +718,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			{
 				var repairable = a.TraitOrDefault<Repairable>();
 				if (repairable != null && (isParasitized || unitHealth.HP * 100 < unitHealth.MaxHP * 85))
-					ownDamagedVehicles.Add((a, repairable, unitHealth));
+				{
+					ownDamagedVehicles.Add((a, repairable, unitHealth, isParasitized));
+					if (isParasitized)
+						anyParasitizedVehicle = true;
+				}
 
 				if (unitHealth.HP * 100 <= unitHealth.MaxHP * 35
 					&& (name is "sref" or "v3" or "mgtk" or "tele" or "mind" or "tany" or "boris" or "yuripr" or "ghost" or "cleg" or "ccomand"))
@@ -760,10 +811,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (ownEngineerCount + requested >= desiredEngineers)
 				return;
 
-			var queues = AIUtils.FindQueuesByCategory(player)["Infantry"];
-			foreach (var q in queues)
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+			if (!queuesByCategoryBuffer.TryGetValue("Infantry", out var queues))
+				return;
+
+			for (var i = 0; i < queues.Count; i++)
 			{
-				foreach (var b in q.BuildableItems())
+				foreach (var b in queues[i].BuildableItems())
 				{
 					if ((!string.IsNullOrEmpty(Info.EngineerType) && b.Name == Info.EngineerType)
 						|| (!string.IsNullOrEmpty(Info.YuriEngineerType) && b.Name == Info.YuriEngineerType))
@@ -771,6 +825,122 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						unitBuilder.RequestUnitProduction(bot, b.Name);
 						return;
 					}
+				}
+			}
+		}
+
+		bool CanReachAnyAdjacentCell(Mobile mobile, Actor origin, Actor target)
+		{
+			if (mobile == null || pathFinder == null)
+				return true;
+
+			foreach (var c in Common.Util.AdjacentCells(world, Target.FromActor(target)))
+				if (pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, origin.Location, c))
+					return true;
+
+			return false;
+		}
+
+		void ManageEngineerSupport(IBot bot)
+		{
+			usedActors.Clear();
+
+			// 1. Urgent priority: defuse Crazy Ivan bombs attached to friendly structures or units.
+			if (ownBombedActors.Count > 0)
+			{
+				var defuseRangeSq = WDist.FromCells(20).LengthSquared;
+				for (var b = 0; b < ownBombedActors.Count; b++)
+				{
+					var bombed = ownBombedActors[b];
+					Actor bestEng = null;
+					var bestDistSq = defuseRangeSq;
+
+					for (var e = 0; e < ownIdleEngineers.Count; e++)
+					{
+						var eng = ownIdleEngineers[e];
+						if (usedActors.Contains(eng) || !eng.AcceptsOrder(DefusesIvanBomb.DefuseOrderID))
+							continue;
+
+						var distSq = (eng.CenterPosition - bombed.CenterPosition).HorizontalLengthSquared;
+						if (distSq > bestDistSq)
+							continue;
+
+						var mobile = eng.TraitOrDefault<Mobile>();
+						if (!CanReachAnyAdjacentCell(mobile, eng, bombed))
+							continue;
+
+						bestDistSq = distSq;
+						bestEng = eng;
+					}
+
+					if (bestEng != null)
+					{
+						bot.QueueOrder(new Order(DefusesIvanBomb.DefuseOrderID, bestEng, Target.FromActor(bombed), false)
+						{
+							SuppressVisualFeedback = true
+						});
+						usedActors.Add(bestEng);
+					}
+				}
+			}
+
+			// 2. Instant-repair critically damaged core buildings or friendly-garrisoned civilian buildings (not click-repairable).
+			if (ownCriticalRepairBuildings.Count == 0)
+				return;
+
+			ownCriticalRepairBuildings.Sort((a, b) => b.Score.CompareTo(a.Score));
+			var repairRangeSq = WDist.FromCells(24).LengthSquared;
+			var repaired = 0;
+
+			for (var b = 0; b < ownCriticalRepairBuildings.Count && repaired < 2; b++)
+			{
+				var building = ownCriticalRepairBuildings[b].Actor;
+				var irTarget = building.Info.TraitInfoOrDefault<InstantlyRepairableInfo>();
+				if (irTarget == null)
+					continue;
+
+				Actor bestEng = null;
+				var bestDistSq = repairRangeSq;
+
+				for (var e = 0; e < ownIdleEngineers.Count; e++)
+				{
+					var eng = ownIdleEngineers[e];
+					if (usedActors.Contains(eng) || !eng.AcceptsOrder("InstantRepair"))
+						continue;
+
+					var canRepairType = false;
+					foreach (var ir in eng.TraitsImplementing<InstantlyRepairs>())
+					{
+						if (!ir.IsTraitDisabled && irTarget.Types.Overlaps(ir.Info.Types))
+						{
+							canRepairType = true;
+							break;
+						}
+					}
+
+					if (!canRepairType)
+						continue;
+
+					var distSq = (eng.CenterPosition - building.CenterPosition).HorizontalLengthSquared;
+					if (distSq > bestDistSq)
+						continue;
+
+					var mobile = eng.TraitOrDefault<Mobile>();
+					if (!CanReachAnyAdjacentCell(mobile, eng, building))
+						continue;
+
+					bestDistSq = distSq;
+					bestEng = eng;
+				}
+
+				if (bestEng != null)
+				{
+					bot.QueueOrder(new Order("InstantRepair", bestEng, Target.FromActor(building), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					usedActors.Add(bestEng);
+					repaired++;
 				}
 			}
 		}
@@ -868,13 +1038,19 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (totalMiners > 0 && playerResources != null && playerResources.GetCashAndResources() < 1500)
 				return;
 
-			var vehicleQueues = AIUtils.FindQueuesByCategory(player)["Vehicle"];
-			foreach (var q in vehicleQueues)
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+			if (!queuesByCategoryBuffer.TryGetValue("Vehicle", out var vehicleQueues))
+				return;
+
+			for (var i = 0; i < vehicleQueues.Count; i++)
 			{
-				if (q.BuildableItems().Any(b => b.Name == "smin"))
+				foreach (var b in vehicleQueues[i].BuildableItems())
 				{
-					unitBuilder.RequestUnitProduction(bot, "smin");
-					return;
+					if (b.Name == "smin")
+					{
+						unitBuilder.RequestUnitProduction(bot, "smin");
+						return;
+					}
 				}
 			}
 		}
@@ -1019,9 +1195,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					break;
 
 				var mobile = bestInit.TraitOrDefault<Mobile>();
-				if (mobile != null && pathFinder != null
-					&& !Common.Util.AdjacentCells(world, Target.FromActor(reactor))
-						.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, bestInit.Location, c)))
+				if (!CanReachAnyAdjacentCell(mobile, bestInit, reactor))
 					continue;
 
 				bot.QueueOrder(new Order("EnterTransport", bestInit, Target.FromActor(reactor), false)
@@ -1168,7 +1342,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					var bestScore = long.MinValue;
 					for (var v = 0; v < ownDamagedVehicles.Count; v++)
 					{
-						var (vehicle, _, health) = ownDamagedVehicles[v];
+						var (vehicle, _, health, isParasitized) = ownDamagedVehicles[v];
 						if (vehicle == repairIfv || usedActors.Contains(vehicle) || vehicle.Info.HasTraitInfo<AircraftInfo>()
 							|| !vehicle.GetEnabledTargetTypes().Overlaps(RepairTargetType))
 							continue;
@@ -1179,7 +1353,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 						var value = vehicle.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 400;
 						var missingPct = 100 - health.HP * 100 / Math.Max(1, health.MaxHP);
-						var parasiteBonus = vehicle.TraitOrDefault<Parasiteable>()?.IsParasitized == true ? 3000L : 0L;
+						var parasiteBonus = isParasitized ? 3000L : 0L;
 						var score = value + missingPct * 15L + parasiteBonus - distSq / (1024L * 1024L) * 10L;
 						if (score > bestScore)
 						{
@@ -1408,6 +1582,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (target.Info.HasTraitInfo<AircraftInfo>())
 						continue;
 
+					if (unit.Info.Name == "civan")
+					{
+						var bombable = target.TraitOrDefault<IvanBombable>();
+						if (bombable == null || bombable.IsTraitDisabled || bombable.HasBomb)
+							continue;
+					}
+
 					var score = ScoreChronoTarget(target);
 					if (score <= 0)
 						continue;
@@ -1459,8 +1640,19 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				});
 
 				// Chrono Commandos demolish structures via C4 rather than their anti-infantry weapon.
-				var useC4 = unit.AcceptsOrder("C4")
-					&& bestTarget.TraitsImplementing<IDemolishable>().Any(d => d.IsValidTarget(bestTarget, unit));
+				var useC4 = false;
+				if (unit.AcceptsOrder("C4"))
+				{
+					foreach (var d in bestTarget.TraitsImplementing<IDemolishable>())
+					{
+						if (d.IsValidTarget(bestTarget, unit))
+						{
+							useC4 = true;
+							break;
+						}
+					}
+				}
+
 				bot.QueueOrder(new Order(useC4 ? "C4" : "Attack", unit, Target.FromActor(bestTarget), true)
 				{
 					SuppressVisualFeedback = true
@@ -1487,6 +1679,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			if (ownDemoUnits.Count > 0 && (enemyBuildings.Count > 0 || visibleEnemyVehicles.Count > 0))
 				ManageDemoUnitTargeting(bot);
+
+			if (ownIvanBombers.Count > 0 && (enemyBuildings.Count > 0 || visibleEnemyVehicles.Count > 0))
+				ManageIvanBombers(bot);
 		}
 
 		void ManageC4Commandos(IBot bot)
@@ -1524,9 +1719,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (!canDemolish)
 						continue;
 
-					if (mobile != null && pathFinder != null
-						&& !Common.Util.AdjacentCells(world, Target.FromActor(target))
-							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, commando.Location, c)))
+					if (!CanReachAnyAdjacentCell(mobile, commando, target))
 						continue;
 
 					var closeDefenses = 0;
@@ -1776,9 +1969,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (distSq > rangeSq)
 						continue;
 
-					if (mobile != null && pathFinder != null
-						&& !Common.Util.AdjacentCells(world, Target.FromActor(target))
-							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, demo.Location, c)))
+					if (!CanReachAnyAdjacentCell(mobile, demo, target))
 						continue;
 
 					var clusterValue = ScoreSpecialistBuildingTarget(target);
@@ -1802,6 +1993,83 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					{
 						SuppressVisualFeedback = true
 					});
+				}
+			}
+		}
+
+		void ManageIvanBombers(IBot bot)
+		{
+			// Crazy Ivan and Chrono Ivan lack AutoTarget; actively task idle bombers onto unbombed high-value targets.
+			var rangeSq = WDist.FromCells(16).LengthSquared;
+			usedActors.Clear();
+
+			for (var i = 0; i < ownIvanBombers.Count; i++)
+			{
+				var ivan = ownIvanBombers[i];
+				var mobile = ivan.TraitOrDefault<Mobile>();
+				Actor bestTarget = null;
+				var bestScore = int.MinValue;
+
+				for (var b = 0; b < enemyBuildings.Count; b++)
+				{
+					var target = enemyBuildings[b];
+					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target) || !player.Shroud.IsExplored(target.Location))
+						continue;
+
+					var bombable = target.TraitOrDefault<IvanBombable>();
+					if (bombable == null || bombable.IsTraitDisabled || bombable.HasBomb)
+						continue;
+
+					var distSq = (target.CenterPosition - ivan.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					if (!CanReachAnyAdjacentCell(mobile, ivan, target))
+						continue;
+
+					var score = ScoreSpecialistBuildingTarget(target) - (int)(distSq / (1024L * 1024L)) * 100;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = target;
+					}
+				}
+
+				for (var v = 0; v < visibleEnemyVehicles.Count; v++)
+				{
+					var target = visibleEnemyVehicles[v];
+					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target))
+						continue;
+
+					var bombable = target.TraitOrDefault<IvanBombable>();
+					if (bombable == null || bombable.IsTraitDisabled || bombable.HasBomb)
+						continue;
+
+					var distSq = (target.CenterPosition - ivan.CenterPosition).HorizontalLengthSquared;
+					if (distSq > rangeSq)
+						continue;
+
+					if (mobile != null && pathFinder != null
+						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, ivan.Location, target.Location))
+						continue;
+
+					var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
+					var bonus = target.Info.HasTraitInfo<HarvesterInfo>() || target.Info.Name == "smin" ? 2600 : 600;
+					var score = cost + bonus - (int)(distSq / (1024L * 1024L)) * 100;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestTarget = target;
+					}
+				}
+
+				if (bestTarget != null)
+				{
+					bot.QueueOrder(new Order("Attack", ivan, Target.FromActor(bestTarget), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					usedActors.Add(bestTarget);
 				}
 			}
 		}
@@ -2023,6 +2291,18 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (isGI)
 				{
 					var nearBase = (actor.CenterPosition - basePos).HorizontalLengthSquared <= baseRangeSq;
+					if (!nearBase)
+					{
+						for (var aIdx = 0; aIdx < ownBaseAnchors.Count; aIdx++)
+						{
+							if ((actor.CenterPosition - ownBaseAnchors[aIdx]).HorizontalLengthSquared <= baseRangeSq)
+							{
+								nearBase = true;
+								break;
+							}
+						}
+					}
+
 					var scanRange = isDeployed ? giUndeployRange : giDeployRange;
 					var enemyInRange = false;
 					foreach (var a in world.FindActorsInCircle(actor.CenterPosition, scanRange))
@@ -2165,49 +2445,77 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
+		static bool IsHeadingToDepot(Actor unit)
+		{
+			return !unit.IsIdle && unit.CurrentActivity.HasActivity<Resupply, MoveToDock>();
+		}
+
 		void ManageServiceDepotRepairs(IBot bot)
 		{
-			if (playerResources != null && playerResources.GetCashAndResources() < 400)
-				return;
+			var hasRepairCash = playerResources == null || playerResources.GetCashAndResources() >= 400;
+			var normalRangeSq = WDist.FromCells(22).LengthSquared;
+			var parasiteRangeSq = WDist.FromCells(32).LengthSquared;
+			var sentNormal = 0;
+			var sentParasitized = 0;
 
-			var rangeSq = WDist.FromCells(22).LengthSquared;
-			var sent = 0;
-			for (var i = 0; i < ownDamagedVehicles.Count && sent < 2; i++)
+			// Pass 0: Emergency purge of Terror-Drone-parasitized vehicles (free even at $0 cash / 100% HP, interrupts current move).
+			// Pass 1: Routine repair of heavily damaged idle vehicles near base when cash permits.
+			for (var pass = 0; pass < 2; pass++)
 			{
-				var (unit, repairable, health) = ownDamagedVehicles[i];
-				if (!unit.IsIdle || !unit.AcceptsOrder("Repair") || health.HP * 100 >= health.MaxHP * 60)
-					continue;
+				var urgentParasitePass = pass == 0;
+				if (!urgentParasitePass && !hasRepairCash)
+					break;
 
-				Actor matchingDepot = null;
-				var bestDistSq = rangeSq;
-				for (var d = 0; d < ownDepots.Count; d++)
+				var rangeSq = urgentParasitePass ? parasiteRangeSq : normalRangeSq;
+				for (var i = 0; i < ownDamagedVehicles.Count; i++)
 				{
-					var depot = ownDepots[d];
-					if (!repairable.Info.RepairActors.Contains(depot.Info.Name))
+					if (urgentParasitePass ? sentParasitized >= 3 : sentNormal >= 2)
+						break;
+
+					var (unit, repairable, health, isParasitized) = ownDamagedVehicles[i];
+					if (urgentParasitePass != isParasitized)
 						continue;
 
-					var distSq = (unit.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
-					if (distSq <= bestDistSq)
+					if (!unit.AcceptsOrder("Repair") || IsHeadingToDepot(unit))
+						continue;
+
+					if (!urgentParasitePass && (!unit.IsIdle || health.HP * 100 >= health.MaxHP * 60))
+						continue;
+
+					Actor matchingDepot = null;
+					var bestDistSq = rangeSq;
+					for (var d = 0; d < ownDepots.Count; d++)
 					{
-						bestDistSq = distSq;
-						matchingDepot = depot;
+						var depot = ownDepots[d];
+						if (!repairable.Info.RepairActors.Contains(depot.Info.Name))
+							continue;
+
+						var distSq = (unit.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
+						if (distSq <= bestDistSq)
+						{
+							bestDistSq = distSq;
+							matchingDepot = depot;
+						}
 					}
+
+					if (matchingDepot == null)
+						continue;
+
+					var mobile = unit.TraitOrDefault<Mobile>();
+					var depotPadCell = world.Map.CellContaining(matchingDepot.CenterPosition);
+					if (mobile != null && pathFinder != null
+						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, depotPadCell))
+						continue;
+
+					bot.QueueOrder(new Order("Repair", unit, Target.FromActor(matchingDepot), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					if (urgentParasitePass)
+						sentParasitized++;
+					else
+						sentNormal++;
 				}
-
-				if (matchingDepot == null)
-					continue;
-
-				var mobile = unit.TraitOrDefault<Mobile>();
-				var depotPadCell = world.Map.CellContaining(matchingDepot.CenterPosition);
-				if (mobile != null && pathFinder != null
-					&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, depotPadCell))
-					continue;
-
-				bot.QueueOrder(new Order("Repair", unit, Target.FromActor(matchingDepot), false)
-				{
-					SuppressVisualFeedback = true
-				});
-				sent++;
 			}
 		}
 
@@ -2289,9 +2597,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					var mobile = unit.TraitOrDefault<Mobile>();
-					if (mobile != null && pathFinder != null
-						&& !Common.Util.AdjacentCells(world, Target.FromActor(bestGrinder))
-							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, unit.Location, c)))
+					if (!CanReachAnyAdjacentCell(mobile, unit, bestGrinder))
 						continue;
 
 					bot.QueueOrder(new Order(Grindable.OrderName, unit, Target.FromActor(bestGrinder), false)
@@ -2349,9 +2655,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (!infiltrates.CanInfiltrateTarget(spy, target))
 						continue;
 
-					if (mobile != null && pathFinder != null
-						&& !Common.Util.AdjacentCells(world, target)
-							.Any(c => pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, spy.Location, c)))
+					if (!CanReachAnyAdjacentCell(mobile, spy, b))
 						continue;
 
 					var score = ScoreSpyTarget(b);
@@ -2391,14 +2695,20 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (unitBuilder == null || ownSpies.Count + unitBuilder.RequestedProductionCount(bot, "spy") >= Info.MaxSpies)
 				return;
 
-			var queues = AIUtils.FindQueuesByCategory(player)["Infantry"];
-			foreach (var q in queues)
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+			if (!queuesByCategoryBuffer.TryGetValue("Infantry", out var queues))
+				return;
+
+			for (var i = 0; i < queues.Count; i++)
 			{
-				if (q.BuildableItems().Any(b => b.Name == "spy"))
+				foreach (var b in queues[i].BuildableItems())
 				{
-					unitBuilder.RequestUnitProduction(bot, "spy");
-					spyRequestCooldownTicks = 3000;
-					return;
+					if (b.Name == "spy")
+					{
+						unitBuilder.RequestUnitProduction(bot, "spy");
+						spyRequestCooldownTicks = 3000;
+						return;
+					}
 				}
 			}
 		}
@@ -2445,41 +2755,41 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (unitBuilder == null && buildingBuilder == null)
 				return;
 
-			var queues = AIUtils.FindQueuesByCategory(player);
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
 
 			// 1. Urgent Anti-Air response against visible Kirovs, Rocketeers, Floating Discs, or air wings.
 			if (visibleEnemyAirThreat >= 3 && visibleEnemyAirThreat > ownAntiAirCount)
 			{
-				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiAirDefenseTypes);
-				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiAirUnitTypes);
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queuesByCategoryBuffer, AntiAirDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queuesByCategoryBuffer, AntiAirUnitTypes);
 				return;
 			}
 
 			// 2. Anti-Submarine response on naval maps when enemy subs/squids/boomers threaten.
 			if (hasNavalYard && visibleEnemySubThreat >= 2 && visibleEnemySubThreat > ownAntiSubCount)
 			{
-				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiSubUnitTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queuesByCategoryBuffer, AntiSubUnitTypes);
 				return;
 			}
 
 			// 3. Anti-Armor response when enemy fields heavy tank pushes.
 			if (visibleEnemyArmorThreat >= 6 && visibleEnemyArmorThreat > ownAntiArmorCount * 2)
 			{
-				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiArmorDefenseTypes);
-				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiArmorUnitTypes);
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queuesByCategoryBuffer, AntiArmorDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queuesByCategoryBuffer, AntiArmorUnitTypes);
 				return;
 			}
 
 			// 4. Anti-Infantry response against massed enemy infantry.
 			if (visibleEnemyInfantryThreat >= 8 && visibleEnemyInfantryThreat > ownAntiInfantryCount * 2)
 			{
-				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queues, AntiInfantryDefenseTypes);
-				TryRequestFirstBuildableUnit(bot, unitBuilder, queues, AntiInfantryUnitTypes);
+				TryRequestFirstBuildableBuilding(bot, buildingBuilder, queuesByCategoryBuffer, AntiInfantryDefenseTypes);
+				TryRequestFirstBuildableUnit(bot, unitBuilder, queuesByCategoryBuffer, AntiInfantryUnitTypes);
 			}
 		}
 
 		static void TryRequestFirstBuildableUnit(
-			IBot bot, IBotRequestUnitProduction unitBuilder, ILookup<string, ProductionQueue> queues, string[] candidates)
+			IBot bot, IBotRequestUnitProduction unitBuilder, Dictionary<string, List<ProductionQueue>> queues, string[] candidates)
 		{
 			if (unitBuilder == null)
 				return;
@@ -2490,14 +2800,17 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (unitBuilder.RequestedProductionCount(bot, name) > 0)
 					return;
 
-				foreach (var group in queues)
+				foreach (var group in queues.Values)
 				{
-					foreach (var q in group)
+					for (var qIdx = 0; qIdx < group.Count; qIdx++)
 					{
-						if (q.BuildableItems().Any(b => b.Name == name))
+						foreach (var b in group[qIdx].BuildableItems())
 						{
-							unitBuilder.RequestUnitProduction(bot, name);
-							return;
+							if (b.Name == name)
+							{
+								unitBuilder.RequestUnitProduction(bot, name);
+								return;
+							}
 						}
 					}
 				}
@@ -2505,7 +2818,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		}
 
 		static void TryRequestFirstBuildableBuilding(
-			IBot bot, IBotRequestBuildingProduction buildingBuilder, ILookup<string, ProductionQueue> queues, string[] candidates)
+			IBot bot, IBotRequestBuildingProduction buildingBuilder, Dictionary<string, List<ProductionQueue>> queues, string[] candidates)
 		{
 			if (buildingBuilder == null)
 				return;
@@ -2516,14 +2829,17 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (buildingBuilder.RequestedBuildingCount(bot, name) > 0)
 					return;
 
-				foreach (var group in queues)
+				foreach (var group in queues.Values)
 				{
-					foreach (var q in group)
+					for (var qIdx = 0; qIdx < group.Count; qIdx++)
 					{
-						if (q.BuildableItems().Any(b => b.Name == name))
+						foreach (var b in group[qIdx].BuildableItems())
 						{
-							buildingBuilder.RequestBuildingProduction(bot, name);
-							return;
+							if (b.Name == name)
+							{
+								buildingBuilder.RequestBuildingProduction(bot, name);
+								return;
+							}
 						}
 					}
 				}
@@ -2553,15 +2869,18 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (unitBuilder == null || unitBuilder.RequestedProductionCount(bot, uniqueActor) > 0)
 				return;
 
-			var queues = AIUtils.FindQueuesByCategory(player);
-			foreach (var group in queues)
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+			foreach (var group in queuesByCategoryBuffer.Values)
 			{
-				foreach (var q in group)
+				for (var qIdx = 0; qIdx < group.Count; qIdx++)
 				{
-					if (q.BuildableItems().Any(b => b.Name == uniqueActor))
+					foreach (var b in group[qIdx].BuildableItems())
 					{
-						unitBuilder.RequestUnitProduction(bot, uniqueActor);
-						return;
+						if (b.Name == uniqueActor)
+						{
+							unitBuilder.RequestUnitProduction(bot, uniqueActor);
+							return;
+						}
 					}
 				}
 			}

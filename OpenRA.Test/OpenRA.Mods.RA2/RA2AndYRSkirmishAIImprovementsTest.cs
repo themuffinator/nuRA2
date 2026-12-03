@@ -21,6 +21,7 @@ using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.BotModules.Squads;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Network;
 using OpenRA.Primitives;
@@ -1902,6 +1903,319 @@ namespace OpenRA.Test
 				$"Counter-superweapon targeting must strike Weather Control ({weatherDevice.Location}) over power ({powerClusterAnchor.Location}); struck {nukeTargetCell}.");
 		}
 
+		[Test]
+		public void AttackOrFleeFuzzy_TargetTypeAwareRelativePowerReflectsAirAndNavalCounters()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], [null, null], options);
+			var allies = sim.Players[0];
+			var soviets = sim.Players[1];
+
+			var grizzly = sim.Spawn("mtnk", allies, sim.Cell(10, 10));
+			var rhino = sim.Spawn("htnk", soviets, sim.Cell(14, 10));
+			var kirov = sim.Spawn("zep", soviets, sim.Cell(16, 10));
+			var aegis = sim.Spawn("aegis", allies, sim.Cell(28, 10));
+			var dread = sim.Spawn("dred", soviets, sim.Cell(28, 18));
+
+			// Kirov spawns landed (TakeOffOnCreation: false); lift it off so it acquires its Airborne TargetTypes.
+			sim.IssuePlayerOrder(soviets, new Order("Move", kirov, Target.FromCell(sim.World, sim.Cell(17, 10)), false));
+			sim.Tick(20);
+
+			var tankVsAir = AttackOrFleeFuzzy.RelativePower([grizzly], [kirov]);
+			var aegisVsShip = AttackOrFleeFuzzy.RelativePower([aegis], [dread]);
+			var aegisVsAir = AttackOrFleeFuzzy.RelativePower([aegis], [kirov]);
+			var tankVsTank = AttackOrFleeFuzzy.RelativePower([grizzly], [rhino]);
+
+			Assert.That(tankVsAir, Is.EqualTo(0f),
+				"Ground-only Grizzly Tank must evaluate 0 effective combat power against an airborne Kirov.");
+			Assert.That(aegisVsShip, Is.EqualTo(0f),
+				"AA-only Aegis Cruiser must evaluate 0 effective combat power against a surface Dreadnought.");
+			Assert.That(aegisVsAir, Is.GreaterThan(100f),
+				"AA-only Aegis Cruiser must evaluate strong effective combat power against an airborne Kirov.");
+			Assert.That(tankVsTank, Is.GreaterThan(0f),
+				"Grizzly Tank must evaluate positive effective combat power against an enemy Rhino Tank.");
+		}
+
+		[Test]
+		public void ParasitizedVehiclePurge_RushesHighHpVehicleToServiceDepotEvenAtZeroCash()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(4, 4));
+			sim.Spawn("gapowr", allies, sim.Cell(4, 9));
+			var depot = sim.Spawn("gadept", allies, sim.Cell(8, 10));
+			var tank = sim.Spawn("mtnk", allies, sim.Cell(16, 10));
+			var drone = sim.Spawn("dron", enemy, sim.Cell(17, 10));
+
+			// Order enemy Terror Drone to jump into the Grizzly Tank; keep tank moving slightly so it is NOT idle.
+			sim.IssuePlayerOrder(enemy, new Order("Attack", drone, Target.FromActor(tank), false));
+
+			var infected = false;
+			for (var step = 0; step < 15; step++)
+			{
+				sim.Tick(5);
+				if (tank.TraitOrDefault<Parasiteable>()?.IsParasitized == true)
+				{
+					infected = true;
+					break;
+				}
+			}
+
+			Assert.That(infected, Is.True, "Setup failed: Terror Drone did not infect Grizzly Tank.");
+
+			// Give tank a non-idle Move order away from depot to prove emergency purge interrupts non-idle movement at $0 cash & >60% HP.
+			sim.IssuePlayerOrder(allies, new Order("Move", tank, Target.FromCell(sim.World, sim.Cell(22, 10)), false));
+			sim.Tick(2);
+
+			var rushedDepotOrPurged = false;
+			var initialDepotDistSq = (tank.CenterPosition - depot.CenterPosition).HorizontalLengthSquared;
+			for (var step = 0; step < 25; step++)
+			{
+				sim.Tick(10);
+				if (tank.IsDead)
+					break;
+
+				var parasiteable = tank.TraitOrDefault<Parasiteable>();
+				if (parasiteable == null || !parasiteable.IsParasitized
+					|| tank.CurrentActivity is Resupply or MoveToDock
+					|| (tank.CenterPosition - depot.CenterPosition).HorizontalLengthSquared < initialDepotDistSq / 2)
+				{
+					rushedDepotOrPurged = true;
+					break;
+				}
+			}
+
+			Assert.That(rushedDepotOrPurged, Is.True,
+				"RA2TacticsBotModule must rush parasitized vehicles to a Service Depot immediately even at $0 cash and >60% HP.");
+		}
+
+		[Test]
+		public void EngineerSupport_DefusesIvanBombAndInstantRepairsCriticalBuilding()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			var conYard = sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("gapowr", allies, sim.Cell(6, 11));
+			var engDefuser = sim.Spawn("engineer", allies, sim.Cell(11, 7));
+
+			// 1. Attach an active Crazy Ivan bomb onto the Allied Construction Yard and verify the idle Engineer defuses it.
+			var bombable = conYard.Trait<IvanBombable>();
+			var bombAttached = bombable.AttachBomb(enemy.PlayerActor, sim.World.Map.Rules.Weapons["ivanbombexplosion"], 450);
+			Assert.That(bombAttached, Is.True, "Setup failed: could not attach Crazy Ivan bomb to Construction Yard.");
+			sim.Tick(1);
+
+			var defused = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(10);
+				if (!conYard.IsDead && conYard.TraitOrDefault<IvanBombable>()?.HasBomb == false)
+				{
+					defused = true;
+					break;
+				}
+			}
+
+			Assert.That(defused, Is.True, "Idle AI Engineer must defuse an active Crazy Ivan bomb on a friendly Construction Yard.");
+			Assert.That(engDefuser.IsDead, Is.False);
+
+			// 2. Critically damage the Construction Yard to 30% HP with $0 cash and verify an idle Engineer instant-repairs it to 100% HP.
+			var health = conYard.Trait<IHealth>();
+			conYard.InflictDamage(enemy.PlayerActor, new Damage(health.MaxHP * 70 / 100));
+			Assert.That(health.HP * 100 / health.MaxHP, Is.LessThan(40));
+
+			var repairedToFull = false;
+			for (var step = 0; step < 35; step++)
+			{
+				sim.Tick(10);
+				if (!conYard.IsDead && health.HP == health.MaxHP)
+				{
+					repairedToFull = true;
+					break;
+				}
+			}
+
+			Assert.That(repairedToFull, Is.True,
+				"Idle AI Engineer must instant-repair a critically damaged friendly Construction Yard to 100% HP.");
+		}
+
+		[Test]
+		public void SpecialistTactics_CrazyIvanTargetsUnbombedEnemyStructure()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "america"], ["brutal", null], options);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			sim.Spawn("nacnst", soviets, sim.Cell(4, 4));
+			var ivan = sim.Spawn("ivan", soviets, sim.Cell(12, 10));
+			var enemyFactory = sim.Spawn("gaweap", enemy, sim.Cell(17, 10));
+
+			var bombedOrAttacked = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(10);
+				if (enemyFactory.IsDead
+					|| enemyFactory.TraitOrDefault<IvanBombable>()?.HasBomb == true
+					|| (!ivan.IsDead && ivan.CurrentActivity is Attack))
+				{
+					bombedOrAttacked = true;
+					break;
+				}
+			}
+
+			Assert.That(bombedOrAttacked, Is.True,
+				"Specialist tactics must actively order idle Crazy Ivans (which lack AutoTarget) to bomb nearby high-value enemy structures.");
+		}
+
+		[Test]
+		public void BaseBuilder_SellUselessRefineryPreservesRichOreRefineriesAndYuriSlaveMiners()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			// 1. Yuri deployed Slave Miners (yarefn) have TransformsInfo and must NEVER be sold by SellUselessRefinery.
+			using (var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "america"], ["brutal", null], options))
+			{
+				var yuri = sim.Players[0];
+				var enemy = sim.Players[1];
+				sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+				sim.Spawn("gacnst", enemy, sim.Cell(20, 22));
+				var miner1 = sim.Spawn("yarefn", yuri, sim.Cell(6, 15));
+				var miner2 = sim.Spawn("yarefn", yuri, sim.Cell(9, 15));
+				var miner3 = sim.Spawn("yarefn", yuri, sim.Cell(12, 15));
+				sim.Tick(5);
+
+				var baseBuilder = yuri.PlayerActor.TraitsImplementing<BaseBuilderBotModule>().First(t => t.IsTraitEnabled());
+				var bot = yuri.PlayerActor.TraitsImplementing<ModularBot>().First(b => b.IsEnabled);
+				var sellMethod = typeof(BaseBuilderBotModule).GetMethod("SellUselessRefinery", BindingFlags.Instance | BindingFlags.NonPublic);
+				Assert.That(sellMethod, Is.Not.Null);
+
+				sellMethod.Invoke(baseBuilder, [bot]);
+				sim.Tick(15);
+
+				Assert.That(miner1.IsDead || miner2.IsDead || miner3.IsDead, Is.False,
+					"SellUselessRefinery must never sell mobile transforming Yuri Slave Miners.");
+			}
+
+			// 2. Allied refineries tightly clustered beside a rich ore field (13,13) must NOT be sold while abundant ore remains.
+			using (var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options))
+			{
+				var allies = sim.Players[0];
+				var enemy = sim.Players[1];
+				sim.Spawn("gacnst", allies, sim.Cell(4, 4));
+				sim.Spawn("nacnst", enemy, sim.Cell(20, 22));
+				var ref1 = sim.Spawn("garefn", allies, sim.Cell(8, 12));
+				var ref2 = sim.Spawn("garefn", allies, sim.Cell(11, 16));
+				var ref3 = sim.Spawn("garefn", allies, sim.Cell(14, 16));
+				sim.Tick(5);
+
+				var baseBuilder = allies.PlayerActor.TraitsImplementing<BaseBuilderBotModule>().First(t => t.IsTraitEnabled());
+				var bot = allies.PlayerActor.TraitsImplementing<ModularBot>().First(b => b.IsEnabled);
+				var sellMethod = typeof(BaseBuilderBotModule).GetMethod("SellUselessRefinery", BindingFlags.Instance | BindingFlags.NonPublic);
+				sellMethod.Invoke(baseBuilder, [bot]);
+				sim.Tick(15);
+
+				Assert.That(ref1.IsDead || ref2.IsDead || ref3.IsDead, Is.False,
+					"SellUselessRefinery must not sell active refineries that are still surrounded by rich ore.");
+			}
+		}
+
+		[Test]
+		public void SuperweaponDefense_IronCurtainProtectsConYardCenteredAgainstImminentNuke()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["superweapons"] = "true",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "america"], ["brutal", null], options);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			// Soviet Brutal AI has a full-HP Construction Yard and powered Iron Curtain; enemy has an imminent ready Nuke.
+			var conYard = sim.Spawn("nacnst", soviets, sim.Cell(6, 6));
+			sim.Spawn("nanrct", soviets, sim.Cell(6, 11));
+			sim.Spawn("nairon", soviets, sim.Cell(11, 6));
+
+			sim.Spawn("gacnst", enemy, sim.Cell(20, 22));
+			sim.Spawn("nanrct", enemy, sim.Cell(20, 18));
+			sim.Spawn("namisl", enemy, sim.Cell(16, 22));
+
+			sim.Tick(2);
+			var sovietSpm = soviets.PlayerActor.Trait<SupportPowerManager>();
+			var enemySpm = enemy.PlayerActor.Trait<SupportPowerManager>();
+			foreach (var sp in sovietSpm.Powers.Values)
+				ReadyPower(sp);
+			foreach (var sp in enemySpm.Powers.Values)
+				ReadyPower(sp);
+
+			var icInstance = sovietSpm.Powers.Values.First(p => p.Info.OrderName == "IronCurtainPowerInfoOrder");
+			var shieldedConYard = false;
+			for (var step = 0; step < 12; step++)
+			{
+				sim.Tick(15);
+				if (!icInstance.Ready)
+				{
+					// Verify the Construction Yard itself received the invulnerability damage modifier (centered Iron Curtain).
+					var probe = new Damage(100);
+					if (conYard.TraitsImplementing<IDamageModifier>().Any(m => m.GetDamageModifier(enemy.PlayerActor, probe) <= 0))
+						shieldedConYard = true;
+					break;
+				}
+			}
+
+			Assert.That(icInstance.Ready, Is.False,
+				"Soviet Brutal AI must defensively fire Iron Curtain when an enemy offensive superweapon is imminent.");
+			Assert.That(shieldedConYard, Is.True,
+				"Defensive Iron Curtain must center on and shield the Construction Yard.");
+		}
+
 		sealed class AIHeadlessSim : IDisposable
 		{
 			const string PlayersYaml = @"
@@ -2037,7 +2351,7 @@ PlayerReference@Multi2:
 					"gapill", "nasam", "nalasr", "naflak", "atesla", "tesla", "gtgcan", "nabnkr", "natbnk", "yaggun", "yapsyt", "gawall",
 					"gaweat", "gacsph", "nairon", "namisl", "yagntc", "yappet",
 					"caoild", "caairp", "cahosp", "caoutp", "caslab", "camach", "capowr", "cahse01",
-					"e1", "e2", "dog", "engineer", "flakt", "jumpjet", "shk", "snipe", "deso", "terror",
+					"e1", "e2", "dog", "engineer", "flakt", "jumpjet", "shk", "snipe", "deso", "terror", "ivan",
 					"spy", "cleg", "tany", "ggi", "init", "brute", "virus", "viruscloud", "yuri", "boris",
 					"mtnk", "htnk", "fv", "htk", "dron", "tnkd", "ttnk", "dtruck", "sref", "mgtk", "apoc", "v3", "v3rocket",
 					"ltnk", "ytnk", "caos", "tele", "mind", "robo", "bfrt", "lcrf", "sapc",
@@ -2118,7 +2432,7 @@ PlayerReference@Multi2:
 						}
 						else
 						{
-							if (typeName == "RenderDebugState")
+							if (typeName == "RenderDebugState" || (actorName == "ivan" && typeName == "FireWarheadsOnDeath"))
 								continue;
 
 							if (typeName.StartsWith("With", StringComparison.Ordinal)

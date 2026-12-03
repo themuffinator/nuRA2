@@ -47,6 +47,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly ModularBotInfo info;
 		readonly World world;
 		readonly Queue<Order> orders = [];
+		readonly Action runTickModules;
 
 		Player player;
 
@@ -60,6 +61,17 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			this.info = info;
 			world = init.World;
+			runTickModules = RunTickModules;
+		}
+
+		void RunTickModules()
+		{
+			for (var i = 0; i < tickModules.Length; i++)
+			{
+				var t = tickModules[i];
+				if (t.IsTraitEnabled())
+					t.BotTick(this);
+			}
 		}
 
 		// Called by the host's player creation code
@@ -96,12 +108,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			using (new PerfSample("bot_tick"))
 			{
-				Sync.RunUnsynced(Game.Settings.Debug.SyncCheckBotModuleCode, world, () =>
-				{
-					foreach (var t in tickModules)
-						if (t.IsTraitEnabled())
-							t.BotTick(this);
-				});
+				Sync.RunUnsynced(Game.Settings.Debug.SyncCheckBotModuleCode, world, runTickModules);
 			}
 
 			var ordersToIssueThisTick = Math.Min((orders.Count + info.MinOrderQuotientPerTick - 1) / info.MinOrderQuotientPerTick, orders.Count);

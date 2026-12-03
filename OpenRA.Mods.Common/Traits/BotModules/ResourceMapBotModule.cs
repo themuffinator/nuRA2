@@ -201,14 +201,14 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (a.AppearsHostileTo(player.PlayerActor))
 				{
-					if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+					if (a.Info.HasTraitInfo<BuildingInfo>() && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
 						highThreatEnemyCount++;
 					else
 						normalEnemyCount++;
 				}
 				else if (a.Owner.RelationshipWith(player) == PlayerRelationship.Ally)
 				{
-					if (Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+					if (a.Info.HasTraitInfo<BuildingInfo>() && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
 						friendlyBaseCount++;
 					else
 						friendlyUnitCount++;
@@ -223,19 +223,35 @@ namespace OpenRA.Mods.Common.Traits
 					}
 				}
 
-				if (Info.ResourceCreatorTypes.Contains(a.Info.Name))
+				if (Info.ResourceCreatorTypes.Count > 0 && Info.ResourceCreatorTypes.Contains(a.Info.Name))
 					creatorLocsBuffer.Add(a.Location);
 			}
 
 			indice.ResourceCellsCount = resTilesCount;
 			indice.ResourceCellsCenter = bestCell;
-			indice.ResourceCreatorLocs = creatorLocsBuffer.Count > 0 ? creatorLocsBuffer.ToArray() : [];
+			if (!AreCreatorLocsEqual(indice.ResourceCreatorLocs, creatorLocsBuffer))
+				indice.ResourceCreatorLocs = creatorLocsBuffer.Count > 0 ? creatorLocsBuffer.ToArray() : [];
 			indice.PlayerRefineryCount = refineryCount;
 			indice.PlayerHarvetserCount = harvesterCount;
 			indice.EnemyUnitCount = normalEnemyCount;
 			indice.EnemyBaseCount = highThreatEnemyCount;
 			indice.FriendlyBaseCount = friendlyBaseCount;
 			indice.FriendlyUnitCount = friendlyUnitCount;
+		}
+
+		static bool AreCreatorLocsEqual(CPos[] existing, List<CPos> updated)
+		{
+			if (existing == null)
+				return updated.Count == 0;
+
+			if (existing.Length != updated.Count)
+				return false;
+
+			for (var i = 0; i < existing.Length; i++)
+				if (existing[i] != updated[i])
+					return false;
+
+			return true;
 		}
 
 		public int GetIndicesLength()

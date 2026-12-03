@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
@@ -19,8 +18,13 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 	abstract class GroundStateBase : StateBase
 	{
 		Actor leader;
-		readonly HashSet<string> checkedTypesBuffer = [];
+		protected readonly HashSet<string> CheckedTypesBuffer = [];
 		protected readonly List<Actor> OrderUnitsBuffer = [];
+		protected readonly List<Actor> SupportAdvanceBuffer = [];
+		readonly List<Actor> leaderCandidatesBuffer = [];
+		readonly List<Actor> leaderFilteredBuffer = [];
+		protected readonly List<Actor> EnemyScanBuffer = [];
+		protected readonly HashSet<Actor> OwnNearbySetBuffer = [];
 
 		/// <summary>
 		/// Elects a unit to lead the squad, other units in the squad will regroup to the leader if they start to spread out.
@@ -33,38 +37,79 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			return leader;
 		}
 
-		static Actor NewLeader(Squad owner)
+		Actor NewLeader(Squad owner)
 		{
-			IEnumerable<Actor> units = owner.Units;
+			leaderCandidatesBuffer.Clear();
+			var leastCommonDenominator = int.MaxValue;
 
 			// Identify the Locomotor with the most restrictive passable terrain list. For squads with mixed
 			// locomotors, we hope to choose the most restrictive option. This means we won't nominate a leader who has
 			// more options. This avoids situations where we would nominate a hovercraft as the leader and tanks would
 			// fail to follow it because they can't go over water.
-			var leastCommonDenominator = units
-				.Select(a => a.TraitOrDefault<Mobile>()?.Locomotor)
-				.Where(l => l != null)
-				.MinByOrDefault(l => l.Info.TerrainSpeeds.Count)
-				?.Info.TerrainSpeeds.Count;
-			if (leastCommonDenominator != null)
-				units = units.Where(a => a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count == leastCommonDenominator).ToList();
+			foreach (var a in owner.Units)
+			{
+				var speedCount = a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count;
+				if (speedCount < leastCommonDenominator)
+					leastCommonDenominator = speedCount.Value;
+			}
+
+			if (leastCommonDenominator != int.MaxValue)
+			{
+				foreach (var a in owner.Units)
+				{
+					var speedCount = a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count;
+					if (speedCount == leastCommonDenominator)
+						leaderCandidatesBuffer.Add(a);
+				}
+			}
+
+			if (leaderCandidatesBuffer.Count == 0)
+				leaderCandidatesBuffer.AddRange(owner.Units);
 
 			// Prefer general-purpose combatants that can engage structures/ground targets so specialist units
 			// (Aegis cruisers, attack dogs, snipers, terror drones, tank destroyers, mind controllers) do not
 			// hijack squad leadership and abort assaults when their narrow target class is absent.
-			var structureAttackers = units.Where(CanAttackStructures).ToList();
-			if (structureAttackers.Count > 0)
-				units = structureAttackers;
-			else
+			leaderFilteredBuffer.Clear();
+			for (var i = 0; i < leaderCandidatesBuffer.Count; i++)
+				if (CanAttackStructures(leaderCandidatesBuffer[i]))
+					leaderFilteredBuffer.Add(leaderCandidatesBuffer[i]);
+
+			if (leaderFilteredBuffer.Count == 0)
 			{
-				var groundAttackers = units.Where(CanAttackGeneralGround).ToList();
-				if (groundAttackers.Count > 0)
-					units = groundAttackers;
+				for (var i = 0; i < leaderCandidatesBuffer.Count; i++)
+					if (CanAttackGeneralGround(leaderCandidatesBuffer[i]))
+						leaderFilteredBuffer.Add(leaderCandidatesBuffer[i]);
 			}
 
+			var pool = leaderFilteredBuffer.Count > 0 ? leaderFilteredBuffer : leaderCandidatesBuffer;
+
 			// Choosing a unit in the center reduces the need for an immediate regroup.
-			var centerPosition = units.Select(a => a.CenterPosition).Average();
-			return units.MinBy(a => (a.CenterPosition - centerPosition).LengthSquared);
+			long sumX = 0;
+			long sumY = 0;
+			long sumZ = 0;
+			for (var i = 0; i < pool.Count; i++)
+			{
+				var p = pool[i].CenterPosition;
+				sumX += p.X;
+				sumY += p.Y;
+				sumZ += p.Z;
+			}
+
+			var centerPosition = new WPos((int)(sumX / pool.Count), (int)(sumY / pool.Count), (int)(sumZ / pool.Count));
+			var best = pool[0];
+			var bestDistSq = (best.CenterPosition - centerPosition).LengthSquared;
+			for (var i = 1; i < pool.Count; i++)
+			{
+				var candidate = pool[i];
+				var distSq = (candidate.CenterPosition - centerPosition).LengthSquared;
+				if (distSq < bestDistSq)
+				{
+					bestDistSq = distSq;
+					best = candidate;
+				}
+			}
+
+			return best;
 		}
 
 		protected virtual bool ShouldFlee(Squad owner)
@@ -81,11 +126,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return target;
 
 			// Fallback for mixed squads: check one representative of each other unit type before giving up.
-			checkedTypesBuffer.Clear();
-			checkedTypesBuffer.Add(currentLeader.Info.Name);
+			CheckedTypesBuffer.Clear();
+			CheckedTypesBuffer.Add(currentLeader.Info.Name);
 			foreach (var unit in owner.Units)
 			{
-				if (!checkedTypesBuffer.Add(unit.Info.Name))
+				if (!CheckedTypesBuffer.Add(unit.Info.Name))
 					continue;
 
 				target = owner.SquadManager.FindClosestEnemy(unit);
@@ -105,11 +150,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (owner.TargetActor == null || owner.TargetActor.IsDead || !owner.TargetActor.IsInWorld)
 				return false;
 
-			checkedTypesBuffer.Clear();
-			checkedTypesBuffer.Add(currentLeader.Info.Name);
+			CheckedTypesBuffer.Clear();
+			CheckedTypesBuffer.Add(currentLeader.Info.Name);
 			foreach (var unit in owner.Units)
 			{
-				if (!checkedTypesBuffer.Add(unit.Info.Name))
+				if (!CheckedTypesBuffer.Add(unit.Info.Name))
 					continue;
 
 				if (owner.IsTargetValid(unit))
@@ -163,25 +208,27 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// Scan around TargetActor.CenterPosition (not owner.Target.CenterPosition, which can be offset
 			// by max weapon range for long-range naval/artillery squads beyond IdleScanRadius).
 			var scanPos = owner.TargetActor?.CenterPosition ?? owner.Target.CenterPosition;
-			var enemyUnits =
-				FindEnemies(owner,
-					owner.World.FindActorsInCircle(scanPos, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius)))
-				.Select(x => x.Actor)
-				.ToList();
+			EnemyScanBuffer.Clear();
+			foreach (var entry in FindEnemies(owner, owner.World.FindActorsInCircle(scanPos, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius))))
+				EnemyScanBuffer.Add(entry.Actor);
 
-			if (enemyUnits.Count == 0 && owner.TargetActor != null && owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor))
-				enemyUnits.Add(owner.TargetActor);
+			if (EnemyScanBuffer.Count == 0 && owner.TargetActor != null && owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor))
+				EnemyScanBuffer.Add(owner.TargetActor);
 
-			if (enemyUnits.Count == 0)
+			if (EnemyScanBuffer.Count == 0)
 				return;
 
 			var commitMassedSquad = owner.SquadManager.IsLastStandActive
 				|| owner.Units.Count >= Math.Max(owner.SquadManager.Info.SquadSize * 2, 12);
-			if (commitMassedSquad || AttackOrFleeFuzzy.Default.CanAttack(owner.Units, enemyUnits))
+			if (commitMassedSquad || AttackOrFleeFuzzy.Default.CanAttack(owner.Units, EnemyScanBuffer))
 			{
-				var orderUnits = owner.Units.Where(a => !IsExecutingDedicatedTask(a)).ToArray();
-				if (orderUnits.Length > 0)
-					owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: orderUnits));
+				OrderUnitsBuffer.Clear();
+				foreach (var a in owner.Units)
+					if (!IsExecutingDedicatedTask(a))
+						OrderUnitsBuffer.Add(a);
+
+				if (OrderUnitsBuffer.Count > 0)
+					owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: OrderUnitsBuffer.ToArray()));
 
 				// We have gathered sufficient units. Attack the nearest enemy unit.
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsAttackMoveState());
@@ -240,20 +287,26 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var regroupCells = Math.Max(5, owner.Units.Count / 2);
-			var ownUnits = owner.World.FindActorsInCircle(leader.CenterPosition, WDist.FromCells(regroupCells))
-				.Where(owner.Units.Contains).ToHashSet();
+			OwnNearbySetBuffer.Clear();
+			foreach (var a in owner.World.FindActorsInCircle(leader.CenterPosition, WDist.FromCells(regroupCells)))
+				if (owner.Units.Contains(a))
+					OwnNearbySetBuffer.Add(a);
 
 			// Only pause the leader to regroup if a significant share of the squad is lagging behind,
 			// and cap consecutive stops so a single trapped straggler never freezes an entire army.
-			if (ownUnits.Count * 3 < owner.Units.Count * 2 && consecutiveRegroupStops < 2)
+			if (OwnNearbySetBuffer.Count * 3 < owner.Units.Count * 2 && consecutiveRegroupStops < 2)
 			{
 				consecutiveRegroupStops++;
 				if (!BusyAttack(leader) && !IsExecutingDedicatedTask(leader))
 					owner.Bot.QueueOrder(new Order("Stop", leader, false));
 
-				var stragglers = owner.Units.Where(a => !ownUnits.Contains(a) && !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
-				if (stragglers.Length > 0)
-					owner.Bot.QueueOrder(new Order("AttackMove", null, Target.FromCell(owner.World, leader.Location), false, groupedActors: stragglers));
+				OrderUnitsBuffer.Clear();
+				foreach (var a in owner.Units)
+					if (!OwnNearbySetBuffer.Contains(a) && !BusyAttack(a) && !IsExecutingDedicatedTask(a))
+						OrderUnitsBuffer.Add(a);
+
+				if (OrderUnitsBuffer.Count > 0)
+					owner.Bot.QueueOrder(new Order("AttackMove", null, Target.FromCell(owner.World, leader.Location), false, groupedActors: OrderUnitsBuffer.ToArray()));
 			}
 			else
 			{
@@ -266,9 +319,13 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				}
 				else
 				{
-					var orderUnits = owner.Units.Where(a => !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
-					if (orderUnits.Length > 0)
-						owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: orderUnits));
+					OrderUnitsBuffer.Clear();
+					foreach (var a in owner.Units)
+						if (!BusyAttack(a) && !IsExecutingDedicatedTask(a))
+							OrderUnitsBuffer.Add(a);
+
+					if (OrderUnitsBuffer.Count > 0)
+						owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: OrderUnitsBuffer.ToArray()));
 				}
 			}
 
@@ -347,6 +404,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					|| owner.TargetActor.Info.HasTraitInfo<ProductionInfo>());
 
 			OrderUnitsBuffer.Clear();
+			SupportAdvanceBuffer.Clear();
 			foreach (var a in owner.Units)
 			{
 				if (BusyAttack(a) || IsExecutingDedicatedTask(a))
@@ -355,7 +413,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (owner.TargetActor != null && !CanAttackTarget(a, owner.TargetActor))
 				{
 					// Specialist unit (e.g. Aegis, Terror Drone, Sniper, Yuri) cannot attack the main target:
-					// engage a nearby valid threat if present, otherwise advance with the squad.
+					// engage a nearby valid threat if present, otherwise advance with the squad via AttackMove
+					// (never issue direct Attack on an untargetable main target, which would be ignored).
 					var localTarget = owner.SquadManager.FindClosestEnemy(a, scanRadius);
 					if (localTarget.Actor != null)
 					{
@@ -365,6 +424,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 						owner.Bot.QueueOrder(new Order("AttackMove", a, target, false));
 						continue;
 					}
+
+					SupportAdvanceBuffer.Add(a);
+					continue;
 				}
 
 				OrderUnitsBuffer.Add(a);
@@ -377,6 +439,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				var orderName = focusMainTarget ? "Attack" : "AttackMove";
 				owner.Bot.QueueOrder(new Order(orderName, null, owner.Target, false, groupedActors: OrderUnitsBuffer.ToArray()));
 			}
+
+			if (SupportAdvanceBuffer.Count > 0)
+				owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: SupportAdvanceBuffer.ToArray()));
 
 			if (ShouldFlee(owner))
 				owner.FuzzyStateMachine.ChangeState(owner, new GroundUnitsFleeState());

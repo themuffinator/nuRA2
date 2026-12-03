@@ -89,7 +89,7 @@ namespace OpenRA.Mods.Common.Traits
 			return !checkedAnyBuilding && AIUtils.IsAreaAvailable<T>(world, player, world.Map, radius, baseBuilder.Info.WaterTerrainTypes);
 		}
 
-		public void Tick(IBot bot, ILookup<string, ProductionQueue> queuesByCategory)
+		public void Tick(IBot bot, Dictionary<string, List<ProductionQueue>> queuesByCategory)
 		{
 			// If we can't place any structures, give a nudge to BaseExpansionModules and hope it gets fixed.
 			if (failCount >= baseBuilder.Info.MaximumFailedPlacementAttempts)
@@ -100,10 +100,22 @@ namespace OpenRA.Mods.Common.Traits
 					// we should not give a nudge for defence
 					if (!baseBuilder.Info.DefenseTypes.Contains(lastFailedBuilding))
 					{
-						var stuckConyard = baseBuilder.ConstructionYardBuildings.Actors
-							.Where(a => !a.IsDead && !a.Disposed
-								&& (a.Location - baseCenterKeepsFailing.Value).LengthSquared <= baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius)
-							.MinByOrDefault(a => (a.Location - baseCenterKeepsFailing.Value).LengthSquared);
+						var failCenter = baseCenterKeepsFailing.Value;
+						var maxRadiusSq = baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius;
+						Actor stuckConyard = null;
+						var bestDistSq = maxRadiusSq;
+						foreach (var a in baseBuilder.ConstructionYardBuildings.Actors)
+						{
+							if (a.IsDead || a.Disposed)
+								continue;
+
+							var distSq = (a.Location - failCenter).LengthSquared;
+							if (distSq <= bestDistSq)
+							{
+								bestDistSq = distSq;
+								stuckConyard = a;
+							}
+						}
 
 						if (stuckConyard != null)
 						{
@@ -126,8 +138,15 @@ namespace OpenRA.Mods.Common.Traits
 					}
 					else
 					{
-						var currentBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
-						var baseProviders = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
+						var currentBuildings = 0;
+						foreach (var a in world.ActorsHavingTrait<Building>())
+							if (a.Owner == player)
+								currentBuildings++;
+
+						var baseProviders = 0;
+						foreach (var a in world.ActorsHavingTrait<BaseProvider>())
+							if (a.Owner == player)
+								baseProviders++;
 
 						if (currentBuildings < cachedBuildings || baseProviders > cachedBases)
 							failCount = 0;
@@ -153,7 +172,10 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (waterState == WaterCheck.NotEnoughWater && --checkForBasesTicks <= 0)
 			{
-				var currentBases = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
+				var currentBases = 0;
+				foreach (var a in world.ActorsHavingTrait<BaseProvider>())
+					if (a.Owner == player)
+						currentBases++;
 
 				if (currentBases > cachedBases)
 				{
@@ -188,10 +210,13 @@ namespace OpenRA.Mods.Common.Traits
 			// PERF: Queue only one actor at a time per category
 			itemQueuedThisTick = false;
 			var active = false;
-			foreach (var queue in queuesByCategory[Category])
+			if (queuesByCategory.TryGetValue(Category, out var queues))
 			{
-				if (TickQueue(bot, queue))
-					active = true;
+				for (var i = 0; i < queues.Count; i++)
+				{
+					if (TickQueue(bot, queues[i]))
+						active = true;
+				}
 			}
 
 			// Add a random factor so not every AI produces at the same tick early in the game.

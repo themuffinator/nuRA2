@@ -26,6 +26,12 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Minimum cash+resources required before starting periodic building repairs.")]
 		public readonly int MinimumCashToRepair = 0;
 
+		[Desc("Cash+resources threshold below which periodic building repairs are capped to the highest-value structures first.")]
+		public readonly int LowCashThreshold = 1500;
+
+		[Desc("Maximum simultaneous buildings being repaired when below LowCashThreshold.")]
+		public readonly int LowCashMaxConcurrentRepairs = 2;
+
 		public override object Create(ActorInitializer init) { return new BuildingRepairBotModule(init.Self, this); }
 	}
 
@@ -81,31 +87,52 @@ namespace OpenRA.Mods.Common.Traits
 			if (prevTicks + Info.RepairAllBuildingsCoolDown >= worldTick)
 				return;
 
-			if (playerResources != null && playerResources.GetCashAndResources() <= Info.MinimumCashToRepair)
+			var cash = playerResources?.GetCashAndResources() ?? int.MaxValue;
+			if (cash <= Info.MinimumCashToRepair)
 				return;
 
 			prevTicks = worldTick;
 			damagedBuildings.Clear();
+			var activeRepairs = 0;
 
 			foreach (var tp in bot.Player.World.ActorsWithTrait<RepairableBuilding>())
 			{
 				var actor = tp.Actor;
-				if (actor.Owner != bot.Player || actor.IsDead || !actor.IsInWorld || tp.Trait.IsTraitDisabled || tp.Trait.RepairActive)
+				if (actor.Owner != bot.Player || actor.IsDead || !actor.IsInWorld || tp.Trait.IsTraitDisabled)
 					continue;
+
+				if (tp.Trait.RepairActive)
+				{
+					activeRepairs++;
+					continue;
+				}
 
 				var health = actor.TraitOrDefault<Health>();
 				if (health == null || health.DamageState <= DamageState.Undamaged || health.DamageState == DamageState.Dead)
 					continue;
 
 				var value = actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+				if (actor.Info.HasTraitInfo<BaseBuildingInfo>() || actor.Info.HasTraitInfo<SupportPowerInfo>())
+					value += 5000;
+				else if (actor.Info.HasTraitInfo<ProductionInfo>() || actor.Info.HasTraitInfo<RefineryInfo>())
+					value += 2000;
+
 				damagedBuildings.Add((actor, value));
 			}
 
 			if (damagedBuildings.Count == 0)
 				return;
 
+			var maxToStart = damagedBuildings.Count;
+			if (cash < Info.LowCashThreshold && Info.LowCashMaxConcurrentRepairs > 0)
+			{
+				maxToStart = Math.Min(maxToStart, Math.Max(0, Info.LowCashMaxConcurrentRepairs - activeRepairs));
+				if (maxToStart <= 0)
+					return;
+			}
+
 			damagedBuildings.Sort((a, b) => b.Value.CompareTo(a.Value));
-			for (var i = 0; i < damagedBuildings.Count; i++)
+			for (var i = 0; i < maxToStart; i++)
 				bot.QueueOrder(new Order("RepairBuilding", bot.Player.PlayerActor, Target.FromActor(damagedBuildings[i].Actor), false));
 		}
 

@@ -43,6 +43,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		// We keep a list to track toggled buildings for performance.
 		readonly List<ToggledPowerWrapper> toggled = [];
+		readonly List<ToggledPowerWrapper> onlineBuildingsBuffer = [];
+		readonly List<Actor> togglingBuildingsBuffer = [];
 
 		PowerManager playerPower;
 		int toggleTick;
@@ -83,33 +85,46 @@ namespace OpenRA.Mods.Common.Traits
 		// Calculation here need user to use PowerMultiplier on toggle control only on related buildings, for calculation of this bot module.
 		static int GetTogglePowerChanging(Actor a)
 		{
-			var powerChangingIfToggled = 0;
-			var power = a.TraitsImplementing<Power>().Where(t => !t.IsTraitDisabled).Sum(t => t.Info.Amount);
-			if (power != 0)
+			var power = 0;
+			foreach (var t in a.TraitsImplementing<Power>())
+				if (!t.IsTraitDisabled)
+					power += t.Info.Amount;
+
+			if (power == 0)
+				return 0;
+
+			var modifierSum = 0;
+			var anyEnabled = false;
+			foreach (var p in a.TraitsImplementing<PowerMultiplier>())
 			{
-				var powerMulTraits = a.TraitsImplementing<PowerMultiplier>().ToArray();
-				powerChangingIfToggled = power * (powerMulTraits.Sum(p => p.Info.Modifier) - 100) / 100;
-				if (Array.Exists(powerMulTraits, t => !t.IsTraitDisabled))
-					powerChangingIfToggled = -powerChangingIfToggled;
+				modifierSum += p.Info.Modifier;
+				if (!p.IsTraitDisabled)
+					anyEnabled = true;
 			}
+
+			var powerChangingIfToggled = power * (modifierSum - 100) / 100;
+			if (anyEnabled)
+				powerChangingIfToggled = -powerChangingIfToggled;
 
 			return powerChangingIfToggled;
 		}
 
-		IEnumerable<ToggledPowerWrapper> GetOnlineBuildings()
+		void PopulateOnlineBuildings()
 		{
-			var toggleableBuildings = new List<ToggledPowerWrapper>();
-
-			foreach (var a in togglable.Actors.Where(a => !a.IsDead && a.Info.HasTraitInfo<PowerInfo>()))
+			onlineBuildingsBuffer.Clear();
+			foreach (var a in togglable.Actors)
 			{
+				if (a.IsDead || !a.Info.HasTraitInfo<PowerInfo>())
+					continue;
+
 				// Note: it is OK if GetTogglePowerChanging is not accurate, when player is still in lowpower.
 				// The bot will try to toggle off more buildings next bot tick.
 				var powerChanging = GetTogglePowerChanging(a);
 				if (powerChanging > 0)
-					toggleableBuildings.Add(new ToggledPowerWrapper(a, powerChanging));
+					onlineBuildingsBuffer.Add(new ToggledPowerWrapper(a, powerChanging));
 			}
 
-			return toggleableBuildings.OrderBy(bpw => bpw.ExpectedPowerChanging);
+			onlineBuildingsBuffer.Sort((a, b) => a.ExpectedPowerChanging.CompareTo(b.ExpectedPowerChanging));
 		}
 
 		void IBotTick.BotTick(IBot bot)
@@ -121,7 +136,7 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			var power = playerPower.ExcessPower;
-			var togglingBuildings = new List<Actor>();
+			togglingBuildingsBuffer.Clear();
 
 			// When there is extra power, check if AI can toggle on
 			// TODO: captured disabled actors will never be toggled on
@@ -135,7 +150,7 @@ namespace OpenRA.Mods.Common.Traits
 					if (power + bpw.ExpectedPowerChanging < 0)
 						continue;
 
-					togglingBuildings.Add(bpw.Actor);
+					togglingBuildingsBuffer.Add(bpw.Actor);
 					power += bpw.ExpectedPowerChanging;
 					toggled.RemoveAt(i--);
 				}
@@ -145,19 +160,21 @@ namespace OpenRA.Mods.Common.Traits
 			// and add those toggled to list for toggling on
 			else if (power < 0)
 			{
-				foreach (var bpw in GetOnlineBuildings())
+				PopulateOnlineBuildings();
+				for (var i = 0; i < onlineBuildingsBuffer.Count; i++)
 				{
 					if (power > 0)
 						break;
 
-					togglingBuildings.Add(bpw.Actor);
+					var bpw = onlineBuildingsBuffer[i];
+					togglingBuildingsBuffer.Add(bpw.Actor);
 					toggled.Add(new ToggledPowerWrapper(bpw.Actor, -bpw.ExpectedPowerChanging));
 					power += bpw.ExpectedPowerChanging;
 				}
 			}
 
-			if (togglingBuildings.Count > 0)
-				bot.QueueOrder(new Order(Info.PowerDownOrder, null, false, groupedActors: togglingBuildings.ToArray()));
+			if (togglingBuildingsBuffer.Count > 0)
+				bot.QueueOrder(new Order(Info.PowerDownOrder, null, false, groupedActors: togglingBuildingsBuffer.ToArray()));
 
 			toggleTick = Info.Interval;
 		}

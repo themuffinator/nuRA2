@@ -175,18 +175,46 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		public CPos GetRandomBaseCenter()
 		{
-			var randomConstructionYard = ConstructionYardBuildings.Actors.Where(a => !a.IsDead)
-				.RandomOrDefault(world.LocalRandom);
+			Actor chosen = null;
+			var seen = 0;
+			foreach (var a in ConstructionYardBuildings.Actors)
+			{
+				if (a.IsDead)
+					continue;
 
-			return randomConstructionYard?.Location ?? initialBaseCenter;
+				seen++;
+				if (world.LocalRandom.Next(seen) == 0)
+					chosen = a;
+			}
+
+			return chosen?.Location ?? initialBaseCenter;
 		}
 
 		public CPos GetDefenseBaseCenter()
 		{
-			var defenceConstructionYard = DefenseCenter != null ? ConstructionYardBuildings.Actors.OrderBy(a => (DefenseCenter.Value - a.Location).LengthSquared)
-				.FirstOrDefault(a => !a.IsDead) : null;
+			if (DefenseCenter != null)
+			{
+				var defenseCenter = DefenseCenter.Value;
+				Actor closest = null;
+				var bestDistSq = int.MaxValue;
+				foreach (var a in ConstructionYardBuildings.Actors)
+				{
+					if (a.IsDead)
+						continue;
 
-			return defenceConstructionYard?.Location ?? GetRandomBaseCenter();
+					var distSq = (defenseCenter - a.Location).LengthSquared;
+					if (distSq < bestDistSq)
+					{
+						bestDistSq = distSq;
+						closest = a;
+					}
+				}
+
+				if (closest != null)
+					return closest.Location;
+			}
+
+			return GetRandomBaseCenter();
 		}
 
 		public CPos? DefenseCenter { get; private set; }
@@ -212,7 +240,13 @@ namespace OpenRA.Mods.Common.Traits
 		readonly Stack<TraitPair<RallyPoint>> rallyPoints = [];
 		readonly List<CPos> possibleRallyPointsBuffer = [];
 		readonly List<Actor> staleRequestedRefineryKeys = [];
+		readonly List<Actor> refineriesBuffer = [];
+		readonly Dictionary<string, List<ProductionQueue>> queuesByCategoryBuffer = [];
+		readonly HashSet<string> producerCategoriesBuffer = [];
+		readonly HashSet<string> locomotorNamesBuffer = [];
+		readonly List<Locomotor> locomotorsBuffer = [];
 		readonly string[] singlePrereqBuffer = new string[1];
+		bool shortGame;
 		int assignRallyPointsTicks;
 		int checkBestResourceLocationTicks;
 		int sellRefineryTick;
@@ -247,6 +281,7 @@ namespace OpenRA.Mods.Common.Traits
 			positionsUpdatedModules = self.Owner.PlayerActor.TraitsImplementing<IBotPositionsUpdated>().ToArray();
 			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
 			BaseExpansionModules = self.Owner.PlayerActor.TraitsImplementing<IBotBaseExpansion>().ToArray();
+			shortGame = world.WorldActor.TraitOrDefault<MapOptions>()?.ShortGame ?? false;
 
 			var i = 0;
 
@@ -295,8 +330,9 @@ namespace OpenRA.Mods.Common.Traits
 			if (--assignRallyPointsTicks <= 0)
 			{
 				assignRallyPointsTicks = Math.Max(2, Info.AssignRallyPointsInterval);
-				foreach (var rp in world.ActorsWithTrait<RallyPoint>().Where(rp => rp.Actor.Owner == player))
-					rallyPoints.Push(rp);
+				foreach (var rp in world.ActorsWithTrait<RallyPoint>())
+					if (rp.Actor.Owner == player)
+						rallyPoints.Push(rp);
 			}
 			else
 			{
@@ -382,7 +418,7 @@ namespace OpenRA.Mods.Common.Traits
 			// if AI gets enough cash, it can fill all of its queues with enough ticks
 			var findQueue = false;
 			var canProduce = playerResources.GetCashAndResources() >= Info.ProductionMinCashRequirement;
-			var queuesByCategory = AIUtils.FindQueuesByCategory(player);
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
 			for (int i = 0, builderIndex = currentBuilderIndex; i < builders.Length; i++)
 			{
 				if (++builderIndex >= builders.Length)
@@ -390,23 +426,21 @@ namespace OpenRA.Mods.Common.Traits
 
 				--builders[builderIndex].WaitTicks;
 
-				var hasQueue = false;
-				foreach (var queue in queuesByCategory[builders[builderIndex].Category])
-				{
-					if (!hasQueue)
-					{
-						hasQueue = true;
-						if (!findQueue)
-						{
-							currentBuilderIndex = builderIndex;
-							findQueue = true;
-						}
-					}
+				if (!queuesByCategoryBuffer.TryGetValue(builders[builderIndex].Category, out var categoryQueues) || categoryQueues.Count == 0)
+					continue;
 
-					// Refresh "BuildingsBeingProduced" only when AI can produce
-					if (canProduce)
+				if (!findQueue)
+				{
+					currentBuilderIndex = builderIndex;
+					findQueue = true;
+				}
+
+				// Refresh "BuildingsBeingProduced" only when AI can produce
+				if (canProduce)
+				{
+					for (var qIdx = 0; qIdx < categoryQueues.Count; qIdx++)
 					{
-						foreach (var producing in queue.AllQueued())
+						foreach (var producing in categoryQueues[qIdx].AllQueued())
 						{
 							if (BuildingsBeingProduced.TryGetValue(producing.Item, out var number))
 								BuildingsBeingProduced[producing.Item] = number + 1;
@@ -419,7 +453,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
-			builders[currentBuilderIndex].Tick(bot, queuesByCategory);
+			builders[currentBuilderIndex].Tick(bot, queuesByCategoryBuffer);
 
 			if (Info.SellRefineryInterval >= 0 && --sellRefineryTick <= 0)
 			{
@@ -482,7 +516,7 @@ namespace OpenRA.Mods.Common.Traits
 			return producer.Location;
 		}
 
-		CPos ChooseRallyLocationNear(Actor producer, CPos exitCell, Locomotor[] locomotors, BuildingInfo buildingInfo)
+		CPos ChooseRallyLocationNear(Actor producer, CPos exitCell, List<Locomotor> locomotors, BuildingInfo buildingInfo)
 		{
 			possibleRallyPointsBuffer.Clear();
 			foreach (var c in world.Map.FindTilesInCircle(exitCell, Info.RallyPointScanRadius))
@@ -528,70 +562,106 @@ namespace OpenRA.Mods.Common.Traits
 			return preferredCount > 0 || hasBias ? bestCell : possibleRallyPointsBuffer.Random(world.LocalRandom);
 		}
 
-		Locomotor[] LocomotorsForProducibles(Actor producer)
+		List<Locomotor> LocomotorsForProducibles(Actor producer)
 		{
+			locomotorsBuffer.Clear();
+			producerCategoriesBuffer.Clear();
+			locomotorNamesBuffer.Clear();
+
 			// Per-actor production
-			var productions = producer.TraitsImplementing<Production>();
+			foreach (var p in producer.TraitsImplementing<Production>())
+				foreach (var prod in p.Info.Produces)
+					producerCategoriesBuffer.Add(prod);
 
 			// Non-producing structures with RallyPoint (e.g. Service Depot): use locomotors of units that repair here.
-			if (!productions.Any())
+			if (producerCategoriesBuffer.Count == 0)
 			{
 				if (producer.Info.HasTraitInfo<RepairsUnitsInfo>())
 				{
-					var repairLocomotors = world.Map.Rules.Actors.Values
-						.Where(ai => ai.TraitInfoOrDefault<RepairableInfo>()?.RepairActors.Contains(producer.Info.Name) == true)
-						.Select(ai => ai.TraitInfoOrDefault<MobileInfo>()?.Locomotor)
-						.Where(l => l != null)
-						.ToHashSet();
+					foreach (var ai in world.Map.Rules.Actors.Values)
+					{
+						var ri = ai.TraitInfoOrDefault<RepairableInfo>();
+						if (ri == null || !ri.RepairActors.Contains(producer.Info.Name))
+							continue;
 
-					if (repairLocomotors.Count != 0)
-						return world.WorldActor.TraitsImplementing<Locomotor>()
-							.Where(l => repairLocomotors.Contains(l.Info.Name))
-							.ToArray();
+						var loc = ai.TraitInfoOrDefault<MobileInfo>()?.Locomotor;
+						if (loc != null)
+							locomotorNamesBuffer.Add(loc);
+					}
 
-					return [];
+					if (locomotorNamesBuffer.Count != 0)
+					{
+						foreach (var l in world.WorldActor.TraitsImplementing<Locomotor>())
+							if (locomotorNamesBuffer.Contains(l.Info.Name))
+								locomotorsBuffer.Add(l);
+					}
+
+					return locomotorsBuffer;
 				}
 
-				productions = producer.World.ActorsWithTrait<Production>().Where(x => x.Actor.Owner == producer.Owner).Select(x => x.Trait);
+				foreach (var x in producer.World.ActorsWithTrait<Production>())
+				{
+					if (x.Actor.Owner != producer.Owner)
+						continue;
+
+					foreach (var prod in x.Trait.Info.Produces)
+						producerCategoriesBuffer.Add(prod);
+				}
 			}
 
-			var produces = productions.SelectMany(p => p.Info.Produces).ToHashSet();
-			var locomotors = Array.Empty<Locomotor>();
-			if (produces.Count > 0)
+			if (producerCategoriesBuffer.Count > 0)
 			{
-				// Per-actor production
-				var productionQueues = producer.TraitsImplementing<ProductionQueue>();
+				// Per-actor production, falling back to player-wide production.
+				var foundActorQueue = false;
+				foreach (var pq in producer.TraitsImplementing<ProductionQueue>())
+				{
+					foundActorQueue = true;
+					if (!producerCategoriesBuffer.Contains(pq.Info.Type))
+						continue;
 
-				// Player-wide production
-				if (!productionQueues.Any())
-					productionQueues = producer.Owner.PlayerActor.TraitsImplementing<ProductionQueue>();
+					foreach (var item in pq.BuildableItems())
+					{
+						var mi = item.TraitInfoOrDefault<MobileInfo>();
+						if (mi != null)
+							locomotorNamesBuffer.Add(mi.Locomotor);
+					}
+				}
 
-				productionQueues = productionQueues.Where(pq => produces.Contains(pq.Info.Type));
+				if (!foundActorQueue)
+				{
+					foreach (var pq in producer.Owner.PlayerActor.TraitsImplementing<ProductionQueue>())
+					{
+						if (!producerCategoriesBuffer.Contains(pq.Info.Type))
+							continue;
 
-				var producibles = productionQueues.SelectMany(pq => pq.BuildableItems());
-				var locomotorNames = producibles
-					.Select(p => p.TraitInfoOrDefault<MobileInfo>())
-					.Where(mi => mi != null)
-					.Select(mi => mi.Locomotor)
-					.ToHashSet();
+						foreach (var item in pq.BuildableItems())
+						{
+							var mi = item.TraitInfoOrDefault<MobileInfo>();
+							if (mi != null)
+								locomotorNamesBuffer.Add(mi.Locomotor);
+						}
+					}
+				}
 
-				if (locomotorNames.Count != 0)
-					locomotors = world.WorldActor.TraitsImplementing<Locomotor>()
-						.Where(l => locomotorNames.Contains(l.Info.Name))
-						.ToArray();
+				if (locomotorNamesBuffer.Count != 0)
+				{
+					foreach (var l in world.WorldActor.TraitsImplementing<Locomotor>())
+						if (locomotorNamesBuffer.Contains(l.Info.Name))
+							locomotorsBuffer.Add(l);
+				}
 			}
 
-			return locomotors;
+			return locomotorsBuffer;
 		}
 
-		bool IsRallyPointValid(CPos exitCell, CPos rallyPointLocation, Locomotor[] locomotors, BuildingInfo buildingInfo)
+		bool IsRallyPointValid(CPos exitCell, CPos rallyPointLocation, List<Locomotor> locomotors, BuildingInfo buildingInfo)
 		{
 			if (!world.Map.Contains(rallyPointLocation))
 				return false;
 
-			if (locomotors.Length > 0)
+			if (locomotors.Count > 0)
 			{
-				for (var i = 0; i < locomotors.Length; i++)
+				for (var i = 0; i < locomotors.Count; i++)
 				{
 					var l = locomotors[i];
 					if (l.MovementCostForCell(rallyPointLocation) == short.MaxValue)
@@ -675,31 +745,89 @@ namespace OpenRA.Mods.Common.Traits
 
 		void SellUselessRefinery(IBot bot)
 		{
-			// Sell one refinery each time. Perserve at least one refinery
-			var refineries = world.ActorsHavingTrait<Refinery>().Where(a => a.Owner == player).ToArray();
+			// Sell at most one obsolete refinery each interval while preserving core refinery count and mobile/transforming refineries (e.g. Slave Miners).
+			refineriesBuffer.Clear();
+			var requiredShortGameCount = 0;
+			foreach (var a in world.ActorsHavingTrait<Building>())
+			{
+				if (a.Owner != player || a.IsDead || !a.IsInWorld)
+					continue;
 
-			if (refineries.Length <= Info.InititalMinimumRefineryCount + Info.AdditionalMinimumRefineryCount)
+				if (shortGame && a.Info.TraitInfoOrDefault<MustBeDestroyedInfo>()?.RequiredForShortGame == true)
+					requiredShortGameCount++;
+
+				if (a.Info.HasTraitInfo<RefineryInfo>())
+					refineriesBuffer.Add(a);
+			}
+
+			if (refineriesBuffer.Count <= Info.InititalMinimumRefineryCount + Info.AdditionalMinimumRefineryCount)
 				return;
 
-			for (var i = 0; i < refineries.Length; i++)
+			var tooCloseDistSq = Info.SellRefineryTooCloseCellDistance * Info.SellRefineryTooCloseCellDistance;
+			var noResRange = WDist.FromCells(Info.SellRefineryNoResourceDistance);
+
+			for (var i = 0; i < refineriesBuffer.Count; i++)
 			{
-				for (var j = i + 1; j < refineries.Length; j++)
+				var refActor = refineriesBuffer[i];
+
+				// Never sell transforming mobile refineries (e.g. Yuri Slave Miners) or structures that cannot be sold.
+				if (refActor.Info.HasTraitInfo<TransformsInfo>())
+					continue;
+
+				var sellable = refActor.TraitOrDefault<Sellable>();
+				if (sellable == null || sellable.IsTraitDisabled || !refActor.AcceptsOrder("Sell"))
+					continue;
+
+				if (shortGame && requiredShortGameCount <= 1
+					&& refActor.Info.TraitInfoOrDefault<MustBeDestroyedInfo>()?.RequiredForShortGame == true)
+					continue;
+
+				var hasNearbyResources = false;
+				var localResourceCells = 0;
+				if (ResourceMapModule != null && resourceLayer != null)
 				{
-					if ((refineries[i].Location - refineries[j].Location).LengthSquared <= Info.SellRefineryTooCloseCellDistance * Info.SellRefineryTooCloseCellDistance)
+					foreach (var c in world.Map.FindTilesInAnnulus(refActor.Location, 0, Info.SellRefineryNoResourceDistance))
 					{
-						bot.QueueOrder(new Order("Sell", refineries[i], Target.FromActor(refineries[i]), false));
+						var resType = resourceLayer.GetResource(c).Type;
+						if (resType != null && ResourceMapModule.Info.ValuableResourceTypes.Contains(resType))
+						{
+							hasNearbyResources = true;
+							if (++localResourceCells >= 12)
+								break;
+						}
+					}
+
+					if (!hasNearbyResources && ResourceMapModule.Info.ResourceCreatorTypes.Count > 0)
+					{
+						foreach (var a in world.FindActorsInCircle(refActor.CenterPosition, noResRange))
+						{
+							if (!a.IsDead && ResourceMapModule.Info.ResourceCreatorTypes.Contains(a.Info.Name))
+							{
+								hasNearbyResources = true;
+								localResourceCells = 12;
+								break;
+							}
+						}
+					}
+
+					if (!hasNearbyResources)
+					{
+						bot.QueueOrder(new Order("Sell", refActor, Target.FromActor(refActor), false));
 						return;
 					}
 				}
 
-				if (ResourceMapModule != null && resourceLayer != null &&
-					!world.Map.FindTilesInAnnulus(refineries[i].Location, 0, Info.SellRefineryNoResourceDistance)
-					.Any(c => ResourceMapModule.Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type))
-					&& !world.FindActorsInCircle(refineries[i].CenterPosition, WDist.FromCells(Info.SellRefineryNoResourceDistance))
-					.Any(a => ResourceMapModule.Info.ResourceCreatorTypes.Contains(a.Info.Name)))
+				// Only sell a tightly packed duplicate refinery when its surrounding ore field is nearly exhausted.
+				if (localResourceCells < 12)
 				{
-					bot.QueueOrder(new Order("Sell", refineries[i], Target.FromActor(refineries[i]), false));
-					return;
+					for (var j = i + 1; j < refineriesBuffer.Count; j++)
+					{
+						if ((refActor.Location - refineriesBuffer[j].Location).LengthSquared <= tooCloseDistSq)
+						{
+							bot.QueueOrder(new Order("Sell", refActor, Target.FromActor(refActor), false));
+							return;
+						}
+					}
 				}
 			}
 		}

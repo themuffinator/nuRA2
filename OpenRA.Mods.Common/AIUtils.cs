@@ -97,15 +97,46 @@ namespace OpenRA.Mods.Common
 				.ToLookup(pq => pq.Info.Type);
 		}
 
+		public static void PopulateQueuesByCategory(Player player, Dictionary<string, List<ProductionQueue>> destination)
+		{
+			foreach (var list in destination.Values)
+				list.Clear();
+
+			foreach (var tp in player.World.ActorsWithTrait<ProductionQueue>())
+			{
+				if (tp.Actor.Owner != player || !tp.Trait.Enabled)
+					continue;
+
+				var type = tp.Trait.Info.Type;
+				if (!destination.TryGetValue(type, out var list))
+				{
+					list = [];
+					destination.Add(type, list);
+				}
+
+				list.Add(tp.Trait);
+			}
+		}
+
 		public static int CountActorsWithNameAndTrait<T>(string actorName, Player owner)
 		{
-			return owner.World.ActorsHavingTrait<T>().Count(a => a.Owner == owner && a.Info.Name == actorName);
+			var count = 0;
+			foreach (var a in owner.World.ActorsHavingTrait<T>())
+				if (a.Owner == owner && a.Info.Name == actorName)
+					count++;
+
+			return count;
 		}
 
 		public static int CountActorByCommonName<TTraitInfo>(
 			ActorIndex.OwnerAndNamesAndTrait<TTraitInfo> actorIndex) where TTraitInfo : ITraitInfoInterface
 		{
-			return actorIndex.Actors.Count(a => !a.IsDead);
+			var count = 0;
+			foreach (var a in actorIndex.Actors)
+				if (!a.IsDead)
+					count++;
+
+			return count;
 		}
 
 		public static void BotDebug(string format, params object[] args)

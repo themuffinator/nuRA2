@@ -231,16 +231,16 @@ namespace OpenRA.Mods.Common.Traits
 						if (!anyRequested)
 						{
 							buildableHarvestersBuffer.Clear();
-							foreach (var group in AIUtils.FindQueuesByCategory(player))
+							foreach (var tp in world.ActorsWithTrait<ProductionQueue>())
 							{
-								foreach (var q in group)
+								if (tp.Actor.Owner != player || !tp.Trait.Enabled)
+									continue;
+
+								foreach (var a in tp.Trait.BuildableItems())
 								{
-									foreach (var a in q.BuildableItems())
-									{
-										if (Info.HarvesterTypes.Contains(a.Name) && a.HasTraitInfo<HarvesterInfo>()
-											&& !buildableHarvestersBuffer.Contains(a.Name))
-											buildableHarvestersBuffer.Add(a.Name);
-									}
+									if (Info.HarvesterTypes.Contains(a.Name) && a.HasTraitInfo<HarvesterInfo>()
+										&& !buildableHarvestersBuffer.Contains(a.Name))
+										buildableHarvestersBuffer.Add(a.Name);
 								}
 							}
 

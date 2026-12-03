@@ -9,8 +9,7 @@
  */
 #endregion
 
-using System.Collections.Generic;
-using System.Linq;
+using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 {
@@ -41,10 +40,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (target.Actor == null)
 				{
 					// Check one representative per distinct unit type (e.g. an AA unit in a mixed ground squad).
-					var checkedTypes = new HashSet<string> { leader.Info.Name };
+					CheckedTypesBuffer.Clear();
+					CheckedTypesBuffer.Add(leader.Info.Name);
 					foreach (var unit in owner.Units)
 					{
-						if (!checkedTypes.Add(unit.Info.Name))
+						if (!CheckedTypesBuffer.Add(unit.Info.Name))
 							continue;
 
 						target = owner.SquadManager.FindClosestEnemy(unit, radius);
@@ -61,9 +61,34 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				}
 			}
 
-			var idleUnits = owner.Units.Where(a => !BusyAttack(a) && !IsExecutingDedicatedTask(a)).ToArray();
-			if (idleUnits.Length > 0)
-				owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: idleUnits));
+			// Focus-fire high-priority base raiders (air bombers, siege units, commandos, engineers, heavy armor)
+			// when defenders are already within close interception distance; otherwise AttackMove toward the breach.
+			var focusRangeSq = WDist.FromCells(owner.SquadManager.Info.ProtectionScanRadius + 4).LengthSquared;
+			var focusRaider = owner.TargetActor != null
+				&& owner.Target.Type == TargetType.Actor
+				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared <= focusRangeSq
+				&& (owner.TargetActor.Info.HasTraitInfo<AircraftInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<AttackBaseInfo>()
+					|| owner.TargetActor.Info.HasTraitInfo<CapturesInfo>());
+
+			OrderUnitsBuffer.Clear();
+			SupportAdvanceBuffer.Clear();
+			foreach (var a in owner.Units)
+			{
+				if (BusyAttack(a) || IsExecutingDedicatedTask(a))
+					continue;
+
+				if (focusRaider && CanAttackTarget(a, owner.TargetActor))
+					OrderUnitsBuffer.Add(a);
+				else
+					SupportAdvanceBuffer.Add(a);
+			}
+
+			if (OrderUnitsBuffer.Count > 0)
+				owner.Bot.QueueOrder(new Order("Attack", null, owner.Target, false, groupedActors: OrderUnitsBuffer.ToArray()));
+
+			if (SupportAdvanceBuffer.Count > 0)
+				owner.Bot.QueueOrder(new Order("AttackMove", null, owner.Target, false, groupedActors: SupportAdvanceBuffer.ToArray()));
 
 			if (!owner.IsTargetVisible)
 			{
@@ -94,7 +119,20 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (!owner.IsValid)
 				return;
 
-			GoToRandomOwnBuilding(owner);
+			var rallyCell = owner.SquadManager.GetRandomBaseCenter();
+			if (rallyCell != CPos.Zero)
+			{
+				OrderUnitsBuffer.Clear();
+				foreach (var a in owner.Units)
+					if (!IsExecutingDedicatedTask(a))
+						OrderUnitsBuffer.Add(a);
+
+				if (OrderUnitsBuffer.Count > 0)
+					owner.Bot.QueueOrder(new Order("AttackMove", null, Target.FromCell(owner.World, rallyCell), false, groupedActors: OrderUnitsBuffer.ToArray()));
+			}
+			else
+				GoToRandomOwnBuilding(owner);
+
 			owner.FuzzyStateMachine.ChangeState(owner, new UnitsForProtectionIdleState());
 		}
 

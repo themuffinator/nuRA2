@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -91,7 +90,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			var activity = a.CurrentActivity;
 			while (activity != null)
 			{
-				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock || activity is Resupply || activity is Demolish)
+				if (activity is RideTransport || activity is CaptureActor || activity is MoveToDock
+					|| activity is Resupply || activity is Demolish || activity is InstantRepair)
 					return true;
 
 				// Preserve allied-support tasks such as Repair IFV field repairs and Tesla Trooper coil charging.
@@ -101,7 +101,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					return true;
 
 				var name = activity.GetType().Name;
-				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate")
+				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate" or "DefuseIvanBombActivity")
 					return true;
 
 				activity = activity.NextActivity;
@@ -150,17 +150,14 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				return false;
 
 			var activity = a.CurrentActivity;
-			if (activity.ActivitiesImplementing<Attack>().Any() || activity.ActivitiesImplementing<FlyAttack>().Any())
+			if (activity.HasActivity<Attack, FlyAttack>())
 				return true;
 
-			if (a.TraitsImplementing<AttackBase>().Any(ab => ab.IsAiming))
-				return true;
+			foreach (var ab in a.TraitsImplementing<AttackBase>())
+				if (ab.IsAiming)
+					return true;
 
-			var next = activity.NextActivity;
-			if (next == null)
-				return false;
-
-			return next.ActivitiesImplementing<Attack>().Any() || next.ActivitiesImplementing<FlyAttack>().Any();
+			return false;
 		}
 
 		protected static bool CanAttackTarget(Actor a, Actor target)
@@ -219,7 +216,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		protected static bool IsRearming(Actor a)
 		{
-			return !a.IsIdle && (a.CurrentActivity.ActivitiesImplementing<Resupply>().Any() || a.CurrentActivity.ActivitiesImplementing<ReturnToBase>().Any());
+			return !a.IsIdle && a.CurrentActivity.HasActivity<Resupply, ReturnToBase>();
 		}
 
 		protected static bool FullAmmo(IEnumerable<AmmoPool> ammoPools)

@@ -10,10 +10,13 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using AI.Fuzzy.Library;
+using OpenRA.GameRules;
 using OpenRA.Mods.Common.Warheads;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
@@ -111,8 +114,16 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			"then AttackOrFlee is Flee"
 		], null, null);
 
+		static readonly ConcurrentDictionary<WeaponInfo, int> WeaponPowerCache = new();
+
 		readonly Lock fuzzyEngineLock = new();
 		readonly MamdaniFuzzySystem fuzzyEngine = new();
+		readonly FuzzyVariable ownHealthVar;
+		readonly FuzzyVariable enemyHealthVar;
+		readonly FuzzyVariable relativeAttackPowerVar;
+		readonly FuzzyVariable relativeSpeedVar;
+		readonly FuzzyVariable attackOrFleeVar;
+		readonly Dictionary<FuzzyVariable, double> inputValues = new(4);
 
 		public AttackOrFleeFuzzy(
 			IEnumerable<string> rulesForNormalOwnHealth,
@@ -121,34 +132,34 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		{
 			lock (fuzzyEngineLock)
 			{
-				var playerHealthFuzzy = new FuzzyVariable("OwnHealth", 0.0, 100.0);
-				playerHealthFuzzy.Terms.Add(new FuzzyTerm("NearDead", new TrapezoidMembershipFunction(0, 0, 20, 40)));
-				playerHealthFuzzy.Terms.Add(new FuzzyTerm("Injured", new TrapezoidMembershipFunction(30, 50, 50, 70)));
-				playerHealthFuzzy.Terms.Add(new FuzzyTerm("Normal", new TrapezoidMembershipFunction(50, 80, 100, 100)));
-				fuzzyEngine.Input.Add(playerHealthFuzzy);
+				ownHealthVar = new FuzzyVariable("OwnHealth", 0.0, 100.0);
+				ownHealthVar.Terms.Add(new FuzzyTerm("NearDead", new TrapezoidMembershipFunction(0, 0, 20, 40)));
+				ownHealthVar.Terms.Add(new FuzzyTerm("Injured", new TrapezoidMembershipFunction(30, 50, 50, 70)));
+				ownHealthVar.Terms.Add(new FuzzyTerm("Normal", new TrapezoidMembershipFunction(50, 80, 100, 100)));
+				fuzzyEngine.Input.Add(ownHealthVar);
 
-				var enemyHealthFuzzy = new FuzzyVariable("EnemyHealth", 0.0, 100.0);
-				enemyHealthFuzzy.Terms.Add(new FuzzyTerm("NearDead", new TrapezoidMembershipFunction(0, 0, 20, 40)));
-				enemyHealthFuzzy.Terms.Add(new FuzzyTerm("Injured", new TrapezoidMembershipFunction(30, 50, 50, 70)));
-				enemyHealthFuzzy.Terms.Add(new FuzzyTerm("Normal", new TrapezoidMembershipFunction(50, 80, 100, 100)));
-				fuzzyEngine.Input.Add(enemyHealthFuzzy);
+				enemyHealthVar = new FuzzyVariable("EnemyHealth", 0.0, 100.0);
+				enemyHealthVar.Terms.Add(new FuzzyTerm("NearDead", new TrapezoidMembershipFunction(0, 0, 20, 40)));
+				enemyHealthVar.Terms.Add(new FuzzyTerm("Injured", new TrapezoidMembershipFunction(30, 50, 50, 70)));
+				enemyHealthVar.Terms.Add(new FuzzyTerm("Normal", new TrapezoidMembershipFunction(50, 80, 100, 100)));
+				fuzzyEngine.Input.Add(enemyHealthVar);
 
-				var relativeAttackPowerFuzzy = new FuzzyVariable("RelativeAttackPower", 0.0, 1000.0);
-				relativeAttackPowerFuzzy.Terms.Add(new FuzzyTerm("Weak", new TrapezoidMembershipFunction(0, 0, 70, 90)));
-				relativeAttackPowerFuzzy.Terms.Add(new FuzzyTerm("Equal", new TrapezoidMembershipFunction(85, 100, 100, 115)));
-				relativeAttackPowerFuzzy.Terms.Add(new FuzzyTerm("Strong", new TrapezoidMembershipFunction(110, 150, 150, 1000)));
-				fuzzyEngine.Input.Add(relativeAttackPowerFuzzy);
+				relativeAttackPowerVar = new FuzzyVariable("RelativeAttackPower", 0.0, 1000.0);
+				relativeAttackPowerVar.Terms.Add(new FuzzyTerm("Weak", new TrapezoidMembershipFunction(0, 0, 70, 90)));
+				relativeAttackPowerVar.Terms.Add(new FuzzyTerm("Equal", new TrapezoidMembershipFunction(85, 100, 100, 115)));
+				relativeAttackPowerVar.Terms.Add(new FuzzyTerm("Strong", new TrapezoidMembershipFunction(110, 150, 150, 1000)));
+				fuzzyEngine.Input.Add(relativeAttackPowerVar);
 
-				var relativeSpeedFuzzy = new FuzzyVariable("RelativeSpeed", 0.0, 1000.0);
-				relativeSpeedFuzzy.Terms.Add(new FuzzyTerm("Slow", new TrapezoidMembershipFunction(0, 0, 70, 90)));
-				relativeSpeedFuzzy.Terms.Add(new FuzzyTerm("Equal", new TrapezoidMembershipFunction(85, 100, 100, 115)));
-				relativeSpeedFuzzy.Terms.Add(new FuzzyTerm("Fast", new TrapezoidMembershipFunction(110, 150, 150, 1000)));
-				fuzzyEngine.Input.Add(relativeSpeedFuzzy);
+				relativeSpeedVar = new FuzzyVariable("RelativeSpeed", 0.0, 1000.0);
+				relativeSpeedVar.Terms.Add(new FuzzyTerm("Slow", new TrapezoidMembershipFunction(0, 0, 70, 90)));
+				relativeSpeedVar.Terms.Add(new FuzzyTerm("Equal", new TrapezoidMembershipFunction(85, 100, 100, 115)));
+				relativeSpeedVar.Terms.Add(new FuzzyTerm("Fast", new TrapezoidMembershipFunction(110, 150, 150, 1000)));
+				fuzzyEngine.Input.Add(relativeSpeedVar);
 
-				var attackOrFleeFuzzy = new FuzzyVariable("AttackOrFlee", 0.0, 50.0);
-				attackOrFleeFuzzy.Terms.Add(new FuzzyTerm("Attack", new TrapezoidMembershipFunction(0, 15, 15, 30)));
-				attackOrFleeFuzzy.Terms.Add(new FuzzyTerm("Flee", new TrapezoidMembershipFunction(25, 35, 35, 50)));
-				fuzzyEngine.Output.Add(attackOrFleeFuzzy);
+				attackOrFleeVar = new FuzzyVariable("AttackOrFlee", 0.0, 50.0);
+				attackOrFleeVar.Terms.Add(new FuzzyTerm("Attack", new TrapezoidMembershipFunction(0, 15, 15, 30)));
+				attackOrFleeVar.Terms.Add(new FuzzyTerm("Flee", new TrapezoidMembershipFunction(25, 35, 35, 50)));
+				fuzzyEngine.Output.Add(attackOrFleeVar);
 
 				foreach (var rule in rulesForNormalOwnHealth ?? DefaultRulesNormalOwnHealth)
 					AddFuzzyRule(rule);
@@ -166,91 +177,116 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		public bool CanAttack(IReadOnlyCollection<Actor> ownUnits, IReadOnlyCollection<Actor> enemyUnits)
 		{
+			var ownHealth = NormalizedHealth(ownUnits, 100);
+			var enemyHealth = NormalizedHealth(enemyUnits, 100);
+			var relativePower = RelativePower(ownUnits, enemyUnits);
+			var relativeSpeed = RelativeSpeed(ownUnits, enemyUnits);
+
 			double attackChance;
-			var inputValues = new Dictionary<FuzzyVariable, double>();
 			lock (fuzzyEngineLock)
 			{
-				inputValues.Add(fuzzyEngine.InputByName("OwnHealth"), NormalizedHealth(ownUnits, 100));
-				inputValues.Add(fuzzyEngine.InputByName("EnemyHealth"), NormalizedHealth(enemyUnits, 100));
-				inputValues.Add(fuzzyEngine.InputByName("RelativeAttackPower"), RelativePower(ownUnits, enemyUnits));
-				inputValues.Add(fuzzyEngine.InputByName("RelativeSpeed"), RelativeSpeed(ownUnits, enemyUnits));
+				inputValues[ownHealthVar] = ownHealth;
+				inputValues[enemyHealthVar] = enemyHealth;
+				inputValues[relativeAttackPowerVar] = relativePower;
+				inputValues[relativeSpeedVar] = relativeSpeed;
 
 				var result = fuzzyEngine.Calculate(inputValues);
-				attackChance = result[fuzzyEngine.OutputByName("AttackOrFlee")];
+				attackChance = result[attackOrFleeVar];
 			}
 
 			return !double.IsNaN(attackChance) && attackChance < 30.0;
 		}
 
-		static float NormalizedHealth(IEnumerable<Actor> actors, int normalizeByValue)
+		static float NormalizedHealth(IReadOnlyCollection<Actor> actors, int normalizeByValue)
 		{
-			var sumOfMaxHp = 0;
-			var sumOfHp = 0;
+			var sumOfMaxHp = 0L;
+			var sumOfHp = 0L;
 			foreach (var a in actors)
 			{
-				if (a.Info.HasTraitInfo<IHealthInfo>())
+				var health = a.TraitOrDefault<IHealth>();
+				if (health != null)
 				{
-					sumOfMaxHp += a.Trait<IHealth>().MaxHP;
-					sumOfHp += a.Trait<IHealth>().HP;
+					sumOfMaxHp += health.MaxHP;
+					sumOfHp += health.HP;
 				}
 			}
 
-			if (sumOfMaxHp == 0)
+			if (sumOfMaxHp <= 0)
 				return 0.0f;
 
-			// Cast to long to avoid overflow when multiplying by the health
-			return (int)((long)sumOfHp * normalizeByValue / sumOfMaxHp);
+			return (int)(sumOfHp * normalizeByValue / sumOfMaxHp);
 		}
 
-		static float RelativePower(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy)
+		static int GetCachedWeaponPower(WeaponInfo weapon)
 		{
-			return RelativeValue(own, enemy, 100, SumOfValues<AttackBaseInfo>, a =>
+			return WeaponPowerCache.GetOrAdd(weapon, static w =>
 			{
+				var sum = 0;
+				var burst = w.Burst;
+				var burstDelay = w.BurstDelays.Length > 0 ? w.BurstDelays[0] : 0;
+				var totalReloadDelay = (w.ReloadDelay + burstDelay * (burst - 1)).Clamp(1, 200);
+				for (var i = 0; i < w.Warheads.Length; i++)
+				{
+					if (w.Warheads[i] is DamageWarhead dw && dw.Damage > 0)
+						sum += dw.Damage * burst / totalReloadDelay * 100;
+				}
+
+				return sum;
+			});
+		}
+
+		static BitSet<TargetableType> CollectTargetTypes(IReadOnlyCollection<Actor> actors)
+		{
+			var types = default(BitSet<TargetableType>);
+			foreach (var a in actors)
+				types = types.Union(a.GetEnabledTargetTypes());
+
+			return types;
+		}
+
+		static float ComputeArmyPower(IReadOnlyCollection<Actor> army, BitSet<TargetableType> opposingTargetTypes)
+		{
+			var total = 0f;
+			var filterByTargetType = !opposingTargetTypes.IsEmpty;
+
+			foreach (var a in army)
+			{
+				if (!a.Info.HasTraitInfo<AttackBaseInfo>())
+					continue;
+
 				var sumOfDamage = 0;
-				var arms = a.TraitsImplementing<Armament>();
-				foreach (var arm in arms)
+				var hasValidArmament = false;
+				var hasAnyEnabledArmament = false;
+				foreach (var arm in a.TraitsImplementing<Armament>())
 				{
 					if (arm.IsTraitDisabled)
 						continue;
 
-					var burst = arm.Weapon.Burst;
+					hasAnyEnabledArmament = true;
+					if (filterByTargetType && !arm.Weapon.IsValidTarget(opposingTargetTypes))
+						continue;
 
-					// For simplicity's sake, we're only factoring in the first burst delay, as more than one burst delay is extremely rare.
-					// Additionally, clamping total delay to minimum of 1 (ReloadDelay: 0 is technically possible) and maximum of 200.
-					// High dmg/low ROF weapons shouldn't be rated too low as high dmg/shot can outweigh mere dps due to likelier 1-hit-kills.
-					// TODO: Revisit this at some point to replace the arbitrary cap with something smarter.
-					var burstDelay = arm.Weapon.BurstDelays.Length > 0 ? arm.Weapon.BurstDelays[0] : 0;
-					var totalReloadDelay = (arm.Weapon.ReloadDelay + burstDelay * (burst - 1)).Clamp(1, 200);
-					var damageWarheads = arm.Weapon.Warheads.OfType<DamageWarhead>();
-					foreach (var warhead in damageWarheads)
-						if (warhead.Damage > 0)
-							sumOfDamage += warhead.Damage * burst / totalReloadDelay * 100;
+					hasValidArmament = true;
+					sumOfDamage += GetCachedWeaponPower(arm.Weapon);
 				}
 
 				// Combat units whose primary offense uses non-DamageWarhead mechanics (carriers, ballistic missile
 				// spawners, mind controllers, temporal erasers, parasites, chaos drones, suicide units) should not
-				// evaluate to 0 power and cause their squads to flee needlessly.
-				if (sumOfDamage == 0)
+				// evaluate to 0 power when they can actually engage the opposing force.
+				if (sumOfDamage == 0 && (hasValidArmament || !hasAnyEnabledArmament))
 				{
 					var cost = a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
 					if (cost > 0)
 						sumOfDamage = Math.Max(40, cost / 4);
 				}
 
-				return sumOfDamage;
-			});
+				total += sumOfDamage;
+			}
+
+			return total;
 		}
 
-		static float RelativeSpeed(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy)
-		{
-			return RelativeValue(own, enemy, 100, Average<IPositionableInfo>, a =>
-				a.Info.TraitInfoOrDefault<MobileInfo>()?.Speed
-				?? a.Info.TraitInfoOrDefault<AircraftInfo>()?.Speed
-				?? 0);
-		}
-
-		static float RelativeValue(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy, float normalizeByValue,
-					Func<IReadOnlyCollection<Actor>, Func<Actor, int>, float> relativeFunc, Func<Actor, int> getValue)
+		internal static float RelativePower(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy)
 		{
 			if (enemy.Count == 0)
 				return 999.0f;
@@ -258,42 +294,51 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (own.Count == 0)
 				return 0.0f;
 
-			var ownVal = relativeFunc(own, getValue);
-			var enemyVal = relativeFunc(enemy, getValue);
+			var enemyTargetTypes = CollectTargetTypes(enemy);
+			var ownTargetTypes = CollectTargetTypes(own);
+			var ownVal = ComputeArmyPower(own, enemyTargetTypes);
+			var enemyVal = ComputeArmyPower(enemy, ownTargetTypes);
+
 			if (enemyVal <= 0f)
-				return ownVal > 0f ? 999.0f : normalizeByValue.Clamp(0.0f, 999.0f);
+				return ownVal > 0f ? 999.0f : 100.0f;
 
-			var relative = ownVal / enemyVal * normalizeByValue;
-			return float.IsFinite(relative) ? relative.Clamp(0.0f, 999.0f) : normalizeByValue.Clamp(0.0f, 999.0f);
+			var relative = ownVal / enemyVal * 100.0f;
+			return float.IsFinite(relative) ? relative.Clamp(0.0f, 999.0f) : 100.0f;
 		}
 
-		static float SumOfValues<TTraitInfo>(IEnumerable<Actor> actors, Func<Actor, int> getValue) where TTraitInfo : ITraitInfoInterface
+		static float RelativeSpeed(IReadOnlyCollection<Actor> own, IReadOnlyCollection<Actor> enemy)
 		{
-			var sum = 0;
-			foreach (var a in actors)
-				if (a.Info.HasTraitInfo<TTraitInfo>())
-					sum += getValue(a);
+			if (enemy.Count == 0)
+				return 999.0f;
 
-			return sum;
+			if (own.Count == 0)
+				return 0.0f;
+
+			var ownVal = AverageSpeed(own);
+			var enemyVal = AverageSpeed(enemy);
+			if (enemyVal <= 0f)
+				return ownVal > 0f ? 999.0f : 100.0f;
+
+			var relative = ownVal / enemyVal * 100.0f;
+			return float.IsFinite(relative) ? relative.Clamp(0.0f, 999.0f) : 100.0f;
 		}
 
-		static float Average<TTraitInfo>(IEnumerable<Actor> actors, Func<Actor, int> getValue) where TTraitInfo : ITraitInfoInterface
+		static float AverageSpeed(IReadOnlyCollection<Actor> actors)
 		{
 			var sum = 0;
 			var countActors = 0;
 			foreach (var a in actors)
 			{
-				if (a.Info.HasTraitInfo<TTraitInfo>())
-				{
-					sum += getValue(a);
-					countActors++;
-				}
+				if (!a.Info.HasTraitInfo<IPositionableInfo>())
+					continue;
+
+				sum += a.Info.TraitInfoOrDefault<MobileInfo>()?.Speed
+					?? a.Info.TraitInfoOrDefault<AircraftInfo>()?.Speed
+					?? 0;
+				countActors++;
 			}
 
-			if (countActors == 0)
-				return 0.0f;
-
-			return sum / countActors;
+			return countActors == 0 ? 0.0f : sum / countActors;
 		}
 	}
 }

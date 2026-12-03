@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -56,7 +55,79 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			return false;
 		}
 
-		protected static int ScoreAirTarget(Squad owner, Actor target)
+		protected static bool HasAnyDrainWeapon(Squad owner)
+		{
+			foreach (var u in owner.Units)
+				if (HasDrainWeapon(u))
+					return true;
+
+			return false;
+		}
+
+		protected static bool NeedsRearm(Actor a)
+		{
+			var rearmable = a.TraitOrDefault<Rearmable>();
+			if (rearmable == null)
+				return false;
+
+			var hasRearmablePool = false;
+			var hasAnyAmmo = false;
+			foreach (var ap in a.TraitsImplementing<AmmoPool>())
+			{
+				if (rearmable.Info.AmmoPools.Contains(ap.Info.Name))
+				{
+					hasRearmablePool = true;
+					if (ap.HasAmmo)
+						hasAnyAmmo = true;
+				}
+			}
+
+			return hasRearmablePool && !hasAnyAmmo;
+		}
+
+		protected static bool IsFullAmmoStrikeWing(Squad owner)
+		{
+			var strikeCount = 0;
+			foreach (var a in owner.Units)
+			{
+				var rearmable = a.TraitOrDefault<Rearmable>();
+				if (rearmable == null)
+					continue;
+
+				var full = true;
+				foreach (var ap in a.TraitsImplementing<AmmoPool>())
+				{
+					if (rearmable.Info.AmmoPools.Contains(ap.Info.Name) && !ap.HasFullAmmo)
+					{
+						full = false;
+						break;
+					}
+				}
+
+				if (full)
+					strikeCount++;
+			}
+
+			return strikeCount > 0 && strikeCount * 2 >= owner.Units.Count;
+		}
+
+		protected static bool IsHighValueAirStrikeTarget(Actor target)
+		{
+			if (target == null)
+				return false;
+
+			if (target.Info.HasTraitInfo<HarvesterInfo>()
+				|| target.Info.HasTraitInfo<BaseBuildingInfo>()
+				|| target.Info.HasTraitInfo<SupportPowerInfo>()
+				|| target.Info.HasTraitInfo<RefineryInfo>()
+				|| target.Info.HasTraitInfo<PowerInfo>())
+				return true;
+
+			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+			return cost >= 1000;
+		}
+
+		protected static int ScoreAirTarget(Actor target, bool squadHasDrainWeapon)
 		{
 			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
 			var score = cost;
@@ -76,8 +147,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				score += 450;
 
 			// Bonus for drainable targets when the air wing has a drain-capable unit (e.g. Floating Disc).
-			var targetTypes = target.GetEnabledTargetTypes();
-			if (targetTypes.Overlaps(DrainPriorityTargets) && owner.Units.Any(HasDrainWeapon))
+			if (squadHasDrainWeapon && target.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
 			{
 				score += 1200;
 				if (target.Info.HasTraitInfo<PowerInfo>() || target.Info.HasTraitInfo<RefineryInfo>())
@@ -174,9 +244,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (AirScanBuffer.Count == 0)
 				return true;
 
-			if (IsHeavyAssaultAir(owner) || CountAntiAirUnits(owner, AirScanBuffer) * MissileUnitMultiplier < owner.Units.Count)
+			var aaCount = CountAntiAirUnits(owner, AirScanBuffer);
+			var allowStrikeThroughLightAA = aaCount <= 1 && IsFullAmmoStrikeWing(owner) && IsHighValueAirStrikeTarget(owner.TargetActor);
+			if (IsHeavyAssaultAir(owner) || allowStrikeThroughLightAA || aaCount * MissileUnitMultiplier < owner.Units.Count)
 			{
 				// Pick the highest-value target that at least one aircraft in this squad can actually engage.
+				var hasDrainWeapon = HasAnyDrainWeapon(owner);
 				Actor bestTarget = null;
 				var bestScore = int.MinValue;
 				for (var i = 0; i < AirScanBuffer.Count; i++)
@@ -185,7 +258,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					if (!CanAnyAirUnitAttack(owner, candidate))
 						continue;
 
-					var score = ScoreAirTarget(owner, candidate);
+					var score = ScoreAirTarget(candidate, hasDrainWeapon);
 					if (score > bestScore)
 					{
 						bestScore = score;
@@ -203,6 +276,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		protected static Actor FindBestAirTarget(Squad owner)
 		{
 			var centerPos = owner.CenterPosition();
+			var hasDrainWeapon = HasAnyDrainWeapon(owner);
 			Actor best = null;
 			var bestScore = long.MinValue;
 			foreach (var a in owner.World.Actors)
@@ -211,7 +285,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					continue;
 
 				var distCells = (a.CenterPosition - centerPos).HorizontalLength / 1024;
-				var score = ScoreAirTarget(owner, a) - distCells * 15L;
+				var score = ScoreAirTarget(a, hasDrainWeapon) - distCells * 15L;
 				if (score > bestScore)
 				{
 					bestScore = score;
@@ -254,7 +328,16 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			columnCount = Math.Max(1, (map.Bounds.Width + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
 			rowCount = Math.Max(1, (map.Bounds.Height + dangerIndiceSideLength - 1) / dangerIndiceSideLength);
 
-			airStrikeCheckIndices ??= Exts.MakeArray(columnCount * rowCount, i => i).Shuffle(owner.World.LocalRandom).ToArray();
+			if (airStrikeCheckIndices == null)
+			{
+				airStrikeCheckIndices = Exts.MakeArray(columnCount * rowCount, i => i);
+				for (var i = airStrikeCheckIndices.Length - 1; i > 0; i--)
+				{
+					var j = owner.World.LocalRandom.Next(i + 1);
+					(airStrikeCheckIndices[i], airStrikeCheckIndices[j]) = (airStrikeCheckIndices[j], airStrikeCheckIndices[i]);
+				}
+			}
+
 			idleScansWithoutTarget = 0;
 		}
 
@@ -374,11 +457,26 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				owner.SetActorToTarget((nextTarget, WVec.Zero));
 			}
 
-			if (!IsHeavyAssaultAir(owner) && owner.Units.Count < 3 &&
-				!NearToPosSafely(owner, owner.Units.ClosestToIgnoringPath(owner.TargetActor).CenterPosition))
+			if (!IsHeavyAssaultAir(owner) && owner.Units.Count < 3)
 			{
-				owner.FuzzyStateMachine.ChangeState(owner, new AirFleeState());
-				return;
+				Actor closestToTarget = null;
+				var bestDistSq = long.MaxValue;
+				var targetPos = owner.TargetActor.CenterPosition;
+				foreach (var u in owner.Units)
+				{
+					var distSq = (u.CenterPosition - targetPos).HorizontalLengthSquared;
+					if (distSq < bestDistSq)
+					{
+						bestDistSq = distSq;
+						closestToTarget = u;
+					}
+				}
+
+				if (closestToTarget != null && !NearToPosSafely(owner, closestToTarget.CenterPosition))
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new AirFleeState());
+					return;
+				}
 			}
 
 			foreach (var a in owner.Units)
@@ -386,8 +484,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (BusyAttack(a) || IsRearming(a) || IsExecutingDedicatedTask(a))
 					continue;
 
-				var ammoPools = a.TraitsImplementing<AmmoPool>().ToArray();
-				if (!ReloadsAutomatically(ammoPools, a.TraitOrDefault<Rearmable>()) && !HasAmmo(ammoPools))
+				if (NeedsRearm(a))
 				{
 					owner.Bot.QueueOrder(new Order("ReturnToBase", a, false));
 					continue;

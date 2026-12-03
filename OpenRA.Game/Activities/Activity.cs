@@ -292,5 +292,41 @@ namespace OpenRA.Activities
 				foreach (var a in na.ActivitiesImplementing<T>(includeChildren))
 					yield return a;
 		}
+
+		public bool HasActivity<T>(bool includeChildren = true) where T : IActivityInterface
+		{
+			var current = this;
+			while (current != null)
+			{
+				if (current is T)
+					return true;
+
+				if (includeChildren && current.ChildActivity != null && current.ChildActivity.HasActivity<T>(true))
+					return true;
+
+				current = current.NextActivity;
+			}
+
+			return false;
+		}
+
+		public bool HasActivity<T1, T2>(bool includeChildren = true)
+			where T1 : IActivityInterface
+			where T2 : IActivityInterface
+		{
+			var current = this;
+			while (current != null)
+			{
+				if (current is T1 || current is T2)
+					return true;
+
+				if (includeChildren && current.ChildActivity != null && current.ChildActivity.HasActivity<T1, T2>(true))
+					return true;
+
+				current = current.NextActivity;
+			}
+
+			return false;
+		}
 	}
 }

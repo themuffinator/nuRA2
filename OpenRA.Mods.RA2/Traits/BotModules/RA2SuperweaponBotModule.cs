@@ -678,39 +678,53 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 			}
 
-			// Fallback: defensively Iron Curtain a critically endangered high-value base structure (ConYard / Superweapon).
+			// Fallback: defensively Iron Curtain a critically endangered high-value base structure (ConYard / Superweapon),
+			// or protect key structures when an enemy offensive superweapon is imminent (<= 150 ticks).
 			if (bestCell == null)
 			{
+				var superweaponImminent = IsEnemyOffensiveSuperweaponImminent();
 				foreach (var b in world.ActorsHavingTrait<Building>())
 				{
-					if (b.Owner != player || b.IsDead || !b.IsInWorld || !evaluatedCells.Add(b.Location))
+					if (b.Owner != player || b.IsDead || !b.IsInWorld)
 						continue;
 
+					var centerCell = world.Map.CellContaining(b.CenterPosition);
+					if (!evaluatedCells.Add(centerCell))
+						continue;
+
+					var isCoreStructure = b.Info.HasTraitInfo<BaseBuildingInfo>() || b.Info.HasTraitInfo<SupportPowerInfo>();
 					var h = b.TraitOrDefault<IHealth>();
-					if (h == null || h.MaxHP <= 0 || h.HP * 100 >= h.MaxHP * 55)
+					if (h == null || h.MaxHP <= 0)
+						continue;
+
+					var protectFromImminentSuperweapon = superweaponImminent && isCoreStructure;
+					if (!protectFromImminentSuperweapon && h.HP * 100 >= h.MaxHP * 55)
 						continue;
 
 					if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
 						continue;
 
-					var enemyNearby = false;
-					foreach (var a in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(14)))
+					var enemyNearby = protectFromImminentSuperweapon;
+					if (!enemyNearby)
 					{
-						if (!a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>())
+						foreach (var a in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(14)))
 						{
-							enemyNearby = true;
-							break;
+							if (!a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>())
+							{
+								enemyNearby = true;
+								break;
+							}
 						}
 					}
 
 					if (!enemyNearby)
 						continue;
 
-					var score = EvaluateIronCurtainFootprint(b.Location);
+					var score = EvaluateIronCurtainFootprint(centerCell);
 					if (score >= Info.MinimumIronCurtainValue && score > bestScore)
 					{
 						bestScore = score;
-						bestCell = b.Location;
+						bestCell = centerCell;
 					}
 				}
 			}

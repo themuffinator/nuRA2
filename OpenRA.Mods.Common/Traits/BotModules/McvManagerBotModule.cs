@@ -155,15 +155,15 @@ namespace OpenRA.Mods.Common.Traits
 				if (unitBuilder != null && Info.McvTypes.Count > 0 && ShouldBuildMCV(bot, unitBuilder))
 				{
 					buildableMcvsBuffer.Clear();
-					foreach (var g in AIUtils.FindQueuesByCategory(player))
+					foreach (var tp in world.ActorsWithTrait<ProductionQueue>())
 					{
-						foreach (var q in g)
+						if (tp.Actor.Owner != player || !tp.Trait.Enabled)
+							continue;
+
+						foreach (var a in tp.Trait.BuildableItems())
 						{
-							foreach (var a in q.BuildableItems())
-							{
-								if (Info.McvTypes.Contains(a.Name) && !buildableMcvsBuffer.Contains(a.Name))
-									buildableMcvsBuffer.Add(a.Name);
-							}
+							if (Info.McvTypes.Contains(a.Name) && !buildableMcvsBuffer.Contains(a.Name))
+								buildableMcvsBuffer.Add(a.Name);
 						}
 					}
 
