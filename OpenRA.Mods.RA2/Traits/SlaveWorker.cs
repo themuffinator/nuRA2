@@ -67,6 +67,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool IsFreed => state == State.Freed;
 
+		internal bool IsTargetingResourceCell(CPos cell)
+		{
+			return (state == State.MovingToResource || state == State.Mining) && targetResourceCell == cell;
+		}
+
 		[VerifySync]
 		public Actor ParentMiner { get; private set; }
 
@@ -145,8 +150,23 @@ namespace OpenRA.Mods.RA2.Traits
 					break;
 
 				case State.MovingToResource:
-					if ((self.Location - targetResourceCell).LengthSquared <= 2)
+				{
+					var targetRes = resLayer != null && self.World.Map.Contains(targetResourceCell)
+						? resLayer.GetResource(targetResourceCell)
+						: ResourceLayerContents.Empty;
+
+					if (string.IsNullOrEmpty(targetRes.Type) || targetRes.Density == 0
+						|| !mobile.CanEnterCell(targetResourceCell, check: BlockedByActor.Immovable))
 					{
+						self.CancelActivity();
+						state = State.Idle;
+						workTicks = 0;
+						break;
+					}
+
+					if (IsNearResourceCell(self, targetResourceCell))
+					{
+						self.CancelActivity();
 						state = State.Mining;
 						workTicks = info.MineDuration;
 					}
@@ -157,41 +177,50 @@ namespace OpenRA.Mods.RA2.Traits
 					}
 
 					break;
+				}
 
 				case State.Mining:
+				{
+					var contents = resLayer != null && self.World.Map.Contains(targetResourceCell)
+						? resLayer.GetResource(targetResourceCell)
+						: ResourceLayerContents.Empty;
+
+					if (string.IsNullOrEmpty(contents.Type) || contents.Density == 0)
+					{
+						state = State.Idle;
+						workTicks = 0;
+						break;
+					}
+
 					if (workTicks > 0)
 					{
 						workTicks--;
 						return;
 					}
 
-					var contents = resLayer != null && self.World.Map.Contains(targetResourceCell)
-						? resLayer.GetResource(targetResourceCell)
-						: ResourceLayerContents.Empty;
-
-					if (!string.IsNullOrEmpty(contents.Type) && contents.Density > 0)
+					var removed = resLayer.RemoveResource(contents.Type, targetResourceCell, 1);
+					if (removed > 0)
 					{
-						var removed = resLayer.RemoveResource(contents.Type, targetResourceCell, 1);
-						if (removed > 0)
-						{
-							carryResourceType = contents.Type;
-							carryValue = string.Equals(contents.Type, "Gems", StringComparison.OrdinalIgnoreCase)
-								? info.GemsValue
-								: info.OreValue;
-							workTicks = 0;
-							state = State.Returning;
-							self.QueueActivity(false, mobile.MoveTo(ParentMiner.Location, 2));
-							return;
-						}
+						carryResourceType = contents.Type;
+						carryValue = string.Equals(contents.Type, "Gems", StringComparison.OrdinalIgnoreCase)
+							? info.GemsValue
+							: info.OreValue;
+						workTicks = 0;
+						state = State.Returning;
+						if (!IsAdjacentToMiner(self, ParentMiner))
+							QueueReturnToMiner(self);
+
+						return;
 					}
 
 					state = State.Idle;
 					break;
+				}
 
 				case State.Returning:
-					if ((self.CenterPosition - ParentMiner.CenterPosition).HorizontalLengthSquared <= 3072L * 3072L
-						|| (self.Location - ParentMiner.Location).LengthSquared <= 9)
+					if (IsAdjacentToMiner(self, ParentMiner))
 					{
+						self.CancelActivity();
 						if (carryValue > 0)
 						{
 							var delivered = carryValue;
@@ -220,11 +249,56 @@ namespace OpenRA.Mods.RA2.Traits
 						}
 
 						workTicks = info.ScanInterval;
-						self.QueueActivity(false, mobile.MoveTo(ParentMiner.Location, 2));
+						QueueReturnToMiner(self);
 					}
 
 					break;
 			}
+		}
+
+		void QueueReturnToMiner(Actor self)
+		{
+			if (ParentMiner == null || mobile == null)
+				return;
+
+			// Use MoveAdjacentTo via MoveToTarget so Slaves path cleanly around obstructing buildings/terrain
+			// to any walkable perimeter tile of the 2x2 ParentMiner instead of targeting its impassable top-left cell.
+			var move = mobile.MoveToTarget(self, Target.FromActor(ParentMiner));
+			if (move != null)
+				self.QueueActivity(false, move);
+		}
+
+		static bool IsNearResourceCell(Actor self, CPos resourceCell)
+		{
+			if (self.Location == resourceCell)
+				return true;
+
+			if ((self.Location - resourceCell).LengthSquared > 2)
+				return false;
+
+			var map = self.World.Map;
+			if (map.Grid.MaximumTerrainHeight > 0 && map.Height.Contains(self.Location) && map.Height.Contains(resourceCell))
+				return Math.Abs(map.Height[self.Location] - map.Height[resourceCell]) <= 1;
+
+			return true;
+		}
+
+		static bool IsAdjacentToMiner(Actor self, Actor miner)
+		{
+			var bi = miner.Info.TraitInfoOrDefault<BuildingInfo>();
+			if (bi != null)
+			{
+				var loc = self.Location;
+				foreach (var tile in bi.Tiles(miner.Location))
+				{
+					if (Math.Abs(loc.X - tile.X) <= 1 && Math.Abs(loc.Y - tile.Y) <= 1)
+						return true;
+				}
+
+				return false;
+			}
+
+			return (self.CenterPosition - miner.CenterPosition).HorizontalLengthSquared <= 2560L * 2560L;
 		}
 
 		bool TryFindResourceCell(Actor self, out CPos bestCell)
@@ -234,7 +308,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return false;
 
 			var scanRadius = parentTrait?.Info.ScanRadius ?? 14;
-			var bestDistSq = int.MaxValue;
+			var bestScore = int.MaxValue;
 			var found = false;
 
 			foreach (var cell in self.World.Map.FindTilesInCircle(ParentMiner.Location, scanRadius))
@@ -244,7 +318,26 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				var distSq = (cell - ParentMiner.Location).LengthSquared;
-				if (distSq >= bestDistSq)
+				if (distSq - 1 >= bestScore)
+					continue;
+
+				var claimedBySiblings = 0;
+				if (parentTrait != null)
+				{
+					var siblings = parentTrait.Slaves;
+					for (var i = 0; i < siblings.Count; i++)
+					{
+						var sibling = siblings[i];
+						if (sibling == self || sibling.IsDead || sibling.Disposed)
+							continue;
+
+						if (sibling.TraitOrDefault<SlaveWorker>()?.IsTargetingResourceCell(cell) == true)
+							claimedBySiblings++;
+					}
+				}
+
+				var score = distSq + claimedBySiblings * 25 - (res.Density > 1 ? 1 : 0);
+				if (score >= bestScore)
 					continue;
 
 				if (!mobile.CanEnterCell(cell, check: BlockedByActor.Immovable))
@@ -253,7 +346,7 @@ namespace OpenRA.Mods.RA2.Traits
 				if (pathFinder != null && !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, self.Location, cell))
 					continue;
 
-				bestDistSq = distSq;
+				bestScore = score;
 				bestCell = cell;
 				found = true;
 			}

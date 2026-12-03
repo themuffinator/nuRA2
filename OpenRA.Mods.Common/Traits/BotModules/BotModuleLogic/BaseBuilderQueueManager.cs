@@ -319,7 +319,7 @@ namespace OpenRA.Mods.Common.Traits
 					if (baseBuilder.Info.ProductionTypes.Contains(currentBuilding.Item)
 						|| baseBuilder.Info.TechTypes.Contains(currentBuilding.Item) || baseBuilder.Info.RefineryTypes.Contains(currentBuilding.Item))
 					{
-						var numRef = baseBuilder.RefineryBuildings.Actors.Count(a => !a.IsDead) + (baseBuilder.Info.RefineryTypes.Contains(currentBuilding.Item) ? 1 : 0);
+						var numRef = baseBuilder.CountRefineries() + (baseBuilder.Info.RefineryTypes.Contains(currentBuilding.Item) ? 1 : 0);
 
 						var numProd = baseBuilder.ProductionBuildings.Actors.Count(a => !a.IsDead) + (baseBuilder.Info.ProductionTypes.Contains(currentBuilding.Item) ? 1 : 0);
 
@@ -379,6 +379,7 @@ namespace OpenRA.Mods.Common.Traits
 				}
 			}
 
+			count += baseBuilder.CountMobileRefineriesFor(name);
 			return count;
 		}
 

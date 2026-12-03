@@ -117,15 +117,23 @@ namespace OpenRA.Mods.RA2.Traits
 			var occupied = self.OccupiesSpace.OccupiedCells().Select(c => c.Cell).ToArray();
 			var candidates = Common.Util.ExpandFootprint(occupied, true).Except(occupied);
 			CPos? spawnCell = null;
+			CPos? fallbackCell = null;
 
 			foreach (var cell in candidates)
 			{
-				if (self.World.Map.Contains(cell) && ip.CanEnterCell(self.World, null, cell))
+				if (!self.World.Map.Contains(cell) || !ip.CanEnterCell(self.World, null, cell))
+					continue;
+
+				if (!self.World.ActorMap.AnyActorsAt(cell))
 				{
 					spawnCell = cell;
 					break;
 				}
+
+				fallbackCell ??= cell;
 			}
+
+			spawnCell ??= fallbackCell;
 
 			if (spawnCell == null)
 			{
@@ -142,7 +150,9 @@ namespace OpenRA.Mods.RA2.Traits
 			if (spawnCell == null)
 				return false;
 
-			var subCell = ip.SharesCell ? self.World.ActorMap.FreeSubCell(spawnCell.Value) : 0;
+			var subCell = ip.SharesCell ? self.World.ActorMap.FreeSubCell(spawnCell.Value) : SubCell.FullCell;
+			if (ip.SharesCell && subCell == SubCell.Invalid)
+				return false;
 			var slave = self.World.CreateActor(slaveName,
 			[
 				new OwnerInit(self.Owner),

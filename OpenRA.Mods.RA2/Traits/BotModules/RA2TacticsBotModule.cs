@@ -16,6 +16,7 @@ using System.Linq;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
+using OpenRA.Mods.Common.Pathfinder;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -194,6 +195,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<Actor> visibleEnemyVehicles = [];
 		readonly HashSet<Actor> usedActors = [];
 		readonly HashSet<CPos> reservedDeploySpots = [];
+		readonly HashSet<CPos> ownFactoryExitCells = [];
+		readonly List<CPos> minerPerimeterBuffer = [];
+		readonly List<CPos> minerFootprintBuffer = [];
+		readonly Dictionary<Actor, CPos> pendingMinerDeployTargets = [];
 		readonly List<(CPos Cell, int Score)> candidateMinerCenters = [];
 		readonly Dictionary<Actor, int> retreatCooldownUntil = [];
 		readonly List<Actor> staleCooldownKeys = [];
@@ -208,6 +213,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		IResourceLayer resourceLayer;
 		IPathFinder pathFinder;
 		ResourceMapBotModule resourceMapModule;
+		Locomotor slaveLocomotor;
+		Locomotor slaveMinerLocomotor;
+		bool minerLocomotorsResolved;
 		bool shortGame;
 
 		CPos baseCenter;
@@ -215,6 +223,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		int subFactionTicks;
 		int spyRequestCooldownTicks;
 		int counterCooldownTicks;
+		int slaveMinerRequestCooldownTicks;
 		int scanCount;
 		bool firstTick = true;
 
@@ -260,6 +269,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				? world.LocalRandom.Next(Info.SubFactionRequestInterval / 2, Info.SubFactionRequestInterval)
 				: 0;
 			spyRequestCooldownTicks = 2500;
+			slaveMinerRequestCooldownTicks = 0;
 			counterCooldownTicks = Info.CounterResponseInterval > 0
 				? world.LocalRandom.Next(0, Math.Max(1, Info.ScanInterval))
 				: 0;
@@ -421,6 +431,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			ownBombedActors.Clear();
 			ownCriticalRepairBuildings.Clear();
 			ownBaseAnchors.Clear();
+			ownFactoryExitCells.Clear();
 			enemyBuildings.Clear();
 			enemyInfantry.Clear();
 			visibleEnemyTargets.Clear();
@@ -475,6 +486,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			if (isBuilding)
 			{
+				foreach (var exit in a.Info.TraitInfos<ExitInfo>())
+					ownFactoryExitCells.Add(a.Location + exit.ExitCell);
+
 				if (a.Info.HasTraitInfo<BaseBuildingInfo>() || a.Info.HasTraitInfo<RefineryInfo>())
 					ownBaseAnchors.Add(a.CenterPosition);
 
@@ -947,6 +961,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void ManageSlaveMiners(IBot bot)
 		{
+			if (slaveMinerRequestCooldownTicks > 0)
+				slaveMinerRequestCooldownTicks = Math.Max(0, slaveMinerRequestCooldownTicks - Info.ScanInterval);
+
 			if (resourceLayer == null || resourceLayer.IsEmpty)
 				return;
 
@@ -960,11 +977,29 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (yarefnBi == null)
 				return;
 
-			// 1. Deploy idle mobile Slave Miners (smin) near safe ore/gem patches.
+			EnsureSlaveMinerLocomotors();
+
+			// Track deployed miners and active in-flight mobile miner destinations so miners spread across ore patches.
+			staleCooldownKeys.Clear();
+			foreach (var kvp in pendingMinerDeployTargets)
+			{
+				var a = kvp.Key;
+				if (a == null || a.IsDead || a.Disposed || !a.IsInWorld || a.IsIdle)
+					staleCooldownKeys.Add(a);
+			}
+
+			for (var i = 0; i < staleCooldownKeys.Count; i++)
+				pendingMinerDeployTargets.Remove(staleCooldownKeys[i]);
+			staleCooldownKeys.Clear();
+
 			reservedDeploySpots.Clear();
 			for (var i = 0; i < ownDeployedMiners.Count; i++)
 				reservedDeploySpots.Add(ownDeployedMiners[i].Actor.Location);
 
+			foreach (var targetCell in pendingMinerDeployTargets.Values)
+				reservedDeploySpots.Add(targetCell);
+
+			// 1. Deploy idle mobile Slave Miners (smin) near safe, reachable ore/gem patches without blocking factory exits.
 			for (var i = 0; i < ownMobileMiners.Count; i++)
 			{
 				var smin = ownMobileMiners[i];
@@ -975,55 +1010,97 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (transformsInfo == null)
 					continue;
 
-				if (HasOreWithinRadius(smin.Location, 8)
-					&& world.CanPlaceBuilding(smin.Location + transformsInfo.Offset, yarefnInfo, yarefnBi, smin))
+				var inPlaceTopLeft = smin.Location + transformsInfo.Offset;
+				if (!OverlapsFactoryExit(inPlaceTopLeft, yarefnBi)
+					&& !IsTooCloseToReservedMiner(inPlaceTopLeft)
+					&& world.CanPlaceBuilding(inPlaceTopLeft, yarefnInfo, yarefnBi, smin)
+					&& FindClosestReachableOreDistSq(smin, inPlaceTopLeft, yarefnBi, 6, out var inPlaceWalkable) <= 5 * 5
+					&& inPlaceWalkable >= 2)
 				{
 					bot.QueueOrder(new Order("DeployTransform", smin, false) { SuppressVisualFeedback = true });
-					reservedDeploySpots.Add(smin.Location);
+					reservedDeploySpots.Add(inPlaceTopLeft);
 					continue;
 				}
 
-				var deployCell = FindSafeSlaveMinerDeployCell(smin, yarefnInfo, yarefnBi, transformsInfo.Offset);
-				if (deployCell != null)
+				var candidate = FindSafeSlaveMinerDeployCell(smin, yarefnInfo, yarefnBi, transformsInfo.Offset, maxOreDist: 6)
+					?? FindSafeSlaveMinerDeployCell(smin, yarefnInfo, yarefnBi, transformsInfo.Offset, maxOreDist: 11);
+				if (candidate != null)
 				{
-					bot.QueueOrder(new Order("Move", smin, Target.FromCell(world, deployCell.Value), false) { SuppressVisualFeedback = true });
-					bot.QueueOrder(new Order("DeployTransform", smin, true) { SuppressVisualFeedback = true });
-					reservedDeploySpots.Add(deployCell.Value);
+					var deployCell = candidate.Value.Cell;
+					var deployTopLeft = deployCell + transformsInfo.Offset;
+					minerFootprintBuffer.Clear();
+					minerFootprintBuffer.AddRange(yarefnBi.Tiles(deployTopLeft));
+					foreach (var clearOrder in AIUtils.ClearBlockersOrders(minerFootprintBuffer, player, smin))
+						bot.QueueOrder(clearOrder);
+
+					if (deployCell != smin.Location)
+					{
+						bot.QueueOrder(new Order("Move", smin, Target.FromCell(world, deployCell), false) { SuppressVisualFeedback = true });
+						bot.QueueOrder(new Order("DeployTransform", smin, true) { SuppressVisualFeedback = true });
+						pendingMinerDeployTargets[smin] = deployTopLeft;
+					}
+					else
+						bot.QueueOrder(new Order("DeployTransform", smin, false) { SuppressVisualFeedback = true });
+
+					reservedDeploySpots.Add(deployTopLeft);
 				}
 			}
 
-			// 2. Periodically relocate deployed Slave Miners whose local ore patch is completely depleted.
-			if ((scanCount & 1) == 0 && ownDeployedMiners.Count > 0)
+			// 2. Relocate deployed Slave Miners whose local ore is depleted, unreachable, hemmed in, or far from base placement.
+			for (var i = 0; i < ownDeployedMiners.Count; i++)
 			{
-				for (var i = 0; i < ownDeployedMiners.Count; i++)
+				var (minerActor, minerTrait) = ownDeployedMiners[i];
+				var transforms = minerActor.TraitOrDefault<Transforms>();
+				if (transforms == null || transforms.IsTraitDisabled)
+					continue;
+
+				if (minerActor.CurrentActivity != null && minerActor.CurrentActivity.ActivitiesImplementing<Transform>().Any())
+					continue;
+
+				var closestOreDistSq = FindClosestReachableOreDistSq(
+					minerActor, minerActor.Location, yarefnBi, minerTrait.Info.ScanRadius, out var walkablePerimeter);
+				var isDepletedOrBlocked = closestOreDistSq == int.MaxValue || walkablePerimeter < 2;
+				var isFarFromOre = !isDepletedOrBlocked && closestOreDistSq > 6 * 6;
+				if (!isDepletedOrBlocked && !isFarFromOre)
+					continue;
+
+				var underCloseThreat = false;
+				foreach (var nearby in world.FindActorsInCircle(minerActor.CenterPosition, WDist.FromCells(8)))
 				{
-					var (minerActor, minerTrait) = ownDeployedMiners[i];
-					var transforms = minerActor.TraitOrDefault<Transforms>();
-					if (transforms == null || transforms.IsTraitDisabled)
-						continue;
-
-					if (HasOreWithinRadius(minerActor.Location, minerTrait.Info.ScanRadius))
-						continue;
-
-					var underCloseThreat = false;
-					foreach (var nearby in world.FindActorsInCircle(minerActor.CenterPosition, WDist.FromCells(8)))
+					if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
 					{
-						if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
-						{
-							underCloseThreat = true;
-							break;
-						}
-					}
-
-					if (underCloseThreat)
-						continue;
-
-					if (FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero) != null)
-					{
-						bot.QueueOrder(new Order("DeployTransform", minerActor, false) { SuppressVisualFeedback = true });
+						underCloseThreat = true;
 						break;
 					}
 				}
+
+				if (underCloseThreat)
+					continue;
+
+				var removedSelf = reservedDeploySpots.Remove(minerActor.Location);
+				(CPos Cell, int OreDistSq)? candidate;
+				if (isDepletedOrBlocked)
+				{
+					candidate = FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero, maxOreDist: 6)
+						?? FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero, maxOreDist: 11);
+				}
+				else
+				{
+					candidate = FindSafeSlaveMinerDeployCell(minerActor, yarefnInfo, yarefnBi, CVec.Zero, maxOreDist: 4);
+					if (candidate != null
+						&& ((candidate.Value.Cell - minerActor.Location).LengthSquared < 9
+							|| candidate.Value.OreDistSq + 9 > closestOreDistSq))
+						candidate = null;
+				}
+
+				if (candidate != null)
+				{
+					bot.QueueOrder(new Order("DeployTransform", minerActor, false) { SuppressVisualFeedback = true });
+					break;
+				}
+
+				if (removedSelf)
+					reservedDeploySpots.Add(minerActor.Location);
 			}
 
 			// 3. Maintain target Slave Miner count via Vehicle production when Yuri has yaweap.
@@ -1031,14 +1108,40 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			if (unitBuilder == null || Info.TargetSlaveMiners <= 0)
 				return;
 
-			var totalMiners = ownDeployedMiners.Count + ownMobileMiners.Count + unitBuilder.RequestedProductionCount(bot, "smin");
+			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+
+			var queuedBaseMiners = 0;
+			if (queuesByCategoryBuffer.TryGetValue("Building", out var buildingQueues))
+			{
+				for (var q = 0; q < buildingQueues.Count; q++)
+				{
+					foreach (var item in buildingQueues[q].AllQueued())
+						if (item.Item == "yarefn")
+							queuedBaseMiners++;
+				}
+			}
+
+			if (requestBuildingProduction != null)
+			{
+				for (var i = 0; i < requestBuildingProduction.Length; i++)
+					queuedBaseMiners = Math.Max(queuedBaseMiners, requestBuildingProduction[i].RequestedBuildingCount(bot, "yarefn"));
+			}
+
+			var requestedMobileMiners = unitBuilder.RequestedProductionCount(bot, "smin");
+			if (requestedMobileMiners > 0)
+				return;
+
+			var totalMiners = ownDeployedMiners.Count + ownMobileMiners.Count + queuedBaseMiners + requestedMobileMiners;
 			if (totalMiners >= Info.TargetSlaveMiners)
 				return;
 
-			if (totalMiners > 0 && playerResources != null && playerResources.GetCashAndResources() < 1500)
+			if (totalMiners > 0 && slaveMinerRequestCooldownTicks > 0)
 				return;
 
-			AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
+			var minCash = totalMiners == 0 ? 0 : (totalMiners == 1 ? 750 : 1200);
+			if (minCash > 0 && playerResources != null && playerResources.GetCashAndResources() < minCash)
+				return;
+
 			if (!queuesByCategoryBuffer.TryGetValue("Vehicle", out var vehicleQueues))
 				return;
 
@@ -1049,10 +1152,56 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (b.Name == "smin")
 					{
 						unitBuilder.RequestUnitProduction(bot, "smin");
+						slaveMinerRequestCooldownTicks = totalMiners == 0 ? 0 : (totalMiners == 1 ? 350 : 500);
 						return;
 					}
 				}
 			}
+		}
+
+		void EnsureSlaveMinerLocomotors()
+		{
+			if (minerLocomotorsResolved)
+				return;
+
+			minerLocomotorsResolved = true;
+			string slavLocoName = null;
+			string sminLocoName = null;
+			if (world.Map.Rules.Actors.TryGetValue("slav", out var slavInfo))
+				slavLocoName = slavInfo.TraitInfoOrDefault<MobileInfo>()?.Locomotor;
+
+			if (world.Map.Rules.Actors.TryGetValue("smin", out var sminInfo))
+				sminLocoName = sminInfo.TraitInfoOrDefault<MobileInfo>()?.Locomotor;
+
+			foreach (var l in world.WorldActor.TraitsImplementing<Locomotor>())
+			{
+				if (slavLocoName != null && l.Info.Name == slavLocoName)
+					slaveLocomotor = l;
+
+				if (sminLocoName != null && l.Info.Name == sminLocoName)
+					slaveMinerLocomotor = l;
+			}
+		}
+
+		bool OverlapsFactoryExit(CPos topLeft, BuildingInfo bi)
+		{
+			if (ownFactoryExitCells.Count == 0)
+				return false;
+
+			foreach (var tile in bi.Tiles(topLeft))
+				if (ownFactoryExitCells.Contains(tile))
+					return true;
+
+			return false;
+		}
+
+		bool IsTooCloseToReservedMiner(CPos topLeft)
+		{
+			foreach (var existing in reservedDeploySpots)
+				if ((topLeft - existing).LengthSquared < 16)
+					return true;
+
+			return false;
 		}
 
 		bool HasOreWithinRadius(CPos center, int radius)
@@ -1070,30 +1219,149 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			return false;
 		}
 
-		CPos? FindSafeSlaveMinerDeployCell(Actor mover, ActorInfo yarefnInfo, BuildingInfo yarefnBi, CVec offset)
+		int FindClosestReachableOreDistSq(Actor mover, CPos topLeft, BuildingInfo yarefnBi, int scanRadius, out int walkablePerimeterCount)
 		{
-			var mobile = mover.TraitOrDefault<Mobile>();
+			walkablePerimeterCount = 0;
+			if (resourceLayer == null)
+				return int.MaxValue;
+
+			minerPerimeterBuffer.Clear();
+			var dims = yarefnBi.Dimensions;
+			for (var dy = -1; dy <= dims.Y; dy++)
+			{
+				for (var dx = -1; dx <= dims.X; dx++)
+				{
+					if (dx >= 0 && dx < dims.X && dy >= 0 && dy < dims.Y)
+						continue;
+
+					var cell = topLeft + new CVec(dx, dy);
+					if (!world.Map.Contains(cell))
+						continue;
+
+					if (slaveLocomotor != null
+						&& slaveLocomotor.MovementCostToEnterCell(mover, cell, BlockedByActor.Immovable, mover) == PathGraph.MovementCostForUnreachableCell)
+						continue;
+
+					minerPerimeterBuffer.Add(cell);
+				}
+			}
+
+			walkablePerimeterCount = minerPerimeterBuffer.Count;
+			if (walkablePerimeterCount == 0)
+				return int.MaxValue;
+
+			var maxX = topLeft.X + dims.X - 1;
+			var maxY = topLeft.Y + dims.Y - 1;
+			var searchRadius = scanRadius + Math.Max(dims.X, dims.Y);
+			var maxDistSq = scanRadius * scanRadius;
+			var bestDistSq = int.MaxValue;
+
+			foreach (var cell in world.Map.FindTilesInCircle(topLeft, searchRadius))
+			{
+				var res = resourceLayer.GetResource(cell);
+				if (string.IsNullOrEmpty(res.Type) || res.Density == 0)
+					continue;
+
+				var dx = cell.X < topLeft.X ? topLeft.X - cell.X : (cell.X > maxX ? cell.X - maxX : 0);
+				var dy = cell.Y < topLeft.Y ? topLeft.Y - cell.Y : (cell.Y > maxY ? cell.Y - maxY : 0);
+				var distSq = dx * dx + dy * dy;
+				if (distSq > maxDistSq || distSq >= bestDistSq)
+					continue;
+
+				if (slaveLocomotor != null
+					&& slaveLocomotor.MovementCostToEnterCell(mover, cell, BlockedByActor.Immovable, mover) == PathGraph.MovementCostForUnreachableCell)
+					continue;
+
+				if (pathFinder != null && slaveLocomotor != null)
+				{
+					var nearestPerimeter = minerPerimeterBuffer[0];
+					var nearestPerimDistSq = (nearestPerimeter - cell).LengthSquared;
+					for (var p = 1; p < minerPerimeterBuffer.Count; p++)
+					{
+						var pd = (minerPerimeterBuffer[p] - cell).LengthSquared;
+						if (pd < nearestPerimDistSq)
+						{
+							nearestPerimDistSq = pd;
+							nearestPerimeter = minerPerimeterBuffer[p];
+						}
+					}
+
+					if (!pathFinder.PathMightExistForLocomotorBlockedByImmovable(slaveLocomotor, nearestPerimeter, cell))
+						continue;
+				}
+
+				bestDistSq = distSq;
+			}
+
+			return bestDistSq;
+		}
+
+		CPos GetMinerPathStartCell(Actor mover, BuildingInfo yarefnBi, Locomotor moverLocomotor)
+		{
+			if (mover.TraitOrDefault<Mobile>() != null || moverLocomotor == null)
+				return mover.Location;
+
+			var topLeft = mover.Location;
+			var dims = yarefnBi.Dimensions;
+			for (var dy = -1; dy <= dims.Y; dy++)
+			{
+				for (var dx = -1; dx <= dims.X; dx++)
+				{
+					if (dx >= 0 && dx < dims.X && dy >= 0 && dy < dims.Y)
+						continue;
+
+					var cell = topLeft + new CVec(dx, dy);
+					if (world.Map.Contains(cell)
+						&& moverLocomotor.MovementCostToEnterCell(mover, cell, BlockedByActor.Immovable, mover) != PathGraph.MovementCostForUnreachableCell)
+						return cell;
+				}
+			}
+
+			return mover.Location;
+		}
+
+		(CPos Cell, int OreDistSq)? FindSafeSlaveMinerDeployCell(Actor mover, ActorInfo yarefnInfo, BuildingInfo yarefnBi, CVec offset, int maxOreDist)
+		{
+			var moverLocomotor = mover.TraitOrDefault<Mobile>()?.Locomotor ?? slaveMinerLocomotor;
+			var startCell = GetMinerPathStartCell(mover, yarefnBi, moverLocomotor);
 			candidateMinerCenters.Clear();
 
 			if (resourceMapModule != null)
 			{
 				var len = resourceMapModule.GetIndicesLength();
-				for (var i = 0; i < len; i++)
+				for (var pass = 0; pass < 2 && candidateMinerCenters.Count == 0; pass++)
 				{
-					var idx = resourceMapModule.GetIndice(i);
-					if (idx.ResourceCellsCount <= 0 || idx.EnemyBaseCount > 0 || idx.EnemyUnitCount >= 3)
-						continue;
+					for (var i = 0; i < len; i++)
+					{
+						var idx = resourceMapModule.GetIndice(i);
+						if (idx.ResourceCellsCount <= 0 || idx.EnemyBaseCount > 0)
+							continue;
 
-					var distSq = (idx.ResourceCellsCenter - mover.Location).LengthSquared;
-					var score = idx.ResourceCellsCount * 20 - distSq / 8 - idx.EnemyUnitCount * 200;
-					candidateMinerCenters.Add((idx.ResourceCellsCenter, score));
+						if (pass == 0 && idx.EnemyUnitCount >= 3)
+							continue;
+
+						var (_, nearbyEnemyUnits, nearbyEnemyBases) = resourceMapModule.GetNearbyIndicesThreat(i);
+						var friendlyMinersNear = 0;
+						foreach (var spot in reservedDeploySpots)
+							if ((idx.ResourceCellsCenter - spot).LengthSquared <= 100)
+								friendlyMinersNear++;
+
+						var distSq = (idx.ResourceCellsCenter - mover.Location).LengthSquared;
+						var score = idx.ResourceCellsCount * 20
+							- distSq / 8
+							- idx.EnemyUnitCount * 200
+							- nearbyEnemyBases * 600
+							- nearbyEnemyUnits * 40
+							- friendlyMinersNear * 450;
+						candidateMinerCenters.Add((idx.ResourceCellsCenter, score));
+					}
 				}
 			}
 
 			if (candidateMinerCenters.Count == 0 && resourceLayer != null)
 			{
 				var bounds = world.Map.Bounds;
-				var stride = Math.Max(2, Math.Min(bounds.Width, bounds.Height) / 16);
+				var stride = Math.Max(1, Math.Min(bounds.Width, bounds.Height) / 32);
 				for (var v = bounds.Top; v < bounds.Bottom; v += stride)
 				{
 					for (var u = bounds.Left; u < bounds.Right; u += stride)
@@ -1106,8 +1374,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						if (string.IsNullOrEmpty(res.Type) || res.Density == 0)
 							continue;
 
+						var friendlyMinersNear = 0;
+						foreach (var spot in reservedDeploySpots)
+							if ((c - spot).LengthSquared <= 100)
+								friendlyMinersNear++;
+
 						var distSq = (c - mover.Location).LengthSquared;
-						candidateMinerCenters.Add((c, 1000 - distSq / 4));
+						candidateMinerCenters.Add((c, 1000 - distSq / 4 - friendlyMinersNear * 450));
 					}
 				}
 			}
@@ -1117,37 +1390,53 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			candidateMinerCenters.Sort((a, b) => b.Score.CompareTo(a.Score));
 
-			var maxCenters = Math.Min(6, candidateMinerCenters.Count);
+			var maxOreDistSq = maxOreDist * maxOreDist;
+			var fastOreRadius = maxOreDist + Math.Max(yarefnBi.Dimensions.X, yarefnBi.Dimensions.Y);
+			var maxCenters = Math.Min(8, candidateMinerCenters.Count);
 			for (var i = 0; i < maxCenters; i++)
 			{
 				var resCenter = candidateMinerCenters[i].Cell;
-				foreach (var cell in world.Map.FindTilesInAnnulus(resCenter, 0, 7))
+				CPos? bestCell = null;
+				var bestOreDistSq = int.MaxValue;
+				var bestCellScore = int.MinValue;
+
+				foreach (var cell in world.Map.FindTilesInAnnulus(resCenter, 0, 11))
 				{
 					if (!world.Map.Contains(cell))
 						continue;
 
-					var tooCloseToMiner = false;
-					foreach (var existing in reservedDeploySpots)
+					var topLeft = cell + offset;
+					if (OverlapsFactoryExit(topLeft, yarefnBi))
+						continue;
+
+					if (IsTooCloseToReservedMiner(topLeft))
+						continue;
+
+					if (!world.CanPlaceBuilding(topLeft, yarefnInfo, yarefnBi, mover))
+						continue;
+
+					if (!HasOreWithinRadius(topLeft, fastOreRadius))
+						continue;
+
+					if (moverLocomotor != null && pathFinder != null
+						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(moverLocomotor, startCell, cell))
+						continue;
+
+					var oreDistSq = FindClosestReachableOreDistSq(mover, topLeft, yarefnBi, maxOreDist, out var walkablePerimeter);
+					if (walkablePerimeter < 2 || oreDistSq > maxOreDistSq)
+						continue;
+
+					var cellScore = -oreDistSq * 40 - (cell - mover.Location).LengthSquared + walkablePerimeter * 8;
+					if (cellScore > bestCellScore)
 					{
-						if ((cell - existing).LengthSquared < 16)
-						{
-							tooCloseToMiner = true;
-							break;
-						}
+						bestCellScore = cellScore;
+						bestCell = cell;
+						bestOreDistSq = oreDistSq;
 					}
-
-					if (tooCloseToMiner)
-						continue;
-
-					if (!world.CanPlaceBuilding(cell + offset, yarefnInfo, yarefnBi, mover))
-						continue;
-
-					if (mobile != null && pathFinder != null
-						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, mover.Location, cell))
-						continue;
-
-					return cell;
 				}
+
+				if (bestCell != null)
+					return (bestCell.Value, bestOreDistSq);
 			}
 
 			return null;

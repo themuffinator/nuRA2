@@ -28,6 +28,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Tells the AI what building types are considered refineries.")]
 		public readonly FrozenSet<string> RefineryTypes = [];
 
+		[Desc("Tells the AI what mobile actor types count as refineries (e.g. mobile Yuri Slave Miners).")]
+		public readonly FrozenSet<string> MobileRefineryTypes = [];
+
 		[Desc("Tells the AI what building types are considered power plants.")]
 		public readonly FrozenSet<string> PowerTypes = [];
 
@@ -256,6 +259,7 @@ namespace OpenRA.Mods.Common.Traits
 		int currentBuilderIndex = 0;
 
 		public readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> RefineryBuildings;
+		public readonly ActorIndex.OwnerAndNames MobileRefineries;
 		readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> powerBuildings;
 		public readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> ConstructionYardBuildings;
 		public readonly ActorIndex.OwnerAndNamesAndTrait<BuildingInfo> ProductionBuildings;
@@ -267,6 +271,9 @@ namespace OpenRA.Mods.Common.Traits
 			player = self.Owner;
 			builders = new BaseBuilderQueueManager[info.BuildingQueues.Count + info.DefenseQueues.Count];
 			RefineryBuildings = new ActorIndex.OwnerAndNamesAndTrait<BuildingInfo>(world, info.RefineryTypes, player);
+			MobileRefineries = info.MobileRefineryTypes.Count > 0
+				? new ActorIndex.OwnerAndNames(world, info.MobileRefineryTypes, player)
+				: null;
 			powerBuildings = new ActorIndex.OwnerAndNamesAndTrait<BuildingInfo>(world, info.PowerTypes, player);
 			ConstructionYardBuildings = new ActorIndex.OwnerAndNamesAndTrait<BuildingInfo>(world, info.ConstructionYardTypes, player);
 			ProductionBuildings = new ActorIndex.OwnerAndNamesAndTrait<BuildingInfo>(world, info.ProductionTypes, player);
@@ -310,7 +317,8 @@ namespace OpenRA.Mods.Common.Traits
 			DefenseCenter = newLocation;
 		}
 
-		bool IBotRequestPauseUnitProduction.PauseUnitProduction => !IsTraitDisabled && !HasMinimalRefineryCount();
+		bool IBotRequestPauseUnitProduction.PauseUnitProduction =>
+			!IsTraitDisabled && !HasMinimalRefineryCount() && AIUtils.CountActorByCommonName(ConstructionYardBuildings) > 0;
 
 		void IBotTick.BotTick(IBot bot)
 		{
@@ -394,7 +402,7 @@ namespace OpenRA.Mods.Common.Traits
 						if (a.IsDead || a.Disposed)
 							continue;
 
-						if (a.Owner == player && Info.RefineryTypes.Contains(a.Info.Name))
+						if (a.Owner == player && (Info.RefineryTypes.Contains(a.Info.Name) || Info.MobileRefineryTypes.Contains(a.Info.Name)))
 							refs++;
 						else if (a.AppearsHostileTo(player.PlayerActor))
 							enemies++;
@@ -678,11 +686,46 @@ namespace OpenRA.Mods.Common.Traits
 			return buildingInfo == null || world.IsCellBuildable(rallyPointLocation, null, buildingInfo);
 		}
 
+		public int CountMobileRefineries()
+		{
+			if (MobileRefineries == null)
+				return 0;
+
+			var count = 0;
+			foreach (var a in MobileRefineries.Actors)
+				if (!a.IsDead && !a.Disposed)
+					count++;
+
+			return count;
+		}
+
+		public int CountMobileRefineriesFor(string buildingName)
+		{
+			if (MobileRefineries == null || !Info.RefineryTypes.Contains(buildingName))
+				return 0;
+
+			var count = 0;
+			foreach (var a in MobileRefineries.Actors)
+			{
+				if (a.IsDead || a.Disposed)
+					continue;
+
+				var transformsInfo = a.Info.TraitInfoOrDefault<TransformsInfo>();
+				if (transformsInfo == null || transformsInfo.IntoActor == buildingName)
+					count++;
+			}
+
+			return count;
+		}
+
+		public int CountRefineries() =>
+			AIUtils.CountActorByCommonName(RefineryBuildings) + CountMobileRefineries();
+
 		// Require at least one refinery, unless we can't build it (e.g. Megawealth mode disables refineries).
 		public bool HasAdequateRefineryCount() =>
 			Info.RefineryTypes.Count == 0 ||
 			!HasBuildableRefineryOption() ||
-			AIUtils.CountActorByCommonName(RefineryBuildings) >= OptimalRefineryCount() ||
+			CountRefineries() >= OptimalRefineryCount() ||
 			AIUtils.CountActorByCommonName(powerBuildings) == 0 ||
 			AIUtils.CountActorByCommonName(ConstructionYardBuildings) == 0;
 
@@ -694,7 +737,7 @@ namespace OpenRA.Mods.Common.Traits
 		public bool HasMinimalRefineryCount() =>
 			Info.RefineryTypes.Count == 0 ||
 			!HasBuildableRefineryOption() ||
-			AIUtils.CountActorByCommonName(RefineryBuildings) >= Info.InititalMinimumRefineryCount;
+			CountRefineries() >= Info.InititalMinimumRefineryCount;
 
 		bool HasBuildableRefineryOption()
 		{
@@ -850,6 +893,7 @@ namespace OpenRA.Mods.Common.Traits
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
 			RefineryBuildings.Dispose();
+			MobileRefineries?.Dispose();
 			powerBuildings.Dispose();
 			ConstructionYardBuildings.Dispose();
 			ProductionBuildings.Dispose();

@@ -70,6 +70,7 @@ Player:
 	BaseBuilderBotModule@easy:
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		RefineryTypes: garefn, narefn, yarefn
+		MobileRefineryTypes: smin
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
 		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
@@ -84,7 +85,7 @@ Player:
 		BuildingLimits:
 			yapowr: 8
 			yabrck: 2
-			yarefn: 3
+			yarefn: 1
 			yaweap: 2
 			yayard: 1
 			yagrnd: 1
@@ -120,6 +121,7 @@ Player:
 	BaseBuilderBotModule@medium:
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		RefineryTypes: garefn, narefn, yarefn
+		MobileRefineryTypes: smin
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
 		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
@@ -132,7 +134,7 @@ Player:
 		BuildingLimits:
 			yapowr: 12
 			yabrck: 2
-			yarefn: 4
+			yarefn: 1
 			yaweap: 2
 			yayard: 1
 			yagrnd: 1
@@ -168,6 +170,7 @@ Player:
 	BaseBuilderBotModule@brutal:
 		ConstructionYardTypes: gacnst, nacnst, yacnst
 		RefineryTypes: garefn, narefn, yarefn
+		MobileRefineryTypes: smin
 		PowerTypes: gapowr, napowr, nanrct, yapowr
 		ProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap, gaairc, amradr
 		OpeningProductionTypes: gapile, nahand, yabrck, gaweap, naweap, yaweap
@@ -177,7 +180,7 @@ Player:
 		BuildingLimits:
 			yapowr: 16
 			yabrck: 3
-			yarefn: 4
+			yarefn: 1
 			yaweap: 3
 			yayard: 2
 			yagrnd: 1
