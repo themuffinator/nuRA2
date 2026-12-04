@@ -23,6 +23,9 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		[FluentReference("prerequisites")]
 		const string Requires = "label-requires";
 
+		[FluentReference("used", "total")]
+		const string RearmPadUsage = "label-rearm-pad-usage";
+
 		[ObjectCreator.UseCtor]
 		public ProductionTooltipLogic(Widget widget, TooltipContainerWidget tooltipContainer, Player player, Func<ProductionIcon> getTooltipIcon)
 		{
@@ -53,6 +56,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			ActorInfo lastActor = null;
 			var lastHotkey = Hotkey.Invalid;
 			var lastPowerState = pm?.PowerState ?? PowerState.Normal;
+			var lastBuildTime = -1;
+			var lastCost = -1;
+			var lastOwnedPads = -1;
+			var lastTotalPads = -1;
 			var descLabelY = descLabel.Bounds.Y;
 			var descLabelPadding = descLabel.Bounds.Height;
 
@@ -64,14 +71,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				if (actor == null)
 					return;
 
-				var hotkey = tooltipIcon.Hotkey?.GetValue() ?? Hotkey.Invalid;
-				if (actor == lastActor && hotkey == lastHotkey && (pm == null || pm.PowerState == lastPowerState))
-					return;
-
-				var tooltip = actor.TraitInfos<TooltipInfo>().FirstOrDefault(info => info.EnabledByDefault);
-				var name = tooltip != null ? FluentProvider.GetMessage(tooltip.Name) : actor.Name;
 				var buildable = actor.TraitInfo<BuildableInfo>();
-
 				var cost = 0;
 				if (tooltipIcon.ProductionQueue != null)
 					cost = tooltipIcon.ProductionQueue.GetProductionCost(actor);
@@ -81,6 +81,20 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					if (valued != null)
 						cost = valued.Cost;
 				}
+
+				var buildTime = tooltipIcon.ProductionQueue?.GetBuildTime(actor, buildable) ?? 0;
+				var hasPadLimit = ProductionQueue.TryGetRearmPadUsage(player, actor, out var ownedPads, out _, out var totalPads);
+				var hotkey = tooltipIcon.Hotkey?.GetValue() ?? Hotkey.Invalid;
+				if (actor == lastActor
+					&& hotkey == lastHotkey
+					&& (pm == null || pm.PowerState == lastPowerState)
+					&& buildTime == lastBuildTime
+					&& cost == lastCost
+					&& (!hasPadLimit || (ownedPads == lastOwnedPads && totalPads == lastTotalPads)))
+					return;
+
+				var tooltip = actor.TraitInfos<TooltipInfo>().FirstOrDefault(info => info.EnabledByDefault);
+				var name = tooltip != null ? FluentProvider.GetMessage(tooltip.Name) : actor.Name;
 
 				nameLabel.GetText = () => name;
 
@@ -130,7 +144,6 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					powerSize = font.Measure(powerText);
 				}
 
-				var buildTime = tooltipIcon.ProductionQueue?.GetBuildTime(actor, buildable) ?? 0;
 				var lowPowerModifier = tooltipIcon.ProductionQueue?.Info.LowPowerModifier ?? 100;
 				var timeModifier = pm != null && pm.PowerState != PowerState.Normal ? lowPowerModifier : 100;
 
@@ -148,6 +161,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				var costSize = font.Measure(costText);
 
 				var desc = string.IsNullOrEmpty(buildable.Description) ? "" : FluentProvider.GetMessage(buildable.Description);
+				if (hasPadLimit && totalPads > 0)
+				{
+					var padLine = FluentProvider.GetMessage(RearmPadUsage, "used", ownedPads, "total", totalPads);
+					desc = string.IsNullOrEmpty(desc) ? padLine : $"{desc}\n{padLine}";
+				}
+
 				descLabel.GetText = () => desc;
 				var descSize = descFont.Measure(desc);
 				descLabel.Bounds.Width = descSize.X;
@@ -170,6 +189,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 				lastActor = actor;
 				lastHotkey = hotkey;
+				lastBuildTime = buildTime;
+				lastCost = cost;
+				lastOwnedPads = hasPadLimit ? ownedPads : -1;
+				lastTotalPads = hasPadLimit ? totalPads : -1;
 				if (pm != null)
 					lastPowerState = pm.PowerState;
 			};

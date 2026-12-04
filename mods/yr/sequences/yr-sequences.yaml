@@ -33,6 +33,14 @@ beacon:
 		Filename: pdomicon.shp
 		ZOffset: 2047
 
+diskray:
+	idle:
+		Filename: diskray.shp
+		Length: *
+		Tick: 40
+		BlendMode: Additive
+		Offset: 0, -56, 30
+
 crate:
 	Defaults:
 		TilesetFilenames:

@@ -185,23 +185,46 @@ namespace OpenRA.Test
 			Assert.That(eliteEffect.ImpactSounds, Does.Contain("vkirbo2a.wav"));
 			Assert.That(eliteEffect.ImpactSounds, Does.Contain("vkirbo2b.wav"));
 
-			// Slow dramatic Kirov husk crash with KirovDie & KirovCrash audio (without leaking into ApocExplode/PlaneExplode)
+			// Retail-speed plunging Kirov husk crash with nose-down dive, roll, mid-air fireballs, one-shot KirovDie, and 250-dmg multi-explosion ground detonation
 			var huskFall = ra2Husk.TraitInfo<FallsToEarthInfo>();
-			Assert.That(huskFall.Velocity.Length, Is.EqualTo(26));
+			Assert.That(huskFall.Velocity.Length, Is.EqualTo(54));
 			Assert.That(huskFall.MaximumSpinSpeed, Is.EqualTo(WAngle.Zero));
+			Assert.That(huskFall.TargetPitch, Is.EqualTo(new WAngle(-112)));
+			Assert.That(huskFall.PitchSpeed.Angle, Is.GreaterThan(0));
+			Assert.That(huskFall.TargetRoll.Angle, Is.GreaterThan(0));
+			Assert.That(huskFall.Moves, Is.True);
 			Assert.That(huskFall.Explosion, Is.EqualTo("KirovExplode"));
-			Assert.That(ra2Husk.TraitInfos<AmbientSoundInfo>().Any(s => s.SoundFiles.Contains("vkirdiea.wav")), Is.True);
-			Assert.That(ra2Husk.TraitInfoOrDefault<LeavesTrailsInfo>(), Is.Not.Null);
+			Assert.That(huskFall.CrashExplosion, Is.EqualTo("KirovCrashBurst"));
+			Assert.That(huskFall.CrashExplosionInterval, Is.GreaterThan(0));
+			Assert.That(huskFall.CrashSounds, Does.Contain("vkirdiea.wav"));
+			Assert.That(ra2Husk.TraitInfos<LeavesTrailsInfo>().Count, Is.GreaterThanOrEqualTo(2));
+			Assert.That(ra2Husk.TraitInfos<LeavesTrailsInfo>().All(t => t.Offsets.All(o => o.Z > 0)), Is.True,
+				"Kirov crash smoke and flames must offset above hull centerline so they are not occluded behind the voxel.");
 
-			var kirovCrash = ra2Rules.Weapons["kirovexplode"].Warheads.OfType<CreateEffectWarhead>().First();
-			Assert.That(kirovCrash.ImpactSounds, Does.Contain("vkircraa.wav"));
-			Assert.That(kirovCrash.Explosions, Does.Contain("large_twlt"));
-			Assert.That(kirovCrash.Explosions, Does.Contain("verylarge_clsn"));
+			var kirovExplode = ra2Rules.Weapons["kirovexplode"];
+			var kirovCrashDam = kirovExplode.Warheads.OfType<SpreadDamageWarhead>().First();
+			Assert.That(kirovCrashDam.Damage, Is.EqualTo(250));
+			Assert.That(kirovCrashDam.Range, Is.EqualTo((WDist[])[WDist.Zero, WDist.FromCells(2), new WDist(2049)]));
+			Assert.That(kirovCrashDam.Falloff, Is.EqualTo((int[])[100, 50, 0]));
+			Assert.That(kirovCrashDam.ValidTargets.Contains("Wall"), Is.True);
+
+			var kirovCrashEffects = kirovExplode.Warheads.OfType<CreateEffectWarhead>().ToArray();
+			Assert.That(kirovCrashEffects.Length, Is.GreaterThanOrEqualTo(5),
+				"KirovExplode must trigger multi-layered ground fireballs plus water splash.");
+			Assert.That(kirovCrashEffects.All(e => !e.ImpactActors), Is.True,
+				"KirovExplode visual warheads must set ImpactActors: false so actors underneath never suppress the explosion.");
+			Assert.That(kirovCrashEffects.Any(e => e.ImpactSounds.Contains("vkircraa.wav")), Is.True);
+			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("verylarge_twlt")), Is.True);
+			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("large_twlt")), Is.True);
+			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("verylarge_clsn")), Is.True);
+			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("huge_watersplash") && e.ValidTargets.Contains("Water")), Is.True);
+			Assert.That(kirovExplode.Warheads.OfType<ShakeScreenWarhead>().Any(), Is.True);
 
 			var apocCrash = ra2Rules.Weapons["apocexplode"].Warheads.OfType<CreateEffectWarhead>().First();
 			var planeCrash = ra2Rules.Weapons["planeexplode"].Warheads.OfType<CreateEffectWarhead>().First();
 			Assert.That(apocCrash.ImpactSounds, Does.Not.Contain("vkircraa.wav"));
 			Assert.That(planeCrash.ImpactSounds, Does.Not.Contain("vkircraa.wav"));
+			Assert.That(planeCrash.ImpactSounds, Does.Contain("vaircraa.wav"));
 		}
 
 		[TestCase(TestName = "Soviet Siege Chopper: full retail YR rules, rotors, deploy animation, weapons, audio, roof exit, and crash husk parity")]
@@ -286,11 +309,16 @@ namespace OpenRA.Test
 			var spawnHusk = schp.TraitInfo<SpawnActorOnDeathInfo>();
 			Assert.That(spawnHusk.Actor, Is.EqualTo("schphusk"));
 			Assert.That(husk.TraitInfoOrDefault<WithVoxelHelicopterBodyInfo>(), Is.Not.Null);
-			Assert.That(husk.TraitInfo<FallsToEarthInfo>().Explosion, Is.EqualTo("SiegeChopperCrash"));
-			Assert.That(husk.TraitInfos<AmbientSoundInfo>().Any(s => s.SoundFiles.Contains("vchodiea.wav")), Is.True);
+			var schpFall = husk.TraitInfo<FallsToEarthInfo>();
+			Assert.That(schpFall.Explosion, Is.EqualTo("SiegeChopperCrash"));
+			Assert.That(schpFall.CrashSounds, Does.Contain("vchodiea.wav"));
+			Assert.That(schpFall.TargetPitch, Is.Not.EqualTo(WAngle.Zero));
+			Assert.That(schpFall.CrashExplosion, Is.EqualTo("AirCrashBurst"));
 
-			var crashEffect = yrRules.Weapons["siegechoppercrash"].Warheads.OfType<CreateEffectWarhead>().First();
-			Assert.That(crashEffect.ImpactSounds, Does.Contain("vaircraa.wav"));
+			var crashEffects = yrRules.Weapons["siegechoppercrash"].Warheads.OfType<CreateEffectWarhead>().ToArray();
+			Assert.That(crashEffects.Any(e => e.ImpactSounds.Contains("vaircraa.wav")), Is.True);
+			Assert.That(crashEffects.All(e => !e.ImpactActors), Is.True);
+			Assert.That(crashEffects.Any(e => e.ValidTargets.Contains("Water")), Is.True);
 
 			// War Factory roof hatch opens for schp
 			Assert.That(yrRules.Actors["naweap"].TraitInfos<GrantConditionOnProductionInfo>().Any(g => g.Actors.Contains("schp")), Is.True);
@@ -329,11 +357,51 @@ namespace OpenRA.Test
 			Assert.That(targetBld.IsDead || targetBld.Trait<IHealth>().HP < initialBldHp, Is.True,
 				"Kirov VoxelGravityBomb must impact and damage target ground structure.");
 
-			// Destroy Kirov in mid-air -> spawns slow-falling zephusk
+			// Destroy Kirov in mid-air -> spawns plunging zephusk that pitches nose-down, rolls, and detonates with 250-dmg BlimpHE blast on ground impact
 			kirov.Kill(targetBld);
 			sim.Tick(2);
 			var husk = sim.World.Actors.FirstOrDefault(a => a.Info.Name == "zephusk" && !a.IsDead);
 			Assert.That(husk, Is.Not.Null, "Destroyed airborne Kirov must spawn zephusk.");
+
+			var huskAircraft = husk.Trait<Aircraft>();
+			var startPos = husk.CenterPosition;
+			var sawNosePitch = false;
+			var sawRoll = false;
+			var impactTick = -1;
+			Actor crashVictim = null;
+			var victimInitialHp = 0;
+			for (var t = 1; t <= 160; t++)
+			{
+				if (!husk.IsDead && crashVictim == null
+					&& sim.World.Map.DistanceAboveTerrain(husk.CenterPosition).Length <= 600)
+				{
+					crashVictim = sim.Spawn("gapowr", sim.Allies, sim.World.Map.CellContaining(husk.CenterPosition));
+					victimInitialHp = crashVictim.Trait<IHealth>().HP;
+				}
+
+				sim.Tick(1);
+				if (!husk.IsDead)
+				{
+					if (huskAircraft.Pitch != WAngle.Zero)
+						sawNosePitch = true;
+					if (huskAircraft.Roll != WAngle.Zero)
+						sawRoll = true;
+				}
+				else
+				{
+					impactTick = t;
+					break;
+				}
+			}
+
+			Assert.That(sawNosePitch, Is.True, "Crashing zephusk must pitch nose-down while plunging.");
+			Assert.That(sawRoll, Is.True, "Crashing zephusk must roll/list while plunging.");
+			Assert.That(impactTick, Is.InRange(1, 130), "Crashing zephusk must reach ground impact in retail timeframe (~104 ticks from cruise altitude).");
+			Assert.That((husk.CenterPosition - startPos).HorizontalLength, Is.GreaterThan(0),
+				"Crashing zephusk must drift forward while plunging nose-down.");
+			Assert.That(crashVictim, Is.Not.Null, "Victim must have been spawned beneath the plunging Kirov before ground impact.");
+			Assert.That(crashVictim.IsDead || crashVictim.Trait<IHealth>().HP <= victimInitialHp - 150, Is.True,
+				"Kirov ground crash explosion must deal full retail BlimpHE splash damage to ground targets beneath impact.");
 		}
 
 		[TestCase(TestName = "Simulation: Siege Chopper deploys, fires 160mm artillery, receives Iron Curtain, undeploys, and spawns husk")]

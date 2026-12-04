@@ -181,8 +181,8 @@ namespace OpenRA.Mods.Common.Widgets
 		readonly List<SupportPowerInstance> orderedSupportPowers = [];
 		readonly Dictionary<(ActorInfo Actor, string Faction), Sprite> iconSpriteCache = [];
 		readonly Dictionary<(string Image, string Sequence), Sprite> supportPowerSpriteCache = [];
-		readonly Dictionary<string, List<ProductionItem>> queuedByItem = [];
-		readonly HashSet<string> buildableNames = [];
+		readonly Dictionary<string, List<ProductionItem>> queuedByItem = new(StringComparer.OrdinalIgnoreCase);
+		readonly HashSet<string> buildableNames = new(StringComparer.OrdinalIgnoreCase);
 		Animation cantBuild;
 		Animation clock;
 		Rectangle eventBounds = Rectangle.Empty;
@@ -584,6 +584,13 @@ namespace OpenRA.Mods.Common.Widgets
 				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", notification, World.LocalPlayer.Faction.InternalName);
 				TextNotificationsManager.AddTransientLine(World.LocalPlayer, textNotification);
 			}
+			else if (icon.Actor.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
+				&& CurrentQueue.CanBuild(icon.Actor))
+			{
+				CurrentQueue.CanQueue(icon.Actor, out var notification, out var textNotification);
+				Game.Sound.PlayNotification(World.Map.Rules, World.LocalPlayer, "Speech", notification, World.LocalPlayer.Faction.InternalName);
+				TextNotificationsManager.AddTransientLine(World.LocalPlayer, textNotification);
+			}
 
 			return false;
 		}
@@ -977,10 +984,19 @@ namespace OpenRA.Mods.Common.Widgets
 					{
 						if (CurrentQueue is not BulkProductionQueue)
 						{
-							if (ReadyTextStyle == ReadyTextStyleOptions.Solid || orderManager.LocalFrameNumber * worldRenderer.World.Timestep / 360 % 2 == 0)
-								overlayFont.DrawTextWithContrast(ReadyText, icon.Pos + readyOffset, TextColor, Color.Black, 1);
-							else if (ReadyTextStyle == ReadyTextStyleOptions.AlternatingColor)
-								overlayFont.DrawTextWithContrast(ReadyText, icon.Pos + readyOffset, ReadyTextAltColor, Color.Black, 1);
+							if (icon.Actor.HasTraitInfo<BuildingInfo>())
+							{
+								if (ReadyTextStyle == ReadyTextStyleOptions.Solid || orderManager.LocalFrameNumber * worldRenderer.World.Timestep / 360 % 2 == 0)
+									overlayFont.DrawTextWithContrast(ReadyText, icon.Pos + readyOffset, TextColor, Color.Black, 1);
+								else if (ReadyTextStyle == ReadyTextStyleOptions.AlternatingColor)
+									overlayFont.DrawTextWithContrast(ReadyText, icon.Pos + readyOffset, ReadyTextAltColor, Color.Black, 1);
+							}
+							else
+							{
+								overlayFont.DrawTextWithContrast(HoldText,
+									icon.Pos + holdOffset,
+									TextColor, Color.Black, 1);
+							}
 						}
 					}
 					else if (first.Paused)
@@ -1012,6 +1028,17 @@ namespace OpenRA.Mods.Common.Widgets
 							icon.Pos + pos,
 							TextColor, Color.Black, 1);
 					}
+				}
+
+				if (ProductionQueue.TryGetRearmPadUsage(CurrentQueue.Actor.Owner, icon.Actor, out var ownedPads, out _, out var totalPads)
+					&& totalPads > 0)
+				{
+					var padText = $"{ownedPads.ToString(NumberFormatInfo.CurrentInfo)}/{totalPads.ToString(NumberFormatInfo.CurrentInfo)}";
+					var padSize = overlayFont.Measure(padText);
+					var padColor = ownedPads >= totalPads ? ReadyTextAltColor : TextColor;
+					overlayFont.DrawTextWithContrast(padText,
+						icon.Pos + new Vector2(IconSize.X - 3 - padSize.X, QueuedOffset.Y),
+						padColor, Color.Black, 1);
 				}
 
 				if (CurrentQueue is BulkProductionQueue bulkProductionQueue)

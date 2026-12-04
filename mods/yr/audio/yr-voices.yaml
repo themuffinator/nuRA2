@@ -147,11 +147,19 @@ MastermindVoice:
 FloatingDiscVoice:
 	DefaultVariant: .wav
 	Voices:
+		Build: vflomoe
 		Select: vflosea, vfloseb, vflosec, vflosed
 		Move: vflomob, vflomoc, vflomod
 		Attack: vfloata, vfloatb, vfloatc, vfloatd, vfloate
 		Action: vflosta, vflostb, vflostd, vfloste, vflostf
-		Die: vflosta, vflostb
+
+MigVoice:
+	DefaultVariant: .wav
+	Voices:
+		Move: vmigmoa, vmigmob
+		Attack: vmigata, vmigatb
+		Action: vmigata, vmigatb
+		Die: vmigdia, vmigdic
 
 BoomerVoice:
 	DefaultVariant: .wav

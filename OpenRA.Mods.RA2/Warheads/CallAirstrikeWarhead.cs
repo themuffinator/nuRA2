@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Collections.Immutable;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
@@ -35,6 +36,9 @@ namespace OpenRA.Mods.RA2.Warheads
 
 		[Desc("Distance past the map edge where the aircraft spawn and exit.")]
 		public readonly WDist Cordon = WDist.FromCells(5);
+
+		[Desc("Optional global voice/sound clip played to the airstrike owner when the squad is summoned.")]
+		public readonly ImmutableArray<string> LaunchSounds = [];
 
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
@@ -63,6 +67,12 @@ namespace OpenRA.Mods.RA2.Warheads
 			var finishEdge = flyTarget + (world.Map.DistanceToEdge(flyTarget, delta) + Cordon).Length * delta / 1024;
 
 			var owner = firedBy.Owner;
+			if (LaunchSounds.Length > 0)
+			{
+				var sound = LaunchSounds[Game.CosmeticRandom.Next(LaunchSounds.Length)];
+				Game.Sound.PlayToPlayer(SoundType.UI, owner, sound);
+			}
+
 			world.AddFrameEndTask(w =>
 			{
 				if (w.Disposing)

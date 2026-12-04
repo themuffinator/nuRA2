@@ -85,9 +85,26 @@ bpln:
 		CruiseAltitude: 3840
 		Speed: 280
 		TurnSpeed: 12
+		Roll: 72
+		RollSpeed: 14
 		CanHover: false
 		VTOL: false
 		CanSlide: false
+	AmbientSound@JET:
+		SoundFiles: vblelo2a.wav, vblelo2b.wav, vblelo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 5
+		MovingInterval: 3
+		Offsets: 0,0,256
+		RequiresCondition: damaged-heavy
 	AttackBomber:
 		FacingTolerance: 128
 	Armament:
@@ -98,12 +115,49 @@ bpln:
 	AmmoPool:
 		Ammo: 2
 		AmmoCondition: ammo
+	Voiced:
+		VoiceSet: MigVoice
+	DeathSounds:
+	SpawnActorOnDeath:
+		Actor: bplnhusk
 	RevealsShroud:
 		Range: 6c0
 		Type: CenterPosition
 
+bplnhusk:
+	Inherits: ^PlaneHusk
+	Tooltip:
+		Name: actor-bpln.name
+	Aircraft:
+		TurnSpeed: 20
+		Speed: 240
+	FallsToEarth:
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 192
+		CrashExplosionZOffset: 256
+		TargetPitch: -96
+		PitchSpeed: 4
+		TargetRoll: 80
+		RollSpeed: 4
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vintdiea.wav, vintdieb.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,256
+	RenderVoxels:
+		Image: bpln
+
 spyp:
 	Inherits: ^SpawnedPlane
+	-WithVoxelBody:
 	Tooltip:
 		Name: actor-spyp.name
 	Health:
@@ -115,9 +169,31 @@ spyp:
 		CruiseAltitude: 4608
 		Speed: 260
 		TurnSpeed: 12
+		Roll: 48
+		RollSpeed: 10
 		CanHover: false
 		VTOL: false
 		CanSlide: false
+	AmbientSound@ENGINE:
+		SoundFiles: vspylo2a.wav, vspylo2b.wav, vspylo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 5
+		MovingInterval: 4
+		Offsets: 0,0,320
+		RequiresCondition: damaged-heavy
+	WithVoxelHelicopterBody:
+		Sequence: idle
+		TickRate: 1
+	SpawnActorOnDeath:
+		Actor: spyphusk
 	RevealsShroud:
 		Range: 14c0
 		Type: CenterPosition
@@ -125,6 +201,41 @@ spyp:
 		Range: 14c0
 		DetectionTypes: Cloak, Underwater
 	AttackBomber:
+
+spyphusk:
+	Inherits: ^PlaneHusk
+	-WithVoxelBody:
+	Tooltip:
+		Name: actor-spyp.name
+	Aircraft:
+		TurnSpeed: 20
+		Speed: 200
+	FallsToEarth:
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 256
+		CrashExplosionZOffset: 320
+		TargetPitch: -88
+		PitchSpeed: 3
+		TargetRoll: 64
+		RollSpeed: 3
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vspylo3a.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,320
+	RenderVoxels:
+		Image: spyp
+	WithVoxelHelicopterBody:
+		Sequence: idle
+		TickRate: 1
 
 schp:
 	Inherits@1: ^Aircraft
@@ -181,6 +292,7 @@ schp:
 		TrailWhileStationary: true
 		StationaryInterval: 6
 		MovingInterval: 5
+		Offsets: 0,0,384
 		RequiresCondition: damaged-heavy
 	RevealsShroud:
 		Range: 7c0
@@ -273,16 +385,25 @@ schphusk:
 		Speed: 140
 	FallsToEarth:
 		Explosion: SiegeChopperCrash
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 12
+		CrashExplosionRadius: 256
+		CrashExplosionZOffset: 256
+		MaximumSpinSpeed: 28
+		TargetPitch: -64
+		PitchSpeed: 3
+		TargetRoll: 48
+		RollSpeed: 2
+		RandomizeRollDirection: true
 		Velocity: 86
-	AmbientSound@CRASH:
-		SoundFiles: vchodiea.wav
-		Interval: 0
+		CrashSounds: vchodiea.wav
 	LeavesTrails@CRASHSMOKE:
 		Image: largesmoke
 		Type: CenterPosition
 		TrailWhileStationary: true
-		StationaryInterval: 4
+		StationaryInterval: 3
 		MovingInterval: 3
+		Offsets: 0,0,384
 	RevealsShroud:
 		Range: 7c0
 		Type: CenterPosition
@@ -412,6 +533,7 @@ naradr:
 		SquadSize: 1
 		CameraActor: camera.psychicreveal
 		CameraRemoveDelay: 150
+		CameraSound: vspysnap.wav
 		Name: support-power-spy-plane.name
 		Description: support-power-spy-plane.description
 		EndChargeSpeechNotification: SpyPlaneReady

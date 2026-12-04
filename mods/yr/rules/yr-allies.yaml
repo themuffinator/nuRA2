@@ -453,6 +453,11 @@ jumpjet:
 	DamagedByTintedCells@VIRUS:
 		RequiresCondition: !airborne
 
+shad:
+	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
+	AutoTarget:
+		InitialStance: ReturnFire
+
 orca:
 	-GrantConditionOnPrerequisite@MACHINESHOP:
 	-ChangesHealth@MACHINESHOP:

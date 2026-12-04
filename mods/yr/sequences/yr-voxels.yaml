@@ -26,6 +26,7 @@ mind:
 
 disk:
 	idle: disk
+	turret: disktur
 
 bsub:
 	idle: bsub

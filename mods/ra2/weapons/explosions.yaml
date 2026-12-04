@@ -63,18 +63,83 @@ BuildingExplode:
 	Warhead@1Eff: CreateEffect
 		Explosions: building, large_bang, large_brnl, verylarge_clsn, large_tumu
 
-KirovExplode:
-	Inherits: UnitExplode
+KirovDeathPop:
 	Warhead@1Eff: CreateEffect
-		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
+		Explosions: large_twlt, large_bang
+		ValidTargets: Ground, Water, Air
+		ImpactActors: false
+	Warhead@2Eff: CreateEffect
+		Explosions: medium_twlt, medium_brnl
+		Inaccuracy: 512
+		ValidTargets: Ground, Water, Air
+		ImpactActors: false
+
+KirovCrashBurst:
+	Warhead@1Eff: CreateEffect
+		Explosions: medium_twlt, large_bang, large_brnl, medium_explosion
+		ValidTargets: Ground, Water, Air
+		ImpactActors: false
+
+AirCrashBurst:
+	Warhead@1Eff: CreateEffect
+		Explosions: small_twlt, medium_bang, small_explosion
+		ValidTargets: Ground, Water, Air
+		ImpactActors: false
+
+KirovExplode:
+	Warhead@1Dam: SpreadDamage
+		Range: 0, 2c0, 2c1
+		Falloff: 100, 50, 0
+		Damage: 250
+		ValidTargets: Ground, Water, Wall
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 70
+			Medium: 35
+			Heavy: 35
+			Wood: 85
+			Steel: 75
+			Concrete: 50
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone70Percent, TriggerProne, ExplosionDeath
+	Warhead@2EffCore: CreateEffect
+		Explosions: verylarge_twlt
 		ImpactSounds: vkircraa.wav
-	Warhead@2Dam: SpreadDamage
-		Spread: 426
-		Damage: 75
-		Falloff: 100, 37, 14, 5, 2, 1, 0
-		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
-	Warhead@3Smu: LeaveSmudge
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffClusterA: CreateEffect
+		Explosions: large_twlt, large_bang, large_brnl
+		Inaccuracy: 512
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@4EffClusterB: CreateEffect
+		Explosions: verylarge_clsn, large_tumu, large_twlt
+		Inaccuracy: 768
+		Delay: 3
+		ImpactSounds: gexpapoa.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@5EffClusterC: CreateEffect
+		Explosions: large_bang, large_brnl, large_tumu
+		Inaccuracy: 960
+		Delay: 6
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@6EffWater: CreateEffect
+		Explosions: huge_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
+	Warhead@7Smu: LeaveSmudge
 		SmudgeType: MediumCrater, LargeScorch
+		Size: 1
+	Warhead@8Shake: ShakeScreen
+		Duration: 18
+		Intensity: 4
+		Multiplier: 1,1
 
 ApocExplode:
 	Inherits: UnitExplode
@@ -100,12 +165,42 @@ ApocExplode:
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 
 PlaneExplode:
-	Inherits: UnitExplode
-	Warhead@2Dam: SpreadDamage
+	Warhead@1Dam: SpreadDamage
 		Spread: 426
-		Damage: 20
+		Damage: 25
 		Falloff: 100, 37, 14, 5, 2, 1, 0
+		ValidTargets: Ground, Water, Wall
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
+		ImpactSounds: vaircraa.wav, vaircrab.wav, vaircrac.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffCluster: CreateEffect
+		Explosions: medium_twlt, medium_brnl, large_clsn
+		Inaccuracy: 384
+		Delay: 2
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@4EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
+	Warhead@5Smu: LeaveSmudge
+		SmudgeType: SmallCrater, SmallScorch
+
+RocketeerCrash:
+	Warhead@1Eff: CreateEffect
+		Explosions: small_twlt, small_bang, small_explosion
+		ImpactSounds: iroccraa.wav, iroccrab.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@2EffWater: CreateEffect
+		Explosions: small_watersplash
+		ImpactSounds: gexpwasa.wav
+		ValidTargets: Water
+		ImpactActors: false
 
 IvanBombExplosion:
 	ValidTargets: Ground, Water, Air

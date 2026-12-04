@@ -541,6 +541,7 @@ label-loading-player-profile-failed = Failed to load player profile.
 
 ## ProductionTooltipLogic, EncyclopediaLogic
 label-requires = Requires { $prerequisites }.
+label-rearm-pad-usage = Airfield Pads: { $used }/{ $total }
 
 ## ReplayBrowserLogic
 label-duration = Duration: { $time }

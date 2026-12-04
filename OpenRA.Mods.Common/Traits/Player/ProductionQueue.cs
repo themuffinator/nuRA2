@@ -342,13 +342,17 @@ namespace OpenRA.Mods.Common.Traits
 				return [];
 			if (!Enabled)
 				return [];
-			if (!Info.PayUpFront && developerMode.AllTech)
-				return Producible.Keys;
-			if (Info.PayUpFront && developerMode.AllTech)
-				return Producible.Keys.Where(a => GetProductionCost(a) <= playerResources.GetCashAndResources() || IsInQueue(a));
+
+			var items = developerMode.AllTech ? Producible.Keys : buildableProducibles;
+			if (!developerMode.AllTech)
+				items = items.Where(a => !a.TraitInfo<BuildableInfo>().LimitToRearmActorPads
+					|| RemainingRearmPadCapacity(Actor.Owner, a) > 0
+					|| IsInQueue(a));
+
 			if (Info.PayUpFront)
-				return buildableProducibles.Where(a => GetProductionCost(a) <= playerResources.GetCashAndResources() || IsInQueue(a));
-			return buildableProducibles;
+				return items.Where(a => GetProductionCost(a) <= playerResources.GetCashAndResources() || IsInQueue(a));
+
+			return items;
 		}
 
 		public virtual bool AnyItemsToBuild()
@@ -503,21 +507,29 @@ namespace OpenRA.Mods.Common.Traits
 			return owned + inQueue;
 		}
 
-		static int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
+		public static bool TryGetRearmPadUsage(Player owner, ActorInfo actor, out int owned, out int inQueue, out int totalPads)
 		{
+			owned = 0;
+			inQueue = 0;
+			totalPads = 0;
+
+			var bi = actor.TraitInfoOrDefault<BuildableInfo>();
+			if (bi == null || !bi.LimitToRearmActorPads)
+				return false;
+
 			var rearmable = actor.TraitInfoOrDefault<RearmableInfo>();
 			if (rearmable == null || rearmable.RearmActors.Count == 0)
-				return int.MaxValue;
+				return false;
 
-			var totalPads = owner.World.ActorsWithTrait<Reservable>()
+			totalPads = owner.World.ActorsWithTrait<Reservable>()
 				.Where(r => r.Actor.Owner == owner && !r.Actor.IsDead && r.Actor.IsInWorld && rearmable.RearmActors.Contains(r.Actor.Info.Name))
 				.Sum(r => r.Trait.Info.MaxReservations);
 
-			var owned = owner.World.ActorsHavingTrait<Buildable>()
+			owned = owner.World.ActorsHavingTrait<Buildable>()
 				.Count(a => a.Owner == owner && !a.IsDead && a.Info.TraitInfo<BuildableInfo>().LimitToRearmActorPads
 					&& a.Info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true);
 
-			var inQueue = owner.World.ActorsWithTrait<ProductionQueue>()
+			inQueue = owner.World.ActorsWithTrait<ProductionQueue>()
 				.Where(q => q.Actor.Owner == owner && q.Trait.Enabled)
 				.SelectMany(q => q.Trait.AllQueued())
 				.Count(pi =>
@@ -526,6 +538,14 @@ namespace OpenRA.Mods.Common.Traits
 					return info.TraitInfoOrDefault<BuildableInfo>()?.LimitToRearmActorPads == true
 						&& info.TraitInfoOrDefault<RearmableInfo>()?.RearmActors.Overlaps(rearmable.RearmActors) == true;
 				});
+
+			return true;
+		}
+
+		static int RemainingRearmPadCapacity(Player owner, ActorInfo actor)
+		{
+			if (!TryGetRearmPadUsage(owner, actor, out var owned, out var inQueue, out var totalPads))
+				return int.MaxValue;
 
 			return Math.Max(0, totalPads - (owned + inQueue));
 		}
@@ -539,7 +559,7 @@ namespace OpenRA.Mods.Common.Traits
 			switch (order.OrderString)
 			{
 				case "StartProduction":
-					if (order.ExtraData == 0 || string.IsNullOrEmpty(order.TargetString) || !rules.Actors.TryGetValue(order.TargetString, out var unit))
+					if (order.ExtraData == 0 || string.IsNullOrEmpty(order.TargetString) || !rules.Actors.TryGetValue(order.TargetString.ToLowerInvariant(), out var unit))
 						return;
 
 					var bi = unit.TraitInfoOrDefault<BuildableInfo>();
@@ -551,7 +571,7 @@ namespace OpenRA.Mods.Common.Traits
 						return;
 
 					// You can't build that
-					if (BuildableItems().All(b => b.Name != order.TargetString))
+					if (BuildableItems().All(b => b.Name != unit.Name))
 						return;
 
 					// Check if the player is trying to build more units that they are allowed
@@ -562,10 +582,10 @@ namespace OpenRA.Mods.Common.Traits
 							fromLimit = Info.QueueLimit - Queue.Count;
 
 						if (Info.ItemLimit > 0)
-							fromLimit = Math.Min(fromLimit, Info.ItemLimit - Queue.Count(i => i.Item == order.TargetString));
+							fromLimit = Math.Min(fromLimit, Info.ItemLimit - Queue.Count(i => i.Item == unit.Name));
 
 						if (bi.BuildLimit > 0)
-							fromLimit = Math.Min(fromLimit, bi.BuildLimit - CountOwnedAndQueued(self.Owner, order.TargetString));
+							fromLimit = Math.Min(fromLimit, bi.BuildLimit - CountOwnedAndQueued(self.Owner, unit.Name));
 
 						if (bi.LimitToRearmActorPads)
 							fromLimit = Math.Min(fromLimit, RemainingRearmPadCapacity(self.Owner, unit));
@@ -584,7 +604,7 @@ namespace OpenRA.Mods.Common.Traits
 							return;
 
 						var notified = false;
-						BeginProduction(new ProductionItem(this, order.TargetString, cost, playerPower, () =>
+						BeginProduction(new ProductionItem(this, unit.Name, cost, playerPower, () =>
 						{
 							if (isBuilding && notified)
 								return;
@@ -624,11 +644,13 @@ namespace OpenRA.Mods.Common.Traits
 
 					break;
 				case "PauseProduction":
-					PauseProduction(order.TargetString, order.ExtraData != 0);
+					if (!string.IsNullOrEmpty(order.TargetString))
+						PauseProduction(order.TargetString.ToLowerInvariant(), order.ExtraData != 0);
 
 					break;
 				case "CancelProduction":
-					CancelProduction(order.TargetString, order.ExtraData);
+					if (!string.IsNullOrEmpty(order.TargetString))
+						CancelProduction(order.TargetString.ToLowerInvariant(), order.ExtraData);
 					break;
 			}
 		}
@@ -847,7 +869,6 @@ namespace OpenRA.Mods.Common.Traits
 		public ProductionItem(ProductionQueue queue, string item, int cost, PowerManager pm, Action onComplete)
 		{
 			Item = item;
-			RemainingTime = TotalTime = 1;
 			RemainingCost = TotalCost = cost;
 			ResourcesPaid = 0;
 			OnComplete = onComplete;
@@ -855,6 +876,7 @@ namespace OpenRA.Mods.Common.Traits
 			this.pm = pm;
 			ai = Queue.Actor.World.Map.Rules.Actors[Item];
 			bi = ai.TraitInfo<BuildableInfo>();
+			RemainingTime = TotalTime = Math.Max(1, Queue.GetBuildTime(ai, bi));
 			BuildPaletteOrder = bi.BuildPaletteOrder;
 			Infinite = false;
 		}

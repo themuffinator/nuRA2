@@ -42,7 +42,7 @@ Maverick:
 	ReloadDelay: 10
 	Range: 6c0
 	Report: vintatta.wav
-	ValidTargets: Ground, Water
+	ValidTargets: Ground, Water, Wall
 	Projectile: Missile
 		Speed: 373
 		Arm: 2
@@ -54,19 +54,33 @@ Maverick:
 		HorizontalRateOfTurn: 160
 		VerticalRateOfTurn: 160
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 0c410, 0c411
+		Falloff: 100, 100, 0
 		Damage: 150
+		ValidTargets: Ground, Water, Wall
 		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 100
+			Medium: 100
+			Heavy: 100
+			Wood: 100
+			Steel: 100
 			Concrete: 75
+			Drone: 100
+			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: verylarge_clsn
 		ImpactSounds: gexp14a.wav
 		ValidTargets: Ground, Air
+		ImpactActors: false
 	Warhead@3EffWater: CreateEffect
 		Explosions: huge_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
+		ImpactActors: false
 
 Maverick2:
 	Inherits: Maverick
@@ -252,7 +266,7 @@ HornetBomb:
 	ReloadDelay: 3
 	Range: 5c0
 	Report: vospatta.wav
-	ValidTargets: Ground, Water
+	ValidTargets: Ground, Water, Wall
 	Projectile: Missile
 		Speed: 384
 		Arm: 2
@@ -263,10 +277,10 @@ HornetBomb:
 		RangeLimit: 14c0
 		ContrailStartColor: D8D8FF
 	Warhead@1Dam: SpreadDamage
-		Spread: 0c410
-		Falloff: 100, 0
+		Range: 0, 0c410, 0c411
+		Falloff: 100, 100, 0
 		Damage: 40
-		ValidTargets: Ground, Water
+		ValidTargets: Ground, Water, Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -281,13 +295,15 @@ HornetBomb:
 			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: small_grey_explosion
+		Explosions: small_clsn, medium_clsn
 		ImpactSounds: gexpifva.wav
-		ValidTargets: Ground
+		ValidTargets: Ground, Air
+		ImpactActors: false
 	Warhead@3EffWater: CreateEffect
 		Explosions: small_watersplash
 		ImpactSounds: gexpwasa.wav
 		ValidTargets: Water
+		ImpactActors: false
 	Warhead@4Smu: LeaveSmudge
 		SmudgeType: SmallCrater
 
@@ -296,16 +312,26 @@ HornetBombE:
 	Projectile: Missile
 		ContrailStartColor: EA0000
 	Warhead@1Dam: SpreadDamage
-		Spread: 0c512
-		Falloff: 100, 0
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 25, 0
 		Damage: 80
 		Versus:
+			None: 100
+			Flak: 80
+			Plate: 60
+			Light: 100
 			Medium: 60
 			Heavy: 60
+			Wood: 100
+			Steel: 80
+			Concrete: 60
+			Drone: 100
+			Rocket: 100
 	Warhead@2Eff: CreateEffect
-		Explosions: small_grey_explosion
+		Explosions: medium_explosion, large_explosion, medium_grey_explosion
 		ImpactSounds: gexpapoa.wav
-		ValidTargets: Ground
+		ValidTargets: Ground, Air
+		ImpactActors: false
 	Warhead@4Smu: LeaveSmudge
 		SmudgeType: MediumCrater, MediumScorch
 
@@ -317,7 +343,8 @@ ASWBomb:
 		BoundToTerrainType: Water
 	Warhead@1Dam: SpreadDamage
 		Damage: 50
-		Spread: 426
+		Range: 0, 0c512, 0c513
+		Falloff: 100, 80, 0
 		ValidTargets: Submergeable
 		Versus:
 			None: 25
@@ -327,14 +354,16 @@ ASWBomb:
 			Medium: 100
 			Heavy: 100
 			Wood: 65
-			Steel: 85
+			Steel: 65
 			Concrete: 60
 			Drone: 25
+			Rocket: 100
 	Warhead@2Eff: CreateEffect
 		Explosions: small_watersplash
 		ImpactSounds: gexpwasa.wav
 		ValidTargets: Water, Submergeable
 		ExplosionPalette: effect
+		ImpactActors: false
 	-Warhead@4Smu:
 
 ASWBombE:

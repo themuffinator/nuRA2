@@ -670,17 +670,21 @@ jumpjet:
 		Voice: Move
 		AirborneCondition: airborne
 		CanHover: True
+		CanForceLand: false
+		IdleBehavior: None
 		IdealSeparation: 512
 		TakeOffOnResupply: true
 		VTOL: true
 		CanSlide: True
+	AmbientSound@JETPACK:
+		SoundFiles: iroclo2a.wav, iroclo2b.wav, iroclo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
 	WithInfantryBody:
 		StandSequences: fly
 		MoveSequence: fly
 		DefaultAttackSequence: shoot-air
 		IdleSequences: idle-air
-	Hovers:
-		BobDistance: -45
 	-Crushable:
 	-TakeCover:
 	-Targetable:
@@ -720,7 +724,16 @@ jumpjet.husk:
 		TurnSpeed: 40
 		Speed: 140
 	FallsToEarth:
-		Explosion: UnitExplodeSmall
+		Explosion: RocketeerCrash
+		Velocity: 86
+		CrashSounds: irocdiea.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,128
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition

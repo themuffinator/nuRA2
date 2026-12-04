@@ -126,11 +126,13 @@ AWPE:
 		ValidTargets: Ground, Water, Air
 		Versus:
 			Flak: 100
+			Plate: 70
 			Light: 60
 			Medium: 40
 			Heavy: 40
+		DamageTypes: Prone50Percent, TriggerProne, BulletDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: piff
+		Explosions: piffpiff
 		ValidTargets: Ground, Air
 	Warhead@3EffWater: CreateEffect
 		Explosions: small_watersplash
@@ -167,11 +169,11 @@ BlackHawkCannonE:
 		Damage: 40
 		Versus:
 			Flak: 100
-			Plate: 100
+			Plate: 70
 			Light: 60
 			Medium: 40
 			Heavy: 40
-		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+		DamageTypes: Prone50Percent, TriggerProne, BulletDeath
 
 AlliedOccupyW:
 	Inherits: ^MG

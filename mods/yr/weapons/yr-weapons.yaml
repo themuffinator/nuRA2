@@ -466,7 +466,14 @@ DiskLaser:
 			Rocket: 100
 		DamageTypes: ElectroDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: small_clsn
+		Explosions: large_twlt, large_explosion, medium_explosion
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
 
 DiskLaserE:
 	Inherits: DiskLaser
@@ -487,6 +494,61 @@ DiskDrain:
 		DefenseDisableCondition: disk-disabled
 		DefenseDisableDuration: 80
 		ValidTargets: Drainable, DrainDisable, DrainCash
+	Warhead@2Eff: CreateEffect
+		Image: diskray
+		Explosions: idle
+		ExplosionPalette: effect
+		ValidTargets: Ground, Water, Air
+		ImpactActors: false
+
+FloatingDiscCrash:
+	Warhead@1Dam: SpreadDamage
+		Range: 0, 2c0, 2c1
+		Falloff: 100, 50, 0
+		Damage: 25
+		ValidTargets: Ground, Water, Wall
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 70
+			Medium: 35
+			Heavy: 35
+			Wood: 85
+			Steel: 75
+			Concrete: 50
+			Drone: 100
+			Rocket: 100
+		DamageTypes: Prone70Percent, TriggerProne, ExplosionDeath
+	Warhead@2EffCore: CreateEffect
+		Explosions: large_twlt
+		ImpactSounds: vaircraa.wav, vaircrab.wav, vaircrac.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffClusterA: CreateEffect
+		Explosions: large_bang, large_brnl, medium_explosion
+		Inaccuracy: 512
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@4EffClusterB: CreateEffect
+		Explosions: verylarge_clsn, large_tumu
+		Inaccuracy: 768
+		Delay: 3
+		ImpactSounds: gexpapoa.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@5EffWater: CreateEffect
+		Explosions: huge_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
+	Warhead@6Smu: LeaveSmudge
+		SmudgeType: MediumCrater, LargeScorch
+		Size: 1
+	Warhead@7Shake: ShakeScreen
+		Duration: 14
+		Intensity: 3
+		Multiplier: 1,1
 
 BoomerTorpedo:
 	ReloadDelay: 120
@@ -698,6 +760,7 @@ BorisFlare:
 	Warhead@1Strike: CallAirstrike
 		UnitType: bpln
 		SquadSize: 2
+		LaunchSounds: vmigmoa.wav, vmigmob.wav
 		ValidTargets: Structure
 
 BorisFlareE:
@@ -713,7 +776,7 @@ BorisMigMissile:
 	Burst: 2
 	BurstDelays: 4
 	Report: vmigatta.wav
-	ValidTargets: Structure, Ground, Water
+	ValidTargets: Structure, Ground, Water, Wall
 	Projectile: Missile
 		Speed: 380
 		MinimumLaunchAngle: -255
@@ -723,7 +786,7 @@ BorisMigMissile:
 	Warhead@1Dam: SpreadDamage
 		Spread: 512
 		Damage: 750
-		ValidTargets: Structure, Ground, Water
+		ValidTargets: Structure, Ground, Water, Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -736,10 +799,17 @@ BorisMigMissile:
 			Concrete: 50
 			Drone: 100
 			Rocket: 100
-		DamageTypes: ExplosionDeath
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: large_explosion
+		Explosions: verylarge_clsn, large_clsn
 		ImpactSounds: gexp14a.wav
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffWater: CreateEffect
+		Explosions: huge_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
 
 SiegeChopperCannon:
 	ReloadDelay: 40
@@ -829,11 +899,23 @@ SiegeChopper160mmE:
 	BurstDelays: 8
 
 SiegeChopperCrash:
-	Inherits: UnitExplode
 	Warhead@1Eff: CreateEffect
-		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
+		Explosions: large_twlt, large_bang, large_brnl
 		ImpactSounds: vaircraa.wav, vaircrab.wav, vaircrac.wav
-	Warhead@2Smu: LeaveSmudge
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@2EffCluster: CreateEffect
+		Explosions: verylarge_clsn, large_tumu
+		Inaccuracy: 384
+		Delay: 2
+		ValidTargets: Ground, Air
+		ImpactActors: false
+	Warhead@3EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
+	Warhead@4Smu: LeaveSmudge
 		SmudgeType: SmallCrater, SmallScorch
 
 TanyaVehicleC4:
@@ -1009,3 +1091,29 @@ MaverickE:
 
 Maverick2E:
 	Burst: 1
+
+BlackHawkCannon:
+	ValidTargets: Ground, Water, Air
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Ground, Water, Air
+		Versus:
+			Plate: 80
+
+BlackHawkCannonE:
+	ValidTargets: Ground, Water, Air
+	Warhead@1Dam: SpreadDamage
+		ValidTargets: Ground, Water, Air
+		Versus:
+			Plate: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+
+20mm:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+
+HornetBombE:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Steel: 100

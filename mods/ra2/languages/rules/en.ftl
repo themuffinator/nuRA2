@@ -965,6 +965,10 @@ actor-orca =
 
 actor-beag =
     .name = Black Eagle
+    .description =
+        Korean heavy assault fighter.
+          Strong vs Buildings, Vehicles
+          Weak vs Infantry, Aircraft
 
 actor-pdplane =
     .name = Cargo Plane

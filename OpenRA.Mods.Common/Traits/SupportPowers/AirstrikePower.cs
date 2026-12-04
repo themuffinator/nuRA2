@@ -44,6 +44,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Amount of time to keep the camera alive after the aircraft have finished attacking.")]
 		public readonly int CameraRemoveDelay = 25;
 
+		[Desc("Optional sound played at the target location when the camera actor is spawned.")]
+		public readonly string CameraSound = null;
+
 		[Desc("Weapon range offset to apply during the beacon clock calculation.")]
 		public readonly WDist BeaconDistanceOffset = WDist.FromCells(6);
 
@@ -108,6 +111,9 @@ namespace OpenRA.Mods.Common.Traits
 							new LocationInit(self.World.Map.CellContaining(target)),
 							new OwnerInit(self.Owner),
 						]);
+
+						if (!string.IsNullOrEmpty(info.CameraSound))
+							Game.Sound.Play(SoundType.World, info.CameraSound, target);
 					});
 				}
 

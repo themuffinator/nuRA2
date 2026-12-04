@@ -1,5 +1,6 @@
 shad:
 	Inherits: ^Aircraft
+	Inherits@IC: ^IronCurtainable
 	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -16,12 +17,12 @@ shad:
 		Type: Light
 	Armament@primary:
 		Weapon: BlackHawkCannon
-		LocalOffset: 928,0,128
+		LocalOffset: 175,0,10
 		MuzzleSequence: muzzle
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: BlackHawkCannonE
-		LocalOffset: 928,0,128
+		LocalOffset: 175,0,10
 		MuzzleSequence: muzzle
 		RequiresCondition: rank-elite
 	WithMuzzleOverlay:
@@ -58,6 +59,17 @@ shad:
 		SoundFiles: vblhlo2a.wav, vblhlo2b.wav, vblhlo2c.wav
 		Interval: 0
 		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 5
+		Offsets: 0,0,384
+		RequiresCondition: damaged-heavy
 	RenderSprites:
 	WithVoxelHelicopterBody:
 		TickRate: 1
@@ -85,18 +97,41 @@ shad:
 
 shadhusk:
 	Inherits: ^HelicopterHusk
+	-WithVoxelBody:
 	Tooltip:
 		Name: actor-shad.name
 	Aircraft:
 		TurnSpeed: 40
 		Speed: 140
 	FallsToEarth:
-		Explosion: UnitExplode
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 12
+		CrashExplosionRadius: 256
+		CrashExplosionZOffset: 256
+		MaximumSpinSpeed: 28
+		TargetPitch: -64
+		PitchSpeed: 3
+		TargetRoll: 48
+		RollSpeed: 2
+		RandomizeRollDirection: true
+		Velocity: 86
+		CrashSounds: vblhdiea.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 3
+		MovingInterval: 3
+		Offsets: 0,0,384
 	RevealsShroud:
 		Range: 7c0
 		Type: CenterPosition
 	RenderVoxels:
 		Image: shad
+	WithVoxelHelicopterBody:
+		Sequence: idle
+		TickRate: 1
 	BodyOrientation:
 		UseClassicPerspectiveFudge: false
 
@@ -152,6 +187,7 @@ zep:
 		TrailWhileStationary: true
 		StationaryInterval: 6
 		MovingInterval: 5
+		Offsets: 0,0,512
 		RequiresCondition: damaged-heavy
 	Armor:
 		Type: Light
@@ -175,8 +211,8 @@ zep:
 	RenderVoxels:
 	WithVoxelBody:
 	FireWarheadsOnDeath:
-		Weapon: UnitExplode
-		Chance: 75
+		Weapon: KirovDeathPop
+		EmptyWeapon: KirovDeathPop
 	VoiceAnnouncement:
 		Voice: Build
 		OneShot: true
@@ -194,20 +230,36 @@ zephusk:
 		Name: actor-zep.name
 	Aircraft:
 		TurnSpeed: 20
-		Speed: 25
+		Speed: 12
 	FallsToEarth:
 		Explosion: KirovExplode
+		CrashExplosion: KirovCrashBurst
+		CrashExplosionInterval: 9
+		CrashExplosionRadius: 640
+		CrashExplosionZOffset: 448
 		MaximumSpinSpeed: 0
-		Velocity: 26
-	AmbientSound@CRASH:
-		SoundFiles: vkirdiea.wav
-		Interval: 0
+		TargetPitch: -112
+		PitchSpeed: 2
+		TargetRoll: 52
+		RollSpeed: 1
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 54
+		CrashSounds: vkirdiea.wav
 	LeavesTrails@CRASHSMOKE:
 		Image: largesmoke
 		Type: CenterPosition
 		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 384,0,512, 0,0,512, -384,0,512
+	LeavesTrails@CRASHFIRE:
+		Image: largefire
+		Type: CenterPosition
+		TrailWhileStationary: true
 		StationaryInterval: 4
-		MovingInterval: 3
+		MovingInterval: 4
+		Offsets: 320,128,480, -192,-128,480
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition
@@ -234,15 +286,30 @@ orca:
 	Aircraft:
 		TurnSpeed: 12
 		Speed: 210
+		Roll: 64
+		RollSpeed: 12
 		CanHover: false
 		CanSlide: false
 		VTOL: true
+		TakeoffSounds: vintupa.wav
+		LandingSounds: vintdna.wav
 		-CruisingCondition:
 	-Hovers@CRUISING:
 	AmbientSound@JET:
 		SoundFiles: vintlo2a.wav, vintlo2b.wav, vintlo2c.wav
 		Interval: 0
 		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 4
+		Offsets: 0,0,256
+		RequiresCondition: damaged-heavy
 	Selectable:
 		Bounds: 724, 1158
 	Health:
@@ -304,6 +371,27 @@ orcahusk:
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 210
+	FallsToEarth:
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 192
+		CrashExplosionZOffset: 256
+		TargetPitch: -96
+		PitchSpeed: 4
+		TargetRoll: 80
+		RollSpeed: 4
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vintdiea.wav, vintdieb.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,256
 	RenderVoxels:
 		Image: falc
 
@@ -314,6 +402,7 @@ beag:
 	Buildable:
 		BuildPaletteOrder: 20
 		Prerequisites: ~aircraft.korea, ~techlevel.3, ~!mode.meatgrinder, ~!mode.navalwar
+		Description: actor-beag.description
 	SpawnActorOnDeath:
 		Actor: beaghusk
 	Armament@primary:
@@ -339,6 +428,27 @@ beaghusk:
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 210
+	FallsToEarth:
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 192
+		CrashExplosionZOffset: 256
+		TargetPitch: -96
+		PitchSpeed: 4
+		TargetRoll: 80
+		RollSpeed: 4
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vblediea.wav, vbledieb.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,256
 	RenderVoxels:
 		Image: beag
 
@@ -357,6 +467,26 @@ pdplane:
 		CruiseAltitude: 5600
 		TurnSpeed: 20
 		Speed: 225
+		Roll: 48
+		RollSpeed: 8
+		CanHover: false
+		VTOL: false
+		CanSlide: false
+	AmbientSound@ENGINE:
+		SoundFiles: sparlo2a.wav, sparlo2b.wav, sparlo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 5
+		MovingInterval: 4
+		Offsets: 0,0,384
+		RequiresCondition: damaged-heavy
 	Health:
 		HP: 400
 	Armor:
@@ -379,6 +509,27 @@ pdplanehusk:
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 100
+	FallsToEarth:
+		Explosion: PlaneExplode
+		CrashExplosion: AirCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 384
+		CrashExplosionZOffset: 384
+		TargetPitch: -88
+		PitchSpeed: 3
+		TargetRoll: 64
+		RollSpeed: 3
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: sparlo3.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,384
 	RenderVoxels:
 		Image: pdplane
 
@@ -411,10 +562,23 @@ hornet:
 		RequiresCondition: rank-elite
 	Aircraft:
 		AltitudeVelocity: 240
+		Roll: 64
+		RollSpeed: 14
 		VTOL: true
 		Repulsable: false
 		TakeoffSounds: vhortaka.wav, vhortakb.wav
 		LandingSounds: vhorlana.wav, vhorlanb.wav
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 4
+		Offsets: 0,0,192
+		RequiresCondition: damaged-heavy
 	RenderSprites:
 	AttackAircraft:
 		FacingTolerance: 80
@@ -445,6 +609,23 @@ hornethusk:
 	Aircraft:
 		TurnSpeed: 20
 		Speed: 180
+	FallsToEarth:
+		Explosion: PlaneExplode
+		TargetPitch: -96
+		PitchSpeed: 5
+		TargetRoll: 96
+		RollSpeed: 5
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vhordiea.wav, vhordieb.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,192
 	RenderVoxels:
 		Image: hornet
 		NormalsPalette: ts-normals
@@ -470,10 +651,12 @@ asw:
 		Type: CenterPosition
 	Armament:
 		Weapon: ASWBomb
+		LocalOffset: 0,32,0
 		PauseOnCondition: !ammo
 		RequiresCondition: !rank-elite
 	Armament@Elite:
 		Weapon: ASWBombE
+		LocalOffset: 0,32,0
 		PauseOnCondition: !ammo
 		RequiresCondition: rank-elite
 	AttackAircraft:
@@ -485,9 +668,22 @@ asw:
 		InitialFacing: 768
 		TurnSpeed: 32
 		Speed: 180
+		Roll: 48
+		RollSpeed: 10
 		RepulsionSpeed: 40
 		TakeoffSounds: vospstaa.wav
 		LandingSounds: vosplana.wav
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 4
+		Offsets: 0,0,192
+		RequiresCondition: damaged-heavy
 	AmmoPool:
 		Ammo: 1
 		AmmoCondition: ammo
@@ -517,6 +713,23 @@ aswhusk:
 		TurnSpeed: 20
 		Speed: 180
 		AltitudeVelocity: 240
+	FallsToEarth:
+		Explosion: PlaneExplode
+		TargetPitch: -80
+		PitchSpeed: 4
+		TargetRoll: 72
+		RollSpeed: 4
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 86
+		CrashSounds: vospdiea.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,192
 	RenderVoxels:
 		Image: asw
 		NormalsPalette: ts-normals

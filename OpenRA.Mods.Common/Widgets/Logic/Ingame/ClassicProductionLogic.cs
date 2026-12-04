@@ -62,7 +62,8 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var chromeName = button.ProductionGroup.ToLowerInvariant();
 			var icon = button.Get<ImageWidget>("ICON");
 			icon.GetImageName = () => button.IsDisabled() ? chromeName + "-disabled" :
-				(queues.Any(q => q.AllQueued().Any(i => i.Done)) || (isSupportPowerTab && palette.HasReadySupportPowers()))
+				(queues.Any(q => q.AllQueued().Any(i => i.Done && world.Map.Rules.Actors.TryGetValue(i.Item, out var ai) && ai.HasTraitInfo<BuildingInfo>()))
+					|| (isSupportPowerTab && palette.HasReadySupportPowers()))
 					? chromeName + "-alert"
 					: chromeName;
 		}

@@ -447,6 +447,8 @@ mind:
 
 disk:
 	Inherits@1: ^Aircraft
+	Inherits@IC: ^IronCurtainable
+	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
 	Targetable@MC:
@@ -475,14 +477,33 @@ disk:
 	Armor:
 		Type: Light
 	Aircraft:
-		CruiseAltitude: 3072
+		CruiseAltitude: 5600
 		Speed: 168
 		TurnSpeed: 24
+		AltitudeVelocity: 60
 		CanHover: true
+		CanForceLand: false
+		TakeOffOnCreation: true
+		TakeOffOnResupply: true
 		VTOL: true
 		CanSlide: true
 		IdleBehavior: None
 		LandableTerrainTypes:
+	AmbientSound@HOVER:
+		SoundFiles: vflolo2a.wav, vflolo2b.wav
+		Interval: 0
+		RequiresCondition: airborne
+	GrantConditionOnDamageState@HEAVY:
+		Condition: damaged-heavy
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 6
+		MovingInterval: 5
+		Offsets: 0,0,384
+		RequiresCondition: damaged-heavy
 	RevealsShroud:
 		Range: 9c0
 		Type: CenterPosition
@@ -509,7 +530,63 @@ disk:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
+	WithVoxelSpinningOverlay:
+		Sequence: turret
+		SpinSpeed: 16
+	VoiceAnnouncement:
+		Voice: Build
+		OneShot: true
 	Voiced:
 		VoiceSet: FloatingDiscVoice
+	-DeathSounds:
+	SpawnActorOnDeath:
+		Actor: diskhusk
 	Selectable:
 		Bounds: 1200, 1200, 0, -200
+
+diskhusk:
+	Inherits: ^HelicopterHusk
+	Tooltip:
+		Name: actor-disk.name
+	Aircraft:
+		TurnSpeed: 24
+		Speed: 100
+	FallsToEarth:
+		Explosion: FloatingDiscCrash
+		CrashExplosion: KirovCrashBurst
+		CrashExplosionInterval: 10
+		CrashExplosionRadius: 384
+		CrashExplosionZOffset: 320
+		MaximumSpinSpeed: 12
+		TargetPitch: -88
+		PitchSpeed: 3
+		TargetRoll: 96
+		RollSpeed: 3
+		RandomizeRollDirection: true
+		Moves: true
+		Velocity: 67
+		CrashSounds: vflodiea.wav
+	LeavesTrails@CRASHSMOKE:
+		Image: largesmoke
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 2
+		MovingInterval: 2
+		Offsets: 0,0,384
+	LeavesTrails@CRASHFIRE:
+		Image: mediumfire
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 4
+		MovingInterval: 4
+		Offsets: 192,0,350, -192,0,350
+	RevealsShroud:
+		Range: 9c0
+		Type: CenterPosition
+	RenderVoxels:
+		Image: disk
+	WithVoxelSpinningOverlay:
+		Sequence: turret
+		SpinSpeed: 20
+	BodyOrientation:
+		UseClassicPerspectiveFudge: false
