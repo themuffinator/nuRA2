@@ -297,6 +297,12 @@ ltnk:
 ytnk:
 	Inherits@MC: ^MindControllable
 	Inherits@Muzzle: ^WithMachineGunMuzzle
+	muzzle-stage2:
+		Filename: gunfire.shp
+		Length: *
+	muzzle-stage3:
+		Filename: vtmuzzle.shp
+		Length: *
 	icon:
 		Filename: ytnkicon.shp
 
@@ -336,6 +342,9 @@ robo:
 bfrt:
 	Inherits@MC: ^MindControllable
 	Inherits@Muzzle: ^WithMachineGunMuzzle
+	muzzle-elite:
+		Filename: gunfire.shp
+		Length: *
 	icon:
 		Filename: bfrticon.shp
 
@@ -609,10 +618,59 @@ natbnk:
 		Filename: ngtbnk.shp
 		TilesetFilenames:
 			SNOW: natbnk.shp
+		Offset: 0, -30, 31
+		ZOffset: -1024
 	damaged-idle:
 		Filename: ngtbnk.shp
 		TilesetFilenames:
 			SNOW: natbnk.shp
+		Offset: 0, -30, 31
+		ZOffset: -1024
+	bib:
+		Filename: ngtbnkbb.shp
+		TilesetFilenames:
+			SNOW: natbnkbb.shp
+		Offset: 0, -30, 30
+		ShadowStart: 3
+		ZOffset: -1536
+	damaged-bib:
+		Filename: ngtbnkbb.shp
+		TilesetFilenames:
+			SNOW: natbnkbb.shp
+		Offset: 0, -30, 30
+		Start: 1
+		ShadowStart: 4
+		ZOffset: -1536
+	walls-back:
+		Filename: ngtbnk_b.shp
+		TilesetFilenames:
+			SNOW: natbnk_b.shp
+		Offset: 0, -30, 32
+		Length: 10
+		ShadowStart: 20
+	damaged-walls-back:
+		Filename: ngtbnk_b.shp
+		TilesetFilenames:
+			SNOW: natbnk_b.shp
+		Offset: 0, -30, 32
+		Start: 10
+		Length: 10
+		ShadowStart: 30
+	walls-front:
+		Filename: ngtbnk_a.shp
+		TilesetFilenames:
+			SNOW: natbnk_a.shp
+		Offset: 0, -30, 75
+		Length: 10
+		ShadowStart: 20
+	damaged-walls-front:
+		Filename: ngtbnk_a.shp
+		TilesetFilenames:
+			SNOW: natbnk_a.shp
+		Offset: 0, -30, 75
+		Start: 10
+		Length: 10
+		ShadowStart: 30
 	make:
 		Filename: ngtbnkmk.shp
 		TilesetFilenames:
@@ -625,6 +683,12 @@ natbnk:
 yaggun:
 	Inherits: ^Structure
 	Inherits@Muzzle: ^WithMachineGunMuzzle
+	muzzle-stage2:
+		Filename: gunfire.shp
+		Length: *
+	muzzle-stage3:
+		Filename: vtmuzzle.shp
+		Length: *
 	Defaults:
 		Filename: ygggun.shp
 		Offset: 0, -15, 15
@@ -740,6 +804,21 @@ garobo:
 		Filename: ggrobo.shp
 		TilesetFilenames:
 			SNOW: garobo.shp
+	active:
+		Filename: ggrobo_a.shp
+		TilesetFilenames:
+			SNOW: garobo_a.shp
+		Length: 20
+		ShadowStart: 40
+		Tick: 100
+	damaged-active:
+		Filename: ggrobo_a.shp
+		TilesetFilenames:
+			SNOW: garobo_a.shp
+		Start: 20
+		Length: 20
+		ShadowStart: 60
+		Tick: 100
 	make:
 		Filename: ggrobomk.shp
 		TilesetFilenames:
@@ -853,3 +932,203 @@ capowr:
 pips:
 	pip-person-purple:
 		Start: 12
+
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge Theater-Native Tree Sequences (for Desert/Lunar/New Urban maps & Mirage Tank)
+# -----------------------------------------------------------------------------------
+
+tree01:
+	idle:
+		TilesetFilenames:
+			DESERT: tree01.des
+			LUNAR: tree01.lun
+			URBANN: tree01.ubn
+
+tree02:
+	idle:
+		TilesetFilenames:
+			DESERT: tree02.des
+			LUNAR: tree02.lun
+			URBANN: tree02.ubn
+
+tree03:
+	idle:
+		TilesetFilenames:
+			DESERT: tree03.des
+			LUNAR: tree03.lun
+			URBANN: tree03.ubn
+
+tree04:
+	idle:
+		TilesetFilenames:
+			DESERT: tree04.des
+			LUNAR: tree04.lun
+			URBANN: tree04.ubn
+
+tree05:
+	idle:
+		TilesetFilenames:
+			DESERT: tree05.des
+			LUNAR: tree05.lun
+			URBANN: tree05.ubn
+
+tree06:
+	idle:
+		TilesetFilenames:
+			DESERT: tree06.des
+			LUNAR: tree06.lun
+			URBANN: tree06.ubn
+
+tree07:
+	idle:
+		TilesetFilenames:
+			DESERT: tree07.des
+			LUNAR: tree07.lun
+			URBANN: tree07.ubn
+
+tree08:
+	idle:
+		TilesetFilenames:
+			DESERT: tree08.des
+			LUNAR: tree08.lun
+			URBANN: tree08.ubn
+
+tree09:
+	idle:
+		TilesetFilenames:
+			DESERT: tree09.des
+			LUNAR: tree09.lun
+			URBANN: tree09.ubn
+
+tree10:
+	idle:
+		TilesetFilenames:
+			DESERT: tree10.des
+			LUNAR: tree10.lun
+			URBANN: tree10.ubn
+
+tree11:
+	idle:
+		TilesetFilenames:
+			DESERT: tree11.des
+			LUNAR: tree11.lun
+			URBANN: tree11.ubn
+
+tree12:
+	idle:
+		TilesetFilenames:
+			DESERT: tree12.des
+			LUNAR: tree12.lun
+			URBANN: tree12.ubn
+
+tree13:
+	idle:
+		TilesetFilenames:
+			DESERT: tree13.des
+			LUNAR: tree13.lun
+			URBANN: tree13.ubn
+
+tree14:
+	idle:
+		TilesetFilenames:
+			DESERT: tree14.des
+			LUNAR: tree14.lun
+			URBANN: tree14.ubn
+
+tree15:
+	idle:
+		TilesetFilenames:
+			DESERT: tree15.des
+			LUNAR: tree15.lun
+			URBANN: tree15.ubn
+
+tree16:
+	idle:
+		TilesetFilenames:
+			DESERT: tree16.des
+			LUNAR: tree16.lun
+			URBANN: tree16.ubn
+
+tree17:
+	idle:
+		TilesetFilenames:
+			DESERT: tree17.des
+			LUNAR: tree17.lun
+			URBANN: tree17.ubn
+
+tree18:
+	idle:
+		TilesetFilenames:
+			DESERT: tree18.des
+			LUNAR: tree18.lun
+			URBANN: tree18.ubn
+
+tree19:
+	idle:
+		TilesetFilenames:
+			DESERT: tree19.des
+			LUNAR: tree19.lun
+			URBANN: tree19.ubn
+
+tree20:
+	idle:
+		TilesetFilenames:
+			DESERT: tree20.des
+			LUNAR: tree20.lun
+			URBANN: tree20.ubn
+
+tree21:
+	idle:
+		TilesetFilenames:
+			DESERT: tree21.des
+			LUNAR: tree21.lun
+			URBANN: tree21.ubn
+
+tree22:
+	idle:
+		TilesetFilenames:
+			DESERT: tree22.des
+			LUNAR: tree22.lun
+			URBANN: tree22.ubn
+
+tree23:
+	idle:
+		TilesetFilenames:
+			DESERT: tree23.des
+			LUNAR: tree23.lun
+			URBANN: tree23.ubn
+
+tree24:
+	idle:
+		TilesetFilenames:
+			DESERT: tree24.des
+			LUNAR: tree24.lun
+			URBANN: tree24.ubn
+
+tree25:
+	idle:
+		TilesetFilenames:
+			DESERT: tree25.des
+			LUNAR: tree25.lun
+			URBANN: tree25.ubn
+
+tree26:
+	idle:
+		TilesetFilenames:
+			DESERT: tree26.des
+			LUNAR: tree26.lun
+			URBANN: tree26.ubn
+
+tree27:
+	idle:
+		TilesetFilenames:
+			DESERT: tree27.des
+			LUNAR: tree27.lun
+			URBANN: tree27.ubn
+
+tree28:
+	idle:
+		TilesetFilenames:
+			DESERT: tree28.des
+			LUNAR: tree28.lun
+			URBANN: tree28.ubn

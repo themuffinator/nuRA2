@@ -216,6 +216,8 @@ LasherCannon:
 	ReloadDelay: 60
 	Range: 5c0
 	Report: vlasatta.wav
+	Projectile: Bullet
+		Speed: 1024
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 65
@@ -245,6 +247,12 @@ LasherCannonE:
 			Light: 100
 			Medium: 100
 			Heavy: 100
+	Warhead@2Eff: CreateEffect
+		Explosions: elite_explosion
+		ImpactSounds: gexpapoa.wav
+	Warhead@3EffWater: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
 
 AGGattling1:
 	ReloadDelay: 16
@@ -334,6 +342,21 @@ AAGattling3:
 	Report: vgatlo7a.wav, vgatlo8a.wav, vgatlo8b.wav, vgatlo9a.wav
 	Warhead@1Dam: SpreadDamage
 		Damage: 40
+
+AAGattling1E:
+	Inherits: AAGattling1
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
+
+AAGattling2E:
+	Inherits: AAGattling2
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
+
+AAGattling3E:
+	Inherits: AAGattling3
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
 
 AAGattCann1:
 	Inherits: AAGattling1
@@ -611,6 +634,8 @@ Robogun:
 	ReloadDelay: 60
 	Range: 5c0
 	Report: vrobatta.wav
+	Projectile: Bullet
+		Speed: 1024
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
 		Damage: 65
@@ -918,6 +943,8 @@ FlakTrackGunE:
 MammothTusk:
 	Warhead@1Dam: SpreadDamage
 		Versus:
+			Flak: 100
+			Plate: 100
 			Medium: 70
 
 HoverMissile:
@@ -931,15 +958,26 @@ SquidPunch:
 		Versus:
 			Medium: 70
 
-Comet:
+20mmrapid:
 	Warhead@1Dam: SpreadDamage
 		Versus:
-			Light: 75
-			Medium: 50
-			Heavy: 50
-			Wood: 200
-			Steel: 200
-			Concrete: 200
+			Drone: 400
+
+105mm:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 15
+
+120mm:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 15
+
+TankBolt:
+	ReloadDelay: 75
+
+TankBoltE:
+	ReloadDelay: 60
 
 para:
 	Warhead@1Dam: SpreadDamage

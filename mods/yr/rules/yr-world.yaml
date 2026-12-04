@@ -27,11 +27,11 @@
 			Gems: 70
 	Locomotor@HOVER:
 		Name: hover
-		Crushes: crate, infantry
+		Crushes: wall, fence, crate, infantry
 		TerrainSpeeds:
 			Clear: 50
 			Rough: 50
-			Rail: 50
+			Rail: 100
 			Road: 75
 			Bridge: 75
 			DirtRoad: 75

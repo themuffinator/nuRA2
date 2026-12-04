@@ -468,6 +468,12 @@ namespace OpenRA.Mods.Common.Traits
 	public interface IRangeModifierInfo : ITraitInfoInterface { int GetRangeModifierDefault(); }
 
 	[RequireExplicitImplementation]
+	public interface IRangeBonus { WDist GetRangeBonus(); }
+
+	[RequireExplicitImplementation]
+	public interface IRangeBonusInfo : ITraitInfoInterface { WDist GetRangeBonusDefault(); }
+
+	[RequireExplicitImplementation]
 	public interface IPowerModifier { int GetPowerModifier(); }
 
 	[RequireExplicitImplementation]

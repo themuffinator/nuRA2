@@ -36,8 +36,17 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Condition granted to passengers while loaded inside this carrier (e.g. for Tank Bunker range/ROF/damage bonus).")]
 		public readonly string PassengerCondition = null;
 
-		[Desc("Vertical offset applied to passenger shots fired from inside the carrier.")]
+		[Desc("Vertical offset applied to passenger shots fired from inside the carrier when PassengerFireOffsets is empty.")]
 		public readonly int FireZOffset = 512;
+
+		[Desc("Per-passenger local firing port offsets rotated by the carrier's orientation (e.g. Battle Fortress AlternateFLH0..4).")]
+		public readonly WVec[] PassengerFireOffsets = [];
+
+		[Desc("Optional sound played when a passenger enters this open-topped carrier.")]
+		public readonly string EnterSound = null;
+
+		[Desc("Optional sound played when a passenger exits this open-topped carrier.")]
+		public readonly string ExitSound = null;
 
 		public override object Create(ActorInitializer init) { return new AttackOpenTopped(init.Self, this); }
 	}
@@ -52,6 +61,8 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly Dictionary<Actor, IPositionable> passengerPositions = [];
 		readonly Dictionary<Actor, Turreted[]> passengerTurrets = [];
 		readonly Dictionary<Actor, int> passengerConditionTokens = [];
+		Cargo cargo;
+		BodyOrientation body;
 		Armament[] ownArmaments = [];
 		Turreted[] ownTurrets = [];
 		INotifyAttack[] notifyAttacks;
@@ -64,6 +75,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		protected override void Created(Actor self)
 		{
+			cargo = self.Trait<Cargo>();
+			body = self.TraitOrDefault<BodyOrientation>();
 			notifyAttacks = self.TraitsImplementing<INotifyAttack>().ToArray();
 			ownTurrets = self.TraitsImplementing<Turreted>().ToArray();
 			base.Created(self);
@@ -109,6 +122,9 @@ namespace OpenRA.Mods.RA2.Traits
 				passengerArmaments.Add(armament);
 				allArmaments.Add(armament);
 			}
+
+			if (!string.IsNullOrEmpty(Info.EnterSound) && self.IsInWorld && !self.IsDead)
+				Game.Sound.Play(SoundType.World, Info.EnterSound, self.CenterPosition);
 		}
 
 		void INotifyPassengerExited.OnPassengerExited(Actor self, Actor passenger)
@@ -130,6 +146,9 @@ namespace OpenRA.Mods.RA2.Traits
 					allArmaments.Remove(armament);
 				}
 			}
+
+			if (!string.IsNullOrEmpty(Info.ExitSound) && self.IsInWorld && !self.IsDead)
+				Game.Sound.Play(SoundType.World, Info.ExitSound, self.CenterPosition);
 		}
 
 		void INotifyActorDisposing.Disposing(Actor self)
@@ -152,6 +171,30 @@ namespace OpenRA.Mods.RA2.Traits
 			allArmaments.AddRange(ownArmaments);
 		}
 
+		WVec ResolvePassengerFireOffset(Actor self, Actor passenger)
+		{
+			if (Info.PassengerFireOffsets.Length == 0)
+				return new WVec(0, 0, Info.FireZOffset);
+
+			var slot = 0;
+			foreach (var p in cargo.Passengers)
+			{
+				if (p == passenger)
+					break;
+
+				slot++;
+			}
+
+			var local = Info.PassengerFireOffsets[slot % Info.PassengerFireOffsets.Length];
+			if (body != null)
+			{
+				var orientation = body.QuantizeOrientation(self.Orientation);
+				return body.LocalToWorld(local.Rotate(orientation));
+			}
+
+			return local.Rotate(self.Orientation);
+		}
+
 		public override void DoAttack(Actor self, in Target target)
 		{
 			if (!CanAttack(self, target))
@@ -160,7 +203,6 @@ namespace OpenRA.Mods.RA2.Traits
 			var pos = self.CenterPosition;
 			var targetPos = GetTargetPosition(pos, target);
 			var targetYaw = (targetPos - pos).Yaw;
-			var fireOffset = new WVec(0, 0, Info.FireZOffset);
 
 			// Rotate carrier's own turrets toward target and fire own armaments (e.g. Battle Fortress 20mmRapid)
 			for (var i = 0; i < ownTurrets.Length; i++)
@@ -173,7 +215,7 @@ namespace OpenRA.Mods.RA2.Traits
 					armament.CheckFire(self, null, target);
 			}
 
-			// Fire eligible passenger armaments from the carrier's current position
+			// Fire eligible passenger armaments from the carrier's firing ports (or bunker center)
 			for (var i = 0; i < passengerArmaments.Count; i++)
 			{
 				var armament = passengerArmaments[i];
@@ -184,13 +226,16 @@ namespace OpenRA.Mods.RA2.Traits
 				if (passenger.IsDead || passenger.Disposed)
 					continue;
 
-				if (passengerFacings.TryGetValue(passenger, out var pFacing))
+				var hasTurret = passengerTurrets.TryGetValue(passenger, out var pTurrets);
+
+				// Keep turreted vehicle hulls aligned (e.g. Tank Bunker occupants) while rotating only their turrets.
+				if (!hasTurret && passengerFacings.TryGetValue(passenger, out var pFacing))
 					pFacing.Facing = targetYaw;
 
 				if (passengerPositions.TryGetValue(passenger, out var pPos))
-					pPos.SetCenterPosition(passenger, pos + fireOffset);
+					pPos.SetCenterPosition(passenger, pos + ResolvePassengerFireOffset(self, passenger));
 
-				if (passengerTurrets.TryGetValue(passenger, out var pTurrets))
+				if (hasTurret)
 				{
 					for (var t = 0; t < pTurrets.Length; t++)
 						pTurrets[t].FaceTarget(passenger, target);

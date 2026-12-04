@@ -25,6 +25,8 @@ smcv:
 		Speed: 60
 		TurnSpeed: 20
 		Locomotor: heavytracked
+	Passenger:
+		Weight: 6
 	RevealsShroud:
 		Range: 6c0
 	MustBeDestroyed:
@@ -334,6 +336,10 @@ apoc:
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 60
+	Passenger:
+		Weight: 6
 	Valued:
 		Cost: 1750
 	UpdatesPlayerStatistics:

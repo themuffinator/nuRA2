@@ -180,18 +180,41 @@ namespace OpenRA.Mods.RA2.Traits
 			return false;
 		}
 
+		static bool TryResolveWorldAnchor(Actor self, out Actor worldAnchor)
+		{
+			if (self.IsInWorld)
+			{
+				worldAnchor = self;
+				return true;
+			}
+
+			var transport = self.TraitOrDefault<Passenger>()?.Transport;
+			if (transport != null && !transport.IsDead && !transport.Disposed && transport.IsInWorld)
+			{
+				var temporal = transport.TraitOrDefault<TemporalErasable>();
+				if (temporal == null || !temporal.IsFrozen)
+				{
+					worldAnchor = transport;
+					return true;
+				}
+			}
+
+			worldAnchor = null;
+			return false;
+		}
+
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
 		{
-			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || !self.IsInWorld)
+			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || !TryResolveWorldAnchor(self, out var worldAnchor))
 				return;
 
 			if (!Info.ArmamentNames.Contains(a.Info.Name))
 				return;
 
-			if (target.Actor == null || target.Actor == self || target.Actor.IsDead || target.Actor.Disposed
-				|| !target.Actor.IsInWorld || !target.IsValidFor(self))
+			if (target.Actor == null || target.Actor == self || target.Actor == worldAnchor || target.Actor.IsDead || target.Actor.Disposed
+				|| !target.Actor.IsInWorld || !target.IsValidFor(worldAnchor))
 				return;
 
 			if (self.Owner.RelationshipWith(target.Actor.Owner) == PlayerRelationship.Ally)
@@ -231,7 +254,7 @@ namespace OpenRA.Mods.RA2.Traits
 			mindControllable.LinkMaster(target.Actor, self);
 
 			if (Info.Sounds.Length != 0)
-				Game.Sound.Play(SoundType.World, Info.Sounds.Random(Game.CosmeticRandom), self.CenterPosition);
+				Game.Sound.Play(SoundType.World, Info.Sounds.Random(Game.CosmeticRandom), worldAnchor.CenterPosition);
 
 			if (Info.Capacity > 0 && Info.DiscardOldest)
 			{

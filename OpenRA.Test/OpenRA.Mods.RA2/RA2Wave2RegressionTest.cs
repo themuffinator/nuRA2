@@ -166,7 +166,10 @@ namespace OpenRA.Test
 		public void WeaponsParityFixesApplied()
 		{
 			Assert.That(resolvedWeapons["DemoTruckTargeting"].NodeWithKey("ValidTargets").Value.Value, Does.Contain("Ground"));
-			Assert.That(resolvedWeapons["MirageGun"].NodeWithKey("Warhead@2Eff").Value.NodeWithKey("Explosions").Value.Value, Is.Not.EqualTo("iron_fx"));
+
+			// Retail RA2 & YR [MirageWH] uses AnimList=IRONFX with impact audio.
+			Assert.That(resolvedWeapons["MirageGun"].NodeWithKey("Warhead@2Eff").Value.NodeWithKey("Explosions").Value.Value, Is.EqualTo("iron_fx"));
+			Assert.That(resolvedWeapons["MirageGun"].NodeWithKey("Warhead@2Eff").Value.NodeWithKey("ImpactSounds").Value.Value, Is.EqualTo("gexp14a.wav"));
 			Assert.That(resolvedWeapons["SubTorpedo"].NodeWithKey("Warhead@3EffGround").Value.NodeWithKey("ImpactSounds").Value.Value, Is.Not.EqualTo("gexpwasb.wav"));
 			Assert.That(resolvedWeapons["ASWBomb"].NodeWithKey("Warhead@2Eff").Value.NodeWithKey("ValidTargets").Value.Value, Does.Contain("Submergeable"));
 		}

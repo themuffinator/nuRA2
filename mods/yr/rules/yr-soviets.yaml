@@ -478,6 +478,8 @@ shk:
 	Crushable@HEAVYINF:
 		CrushClasses: heavyinfantry
 		CrushSound: igensqua.wav
+	Armament@charge:
+		RequiresCondition: !in-open-topped
 
 deso:
 	Crushable@HEAVYINF:
@@ -504,6 +506,8 @@ dron:
 	-WithColoredOverlay@BERSERK:
 
 htnk:
+	Buildable:
+		BuildDurationModifier: 90
 	Passenger:
 		CargoType: BunkerableVehicle
 
@@ -512,8 +516,16 @@ htk:
 		CargoType: BunkerableVehicle
 
 ttnk:
+	Buildable:
+		BuildDurationModifier: 78
 	Passenger:
 		CargoType: BunkerableVehicle
+	Voiced:
+		VoiceSet: TeslaTankVoice
+
+apoc:
+	Voiced:
+		VoiceSet: ApocalypseVoice
 
 dtruck:
 	Mobile:

@@ -1152,7 +1152,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (b.Name == "smin")
 					{
 						unitBuilder.RequestUnitProduction(bot, "smin");
-						slaveMinerRequestCooldownTicks = totalMiners == 0 ? 0 : (totalMiners == 1 ? 350 : 500);
+						slaveMinerRequestCooldownTicks = totalMiners == 0 ? 0 : (totalMiners == 1 ? 250 : 450);
 						return;
 					}
 				}

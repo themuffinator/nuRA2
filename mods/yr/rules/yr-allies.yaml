@@ -86,6 +86,8 @@ ggi:
 		Prerequisites: barracks.infiltrated
 
 robo:
+	WithMoveSound:
+		SoundFiles: vrobstaa.wav, vrobstab.wav, vrobstac.wav
 	Inherits@1: ^NonTrainableVehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Berserkable:
@@ -95,6 +97,7 @@ robo:
 		Queue: Vehicle
 		Prerequisites: garobo, ~gaweap, ~techlevel.5
 		BuildPaletteOrder: 25
+		BuildDurationModifier: 78
 		Description: actor-robo.description
 	Valued:
 		Cost: 600
@@ -102,6 +105,8 @@ robo:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-robo.name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 180
 	HitShape:
@@ -120,24 +125,54 @@ robo:
 	GrantConditionOnPrerequisite@ROBOTCONTROL:
 		Condition: robot-online
 		Prerequisites: robotcontrol
+	FireWarheadsOnDeath:
+		RequiresCondition: !robot-sinking
+	RobotTankPower:
+		RequiresCondition: !robot-online
+		SinkingCondition: robot-sinking
+	Hovers:
+		InitialHeight: 120
+		BobDistance: -43
+		Ticks: 8
+		FallTicks: 10
+		RiseTicks: 20
+		RequiresCondition: robot-online
+	LeavesTrails@Water:
+		Image: wake
+		Palette: effect50alpha
+		TerrainTypes: Water
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 18
+		MovingInterval: 6
+		RequiresCondition: robot-online
 	WithColoredOverlay@OFFLINE:
 		RequiresCondition: !robot-online
 		Color: 70709080
 	Turreted:
-		TurnSpeed: 32
+		TurnSpeed: 20
 		PauseOnCondition: !robot-online
 	AttackTurreted:
 		Voice: Attack
 		PauseOnCondition: !robot-online
 	Armament@primary:
 		Weapon: Robogun
-		LocalOffset: 150,0,100
+		LocalOffset: 600,0,400
+		MuzzleSequence: muzzle
+	WithMuzzleOverlay:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
 	WithVoxelTurret:
-	Voiced:
+	DeathSounds:
+		Voice: Die
+	-Voiced:
+	Voiced@ONLINE:
 		VoiceSet: RobotTankVoice
+		RequiresCondition: robot-online
+	Voiced@OFFLINE:
+		VoiceSet: RobotTankOfflineVoice
+		RequiresCondition: !robot-online
 
 garobo:
 	Inherits: ^BaseBuilding
@@ -171,10 +206,16 @@ garobo:
 		Prerequisite: robotcontrol
 		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	ProvidesPrerequisite@default:
+	WithIdleOverlay@ACTIVE:
+		Sequence: active
+		RequiresCondition: !build-incomplete
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
 
 bfrt:
+	WithMoveSound:
+		SoundFiles: vbatstaa.wav, vbatstab.wav, vbatstac.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
@@ -190,14 +231,18 @@ bfrt:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-bfrt.name
+	Selectable:
+		Bounds: 1930, 2900, 0, -350
 	Health:
 		HP: 600
 	HitShape:
 	Armor:
 		Type: Heavy
 	Mobile:
-		Speed: 64
+		Speed: 60
 		Locomotor: omnicrusher
+	Passenger:
+		Weight: 6
 	RevealsShroud:
 		Range: 6c0
 	Cargo:
@@ -212,11 +257,27 @@ bfrt:
 		Armaments: primary
 		PassengerCondition: in-open-topped
 		FireZOffset: 512
+		PassengerFireOffsets: 180,760,360, 180,-760,360, -480,800,320, -480,-800,320, 880,0,520
+		EnterSound: genter1a.wav
+		ExitSound: gexit1a.wav
 		Voice: Attack
+		PauseOnCondition: chronodisable
 	Armament@primary:
 		Name: primary
 		Weapon: 20mmRapid
-		LocalOffset: 220,0,130
+		LocalOffset: 880,0,520
+		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Name: primary
+		Weapon: 20mmRapidE
+		LocalOffset: 880,0,520
+		MuzzleSequence: muzzle-elite
+		RequiresCondition: rank-elite
+	WithMuzzleOverlay:
+	WithMindControlArc:
+		Color: E040FF
+		Offset: 0,0,512
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
@@ -357,6 +418,8 @@ civan:
 	Crushable@HEAVYINF:
 		CrushClasses: heavyinfantry
 		CrushSound: igensqua.wav
+	Armament@primary:
+		RequiresCondition: !in-open-topped
 	Buildable:
 		Prerequisites: ~barracks, ~soviets.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder
 
@@ -420,16 +483,26 @@ cmin:
 	-WithColoredOverlay@BERSERK:
 
 mtnk:
+	Buildable:
+		BuildDurationModifier: 90
 	Passenger:
 		CargoType: BunkerableVehicle
+
+tnkd:
+	Voiced:
+		VoiceSet: TankDestroyerVoice
 
 sref:
 	Passenger:
 		CargoType: BunkerableVehicle
+	Voiced:
+		VoiceSet: PrismTankVoice
 
 mgtk:
 	Mirage:
 		AttackCursorOnDisguise: true
+	Voiced:
+		VoiceSet: MirageTankVoice
 
 fv:
 	Passenger:

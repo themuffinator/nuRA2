@@ -98,9 +98,9 @@
 	FirepowerMultiplier@OPENTOPPED:
 		RequiresCondition: in-open-topped
 		Modifier: 120
-	RangeMultiplier@OPENTOPPED:
+	RangeBonus@OPENTOPPED:
 		RequiresCondition: in-open-topped
-		Modifier: 133
+		Bonus: 2c0
 	DamagedByTintedCells@VIRUS:
 		LayerName: virus
 		Damage: 30
@@ -152,7 +152,7 @@
 			Rocket: 100
 	Crushable@VEHICLE:
 		CrushClasses: vehicle
-		CrushSound: vgenmova.wav
+		CrushSound: vcrusha.wav
 	ExternalCondition@TANKBUNKER:
 		Condition: in-tank-bunker
 		SourceCap: 1
@@ -162,9 +162,9 @@
 	ReloadDelayMultiplier@TANKBUNKER:
 		RequiresCondition: in-tank-bunker
 		Modifier: 77
-	RangeMultiplier@TANKBUNKER:
+	RangeBonus@TANKBUNKER:
 		RequiresCondition: in-tank-bunker
-		Modifier: 125
+		Bonus: 2c0
 
 ^Ship:
 	Inherits@MACHINESHOP: ^MachineShopRepairable

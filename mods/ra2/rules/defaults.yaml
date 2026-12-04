@@ -1005,6 +1005,19 @@
 	GrantConditionOnDamageState@DAMAGED:
 		Condition: damaged
 		ValidDamageStates: Light, Medium, Heavy, Critical
+	GrantConditionOnDamageState@HEAVYDAMAGED:
+		Condition: heavily-damaged
+		ValidDamageStates: Heavy, Critical
+	LeavesTrails@DAMAGESMOKE:
+		Image: smallsmoke
+		Sequences: idle
+		Palette: effect
+		Type: CenterPosition
+		TrailWhileStationary: true
+		StationaryInterval: 18
+		MovingInterval: 10
+		Offsets: 0,0,512
+		RequiresCondition: heavily-damaged
 	Repairable:
 		Voice: Move
 		RepairActors: gadept, nadept, caoutp

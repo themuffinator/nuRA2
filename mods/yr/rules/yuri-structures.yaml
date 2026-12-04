@@ -604,8 +604,13 @@ natbnk:
 		Palette: pips
 	AttackOpenTopped:
 		PassengerCondition: in-tank-bunker
-		FireZOffset: 384
+		FireZOffset: 0
 		PauseOnCondition: disk-disabled || temporal-frozen
+	WithIdleOverlay@BIB:
+		Sequence: bib
+		RequiresCondition: !build-incomplete
+	WithTankBunker:
+		RequiresCondition: !build-incomplete
 	DamageMultiplier@BUNKERED:
 		Modifier: 75
 		RequiresCondition: tank-bunkered
@@ -665,37 +670,44 @@ yaggun:
 	Armament@ag1:
 		Name: primary
 		Weapon: AGGattling1
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle
 		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
 	Armament@ag2:
 		Name: primary
 		Weapon: AGGattling2
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle-stage2
 		RequiresCondition: gatling-stage-2
 	Armament@ag3:
 		Name: primary
 		Weapon: AGGattling3
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle-stage3
 		RequiresCondition: gatling-stage-3
 	Armament@aa1:
 		Name: secondary
 		Weapon: AAGattCann1
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle
 		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
 	Armament@aa2:
 		Name: secondary
 		Weapon: AAGattCann2
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle-stage2
 		RequiresCondition: gatling-stage-2
 	Armament@aa3:
 		Name: secondary
 		Weapon: AAGattCann3
-		LocalOffset: 150,60,200
+		LocalOffset: 480,140,800, 480,-140,800
+		MuzzleSequence: muzzle-stage3
 		RequiresCondition: gatling-stage-3
+	WithMuzzleOverlay:
 	BodyOrientation:
 		QuantizedFacings: 16
 	RenderVoxels:
-	WithVoxelTurret:
+	WithVoxelGatlingTurret:
 		ShowShadow: false
 		RequiresCondition: !build-incomplete
 	WithRangeCircle:

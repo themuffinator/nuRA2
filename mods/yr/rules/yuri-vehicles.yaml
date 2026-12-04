@@ -90,6 +90,8 @@ smin:
 		VoiceSet: SlaveMinerVoice
 
 ltnk:
+	WithMoveSound:
+		SoundFiles: vlasstaa.wav, vlasstab.wav, vlasstac.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -97,6 +99,7 @@ ltnk:
 		Queue: Vehicle
 		Prerequisites: ~yaweap, ~techlevel.2
 		BuildPaletteOrder: 20
+		BuildDurationModifier: 90
 		Description: actor-ltnk.description
 	Valued:
 		Cost: 700
@@ -104,6 +107,8 @@ ltnk:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-ltnk.name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 300
 	HitShape:
@@ -111,23 +116,26 @@ ltnk:
 		Type: Heavy
 	Mobile:
 		Speed: 105
-		Locomotor: tracked
+		Locomotor: heavytracked
 	Passenger:
 		CargoType: BunkerableVehicle
 	RevealsShroud:
 		Range: 8c0
 	Turreted:
-		TurnSpeed: 28
+		TurnSpeed: 20
 	AttackTurreted:
 		Voice: Attack
 	Armament@primary:
 		Weapon: LasherCannon
-		LocalOffset: 225,0,100
+		LocalOffset: 900,0,400
+		MuzzleSequence: muzzle
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: LasherCannonE
-		LocalOffset: 225,0,100
+		LocalOffset: 900,0,400
+		MuzzleSequence: muzzle-2
 		RequiresCondition: rank-elite
+	WithMuzzleOverlay:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
@@ -139,6 +147,8 @@ ltnk:
 		Prerequisites: warfactory.infiltrated
 
 ytnk:
+	WithMoveSound:
+		SoundFiles: vflastaa.wav, vflastab.wav, vflastac.wav, vflastad.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
@@ -153,6 +163,8 @@ ytnk:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-ytnk.name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 210
 	HitShape:
@@ -160,6 +172,7 @@ ytnk:
 		Type: Light
 	Mobile:
 		Speed: 90
+		TurnSpeed: 40
 		Locomotor: tracked-nocrush
 	Passenger:
 		CargoType: BunkerableVehicle
@@ -182,37 +195,62 @@ ytnk:
 	Armament@ag1:
 		Name: primary
 		Weapon: AGGattling1
-		LocalOffset: 160,30,150
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle
 		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
 	Armament@ag2:
 		Name: primary
 		Weapon: AGGattling2
-		LocalOffset: 160,30,150
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage2
 		RequiresCondition: gatling-stage-2
 	Armament@ag3:
 		Name: primary
 		Weapon: AGGattling3
-		LocalOffset: 160,30,150
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage3
 		RequiresCondition: gatling-stage-3
 	Armament@aa1:
 		Name: secondary
 		Weapon: AAGattling1
-		LocalOffset: 160,30,150
-		RequiresCondition: !gatling-stage-2 && !gatling-stage-3
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle
+		RequiresCondition: !rank-elite && !gatling-stage-2 && !gatling-stage-3
 	Armament@aa2:
 		Name: secondary
 		Weapon: AAGattling2
-		LocalOffset: 160,30,150
-		RequiresCondition: gatling-stage-2
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage2
+		RequiresCondition: !rank-elite && gatling-stage-2
 	Armament@aa3:
 		Name: secondary
 		Weapon: AAGattling3
-		LocalOffset: 160,30,150
-		RequiresCondition: gatling-stage-3
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage3
+		RequiresCondition: !rank-elite && gatling-stage-3
+	Armament@aa1-elite:
+		Name: secondary
+		Weapon: AAGattling1E
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle
+		RequiresCondition: rank-elite && !gatling-stage-2 && !gatling-stage-3
+	Armament@aa2-elite:
+		Name: secondary
+		Weapon: AAGattling2E
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage2
+		RequiresCondition: rank-elite && gatling-stage-2
+	Armament@aa3-elite:
+		Name: secondary
+		Weapon: AAGattling3E
+		LocalOffset: 640,120,600, 640,-120,600
+		MuzzleSequence: muzzle-stage3
+		RequiresCondition: rank-elite && gatling-stage-3
+	WithMuzzleOverlay:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
-	WithVoxelTurret:
+	WithVoxelGatlingTurret:
 	Voiced:
 		VoiceSet: GatlingTankVoice
 	ProducibleWithLevel:
@@ -268,9 +306,13 @@ caos:
 		VoiceSet: ChaosDroneVoice
 
 tele:
+	WithMoveSound:
+		SoundFiles: vmagstaa.wav, vmagstab.wav, vmagstac.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
 	Buildable:
 		Queue: Vehicle
 		Prerequisites: napsis, ~yaweap, ~techlevel.6
@@ -282,6 +324,8 @@ tele:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-tele.name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 150
 	HitShape:
@@ -290,6 +334,8 @@ tele:
 	Mobile:
 		Speed: 75
 		Locomotor: tracked-nocrush
+	Passenger:
+		Weight: 6
 	RevealsShroud:
 		Range: 10c0
 	AutoTarget:
@@ -302,17 +348,17 @@ tele:
 	Armament@primary:
 		Name: primary
 		Weapon: MagneticBeam
-		LocalOffset: 85,0,130
+		LocalOffset: 340,0,520
 		RequiresCondition: !rank-elite
 	Armament@primary-elite:
 		Name: primary
 		Weapon: MagneticBeamE
-		LocalOffset: 85,0,130
+		LocalOffset: 340,0,520
 		RequiresCondition: rank-elite
 	Armament@secondary:
 		Name: secondary
 		Weapon: MagneShake
-		LocalOffset: 85,0,130
+		LocalOffset: 340,0,520
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
@@ -323,6 +369,8 @@ tele:
 		Prerequisites: warfactory.infiltrated
 
 mind:
+	WithMoveSound:
+		SoundFiles: vmasstaa.wav, vmasstab.wav, vmasstac.wav
 	Inherits@1: ^NonTrainableVehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Berserkable:
@@ -339,6 +387,8 @@ mind:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-mind.name
+	Selectable:
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 500
 	HitShape:
@@ -347,6 +397,8 @@ mind:
 	Mobile:
 		Speed: 60
 		Locomotor: tracked-nocrush
+	Passenger:
+		Weight: 6
 	RevealsShroud:
 		Range: 9c0
 	ChangesHealth:

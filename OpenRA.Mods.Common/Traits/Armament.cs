@@ -96,9 +96,12 @@ namespace OpenRA.Mods.Common.Traits
 				throw new YamlException($"Weapons Ruleset does not contain an entry '{weaponToLower}'");
 
 			WeaponInfo = weaponInfo;
-			ModifiedRange = new WDist(Util.ApplyPercentageModifiers(
+			var defaultRange = Util.ApplyPercentageModifiers(
 				WeaponInfo.Range.Length,
-				ai.TraitInfos<IRangeModifierInfo>().Select(m => m.GetRangeModifierDefault())));
+				ai.TraitInfos<IRangeModifierInfo>().Select(m => m.GetRangeModifierDefault()));
+			foreach (var bonus in ai.TraitInfos<IRangeBonusInfo>())
+				defaultRange += bonus.GetRangeBonusDefault().Length;
+			ModifiedRange = new WDist(Math.Max(0, defaultRange));
 
 			if (WeaponInfo.Burst > 1 && WeaponInfo.BurstDelays.Length > 1 && (WeaponInfo.BurstDelays.Length != WeaponInfo.Burst - 1))
 				throw new YamlException($"Weapon '{weaponToLower}' has an invalid number of BurstDelays, must be single entry or Burst - 1.");
@@ -124,6 +127,7 @@ namespace OpenRA.Mods.Common.Traits
 		int conditionToken = Actor.InvalidConditionToken;
 
 		IRangeModifier[] rangeModifiers;
+		IRangeBonus[] rangeBonuses;
 		IReloadModifier[] reloadModifiers;
 		IFirepowerModifier[] damageModifiers;
 		IInaccuracyModifier[] inaccuracyModifiers;
@@ -166,14 +170,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual WDist MaxRange()
 		{
-			if (rangeModifiers == null || rangeModifiers.Length == 0)
-				return Weapon.Range;
-
 			var range = (decimal)Weapon.Range.Length;
-			for (var i = 0; i < rangeModifiers.Length; i++)
-				range = range * rangeModifiers[i].GetRangeModifier() / 100M;
+			if (rangeModifiers != null)
+				for (var i = 0; i < rangeModifiers.Length; i++)
+					range = range * rangeModifiers[i].GetRangeModifier() / 100M;
 
-			return new WDist((int)range);
+			var total = (int)range;
+			if (rangeBonuses != null)
+				for (var i = 0; i < rangeBonuses.Length; i++)
+					total += rangeBonuses[i].GetRangeBonus().Length;
+
+			return new WDist(Math.Max(0, total));
 		}
 
 		protected override void Created(Actor self)
@@ -185,6 +192,7 @@ namespace OpenRA.Mods.Common.Traits
 			notifyAttacks = self.TraitsImplementing<INotifyAttack>().Select(a => (self, a)).ToList();
 
 			rangeModifiers = self.TraitsImplementing<IRangeModifier>().ToArray();
+			rangeBonuses = self.TraitsImplementing<IRangeBonus>().ToArray();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 			damageModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
 			inaccuracyModifiers = self.TraitsImplementing<IInaccuracyModifier>().ToArray();
@@ -340,6 +348,7 @@ namespace OpenRA.Mods.Common.Traits
 				InaccuracyModifiers = EvaluateInaccuracyModifiers(),
 
 				RangeModifiers = EvaluateRangeModifiers(),
+				RangeBonus = EvaluateRangeBonus(),
 
 				Source = MuzzlePosition(),
 				CurrentSource = MuzzlePosition,
@@ -411,6 +420,17 @@ namespace OpenRA.Mods.Common.Traits
 			for (var i = 0; i < rangeModifiers.Length; i++)
 				result[i] = rangeModifiers[i].GetRangeModifier();
 			return result;
+		}
+
+		WDist EvaluateRangeBonus()
+		{
+			if (rangeBonuses == null || rangeBonuses.Length == 0)
+				return WDist.Zero;
+
+			var total = 0;
+			for (var i = 0; i < rangeBonuses.Length; i++)
+				total += rangeBonuses[i].GetRangeBonus().Length;
+			return new WDist(total);
 		}
 
 		protected virtual void UpdateBurst(Actor self, in Target target)

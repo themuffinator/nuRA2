@@ -230,12 +230,15 @@ namespace OpenRA.Test
 			foreach (var p in new[] { "ggi", "init", "virus", "yuripr", "boris", "yengineer" })
 				Assert.That(yrFvCargo.PassengerConditions.ContainsKey(p), Is.True, $"YR IFV missing PassengerCondition for {p}.");
 
-			// Prism Tank zero friendly fire + RA2 vs YR Comet warhead versus
+			// Prism Tank zero friendly fire + retail RA2 v1.006 & YR v1.001 CometWH warhead versus
 			var ra2Comet = ra2Rules.Weapons["comet"].Warheads.OfType<SpreadDamageWarhead>().First();
 			Assert.That(ra2Comet.Spread, Is.EqualTo(new WDist(64)));
 			Assert.That(ra2Comet.ValidRelationships, Is.EqualTo(PlayerRelationship.Enemy | PlayerRelationship.Neutral));
-			Assert.That(ra2Comet.Versus["Wood"], Is.EqualTo(30));
+			Assert.That(ra2Comet.Versus["Heavy"], Is.EqualTo(50));
+			Assert.That(ra2Comet.Versus["Wood"], Is.EqualTo(200));
+			Assert.That(ra2Comet.Versus["Concrete"], Is.EqualTo(200));
 			var yrComet = yrRules.Weapons["comet"].Warheads.OfType<SpreadDamageWarhead>().First();
+			Assert.That(yrComet.Versus["Heavy"], Is.EqualTo(50));
 			Assert.That(yrComet.Versus["Wood"], Is.EqualTo(200));
 			Assert.That(yrComet.Versus["Concrete"], Is.EqualTo(200));
 

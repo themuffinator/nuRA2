@@ -159,7 +159,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			target += dir * extraDist / 1024;
 
 			length = speed.Length > 0 ? Math.Max((target - headPos).Length / speed.Length, 1) : 1;
-			weaponRange = new WDist(Util.ApplyPercentageModifiers(args.Weapon.Range.Length, args.RangeModifiers));
+			weaponRange = new WDist(Math.Max(0, Util.ApplyPercentageModifiers(args.Weapon.Range.Length, args.RangeModifiers) + args.RangeBonus.Length));
 		}
 
 		void TrackTarget()

@@ -64,6 +64,33 @@ TankBoltE:
 	ReloadDelay: 50
 	Warhead@1Dam: SpreadDamage
 		Damage: 150
+	Warhead@2Bounce: ElectricBounce
+		MaxTargets: 2
+		BounceRange: 3c0
+		Damage: 30
+		BoltWidth: 12
+		BoltDuration: 5
+		Colors: 5050FF, 5050FF, FFFFFF
+		BounceSounds: btesat1a.wav
+		ImpactImage: explosion
+		ImpactSequence: piffpiff
+		ImpactPalette: effect
+		ValidRelationships: Enemy, Neutral
+		ValidTargets: Ground, Water
+		InvalidTargets: Wall
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 85
+			Medium: 100
+			Heavy: 100
+			Wood: 50
+			Steel: 50
+			Concrete: 50
+			Drone: 200
+			Rocket: 100
+		DamageTypes: ElectroDeath
 
 SonicZap:
 	ReloadDelay: 120
@@ -179,12 +206,12 @@ Comet:
 			None: 100
 			Flak: 100
 			Plate: 100
-			Light: 100
-			Medium: 100
-			Heavy: 100
-			Wood: 30
-			Steel: 20
-			Concrete: 20
+			Light: 75
+			Medium: 50
+			Heavy: 50
+			Wood: 200
+			Steel: 200
+			Concrete: 200
 			Drone: 100
 			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ElectroDeath
@@ -212,12 +239,12 @@ Comet:
 			None: 100
 			Flak: 100
 			Plate: 100
-			Light: 100
-			Medium: 100
-			Heavy: 100
-			Wood: 30
-			Steel: 20
-			Concrete: 20
+			Light: 75
+			Medium: 50
+			Heavy: 50
+			Wood: 200
+			Steel: 200
+			Concrete: 200
 			Drone: 100
 			Rocket: 100
 		DamageTypes: ElectroDeath
@@ -230,6 +257,11 @@ SuperComet:
 		MaxTargets: 5
 		DispersalRange: 5c0
 		Damage: 50
+		SecondaryMaxTargets: 3
+		SecondaryDispersalRange: 3c0
+		SecondaryDamage: 30
+		SecondaryBeamWidth: 32
+		SecondaryBeamDuration: 10
 
 RadBeamWeapon:
 	ValidTargets: Ground

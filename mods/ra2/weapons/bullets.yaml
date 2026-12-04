@@ -36,9 +36,9 @@ sabot:
 	ReloadDelay: 70
 	Report: vtadatta.wav, vtadattb.wav, vtadattc.wav
 	Projectile: Bullet
-		Speed: 682
+		Speed: 1024
 	Warhead@1Dam: SpreadDamage
-		Spread: 190
+		Spread: 42
 		Damage: 150
 		Versus:
 			None: 2
@@ -62,7 +62,7 @@ sabotE:
 	BurstDelays: 5
 	Projectile: Bullet
 		Blockable: false
-		Speed: 682
+		Speed: 1024
 	Warhead@1Dam: SpreadDamage
 		Damage: 175
 		Versus:
@@ -99,7 +99,7 @@ MirageGun:
 			Rocket: 100
 		DamageTypes: FlameDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: medium_clsn
+		Explosions: iron_fx
 		ImpactSounds: gexp14a.wav
 		ValidTargets: Ground, Water, Air
 	-Warhead@3EffWater:
@@ -128,8 +128,10 @@ MirageGunE:
 20mmrapidE:
 	Inherits: ^LargeBullet
 	ReloadDelay: 50
-	Range: 5c512
+	Range: 5c768
 	Report: vrhiatta.wav, vrhiattb.wav, vrhiattc.wav, vrhiattd.wav
+	Projectile: Bullet
+		Speed: 682
 	Warhead@1Dam: SpreadDamage
 		Damage: 50
 		Versus:
@@ -144,7 +146,7 @@ MirageGunE:
 			Concrete: 25
 			Drone: 80
 			Rocket: 100
-		DamageTypes: Prone70Percent, TriggerProne, ExplosionDeath
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 
 105mm:
 	Inherits: ^LargeBullet

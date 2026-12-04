@@ -11,6 +11,7 @@
 
 using System.Collections.Generic;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Graphics;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -51,6 +52,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly WithMindControlArcInfo info;
 		MindController mindController;
 		MindControllable mindControllable;
+		Cargo cargo;
 
 		public WithMindControlArc(WithMindControlArcInfo info)
 		{
@@ -61,40 +63,71 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			mindController = self.TraitOrDefault<MindController>();
 			mindControllable = self.TraitOrDefault<MindControllable>();
+			cargo = self.TraitOrDefault<Cargo>();
 		}
 
 		void INotifySelected.Selected(Actor a) { }
 
-		IEnumerable<IRenderable> IRenderAboveShroudWhenSelected.RenderAboveShroud(Actor self, WorldRenderer wr)
+		static Actor ResolveVisibleAnchor(Actor actor)
 		{
-			if (mindController != null)
-				return mindController.SlaveCount == 0 ? [] : RenderControllerArcs(self, wr);
+			if (actor == null || actor.IsDead || actor.Disposed)
+				return null;
 
-			if (mindControllable == null || mindControllable.Master == null || mindControllable.Master.IsDead
-				|| mindControllable.Master.Disposed || !mindControllable.Master.IsInWorld
-				|| wr.World.FogObscures(mindControllable.Master))
-				return [];
+			if (actor.IsInWorld)
+				return actor;
 
-			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
-			return
-			[
-				new ArcRenderable(
-					mindControllable.Master.CenterPosition + info.Offset,
-					self.CenterPosition + info.Offset,
-					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments)
-			];
+			var transport = actor.TraitOrDefault<Passenger>()?.Transport;
+			if (transport != null && !transport.IsDead && !transport.Disposed && transport.IsInWorld)
+				return transport;
+
+			return null;
 		}
 
-		IEnumerable<IRenderable> RenderControllerArcs(Actor self, WorldRenderer wr)
+		IEnumerable<IRenderable> IRenderAboveShroudWhenSelected.RenderAboveShroud(Actor self, WorldRenderer wr)
+		{
+			if (mindController != null && mindController.SlaveCount > 0)
+			{
+				foreach (var r in RenderControllerArcs(self, self, mindController, wr))
+					yield return r;
+			}
+
+			if (cargo != null)
+			{
+				foreach (var passenger in cargo.Passengers)
+				{
+					var passengerMc = passenger.TraitOrDefault<MindController>();
+					if (passengerMc == null || passengerMc.SlaveCount == 0)
+						continue;
+
+					foreach (var r in RenderControllerArcs(self, self, passengerMc, wr))
+						yield return r;
+				}
+			}
+
+			if (mindControllable != null && mindControllable.Master != null)
+			{
+				var masterAnchor = ResolveVisibleAnchor(mindControllable.Master);
+				if (masterAnchor != null && !wr.World.FogObscures(masterAnchor))
+				{
+					var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
+					yield return new ArcRenderable(
+						masterAnchor.CenterPosition + info.Offset,
+						self.CenterPosition + info.Offset,
+						info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+				}
+			}
+		}
+
+		IEnumerable<IRenderable> RenderControllerArcs(Actor self, Actor origin, MindController controller, WorldRenderer wr)
 		{
 			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
-			foreach (var s in mindController.Slaves)
+			foreach (var s in controller.Slaves)
 			{
 				if (s.IsDead || s.Disposed || !s.IsInWorld || wr.World.FogObscures(s))
 					continue;
 
 				yield return new ArcRenderable(
-					self.CenterPosition + info.Offset,
+					origin.CenterPosition + info.Offset,
 					s.CenterPosition + info.Offset,
 					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
 			}

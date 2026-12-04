@@ -78,10 +78,25 @@ KirovExplode:
 
 ApocExplode:
 	Inherits: UnitExplode
+	Warhead@1Eff: CreateEffect
+		Explosions: apoc_explosion
+		ImpactSounds: gexpapoa.wav
 	Warhead@2Dam: SpreadDamage
-		Spread: 426
-		Damage: 40
+		Spread: 307
+		Damage: 100
 		Falloff: 100, 37, 14, 5, 2, 1, 0
+		Versus:
+			None: 25
+			Flak: 25
+			Plate: 25
+			Light: 75
+			Medium: 100
+			Heavy: 100
+			Wood: 100
+			Steel: 100
+			Concrete: 70
+			Drone: 60
+			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 
 PlaneExplode:

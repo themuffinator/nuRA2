@@ -273,6 +273,7 @@ slav:
 		ScanRadius: 4
 	Armament@primary:
 		Weapon: SlaveShovel
+		RequiresCondition: !in-open-topped
 	SlaveWorker:
 		MineDuration: 35
 		OreValue: 25

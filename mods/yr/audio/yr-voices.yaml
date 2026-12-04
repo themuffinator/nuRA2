@@ -111,8 +111,8 @@ SlaveMinerVoice:
 LasherTankVoice:
 	DefaultVariant: .wav
 	Voices:
-		Select: vlassed, vlasseg, vlasmod
-		Move: vlasmoa, vlasmoc, vlasmof
+		Select: vlassed, vlassef, vlasseg, vlasmod
+		Move: vlasmoa, vlasmoc, vlasmof, vlasatd
 		Attack: vlasata, vlasatc, vlasate, vlasatf, vlasatg
 
 GatlingTankVoice:
@@ -174,6 +174,49 @@ RobotTankVoice:
 		Move: vrobmova, vrobmovb
 		Attack: vrobatca
 		Die: vrobdiea
+
+RobotTankOfflineVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vrobse2a, vrobse2b, vrobse2c
+		Move: vrobse2a, vrobse2b, vrobse2c
+		Attack: vrobse2a, vrobse2b, vrobse2c
+		Die: vrobdiea
+
+TankDestroyerVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vtansea, vtanseb, vtansec, vtansed, vtansee
+		Move: vtanmoa, vtanmob, vtanmoc, vtanmod
+		Attack: vtanata, vtanatb, vtanatc, vtanatd, vtanate
+
+PrismTankVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vprisea, vpriseb, vprisec, vprised, vprisee
+		Move: vprimoa, vprimob, vprimoc, vprimod, vprimoe
+		Attack: vpriata, vpriatb, vpriatc, vpriatd, vpriate
+
+MirageTankVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vmirsea, vmirseb, vmirsec, vmirsed, vmirsee, vmirsef
+		Move: vmirmoa, vmirmob, vmirmoc, vmirmod, vmirmoe, vmirmof, vmirmog
+		Attack: vmirata, vmiratb, vmiratc, vmiratd, vmirate
+
+TeslaTankVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vtessea, vtesseb, vtessec, vtessed, vtessee
+		Move: vtesmoa, vtesmob, vtesmoc, vtesmod, vtesmoe
+		Attack: vtesata, vtesatb, vtesatd, vtesate
+
+ApocalypseVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vaposea, vaposeb, vaposec, vaposed, vaposee
+		Move: vapomoa, vapomob, vapomoc, vapomod, vapomoe
+		Attack: vapoata, vapoatb, vapoatc, vapoatd, vapoate, vapoatf
 
 BattleFortressVoice:
 	DefaultVariant: .wav

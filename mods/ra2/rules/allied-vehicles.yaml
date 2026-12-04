@@ -25,6 +25,8 @@ amcv:
 		Speed: 60
 		TurnSpeed: 20
 		Locomotor: heavytracked
+	Passenger:
+		Weight: 6
 	RevealsShroud:
 		Range: 6c0
 	MustBeDestroyed:
@@ -168,6 +170,8 @@ mtnk:
 	HitShape:
 
 tnkd:
+	WithMoveSound:
+		SoundFiles: vtadstaa.wav, vtadstab.wav
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
@@ -494,6 +498,8 @@ mgtk:
 	WithMoveSound:
 		SoundFiles: vmirstaa.wav, vmirstab.wav, vmirstac.wav
 	Inherits: ^Vehicle
+	-GrantConditionOnDamageState@HEAVYDAMAGED:
+	-LeavesTrails@DAMAGESMOKE:
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Buildable:
