@@ -76,7 +76,7 @@ Container@MAINMENU:
 									Height: 28
 									Text: button-ra2-toggle-ra2
 									Font: Small
-									TooltipContainer: TOOLTIP_CONTAINER
+									TooltipContainer: MAINMENU_TOOLTIP_CONTAINER
 									TooltipTemplate: SIMPLE_TOOLTIP
 								Button@EXPANSION_YR_BUTTON:
 									X: 116
@@ -85,7 +85,7 @@ Container@MAINMENU:
 									Height: 28
 									Text: button-ra2-toggle-yr
 									Font: Small
-									TooltipContainer: TOOLTIP_CONTAINER
+									TooltipContainer: MAINMENU_TOOLTIP_CONTAINER
 									TooltipTemplate: SIMPLE_TOOLTIP
 						Button@SINGLEPLAYER_BUTTON:
 							X: (PARENT_WIDTH - WIDTH) / 2
@@ -336,4 +336,4 @@ Container@MAINMENU:
 							Y: 5
 							Width: 200
 							Height: 200
-		TooltipContainer@TOOLTIP_CONTAINER:
+		TooltipContainer@MAINMENU_TOOLTIP_CONTAINER:
