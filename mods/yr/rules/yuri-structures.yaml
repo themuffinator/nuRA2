@@ -286,7 +286,7 @@ yarefn:
 	InfiltrateForCash:
 		Types: SpyInfiltrate
 		Percentage: 50
-		Minimum: 500
+		Minimum: 0
 		InfiltrationNotification: BuildingInfiltratedCashStolen
 		InfiltratedNotification: CreditsStolen
 	Voiced:
@@ -467,7 +467,11 @@ napsis:
 	Power:
 		Amount: -50
 	ProvidesRadar:
-		RequiresCondition: !lowpower && !temporal-frozen
+		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
+	DetectCloaked:
+		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
+	RevealsDisguise:
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	ProvidesPrerequisite@radar:
 		Prerequisite: radar
 	ProvidesPrerequisite@default:
@@ -493,6 +497,7 @@ napsis:
 		InfiltratedNotification: RadarSabotaged
 		SabotageCondition: sabotaged
 		SabotageDuration: 750
+		ShareExploration: false
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	SpawnSurvivors:
@@ -773,6 +778,7 @@ yapsyt:
 		Type: Steel
 	RevealsShroud:
 		Range: 5c0
+	IgnoresDisguise:
 	RevealsDisguise:
 		Range: 5c0
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
@@ -873,6 +879,8 @@ yagntc:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	SpawnSurvivors:
@@ -938,6 +946,8 @@ yappet:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	SpawnSurvivors:

@@ -133,8 +133,11 @@ SpyVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
+		Build: ispyatc
 		Select: ispysea, ispyseb, ispysec, ispysed
 		Move: ispyata, ispymob, ispymoc, ispymod, ispymoe
+		Attack: ispyatb
+		SpecialAttack: ispyatd
 		Action: ispyatb, ispyatd
 		Feedback: ispyfea, ispyfeb
 		Die: ispydia, ispydib, ispydic

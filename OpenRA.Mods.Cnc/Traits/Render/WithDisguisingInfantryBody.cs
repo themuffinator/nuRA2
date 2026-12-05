@@ -9,8 +9,11 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Linq;
+using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits.Render;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Cnc.Traits.Render
@@ -20,7 +23,7 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 		public override object Create(ActorInitializer init) { return new WithDisguisingInfantryBody(init, this); }
 	}
 
-	sealed class WithDisguisingInfantryBody : WithInfantryBody
+	sealed class WithDisguisingInfantryBody : WithInfantryBody, IRenderModifier
 	{
 		readonly Disguise disguise;
 		readonly RenderSprites rs;
@@ -28,6 +31,14 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 		Player disguisePlayer;
 		WithInfantryBodyInfo disguiseInfantryBody;
 		string disguiseImage;
+
+		ActorInfo defaultDisguiseActor;
+		Player defaultDisguiseOwner;
+		WithInfantryBodyInfo defaultDisguiseBody;
+		Animation defaultDisguiseAnimation;
+		string defaultDisguisePalette;
+		bool defaultDisguiseIsPlayerPalette;
+		bool defaultDisguiseMoving;
 
 		public WithDisguisingInfantryBody(ActorInitializer init, WithDisguisingInfantryBodyInfo info)
 			: base(init, info)
@@ -39,6 +50,45 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 		protected override WithInfantryBodyInfo GetDisplayInfo()
 		{
 			return disguiseInfantryBody ?? Info;
+		}
+
+		void UpdateDefaultDisguiseAnimation(Actor self)
+		{
+			var desiredActor = disguise.DefaultDisguiseActor;
+			if (desiredActor == defaultDisguiseActor && self.Owner == defaultDisguiseOwner)
+				return;
+
+			defaultDisguiseActor = desiredActor;
+			defaultDisguiseOwner = self.Owner;
+			defaultDisguiseBody = null;
+			defaultDisguiseAnimation = null;
+			defaultDisguisePalette = null;
+			defaultDisguiseIsPlayerPalette = false;
+			defaultDisguiseMoving = false;
+
+			if (desiredActor == null || self.Owner?.Faction == null)
+				return;
+
+			var renderSprites = desiredActor.TraitInfoOrDefault<RenderSpritesInfo>();
+			var infantryBody = desiredActor.TraitInfos<WithInfantryBodyInfo>()
+				.FirstOrDefault(t => t.EnabledByDefault);
+			if (renderSprites == null || infantryBody == null)
+				return;
+
+			var image = renderSprites.GetImage(desiredActor, self.Owner.Faction.InternalName).ToLowerInvariant();
+			if (!self.World.Map.Sequences.HasImage(image))
+				return;
+
+			var standSeq = infantryBody.StandSequences
+				.FirstOrDefault(s => self.World.Map.Sequences.HasSequence(image, s));
+			if (standSeq == null)
+				return;
+
+			defaultDisguiseBody = infantryBody;
+			defaultDisguiseAnimation = new Animation(self.World, image, RenderSprites.MakeFacingFunc(self));
+			defaultDisguiseAnimation.PlayRepeating(standSeq);
+			defaultDisguisePalette = infantryBody.Palette ?? renderSprites.Palette ?? renderSprites.PlayerPalette;
+			defaultDisguiseIsPlayerPalette = infantryBody.Palette != null ? infantryBody.IsPlayerPalette : renderSprites.Palette == null;
 		}
 
 		protected override void Tick(Actor self)
@@ -94,6 +144,54 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 			}
 
 			base.Tick(self);
+
+			UpdateDefaultDisguiseAnimation(self);
+			if (defaultDisguiseAnimation != null && !disguise.Disguised)
+			{
+				var moving = state == AnimationState.Moving;
+				if (moving != defaultDisguiseMoving)
+				{
+					defaultDisguiseMoving = moving;
+					var seq = moving
+						? defaultDisguiseBody.MoveSequence
+						: defaultDisguiseBody.StandSequences.FirstOrDefault(defaultDisguiseAnimation.HasSequence);
+					if (!string.IsNullOrEmpty(seq) && defaultDisguiseAnimation.HasSequence(seq))
+						defaultDisguiseAnimation.PlayRepeating(seq);
+				}
+
+				defaultDisguiseAnimation.Tick();
+			}
+		}
+
+		IEnumerable<IRenderable> IRenderModifier.ModifyRender(Actor self, WorldRenderer wr, IEnumerable<IRenderable> r)
+		{
+			if (IsTraitDisabled)
+				return r;
+
+			var renderPlayer = self.World.RenderPlayer;
+			var isAlliedViewer = renderPlayer == null || self.Owner.IsAlliedWith(renderPlayer);
+
+			if (disguise.Disguised)
+			{
+				if (isAlliedViewer && disguise.DisguisedAlpha < 1f)
+					return r.Select(a => !a.IsDecoration && a is IModifyableRenderable mr ? mr.WithAlpha(disguise.DisguisedAlpha) : a);
+
+				return r;
+			}
+
+			if (!isAlliedViewer && !disguise.IsRevealed && defaultDisguiseAnimation != null && defaultDisguisePalette != null)
+			{
+				var paletteName = defaultDisguiseIsPlayerPalette ? defaultDisguisePalette + self.Owner.InternalName : defaultDisguisePalette;
+				var palette = wr.Palette(paletteName);
+				return r.Where(a => a.IsDecoration).Concat(defaultDisguiseAnimation.Render(self.CenterPosition, WVec.Zero, 0, palette));
+			}
+
+			return r;
+		}
+
+		IEnumerable<Rectangle> IRenderModifier.ModifyScreenBounds(Actor self, WorldRenderer wr, IEnumerable<Rectangle> bounds)
+		{
+			return bounds;
 		}
 	}
 }

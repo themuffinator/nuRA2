@@ -269,7 +269,7 @@ narefn:
 		Percentage: 50
 		InfiltrationNotification: BuildingInfiltratedCashStolen
 		InfiltratedNotification: CashStolen
-		Minimum: 500
+		Minimum: 0
 	FreeActor:
 		Actor: harv
 		SpawnOffset: 3, 1
@@ -336,6 +336,7 @@ naradr:
 		InfiltratedNotification: RadarSabotaged
 		SabotageCondition: sabotaged
 		SabotageDuration: 750
+		ShareExploration: false
 	Power:
 		Amount: -50
 	SpawnSurvivors:
@@ -910,6 +911,8 @@ nairon:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	GrantConditionOnPowerState@LOWPOWER:
@@ -955,6 +958,8 @@ namisl:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	NukePower:

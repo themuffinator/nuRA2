@@ -47,6 +47,9 @@ namespace OpenRA.Mods.Cnc.Traits
 		[Desc("Duration (in ticks) of the sabotage condition.")]
 		public readonly int SabotageDuration = 750;
 
+		[Desc("Whether to also copy the victim's explored shroud to the infiltrator (RA1=true, RA2/YR=false).")]
+		public readonly bool ShareExploration = true;
+
 		public override object Create(ActorInitializer init) { return new InfiltrateForExploration(this); }
 	}
 
@@ -75,7 +78,8 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(info.PlayerExperience);
 
-			infiltrator.Owner.Shroud.Explore(self.Owner.Shroud);
+			if (info.ShareExploration)
+				infiltrator.Owner.Shroud.Explore(self.Owner.Shroud);
 			var preventReset = self.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
 				.Any(p => p.PreventShroudReset(self.Owner.PlayerActor));
 			if (!preventReset)

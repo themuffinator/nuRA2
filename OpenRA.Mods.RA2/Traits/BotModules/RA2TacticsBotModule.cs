@@ -2913,6 +2913,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					for (var e = 0; e < enemyInfantry.Count; e++)
 					{
 						var inf = enemyInfantry[e];
+						if (!disguise.CanDisguiseAs(inf))
+							continue;
+
 						var distSq = (inf.CenterPosition - spy.CenterPosition).HorizontalLengthSquared;
 						if (distSq < bestDistSq)
 						{
@@ -2953,7 +2956,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						if (guard.IsDead || player.RelationshipWith(guard.Owner) != PlayerRelationship.Enemy)
 							continue;
 
-						if (guard.Info.Name == "dog" || guard.Info.HasTraitInfo<RevealsDisguiseInfo>())
+						if (guard.Info.Name == "dog"
+							|| guard.Info.HasTraitInfo<RevealsDisguiseInfo>()
+							|| guard.Info.HasTraitInfo<IgnoresDisguiseInfo>())
 							score -= 2000;
 					}
 

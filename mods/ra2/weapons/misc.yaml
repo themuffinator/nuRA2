@@ -105,6 +105,10 @@ MindControl:
 	Warhead@1Dam: TargetDamage
 		Damage: 0
 
+MindControlE:
+	Inherits: MindControl
+	Range: 14c0
+
 SuperMindControl:
 	Inherits: MindControl
 	Range: 30c0

@@ -39,13 +39,33 @@ namespace OpenRA.Mods.Cnc.Traits
 			disguise = self.Trait<Disguise>();
 		}
 
-		public ITooltipInfo TooltipInfo => disguise.Disguised ? disguise.AsTooltipInfo ?? Info : Info;
+		public ITooltipInfo TooltipInfo
+		{
+			get
+			{
+				var renderPlayer = self.World.RenderPlayer;
+				var isAlliedViewer = renderPlayer == null || self.Owner.IsAlliedWith(renderPlayer);
+
+				if (disguise.Disguised)
+				{
+					if (isAlliedViewer && disguise.ShowRealTooltipToAllies)
+						return Info;
+
+					return disguise.AsTooltipInfo ?? Info;
+				}
+
+				if (!isAlliedViewer && !disguise.IsRevealed && disguise.DefaultDisguiseTooltipInfo != null)
+					return disguise.DefaultDisguiseTooltipInfo;
+
+				return Info;
+			}
+		}
 
 		public Player Owner
 		{
 			get
 			{
-				if (!disguise.Disguised || self.Owner.IsAlliedWith(self.World.RenderPlayer))
+				if (!disguise.Disguised || self.World.RenderPlayer == null || self.Owner.IsAlliedWith(self.World.RenderPlayer))
 					return self.Owner;
 
 				return disguise.AsPlayer;
@@ -98,6 +118,19 @@ namespace OpenRA.Mods.Cnc.Traits
 		[Desc("World sounds played when this actor assumes a disguise.")]
 		public readonly ImmutableArray<string> DisguiseSounds = [];
 
+		[Desc("Allow enemy players hovering over this disguised actor to see an attack cursor (retail RA2=false, YR=true).")]
+		public readonly bool AttackCursorOnDisguise = false;
+
+		[Desc("Alpha applied to the disguised sprite when viewed by owners, allies, and observers (retail translucent Spy indicator).")]
+		public readonly float DisguisedAlpha = 1f;
+
+		[Desc("Show the actor's own tooltip name (e.g. Spy) instead of the disguised unit's name to owners, allies, and observers.")]
+		public readonly bool ShowRealTooltipToAllies = false;
+
+		[ActorReference(dictionaryReference: LintDictionaryReference.Values)]
+		[Desc("Faction-keyed default disguise actor types shown to non-allies when not actively disguised (retail PermaDisguise).")]
+		public readonly FrozenDictionary<string, string> DefaultDisguiseActors = FrozenDictionary<string, string>.Empty;
+
 		[GrantedConditionReference]
 		public IEnumerable<string> LinterConditions => DisguisedAsConditions.Values;
 
@@ -105,7 +138,8 @@ namespace OpenRA.Mods.Cnc.Traits
 	}
 
 	public sealed class Disguise : IEffectiveOwner, IIssueOrder, IResolveOrder, IOrderVoice, INotifyAttack,
-		INotifyDamage, INotifyLoadCargo, INotifyUnloadCargo, INotifyDemolition, INotifyInfiltration, ITick
+		INotifyDamage, INotifyLoadCargo, INotifyUnloadCargo, INotifyDemolition, INotifyInfiltration,
+		INotifyOwnerChanged, ITick, ISync
 	{
 		public ActorInfo AsActor { get; private set; }
 		public Player AsPlayer { get; private set; }
@@ -113,6 +147,14 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public bool Disguised => AsPlayer != null;
 		public Player Owner => AsPlayer;
+		bool IEffectiveOwner.AllowsManualAttackCursor => info.AttackCursorOnDisguise;
+		bool IEffectiveOwner.PersistsManualAttackLock => info.AttackCursorOnDisguise;
+
+		public float DisguisedAlpha => info.DisguisedAlpha;
+		public bool ShowRealTooltipToAllies => info.ShowRealTooltipToAllies;
+		public bool IsRevealed => revealedTicks > 0;
+		public ActorInfo DefaultDisguiseActor { get; private set; }
+		public ITooltipInfo DefaultDisguiseTooltipInfo { get; private set; }
 
 		readonly Actor self;
 		readonly DisguiseInfo info;
@@ -121,12 +163,53 @@ namespace OpenRA.Mods.Cnc.Traits
 		int disguisedAsToken = Actor.InvalidConditionToken;
 		CPos? lastPos;
 
+		[VerifySync]
+		int revealedTicks;
+
 		public Disguise(Actor self, DisguiseInfo info)
 		{
 			this.self = self;
 			this.info = info;
 
 			AsActor = self.Info;
+			RefreshDefaultDisguise();
+		}
+
+		void RefreshDefaultDisguise()
+		{
+			DefaultDisguiseActor = null;
+			DefaultDisguiseTooltipInfo = null;
+
+			if (info.DefaultDisguiseActors.Count == 0 || self.Owner?.Faction == null)
+				return;
+
+			if (!info.DefaultDisguiseActors.TryGetValue(self.Owner.Faction.InternalName, out var actorName)
+				|| string.IsNullOrEmpty(actorName))
+				return;
+
+			if (!self.World.Map.Rules.Actors.TryGetValue(actorName.ToLowerInvariant(), out var actorInfo))
+				return;
+
+			DefaultDisguiseActor = actorInfo;
+			DefaultDisguiseTooltipInfo = actorInfo.TraitInfos<ITooltipInfo>().FirstOrDefault(i => i is not ConditionalTraitInfo cti || cti.EnabledByDefault)
+				?? actorInfo.TraitInfos<ITooltipInfo>().FirstOrDefault();
+		}
+
+		public bool CanDisguiseAs(Actor target)
+		{
+			return target != null && target != self && target.IsInWorld && !target.IsDead && !target.Disposed
+				&& info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(target.Owner))
+				&& info.TargetTypes.Overlaps(target.GetEnabledTargetTypes())
+				&& target.TraitsImplementing<ITooltip>().FirstEnabledTraitOrDefault() != null;
+		}
+
+		public void Reveal(int duration)
+		{
+			if (Disguised)
+				DisguiseAs(null);
+
+			if (duration > revealedTicks)
+				revealedTicks = duration;
 		}
 
 		IEnumerable<IOrderTargeter> IIssueOrder.Orders
@@ -153,9 +236,7 @@ namespace OpenRA.Mods.Cnc.Traits
 				if (target.Type == TargetType.Actor)
 				{
 					var targetActor = target.Actor;
-					if (targetActor != null && targetActor != self && targetActor.IsInWorld && !targetActor.IsDead && !targetActor.Disposed
-						&& info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(targetActor.Owner))
-						&& info.TargetTypes.Overlaps(targetActor.GetEnabledTargetTypes()))
+					if (CanDisguiseAs(targetActor))
 						DisguiseAs(targetActor);
 					else
 						DisguiseAs(null);
@@ -292,6 +373,15 @@ namespace OpenRA.Mods.Cnc.Traits
 			}
 		}
 
+		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
+		{
+			RefreshDefaultDisguise();
+
+			// Avoid remaining disguised as the new owner (e.g. after being Mind Controlled by the faction we imitated).
+			if (Disguised && AsPlayer == newOwner)
+				DisguiseAs(null);
+		}
+
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
@@ -332,6 +422,9 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		void ITick.Tick(Actor self)
 		{
+			if (revealedTicks > 0)
+				revealedTicks--;
+
 			if (info.RevealDisguiseOn.HasFlag(RevealDisguiseType.Move) && lastPos != null && lastPos.Value != self.Location)
 				DisguiseAs(null);
 

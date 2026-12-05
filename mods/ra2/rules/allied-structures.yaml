@@ -250,7 +250,7 @@ garefn:
 		Percentage: 50
 		InfiltrationNotification: BuildingInfiltratedCashStolen
 		InfiltratedNotification: CashStolen
-		Minimum: 500
+		Minimum: 0
 	FreeActor:
 		Actor: cmin
 		SpawnOffset: 3, 1
@@ -372,6 +372,7 @@ gaairc:
 		InfiltratedNotification: RadarSabotaged
 		SabotageCondition: sabotaged
 		SabotageDuration: 750
+		ShareExploration: false
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e1, e1
@@ -387,8 +388,6 @@ amradr:
 	RenderSprites:
 		Image: gaairc
 	SupportPowerChargeBar:
-	InfiltrateForSupportPowerReset:
-		Types: SpyInfiltrate
 	ParatroopersPower@paratroopers:
 		OrderName: AmericanParatroopers
 		Icon: airborne
@@ -1073,6 +1072,8 @@ gaweat:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	WeatherControlSupportPower@LightningStorm:
@@ -1138,6 +1139,8 @@ gacsph:
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
 		Types: SpyInfiltrate
+		InfiltrationNotification: BuildingInfiltrated
+		InfiltratedNotification: BuildingInfiltrated
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	RA2ChronoshiftPower@chronoshift:

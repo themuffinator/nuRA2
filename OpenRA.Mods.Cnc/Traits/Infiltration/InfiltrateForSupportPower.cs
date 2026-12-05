@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -71,10 +72,16 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(info.PlayerExperience);
 
-			infiltrator.World.AddFrameEndTask(w => w.CreateActor(info.Proxy,
-			[
-				new OwnerInit(infiltrator.Owner)
-			]));
+			infiltrator.World.AddFrameEndTask(w =>
+			{
+				if (w.Actors.Any(a => !a.IsDead && a.Owner == infiltrator.Owner && a.Info.Name == info.Proxy))
+					return;
+
+				w.CreateActor(info.Proxy,
+				[
+					new OwnerInit(infiltrator.Owner)
+				]);
+			});
 		}
 	}
 }

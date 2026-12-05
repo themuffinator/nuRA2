@@ -40,6 +40,9 @@ namespace OpenRA.Mods.Cnc.Traits
 		[Desc("Text notification the perpetrator will see after successful infiltration.")]
 		public readonly string InfiltrationTextNotification = null;
 
+		[Desc("Whether to reset support powers that are currently disabled/paused (e.g. low power or frozen).")]
+		public readonly bool ResetDisabledPowers = true;
+
 		public override object Create(ActorInitializer init) { return new InfiltrateForSupportPowerReset(this); }
 	}
 
@@ -69,7 +72,7 @@ namespace OpenRA.Mods.Cnc.Traits
 			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(info.PlayerExperience);
 
 			var manager = self.Owner.PlayerActor.Trait<SupportPowerManager>();
-			var powers = manager.GetPowersForActor(self).Where(sp => !sp.Disabled);
+			var powers = manager.GetPowersForActor(self).Where(sp => info.ResetDisabledPowers || !sp.Disabled);
 			foreach (var power in powers)
 				power.ResetTimer();
 		}

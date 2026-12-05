@@ -434,6 +434,12 @@ tany:
 	Voiced:
 		VoiceSet: TanyaPrimeVoice
 
+spy:
+	Disguise:
+		AttackCursorOnDisguise: true
+		DefaultDisguiseActors:
+			yuri: init
+
 ccomand:
 	Buildable:
 		Prerequisites: ~barracks, ~allies.tech.infiltrated, ~techlevel.9, ~!mode.meatgrinder

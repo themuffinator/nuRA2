@@ -14,7 +14,7 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.Common.Traits
 {
 	[Desc("Allows automatic targeting of disguised actors.")]
-	sealed class IgnoresDisguiseInfo : TraitInfo<IgnoresDisguise> { }
+	public sealed class IgnoresDisguiseInfo : TraitInfo<IgnoresDisguise> { }
 
-	sealed class IgnoresDisguise { }
+	public sealed class IgnoresDisguise { }
 }

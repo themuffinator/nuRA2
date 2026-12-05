@@ -96,6 +96,8 @@ dog:
 		Bounds: 724, 1158, 0, -241
 	Health:
 		HP: 100
+	Targetable:
+		TargetTypes: Ground, Infantry, DetonateAttack
 	Mobile:
 		Speed: 120
 	-GainsExperience:
@@ -320,6 +322,7 @@ snipe:
 
 spy:
 	Inherits: ^Infantry
+	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
@@ -331,8 +334,8 @@ spy:
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	DeliversCash:
-		Payload: 250
-		PlayerExperience: 25
+		Payload: 500
+		PlayerExperience: 50
 		Voice: Move
 	DisguiseTooltip:
 		Name: actor-spy.name
@@ -359,15 +362,32 @@ spy:
 	RevealsShroud:
 		Range: 9c0
 	Passenger:
-		CustomPipType: yellow
+		CustomPipType: blue
 	TakeCover:
 	Disguise:
+		Voice: Attack
 		DisguisedCondition: disguise
 		Cursor: disguise
 		DisguiseSounds: vmirat2a.wav
+		DisguisedAlpha: 0.55
+		ShowRealTooltipToAllies: true
+		AttackCursorOnDisguise: false
+		DefaultDisguiseActors:
+			america: e1
+			england: e1
+			france: e1
+			germany: e1
+			korea: e1
+			allies: e1
+			cuba: e2
+			iraq: e2
+			libya: e2
+			russia: e2
+			soviet: e2
 	Infiltrates:
 		Types: SpyInfiltrate
-		Notification: BuildingInfiltrated
+		Voice: SpecialAttack
+		ValidRelationships: Enemy
 	-WithInfantryBody:
 	WithDisguisingInfantryBody:
 		IdleSequences: idle1,idle2
@@ -378,12 +398,12 @@ spy:
 		Palette: pips
 		Position: TopRight
 		RequiresCondition: disguise
+	VoiceAnnouncement:
+		Voice: Build
+		OneShot: true
 	Voiced:
 		VoiceSet: SpyVoice
-	Guard:
-		Voice: Action
-	AttackMove:
-		Voice: Action
+	-Guard:
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 
@@ -553,10 +573,17 @@ ptroop:
 	ChronoshiftableWithSpriteEffect:
 		ExplodeInstead: true
 	Armament@primary:
+		Name: primary
 		Weapon: MindControl
 		MuzzleSequence: muzzle
 		LocalOffset: 0,0,960
-	-Armament@elite:
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Name: primary
+		Weapon: MindControlE
+		MuzzleSequence: muzzle
+		LocalOffset: 0,0,960
+		RequiresCondition: rank-elite
 	-Armament@sapper:
 	AttackFrontal:
 		Armaments: primary
