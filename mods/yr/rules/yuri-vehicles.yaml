@@ -17,6 +17,8 @@ pcv:
 		Image: pcv
 
 smin:
+	WithMoveSound:
+		SoundFiles: vslastaa.wav, vslastab.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	-Crushable@VEHICLE:
@@ -27,7 +29,18 @@ smin:
 	-WithColoredOverlay@BERSERK:
 	SlaveCarrier:
 		SlaveActor: slav
+		DeployedActor: yarefn
 		SlaveCount: 5
+		RespawnTicks: 500
+		LongScanRadius: 48
+		SlaveScanRadius: 14
+		KickFrameDelay: 150
+		SearchOnCreation: true
+		Resources: Ore, Gems
+		LiberationSound: isl1lia.wav
+		HarvestCursor: harvest
+		HarvestVoice: Action
+		RequiresCondition: !chronodisable
 	ProvidesPrerequisite@refinery:
 		Prerequisite: refinery
 	ProducibleWithLevel:
@@ -43,6 +56,9 @@ smin:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-smin.name
+	Selectable:
+		Priority: 7
+		Bounds: 1544, 2509, 0, -289
 	Health:
 		HP: 2000
 	HitShape:
@@ -58,7 +74,7 @@ smin:
 	Repairable:
 		-ForceRepairCondition:
 	RevealsShroud:
-		Range: 5c0
+		Range: 4c0
 	Turreted:
 		TurnSpeed: 28
 		Offset: 70,0,0
@@ -67,11 +83,14 @@ smin:
 	Armament@primary:
 		Weapon: 20mmRapid
 		LocalOffset: 120,0,185
+		MuzzleSequence: muzzle
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: 20mmRapidE
 		LocalOffset: 120,0,185
+		MuzzleSequence: muzzle
 		RequiresCondition: rank-elite
+	WithMuzzleOverlay:
 	ChangesHealth:
 		Step: 2
 		Delay: 100
@@ -82,6 +101,8 @@ smin:
 		Offset: 0,0
 		Facing: 384
 		DeployCursor: deploy
+		TransformSounds: vsladepa.wav
+		Voice: Deploy
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:

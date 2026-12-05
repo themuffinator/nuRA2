@@ -17,9 +17,12 @@ using System.Reflection;
 using NUnit.Framework;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.Traits;
+using OpenRA.Mods.Cnc.Traits.Render;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Mods.RA2.Traits;
+using OpenRA.Mods.RA2.Traits.Sound;
 using OpenRA.Network;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -36,6 +39,7 @@ namespace OpenRA.Test
 		string standardMapDir;
 		string canalMapDir;
 		string farOreMapDir;
+		string humanParityMapDir;
 		ModData yrModData;
 
 		[OneTimeSetUp]
@@ -96,6 +100,12 @@ namespace OpenRA.Test
 			});
 
 			farOreMapDir = CreateMap(yrModData, map => SeedOrePatch(yrModData, map, 19, 18, 2));
+
+			humanParityMapDir = CreateMap(yrModData, map =>
+			{
+				SeedResourcePatch(yrModData, map, 22, 10, 2, "Ore");
+				SeedResourcePatch(yrModData, map, 10, 24, 2, "Gems");
+			});
 		}
 
 		[OneTimeTearDown]
@@ -108,7 +118,7 @@ namespace OpenRA.Test
 			Platform.SetSupportDirForTests(previousSupportDir);
 			Platform.SetEngineDirForTests(previousEngineDir);
 
-			foreach (var dir in new[] { standardMapDir, canalMapDir, farOreMapDir, tempSupportDir })
+			foreach (var dir in new[] { standardMapDir, canalMapDir, farOreMapDir, humanParityMapDir, tempSupportDir })
 			{
 				try
 				{
@@ -324,6 +334,346 @@ namespace OpenRA.Test
 			return (resources.Earned, totalMiners, slaves, hasWarFactory, sim.World.SyncHash());
 		}
 
+		[TestCase(TestName = "Slave Miner & Slave rules configure retail visuals, multi-bale storage, voices, and audio")]
+		public void RetailSlaveMinerRulesVisualsAndAudioConfigured()
+		{
+			var rules = yrModData.DefaultRules;
+
+			var smin = rules.Actors["smin"];
+			var sminCarrier = smin.TraitInfo<SlaveCarrierInfo>();
+			Assert.That(sminCarrier.SearchOnCreation, Is.True);
+			Assert.That(sminCarrier.LongScanRadius, Is.EqualTo(48));
+			Assert.That(sminCarrier.RespawnTicks, Is.EqualTo(500));
+			Assert.That(smin.HasTraitInfo<WithMoveSoundInfo>(), Is.True);
+			Assert.That(smin.HasTraitInfo<WithMuzzleOverlayInfo>(), Is.True);
+			Assert.That(smin.TraitInfo<TransformsInfo>().TransformSounds, Does.Contain("vsladepa.wav"));
+
+			var yarefn = rules.Actors["yarefn"];
+			var minerInfo = yarefn.TraitInfo<SlaveMinerInfo>();
+			Assert.That(minerInfo.ShortScanRadius, Is.EqualTo(8));
+			Assert.That(minerInfo.ScanRadius, Is.EqualTo(14));
+			Assert.That(minerInfo.LongScanRadius, Is.EqualTo(48));
+			Assert.That(minerInfo.ScanCorrection, Is.EqualTo(3));
+			Assert.That(minerInfo.KickFrameDelay, Is.EqualTo(150));
+			Assert.That(yarefn.HasTraitInfo<WithVoxelTurretInfo>(), Is.True, "Deployed Slave Miner must render its smintur voxel turret.");
+			Assert.That(yarefn.HasTraitInfo<WithMuzzleOverlayInfo>(), Is.True);
+			Assert.That(yarefn.TraitInfos<WithIdleOverlayInfo>().Any(o => o.Sequence == "active"), Is.True,
+				"Deployed Slave Miner must render its active idle overlay.");
+			Assert.That(yarefn.TraitInfo<TransformsInfo>().TransformSounds, Does.Contain("vslade2a.wav"));
+
+			var slav = rules.Actors["slav"];
+			Assert.That(slav.TraitInfo<StoresResourcesInfo>().Capacity, Is.EqualTo(4), "Slave must store up to 4 resource bales per trip.");
+			Assert.That(slav.HasTraitInfo<WithStoresResourcesPipsDecorationInfo>(), Is.True, "Slave must render resource pips when selected.");
+			Assert.That(slav.TraitInfos<WithInfantryBodyInfo>().Any(b => b.StandSequences.Contains("shovel")), Is.True,
+				"Slave must have shovel mining animation body.");
+			Assert.That(slav.TraitInfos<WithInfantryBodyInfo>().Any(b => b.MoveSequence == "carry-run"), Is.True,
+				"Slave must have carry-run animation body.");
+			Assert.That(slav.TraitInfos<VoicedInfo>().Any(v => v.VoiceSet == "SlaveVoice"), Is.True);
+			Assert.That(slav.TraitInfos<VoicedInfo>().Any(v => v.VoiceSet == "SlaveFreedVoice"), Is.True);
+			Assert.That(rules.Weapons["slaveshovel"].Report, Does.Contain("isl1atta.wav"));
+		}
+
+		[TestCase(TestName = "Human mobile Slave Miner auto-seeks ore, deploys, and harvests multi-bale loads with shovel/carry states")]
+		public void HumanMobileSlaveMinerAutoDeploysAndHarvestsMultiBaleLoads()
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+
+			// Spawn mobile smin away from ore (at 12, 10; ore patch is at 22, 10).
+			sim.Spawn("smin", yuri, sim.Cell(12, 10));
+			var resources = yuri.PlayerActor.Trait<PlayerResources>();
+
+			var sawDeployed = false;
+			var sawMiningCondition = false;
+			var sawCarryingMultipleBales = false;
+
+			for (var step = 0; step < 60; step++)
+			{
+				sim.Tick(25);
+
+				if (sim.World.Actors.Any(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn"))
+					sawDeployed = true;
+
+				foreach (var slave in sim.World.Actors.Where(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "slav"))
+				{
+					var worker = slave.Trait<SlaveWorker>();
+					if (worker.IsMining)
+						sawMiningCondition = true;
+					if (worker.CarriedBales >= 2 && worker.IsCarrying)
+						sawCarryingMultipleBales = true;
+				}
+
+				if (sawDeployed && sawMiningCondition && sawCarryingMultipleBales && resources.Earned >= 400)
+					break;
+			}
+
+			Assert.That(sawDeployed, Is.True, "Human mobile smin must automatically drive to ore and deploy into yarefn.");
+			Assert.That(sawMiningCondition, Is.True, "Slaves must enter Mining state (shovel animation) while harvesting.");
+			Assert.That(sawCarryingMultipleBales, Is.True, "Slaves must gather multi-bale loads (up to 4 bales = $100 Ore).");
+			Assert.That(resources.Earned, Is.GreaterThanOrEqualTo(400),
+				$"Human Slave Miner must deliver steady credits (earned={resources.Earned}).");
+		}
+
+		[TestCase(TestName = "Human deployed Slave Miner placed far from ore auto-packs, relocates, and keeps Slaves alive across transform")]
+		public void HumanDeployedSlaveMinerAutoRelocatesAndPreservesSlaves()
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+
+			// Place yarefn at (6, 9): nearest ore at (22, 10) is ~16 cells away (> ScanRadius 14).
+			var initialMiner = sim.Spawn("yarefn", yuri, sim.Cell(6, 9));
+			sim.Tick(5);
+
+			var initialSlaves = initialMiner.Trait<SlaveMiner>().Slaves.ToArray();
+			Assert.That(initialSlaves.Length, Is.EqualTo(5), "Initial deployed Slave Miner must spawn 5 Slaves.");
+
+			var resources = yuri.PlayerActor.Trait<PlayerResources>();
+			var sawPackedMobile = false;
+			var slavesPersistedWhileMobile = false;
+			var sawRedeployed = false;
+
+			for (var step = 0; step < 80; step++)
+			{
+				sim.Tick(25);
+
+				var mobileMiner = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "smin");
+				if (mobileMiner != null)
+				{
+					sawPackedMobile = true;
+					var linkedToMobile = initialSlaves.Count(s => !s.IsDead && !s.Disposed && s.Trait<SlaveWorker>().ParentMiner == mobileMiner);
+					if (linkedToMobile == 5)
+						slavesPersistedWhileMobile = true;
+				}
+
+				if (sawPackedMobile && sim.World.Actors.Any(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn"))
+					sawRedeployed = true;
+
+				if (sawRedeployed && resources.Earned >= 400)
+					break;
+			}
+
+			Assert.That(sawPackedMobile, Is.True, "Human deployed yarefn far from ore must automatically pack up into smin.");
+			Assert.That(slavesPersistedWhileMobile, Is.True, "Undeploying yarefn into smin must keep its 5 Slaves alive and linked to smin.");
+			Assert.That(sawRedeployed, Is.True, "Relocating smin must automatically redeploy into yarefn beside the ore patch.");
+			Assert.That(resources.Earned, Is.GreaterThanOrEqualTo(400),
+				$"Relocated Slave Miner must deliver credits after redeploying (earned={resources.Earned}).");
+		}
+
+		[TestCase(TestName = "Player Harvest, Move, and Smart Deploy orders work on both deployed yarefn and mobile smin")]
+		public void PlayerHarvestMoveAndSmartDeployOrdersWork()
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+
+			// 1. Smart Deploy: place smin directly on top of an Ore tile (22, 10) where CanPlaceBuilding is false.
+			var sminOnOre = sim.Spawn("smin", yuri, sim.Cell(22, 10));
+			Assert.That(sminOnOre.Trait<Transforms>().CanDeploy(), Is.False, "smin standing on Ore cannot deploy in place.");
+			HeadlessSim.IssueOrder(new Order("Stop", sminOnOre, false));
+			sim.Tick(2);
+			HeadlessSim.IssueOrder(new Order("DeployTransform", sminOnOre, false));
+
+			Actor deployedMiner = null;
+			for (var i = 0; i < 40; i++)
+			{
+				sim.Tick(15);
+				deployedMiner = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn");
+				if (deployedMiner != null)
+					break;
+			}
+
+			Assert.That(deployedMiner, Is.Not.Null, "Smart Deploy must step smin off Ore to an adjacent clear 2x2 cell and deploy.");
+
+			// 2. Order deployed yarefn to harvest the distant Gems patch at (10, 24).
+			sim.Tick(25);
+			HeadlessSim.IssueOrder(new Order("SlaveMinerHarvest", deployedMiner, Target.FromCell(sim.World, sim.Cell(10, 24)), false));
+
+			Actor redeployedAtGems = null;
+			for (var i = 0; i < 80; i++)
+			{
+				sim.Tick(25);
+				var current = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn" && a != deployedMiner);
+				if (current != null && (current.Location - sim.Cell(10, 24)).LengthSquared <= 64)
+				{
+					redeployedAtGems = current;
+					break;
+				}
+			}
+
+			Assert.That(redeployedAtGems, Is.Not.Null,
+				"Ordering deployed yarefn to harvest a Gems patch must pack it up, drive to Gems, and redeploy there.");
+
+			// 3. Order deployed yarefn to Move to empty ground at (16, 16) and stay mobile (manual hold).
+			sim.Tick(25);
+			HeadlessSim.IssueOrder(new Order("SlaveMinerMove", redeployedAtGems, Target.FromCell(sim.World, sim.Cell(16, 16)), false));
+
+			Actor parkedSmin = null;
+			for (var i = 0; i < 60; i++)
+			{
+				sim.Tick(20);
+				var smin = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "smin");
+				if (smin != null && smin.IsIdle && (smin.Location - sim.Cell(16, 16)).LengthSquared <= 9)
+				{
+					parkedSmin = smin;
+					break;
+				}
+			}
+
+			Assert.That(parkedSmin, Is.Not.Null, "Ordering deployed yarefn to Move must pack it up and drive to the target cell.");
+			sim.Tick(60);
+			Assert.That(parkedSmin.IsDead || parkedSmin.Disposed, Is.False,
+				"Manually moved mobile smin must stay mobile rather than immediately auto-redeploying.");
+		}
+
+		[TestCase(TestName = "Slave death respawn timers persist across undeploy/redeploy and Slaves rally to defend their miner")]
+		public void SlaveRespawnPersistenceAndDefenseRallyWork()
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				});
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+
+			// Place yarefn right next to the Ore patch at (18, 10) so it stays deployed.
+			var yarefn = sim.Spawn("yarefn", yuri, sim.Cell(18, 10));
+			sim.Tick(25);
+			var miner = yarefn.Trait<SlaveMiner>();
+			Assert.That(miner.ActiveSlaveCount, Is.EqualTo(5));
+
+			// Kill 2 of the 5 slaves.
+			var killer = sim.Spawn("e2", enemy, sim.Cell(16, 10));
+			miner.Slaves[0].Kill(killer);
+			miner.Slaves[1].Kill(killer);
+			sim.Tick(3);
+			Assert.That(miner.ActiveSlaveCount, Is.EqualTo(3));
+
+			// Verify slaves rally to defend when enemy attacks the Slave Miner.
+			yarefn.InflictDamage(killer, new Damage(10));
+			sim.Tick(3);
+			Assert.That(miner.CurrentThreat, Is.EqualTo(killer), "Damaging Slave Miner must alert its Slaves to the ground attacker.");
+
+			// Remove threat, then undeploy and redeploy immediately: must NOT cheat 5 slaves back!
+			killer.Dispose();
+			sim.Tick(5);
+			HeadlessSim.IssueOrder(new Order("DeployTransform", yarefn, false));
+			sim.Tick(35);
+
+			var smin = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "smin");
+			Assert.That(smin, Is.Not.Null, "yarefn should undeploy into smin.");
+			Assert.That(smin.Trait<SlaveCarrier>().TotalSurvivingSlaves, Is.EqualTo(3),
+				"Undeploying yarefn with 3 surviving Slaves must preserve exact count of 3 without cheating dead Slaves back.");
+
+			HeadlessSim.IssueOrder(new Order("DeployTransform", smin, false));
+			sim.Tick(35);
+
+			var redeployed = sim.World.Actors.FirstOrDefault(a => a.Owner == yuri && !a.IsDead && a.Info.Name == "yarefn");
+			Assert.That(redeployed, Is.Not.Null, "smin should redeploy back into yarefn.");
+			Assert.That(redeployed.Trait<SlaveMiner>().ActiveSlaveCount, Is.EqualTo(3),
+				"Redeployed yarefn must still have 3 live Slaves until the 500-tick respawn timers finish.");
+
+			// Advance past the 500-tick respawn timer and verify both lost Slaves regenerate.
+			sim.Tick(520);
+			Assert.That(redeployed.Trait<SlaveMiner>().ActiveSlaveCount, Is.EqualTo(5),
+				"Lost Slave slots must regenerate back to 5 after the 500-tick respawn timers expire.");
+
+			// Destroy yarefn with an enemy unit and verify all 5 Slaves are liberated and controllable.
+			var liberatorTank = sim.Spawn("htnk", enemy, sim.Cell(14, 10));
+			redeployed.Kill(liberatorTank);
+			sim.Tick(5);
+
+			var freedSlaves = sim.World.Actors.Where(a => a.Info.Name == "slav" && !a.IsDead && !a.Disposed).ToArray();
+			Assert.That(freedSlaves.Length, Is.EqualTo(5));
+			Assert.That(freedSlaves.All(s => s.Owner == enemy && s.Trait<SlaveWorker>().IsFreed && s.AcceptsOrder("Move")), Is.True,
+				"Freed Slaves must switch to the liberating enemy player and accept player orders.");
+		}
+
+		[TestCase(TestName = "Human Slave Miner autonomous harvesting remains strictly lockstep deterministic")]
+		public void HumanSlaveMinerHarvestingIsDeterministic()
+		{
+			var (earned1, hash1) = RunHumanDeterministicHarvest(seed: 4242);
+			var (earned2, hash2) = RunHumanDeterministicHarvest(seed: 4242);
+
+			Assert.That(earned1, Is.GreaterThanOrEqualTo(400));
+			Assert.That(earned2, Is.EqualTo(earned1), "Slave Miner earnings must be identical across identical runs.");
+			Assert.That(hash2, Is.EqualTo(hash1), "Slave Miner simulation sync hash must be strictly deterministic.");
+		}
+
+		(int Earned, int SyncHash) RunHumanDeterministicHarvest(int seed)
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				},
+				seed: seed);
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+			sim.Spawn("smin", yuri, sim.Cell(12, 10));
+			sim.Tick(800);
+			return (yuri.PlayerActor.Trait<PlayerResources>().Earned, sim.World.SyncHash());
+		}
+
 		static string FindEngineDirectory()
 		{
 			var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
@@ -341,14 +691,19 @@ namespace OpenRA.Test
 
 		static void SeedOrePatch(ModData modData, Map map, int centerX, int centerY, int radius)
 		{
+			SeedResourcePatch(modData, map, centerX, centerY, radius, "Ore");
+		}
+
+		static void SeedResourcePatch(ModData modData, Map map, int centerX, int centerY, int radius, string resourceName)
+		{
 			var resourceTypes = modData.DefaultRules.Actors[SystemActors.World].TraitInfo<ResourceLayerInfo>().ResourceTypes;
-			if (!resourceTypes.TryGetValue("Ore", out var oreInfo))
+			if (!resourceTypes.TryGetValue(resourceName, out var resInfo))
 				return;
 
-			var oreTile = new ResourceTile(oreInfo.ResourceIndex, 10);
+			var resTile = new ResourceTile(resInfo.ResourceIndex, 10);
 			for (var dx = -radius; dx <= radius; dx++)
 				for (var dy = -radius; dy <= radius; dy++)
-					map.Resources[new MPos(centerX + dx, centerY + dy)] = oreTile;
+					map.Resources[new MPos(centerX + dx, centerY + dy)] = resTile;
 		}
 
 		static TerrainTile FindTerrainTile(ITerrainInfo terrainInfo, string terrainTypeName)
@@ -723,6 +1078,12 @@ PlayerReference@Multi1:
 				]);
 				Tick(1);
 				return actor;
+			}
+
+			public static void IssueOrder(Order order)
+			{
+				foreach (var t in order.Subject.TraitsImplementing<IResolveOrder>())
+					t.ResolveOrder(order.Subject, order);
 			}
 
 			public void Tick(int count)

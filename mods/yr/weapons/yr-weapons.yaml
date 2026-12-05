@@ -151,6 +151,7 @@ VirusCloudEmit:
 SlaveShovel:
 	ReloadDelay: 30
 	Range: 1c512
+	Report: isl1atta.wav
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage

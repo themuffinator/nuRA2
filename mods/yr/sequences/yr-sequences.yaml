@@ -202,11 +202,24 @@ slav:
 	die2:
 		Start: 101
 		Length: 15
+	shovel:
+		Start: 116
+		Length: 6
+		Facings: 8
+		Tick: 100
 	shoot:
 		Start: 164
 		Length: 8
 		Facings: 8
 		Tick: 80
+	carry-run:
+		Start: 228
+		Length: 6
+		Facings: 8
+		Tick: 100
+	carry-stand:
+		Frames: 228, 234, 240, 246, 252, 258, 264, 270
+		Facings: 8
 	cheer:
 		Start: 276
 	icon:
@@ -490,9 +503,11 @@ yabrck:
 
 yarefn:
 	Inherits: ^Structure
+	Inherits@Muzzle: ^WithMachineGunMuzzle
 	Defaults:
 		Filename: ygrefn.shp
 		Offset: 0, -30, 30
+		ZOffset: -512
 	idle:
 		Filename: ygrefn.shp
 		TilesetFilenames:
@@ -501,6 +516,14 @@ yarefn:
 		Filename: ygrefn.shp
 		TilesetFilenames:
 			SNOW: yarefn.shp
+	active:
+		Filename: ygrefn_a.shp
+		TilesetFilenames:
+			SNOW: yarefn_a.shp
+		Length: 2
+		ShadowStart: 2
+		Tick: 160
+		ZOffset: -510
 	make:
 		Filename: ygrefnmk.shp
 		TilesetFilenames:

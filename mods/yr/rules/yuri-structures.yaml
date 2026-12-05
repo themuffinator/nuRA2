@@ -225,30 +225,63 @@ yarefn:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash, ImmuneToRadiation
 	SlaveMiner:
 		SlaveActor: slav
+		MobileActor: smin
 		MaxSlaves: 5
 		RespawnTicks: 500
 		ScanRadius: 14
+		ShortScanRadius: 8
+		LongScanRadius: 48
+		ScanCorrection: 3
+		KickFrameDelay: 150
+		Resources: Ore, Gems
+		LiberationSound: isl1lia.wav
+		HarvestCursor: harvest
+		MoveCursor: move
+		HarvestVoice: Action
+		MoveVoice: Move
 		RequiresCondition: !temporal-frozen
 	Inherits@XP: ^GainsExperience
 	Turreted:
 		TurnSpeed: 28
-		Offset: 0,0,185
+		InitialFacing: 384
+		Offset: 560,-560,500
 	AttackTurreted:
 		Voice: Attack
 		PauseOnCondition: temporal-frozen
+		RequiresCondition: !build-incomplete
 	Armament@primary:
 		Weapon: 20mmRapid
 		LocalOffset: 120,0,185
+		MuzzleSequence: muzzle
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: 20mmRapidE
 		LocalOffset: 120,0,185
+		MuzzleSequence: muzzle
 		RequiresCondition: rank-elite
+	WithMuzzleOverlay:
+	WithIdleOverlay@ACTIVE:
+		Sequence: active
+		RequiresCondition: !build-incomplete
+	BodyOrientation:
+		QuantizedFacings: 16
+	RenderVoxels:
+		Scale: 11.7
+		LightYaw: 683
+		LightPitch: 142
+		LightAmbientColor: 0.35,0.35,0.35
+		LightDiffuseColor: 0.85,0.85,0.85
+		NormalsPalette: ts-normals
+	WithVoxelTurret:
+		ShowShadow: false
+		RequiresCondition: !build-incomplete
 	Transforms:
 		IntoActor: smin
 		Offset: 0,0
 		Facing: 384
 		DeployCursor: undeploy
+		TransformSounds: vslade2a.wav
+		Voice: Undeploy
 		RequiresCondition: !build-incomplete
 	InfiltrateForCash:
 		Types: SpyInfiltrate

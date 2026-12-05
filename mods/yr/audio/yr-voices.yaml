@@ -57,9 +57,20 @@ SlaveVoice:
 	DefaultVariant: .wav
 	Voices:
 		Select: isl1sea, isl1seb, isl1sec, isl1sed, isl1see, isl1sef
+		Move: isl1moa, isl1mob, isl1moc, isl1mod, isl1moe
+		Attack: isl1ata, isl1atb, isl1atc, isl1atd, isl1ate
+		Action: isl1haa, isl1hab, isl1hac, isl1had, isl1hae
+		Feedback: isl1fea, isl1feb, isl1fec, isl1fed, isl1fee
+		Die: isl2dia, isl2dib, isl2dic, isl2did, isl2die
+
+SlaveFreedVoice:
+	Inherits@death: ^InfantryDeath
+	DefaultVariant: .wav
+	Voices:
+		Select: isl2sea, isl2seb, isl2sec, isl2sed, isl2see
 		Move: isl2moa, isl2mob, isl2moc, isl2mod, isl2moe
 		Attack: isl2ata, isl2atb, isl2atc, isl2atd, isl2ate
-		Feedback: isl1fea, isl1feb, isl1fec, isl1fed, isl1fee
+		Feedback: isl2fea, isl2feb, isl2fec, isl2fed, isl2fee
 		Die: isl2dia, isl2dib, isl2dic, isl2did, isl2die
 
 GuardianGIVoice:
@@ -106,7 +117,9 @@ SlaveMinerVoice:
 		Select: vslasea, vslaseb, vslasec, vslased, vslasee, vslasef, vslaseg
 		Move: vslamoa, vslamoc, vslamoe, vslamof
 		Attack: vslaata, vslaatb, vslaatc, vslaate
-		Action: vslahaa, vslahab, vslahac, vslahad
+		Action: vslahaa, vslahab, vslahac, vslahad, vslamod
+		Deploy: vslahae
+		Undeploy: vslamob
 
 LasherTankVoice:
 	DefaultVariant: .wav

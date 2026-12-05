@@ -254,6 +254,7 @@ slav:
 	Tooltip:
 		Name: actor-slav.name
 	Selectable:
+		Priority: 3
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 125
@@ -274,17 +275,49 @@ slav:
 	Armament@primary:
 		Weapon: SlaveShovel
 		RequiresCondition: !in-open-topped
+	StoresResources:
+		Capacity: 4
+		Resources: Ore, Gems
+	WithStoresResourcesPipsDecoration:
+		Position: BottomLeft
+		RequiresSelection: true
+		PipCount: 4
+		Palette: pips
+		ResourceSequences:
+			Ore: pip-yellow
+			Gems: pip-red
+	WithInfantryBody:
+		RequiresCondition: !mining && !carrying
+	WithInfantryBody@MINING:
+		StandSequences: shovel
+		MoveSequence: run
+		DefaultAttackSequence: shoot
+		RequiresCondition: mining
+	WithInfantryBody@CARRYING:
+		StandSequences: carry-stand
+		MoveSequence: carry-run
+		DefaultAttackSequence: shoot
+		RequiresCondition: carrying
 	SlaveWorker:
-		MineDuration: 35
+		BaleMineDuration: 25
+		ReloadTicks: 25
+		MaxBales: 4
 		OreValue: 25
 		GemsValue: 50
 		ScanInterval: 25
+		MiningCondition: mining
+		CarryingCondition: carrying
 		FreedCondition: freed
 	SpeedMultiplier@FREED:
 		Modifier: 115
 		RequiresCondition: freed
-	Voiced:
+	-Voiced:
+	Voiced@ENSLAVED:
 		VoiceSet: SlaveVoice
+		RequiresCondition: !freed
+	Voiced@FREED:
+		VoiceSet: SlaveFreedVoice
+		RequiresCondition: freed
 
 yengineer:
 	Inherits: engineer
