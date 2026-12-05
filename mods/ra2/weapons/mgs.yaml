@@ -7,7 +7,7 @@ M1Carbine:
 
 M1CarbineE:
 	Inherits: M1Carbine
-	ReloadDelay: 20
+	ReloadDelay: 25
 	Range: 5c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 20
@@ -34,6 +34,7 @@ CRM60:
 			Light: 60
 			Medium: 40
 			Heavy: 40
+		DamageTypes: Prone50Percent, TriggerProne, BulletDeath
 
 para:
 	Inherits: ^MG
@@ -51,6 +52,7 @@ para:
 
 paraE:
 	Inherits: para
+	ReloadDelay: 5
 	Range: 7c0
 	Warhead@1Dam: SpreadDamage
 		Damage: 25
@@ -86,6 +88,13 @@ MP5:
 MP5E:
 	Inherits: MP5
 
+ChronoMP5:
+	Inherits: MP5
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 75
+			Drone: 75
+
 DoublePistols:
 	Inherits: MP5
 	Report: itanatta.wav, itanattb.wav
@@ -97,11 +106,14 @@ DoublePistolsE:
 CRMP5:
 	Inherits: DoublePistols
 	ReloadDelay: 20
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			None: 100
 
 awp:
 	Inherits: DoublePistols
 	ValidTargets: Infantry
-	ReloadDelay: 100
+	ReloadDelay: 150
 	Range: 14c0
 	Report: isniatta.wav
 	Projectile: Bullet
@@ -197,6 +209,7 @@ AlliedOccupyW:
 			Concrete: 20
 			Drone: 100
 			Rocket: 100
+		DamageTypes: Prone50Percent, TriggerProne, BulletDeath
 
 SovietOccupyW:
 	Inherits: AlliedOccupyW

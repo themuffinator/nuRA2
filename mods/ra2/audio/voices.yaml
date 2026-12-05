@@ -75,7 +75,7 @@ GIVoice:
 	DefaultVariant: .wav
 	Voices:
 		Select: igisea, igiseb, igisec, igised, igisee, igisef
-		Move: igimoa, igimob, igimoc, igimod, igimoe
+		Move: igimoa, igimob, igimoc, igimod, igimoe, igimof
 		Attack: igiata, igiatb, igiatc, igiatd, igiate, igiatf
 		Feedback: igifea, igifeb
 		Die: igidia, igidib, igidic, igidid, igidie
@@ -111,7 +111,7 @@ DogVoice:
 	Voices:
 		Select: idogsela
 		Move: idogmova
-		Attack: idogatca, idogmova # move sound?
+		Attack: idogatca
 		Feedback: idogfea, idogfeb, idogfec
 		Die: idogdiea
 		Zapped: idogdiea
@@ -143,8 +143,8 @@ ChronoLegionnaireVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
-		Select: ichrsea
-		Move: ichrseb, ichrsec, ichrsed, ichrsee
+		Select: ichrsea, ichrseb, ichrsec, ichrsed, ichrsee
+		Move: ichrsea, ichrseb, ichrsec, ichrsed, ichrsee
 		Attack: ichrata, ichratb, ichratc, ichratd
 		Feedback: ichrfea, ichrfeb, ichrfec
 		Die: ichrdia, ichrdib, ichrdic
@@ -163,6 +163,17 @@ SealVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
+		Select: iseasea, iseaseb, iseasec, iseased
+		Move: iseamoa, iseamob, iseamoc
+		Attack: iseaata, iseaatb, iseaatc
+		SpecialAttack: iseaexa, iseaexb
+		Die: iseadia, iseadib, iseadic
+
+ChronoCommandoVoice:
+	Inherits@death: ^InfantryDeath
+	DefaultVariant: .wav
+	Voices:
+		Build: iseaseb
 		Select: iseasea, iseaseb, iseasec, iseased
 		Move: iseamoa, iseamob, iseamoc
 		Attack: iseaata, iseaatb, iseaatc
@@ -225,7 +236,7 @@ TeslaTrooperVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
-		Select: itessea, itessec, itessed, itessee
+		Select: itessea, itessec, itessed, itessee, itesmoc
 		Move: itesmoa, itesmob, itesmoc, itesmod, itesmoe, itesmof
 		Attack: itesata, itesatb, itesatc, itesatd, itesate
 		Feedback: itesfea, itesfeb, itesfec
@@ -238,6 +249,7 @@ CrazyIvanVoice:
 		Select: icrasea, icraseb, icrasec, icrased, icrasee, icrasef, icraseg
 		Move: icramoa, icramob, icramoc, icramod, icramof
 		Attack: icraata, icraatb, icraatc, icraatd
+		Feedback: icraseg, icrasea
 		Die: icradia, icradib
 
 DesolatorVoice:

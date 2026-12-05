@@ -217,6 +217,7 @@ ptroop:
 
 tany:
 	Inherits: ^ArmedInfantry
+	Inherits@MC: ^MindControllable
 	Defaults:
 		Filename: tany.shp
 	run:

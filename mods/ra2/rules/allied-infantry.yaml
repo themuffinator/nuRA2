@@ -186,6 +186,9 @@ e1:
 		CustomPipType: green
 	Garrisoner:
 		CustomPipType: blue
+		MuzzleImage: ucflash
+		RequiresCondition: undeployed
+	Crushable:
 		RequiresCondition: undeployed
 	Armament@garrison:
 		Name: garrison
@@ -294,6 +297,8 @@ snipe:
 		Range: 8c0
 	Armor:
 		Type: None
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 100
 	Armament@primary:
 		Weapon: awp
 		RequiresCondition: !rank-elite
@@ -336,6 +341,19 @@ spy:
 		Bounds: 579, 1351, -24, -386
 	Health:
 		HP: 100
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
 	Armor:
 		Type: Flak
 	RevealsShroud:
@@ -346,6 +364,7 @@ spy:
 	Disguise:
 		DisguisedCondition: disguise
 		Cursor: disguise
+		DisguiseSounds: vmirat2a.wav
 	Infiltrates:
 		Types: SpyInfiltrate
 		Notification: BuildingInfiltrated
@@ -460,6 +479,12 @@ ccomand:
 	Demolition:
 		Voice: SpecialAttack
 		RequiresCondition: !chronodisable
+	Armament@primary:
+		Weapon: ChronoMP5
+		RequiresCondition: !rank-elite
+	Armament@elite:
+		Weapon: ChronoMP5
+		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		Armaments: primary, sapper
@@ -486,10 +511,15 @@ ccomand:
 	WithDeathAnimation@effect:
 		-RequiresCondition:
 	-GrantConditionOnTerrain@Water:
+	-WithConditionSound@Water:
 	-WithInfantryBody@Water:
 	-WithDeathAnimation@Water:
 	-Targetable@WaterBorne:
 	-LeavesTrails@Water:
+	VoiceAnnouncement:
+		Voice: Build
+	Voiced:
+		VoiceSet: ChronoCommandoVoice
 	TakeCover:
 		-RequiresCondition:
 		DamageModifiers:
@@ -545,6 +575,7 @@ ptroop:
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: MindControl
 		RequiresCondition: !controlling
+	-VoiceAnnouncement:
 	Voiced:
 		VoiceSet: YuriVoice
 	RenderSprites:
@@ -553,14 +584,16 @@ ptroop:
 tany:
 	Inherits: ^Infantry
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
 	Inherits@SWIMSUIT: ^WithSwimSuit
 	Buildable:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
 		BuildPaletteOrder: 140
 		Prerequisites: gatech, ~gapile, ~techlevel.9, ~!mode.meatgrinder
-		BuildLimit: 1
 		Description: actor-tany.description
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
 	Valued:
 		Cost: 1000
 	UpdatesPlayerStatistics:
@@ -709,6 +742,7 @@ jumpjet:
 	DamagedByTintedCells:
 		RequiresCondition: !airborne
 	-Passenger:
+	-SpawnActorOnDeath@flames:
 	SpawnActorOnDeath:
 		Actor: jumpjet.husk
 
@@ -765,6 +799,8 @@ cleg:
 		Voice: Move
 	Health:
 		HP: 125
+	Mobile:
+		Speed: 75
 	RevealsShroud:
 		Range: 8c0
 	Passenger:

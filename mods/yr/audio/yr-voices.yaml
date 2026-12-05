@@ -1,6 +1,44 @@
+^InfantryDeath:
+	DisablePrefixes: Zapped, Burned, Melted, PsyCrush, VirusSwell
+	Voices:
+		VirusSwell: gvirexpa, gvirexpb
+
+DogVoice:
+	Voices:
+		VirusSwell: idogdiea
+
+SealVoice:
+	Voices:
+		Select: iseasea, iseaseb, iseasec, iseased, iseaexc
+
+ChronoCommandoVoice:
+	Voices:
+		Build: iseasec
+
 EngineerVoice:
 	Prefixes:
 		yuri: ieny
+
+YuriEngineerVoice:
+	Inherits@death: ^InfantryDeath
+	DefaultVariant: .wav
+	Voices:
+		Select: ienysea, ienyseb, ienysec, ienysed, ienysee
+		Move: ienymoa, ienymob, ienymoc, ienymod, ienymoe
+		Action: ienyata, ienyatb, ienyatc, ienyatd, ienyate
+		Feedback: ienyfea, ienyfeb, ienyfec, ienyfed, ienyfee
+		Die: ienydia, ienydib, ienydic, ienydid, ienydie
+
+TanyaPrimeVoice:
+	Inherits@death: ^InfantryDeath
+	DefaultVariant: .wav
+	Voices:
+		Build: itapcra, itapcrb, itapcrc, itapcrd
+		Select: itapsea, itapseb, itapsec, itapsed, itapsee
+		Move: itapmoa, itapmob, itapmoc, itapmod
+		Attack: itapata, itapatb, itapatc, itapatd
+		Feedback: itapfea, itapfeb, itapfec, itapfed
+		Die: itapdia, itapdib, itapdic, itapdid, itapdie
 
 InitiateVoice:
 	Inherits@death: ^InfantryDeath
@@ -46,6 +84,7 @@ YuriPrimeVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
+		Build: iyupcrd
 		Select: iyupsea, iyupseb, iyupsec, iyupsed, iyupsee, iyupsef
 		Move: iyupmoa, iyupmob, iyupmoc, iyupmod, iyupmoe, iyupmof, iyupmog
 		Attack: iyupata, iyupatb, iyupatc, iyupatd, iyupate, iyupatf, iyupatg
@@ -80,6 +119,7 @@ GuardianGIVoice:
 		Select: iggisea, iggiseb, iggisec, iggised, iggisee, iggisef
 		Move: iggimoa, iggimob, iggimoc, iggimod, iggimoe
 		Attack: iggiata, iggiatb, iggiatc, iggiatd, iggiate
+		Deploy: iggidea, iggideb, iggidec
 		Feedback: iggifea, iggifeb, iggifec, iggifed, iggifee, iggifef
 		Die: iggidia, iggidib, iggidic, iggidid, iggidie
 
@@ -87,6 +127,7 @@ BorisVoice:
 	Inherits@death: ^InfantryDeath
 	DefaultVariant: .wav
 	Voices:
+		Build: iborcra, iborcrb, iborcrc, iborcrd, iborcre
 		Select: iborsea, iborseb, iborsec, iborsed, iborsee
 		Move: ibormoa, ibormob, ibormoc, ibormod, ibormoe
 		Attack: iborata, iboratb, iboratc, iboratd, iborate
@@ -102,7 +143,7 @@ LunarInfantryVoice:
 		Move: ilasmoa, ilasmob, ilasmoc, ilasmod, ilasmoe
 		Attack: ilasata, ilasatb, ilasatc, ilasatd, ilasate
 		Feedback: ilasfea, ilasfeb, ilasfec, ilasfed
-		Die: igidia, igidib, igidic
+		Die: ilasdia, ilasdib, ilasdic, ilasdid, ilasdie
 
 YuriMCVVoice:
 	DefaultVariant: .wav

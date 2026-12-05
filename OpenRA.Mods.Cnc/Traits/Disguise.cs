@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
@@ -93,6 +94,9 @@ namespace OpenRA.Mods.Cnc.Traits
 		[CursorReference]
 		[Desc("Cursor to display when hovering over a valid actor to disguise as.")]
 		public readonly string Cursor = "ability";
+
+		[Desc("World sounds played when this actor assumes a disguise.")]
+		public readonly ImmutableArray<string> DisguiseSounds = [];
 
 		[GrantedConditionReference]
 		public IEnumerable<string> LinterConditions => DisguisedAsConditions.Values;
@@ -268,6 +272,14 @@ namespace OpenRA.Mods.Cnc.Traits
 					disguisedToken = self.GrantCondition(info.DisguisedCondition);
 				else if (!Disguised && disguisedToken != Actor.InvalidConditionToken)
 					disguisedToken = self.RevokeCondition(disguisedToken);
+			}
+
+			if (Disguised && info.DisguiseSounds.Length > 0
+				&& (AsActor != oldEffectiveActor || AsPlayer != oldEffectiveOwner)
+				&& self.IsInWorld && !self.IsDead && !self.Disposed
+				&& (self.Owner == self.World.LocalPlayer || !self.World.FogObscures(self)))
+			{
+				Game.Sound.Play(SoundType.World, info.DisguiseSounds.Random(Game.CosmeticRandom), self.CenterPosition);
 			}
 
 			if (AsActor != oldEffectiveActor)

@@ -255,6 +255,9 @@ fv:
 		Range: 8c0
 	Turreted:
 		TurnSpeed: 20
+	WithCargoSound:
+		EnterSounds: vifvtran.wav
+		ExitSounds: vifvtran.wav
 	Cargo:
 		Types: Infantry
 		MaxWeight: 1

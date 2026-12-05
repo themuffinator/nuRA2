@@ -1,5 +1,11 @@
 FlakGuyGun:
 	Inherits: ^Flak
+	ReloadDelay: 20
+	Warhead@1Dam: SpreadDamage
+		-Spread:
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 20, 0
+		DamageTypes: Prone100Percent, TriggerProne, ExplosionDeath
 
 FlakGuyGunE:
 	Inherits: FlakGuyGun
@@ -28,13 +34,18 @@ FlakGuyAAGun:
 	Inherits: ^AAFlak
 	Range: 8c0
 	ValidTargets: Air
+	Warhead@1Dam: SpreadDamage
+		-Spread:
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 20, 0
+		DamageTypes: ExplosionDeath
 
 FlakGuyAAGunE:
 	Inherits: FlakGuyAAGun
 	Burst: 2
 	ValidTargets: Air
 	Warhead@1Dam: SpreadDamage
-		Damage: 15
+		Damage: 8
 
 FlakTrackGun:
 	Inherits: ^Flak

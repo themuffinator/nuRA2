@@ -199,6 +199,19 @@ terror:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 50
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
 	Mobile:
 		Speed: 90
 	RevealsShroud:
@@ -270,6 +283,7 @@ deso:
 		TargetTypes: ImmuneToRadiation
 	-DamagedByTintedCells:
 	-Crushable:
+	-TakeCover:
 	Passenger:
 		CustomPipType: red
 	Armament@primary:
@@ -291,6 +305,8 @@ deso:
 		RequiresCondition: undeployed
 	PeriodicExplosion:
 		Weapon: RadEruptionWeapon
+		AttackSequence: deployed-shoot
+		BodyName: deployed
 		RequiresCondition: deployed
 	GrantConditionOnDeploy:
 		DeployedCondition: deployed
@@ -340,6 +356,19 @@ ivan:
 		VoiceSet: CrazyIvanVoice
 	Health:
 		HP: 125
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
 	RevealsShroud:
 		Range: 6c0
 	Armor:
@@ -353,12 +382,6 @@ ivan:
 		Weapon: IvanBomber
 		TargetRelationships: Ally, Neutral, Enemy
 		ForceTargetRelationships: Ally, Neutral, Enemy
-		RequiresCondition: !rank-elite
-	Armament@elite:
-		Weapon: IvanBomberE
-		TargetRelationships: Ally, Neutral, Enemy
-		ForceTargetRelationships: Ally, Neutral, Enemy
-		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
 		Cursor: bomb
@@ -390,6 +413,8 @@ civan:
 		PlayerExperience: 50
 	Health:
 		HP: 100
+	Mobile:
+		Speed: 90
 	RevealsShroud:
 		Range: 8c0
 	ChronoTeleport:

@@ -41,6 +41,43 @@ diskray:
 		BlendMode: Additive
 		Offset: 0, -56, 30
 
+gendeath:
+	idle:
+		Filename: gendeath.shp
+		Length: *
+		Tick: 50
+		Offset: 0, -40, 40
+
+txgasg:
+	idle:
+		Filename: txgasg.shp
+		Length: *
+		Tick: 100
+		Offset: 0, -10, 20
+
+uccons:
+	idle:
+		Filename: uccons.shp
+		Length: *
+		Tick: 40
+
+ucinit:
+	idle:
+		Filename: ucinit.shp
+		Length: *
+		Tick: 40
+
+^BasicInfantry:
+	die8:
+		Filename: virusd.shp
+		Length: *
+		Tick: 60
+	die10:
+		Filename: brutdie.shp
+		Length: 30
+		ShadowStart: 30
+		Tick: 60
+
 crate:
 	Defaults:
 		TilesetFilenames:
@@ -102,6 +139,11 @@ brute:
 		Length: 15
 	shoot:
 		Start: 116
+		Length: 10
+		Facings: 8
+		Tick: 80
+	smash:
+		Start: 196
 		Length: 10
 		Facings: 8
 		Tick: 80
@@ -284,15 +326,31 @@ boris:
 		Start: 292
 	cheer:
 		Start: 297
+	flare:
+		Start: 401
+		Length: 1
+		Facings: 8
+		Tick: 80
 	icon:
 		Filename: brisicon.shp
 
 lunr:
 	Inherits: jumpjet
+	Inherits@MC: ^MindControllable
 	Defaults:
 		Filename: lunr.shp
+	mindcontrol:
+		Facings: 1
 	icon:
 		Filename: lunricon.shp
+
+lunr.husk:
+	idle:
+		Filename: lunr.shp
+		Start: 340
+		Length: 16
+		Facings: 2
+		Tick: 120
 
 # -----------------------------------------------------------------------------------
 # Vehicles, Aircraft, & Naval Units (Cameos, Muzzles, & Mind Control Icons)

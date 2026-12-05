@@ -851,6 +851,10 @@
 	GrantConditionOnTerrain@Water:
 		TerrainTypes: Water
 		Condition: swimming
+	WithConditionSound@Water:
+		RequiresCondition: swimming
+		EnabledSounds: gexpwasa.wav, gexpwasb.wav
+		DisabledSounds: vnavupa.wav
 	WithInfantryBody@Water:
 		IdleSequences: swim-idle1,swim-idle2
 		MoveSequence: swim-run

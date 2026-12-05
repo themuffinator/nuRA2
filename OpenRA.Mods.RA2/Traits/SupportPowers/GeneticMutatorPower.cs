@@ -49,10 +49,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		}.ToFrozenSet();
 
 		[Desc("Sound played when the Genetic Mutator strikes.")]
-		public readonly string OnFireSound = "sgenm.wav";
+		public readonly string OnFireSound = "sgenon.wav";
 
-		[Desc("Optional visual effect sprite image played at the strike center.")]
-		public readonly string EffectImage = "genmut";
+		[Desc("Sound played when infantry melt/mutate into Brutes (retail GENDEATH InfantryMelt).")]
+		public readonly string VictimMutateSound = "igenmela.wav";
+
+		[Desc("Visual effect sprite image played on each mutated victim (retail InfantryMutate = GENDEATH).")]
+		public readonly string EffectImage = "gendeath";
 
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
 		public readonly string EffectSequence = "idle";
@@ -101,19 +104,24 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (!string.IsNullOrEmpty(info.OnFireSound))
 				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 
-			if (Game.Renderer != null
+			var canPlayEffect = Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
 				&& world.Map.Sequences.Images.Contains(info.EffectImage)
-				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
-			{
-				world.AddFrameEndTask(w => w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette)));
-			}
+				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence);
 
 			var victims = CollectEligibleInfantry(centerCell, targetPos, self).OrderBy(a => a.ActorID).ToArray();
 			var mutatedType = info.MutatedActor.ToLowerInvariant();
 			if (victims.Length == 0 || !world.Map.Rules.Actors.TryGetValue(mutatedType, out var mutatedActorInfo))
+			{
+				if (canPlayEffect)
+					world.AddFrameEndTask(w => w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette)));
+
 				return;
+			}
+
+			if (!string.IsNullOrEmpty(info.VictimMutateSound))
+				Game.Sound.Play(SoundType.World, info.VictimMutateSound, targetPos);
 
 			var mutatedMobileInfo = mutatedActorInfo.TraitInfoOrDefault<MobileInfo>();
 
@@ -140,9 +148,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					if (victim.IsDead || victim.Disposed || !victim.IsInWorld)
 						continue;
 
+					var victimPos = victim.CenterPosition;
 					var cell = victim.Location;
 					var facing = victim.TraitOrDefault<IFacing>()?.Facing ?? WAngle.Zero;
 					var subCell = victim.TraitOrDefault<Mobile>()?.FromSubCell ?? SubCell.Any;
+
+					if (canPlayEffect)
+						w.Add(new SpriteEffect(victimPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette));
 
 					// Do not strand mutated Brutes on impassable terrain (e.g. swimming Navy SEALs over Water)
 					if (mutatedLocomotor != null && (!w.Map.Contains(cell) || mutatedLocomotor.MovementCostForCell(cell) == short.MaxValue))

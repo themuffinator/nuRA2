@@ -10,6 +10,8 @@ boris:
 	-Berserkable:
 	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
 	Buildable:
 		Queue: Infantry
 		BuildLimit: 1
@@ -66,6 +68,12 @@ boris:
 		Name: secondary
 		Weapon: BorisFlareE
 		RequiresCondition: !in-open-topped && rank-elite
+	WithInfantryBody:
+		AttackSequences:
+			primary: shoot
+			secondary: flare
+	VoiceAnnouncement:
+		Voice: Build
 	Voiced:
 		VoiceSet: BorisVoice
 	ProducibleWithLevel:
@@ -596,6 +604,16 @@ naclon:
 	-WithColoredOverlay@MC_BLD:
 
 # YR v1.001 Soviet balance updates
+e2:
+	Garrisoner:
+		MuzzleImage: uccons
+	Armament@garrison:
+		RequiresCondition: in-garrison && !rank-elite
+	Armament@garrison-elite:
+		Name: garrison
+		Weapon: SovietOccupyWE
+		RequiresCondition: in-garrison && rank-elite
+
 shk:
 	Crushable@HEAVYINF:
 		CrushClasses: heavyinfantry
@@ -610,9 +628,7 @@ deso:
 
 ivan:
 	Armament@primary:
-		RequiresCondition: !in-open-topped && !rank-elite
-	Armament@elite:
-		RequiresCondition: !in-open-topped && rank-elite
+		RequiresCondition: !in-open-topped
 
 smcv:
 	-Crushable@VEHICLE:

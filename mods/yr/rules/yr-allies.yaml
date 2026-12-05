@@ -14,6 +14,8 @@ ggi:
 		Description: actor-ggi.description
 	Valued:
 		Cost: 400
+	Grindable:
+		CustomRefundValue: 150
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	Tooltip:
@@ -25,7 +27,7 @@ ggi:
 	Armor:
 		Type: None
 	Mobile:
-		Speed: 48
+		Speed: 45
 		PauseOnCondition: !undeployed || chronodisable
 	Crushable:
 		RequiresCondition: undeployed
@@ -33,6 +35,9 @@ ggi:
 		CrushClasses: heavyinfantry
 		CrushSound: igensqua.wav
 		RequiresCondition: !undeployed
+	DamageMultiplier@deployed:
+		Modifier: 50
+		RequiresCondition: deployed
 	Passenger:
 		CustomPipType: red
 	RevealsShroud:
@@ -42,7 +47,7 @@ ggi:
 		FacingTolerance: 0
 		RequiresCondition: undeployed
 	AttackTurreted:
-		Armaments: deployed
+		Armaments: deployed, deployed-elite
 		Voice: Attack
 		RequiresCondition: !undeployed
 	Armament@primary:
@@ -58,9 +63,12 @@ ggi:
 		Weapon: GuardianMissile
 		RequiresCondition: (!undeployed || in-open-topped) && !rank-elite
 	Armament@deployed-elite:
-		Name: deployed
+		Name: deployed-elite
 		Weapon: GuardianMissileE
 		RequiresCondition: (!undeployed || in-open-topped) && rank-elite
+	WithInfantryBody:
+		DefaultAttackSequence: shoot
+		RequiresCondition: undeployed && !parachute
 	GrantConditionOnDeploy:
 		DeployedCondition: deployed
 		UndeployedCondition: undeployed
@@ -68,15 +76,27 @@ ggi:
 		SmartDeploy: true
 		Facing: 512
 		RequiresCondition: !parachute
-		DeploySounds: igidepa.wav, igidepb.wav
-		UndeploySounds: igidepa.wav, igidepb.wav
-		Voice: Move
+		DeploySounds: iggidepa.wav
+		UndeploySounds: iggidepa.wav
+		Voice: Deploy
 	TakeCover:
 		RequiresCondition: undeployed
 	Turreted:
 		RealignDelay: -1
 		TurnSpeed: 200
 		InitialFacing: 512
+	WithSpriteTurret:
+		Sequence: deployed
+		RequiresCondition: !undeployed && editorhack
+	WithTurretDeployAnimation:
+	WithTurretAttackAnimation:
+		Sequence: shoot-deployed
+		Armament: deployed
+		RequiresCondition: !undeployed && !rank-elite
+	WithTurretAttackAnimation@elite:
+		Sequence: shoot-deployed
+		Armament: deployed-elite
+		RequiresCondition: !undeployed && rank-elite
 	RejectsOrders@deployment:
 		Reject: Move, EnterTransport, EnterTransports, EnterGarrison
 		RequiresCondition: deployed
@@ -84,6 +104,11 @@ ggi:
 		VoiceSet: GuardianGIVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	GrantCondition:
+		Condition: editorhack
+	WithInfantryBody@Editor:
+		DefaultAttackSequence: shoot
+		RequiresCondition: !editorhack
 
 robo:
 	WithMoveSound:
@@ -348,6 +373,16 @@ gaspysat:
 
 # YR v1.001 Allied balance & infiltration updates
 e1:
+	Crushable@HEAVYINF:
+		CrushClasses: heavyinfantry
+		CrushSound: igensqua.wav
+		RequiresCondition: !undeployed
+	Armament@garrison:
+		RequiresCondition: in-garrison && !rank-elite
+	Armament@garrison-elite:
+		Name: garrison
+		Weapon: AlliedOccupyWE
+		RequiresCondition: in-garrison && rank-elite
 	Armament@primary:
 		RequiresCondition: !deployed && !in-open-topped && !rank-elite
 	Armament@elite:
@@ -362,6 +397,10 @@ ghost:
 		Prerequisites: radar, ~gapile, ~techlevel.9, ~!mode.meatgrinder
 
 tany:
+	-MindControllable:
+	-WithMindControlArc:
+	-Targetable@MC:
+	-WithIdleOverlay@mindcontrol:
 	Buildable:
 		BuildLimit: 1
 	Valued:
@@ -392,6 +431,8 @@ tany:
 		RequiresCondition: !in-open-topped
 	Armament@sapper:
 		RequiresCondition: !in-open-topped
+	Voiced:
+		VoiceSet: TanyaPrimeVoice
 
 ccomand:
 	Buildable:
@@ -415,6 +456,8 @@ ptroop:
 civan:
 	Valued:
 		Cost: 1750
+	Grindable:
+		CustomRefundValue: 500
 	Crushable@HEAVYINF:
 		CrushClasses: heavyinfantry
 		CrushSound: igensqua.wav
@@ -537,8 +580,6 @@ fv:
 			ggi: ifv-ggi
 			init: ifv-init
 			virus: ifv-virus
-			slav: ifv-mg
-			lunr: ifv-mg
 	Armament@primary:
 		RequiresCondition: !rank-elite && !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
 	Armament@primary-aa:
@@ -573,11 +614,11 @@ fv:
 	AutoTargetPriority@INFONLY:
 		RequiresCondition: ifv-sniper || ifv-hero || ifv-psi || ifv-virus
 	WithVoxelTurret@default:
-		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-init && !ifv-virus && !ifv-yuripr
+		RequiresCondition: !ifv-mg && !ifv-repair && !ifv-sniper && !ifv-flak && !ifv-tesla && !ifv-deso && !ifv-ivan && !ifv-terror && !ifv-psi && !ifv-hero && !ifv-chrono && !ifv-ggi && !ifv-init && !ifv-virus && !ifv-yuripr
 	WithVoxelTurret@mg:
-		RequiresCondition: ifv-mg || ifv-sniper || ifv-flak || ifv-hero || ifv-virus
+		RequiresCondition: ifv-mg || ifv-sniper || ifv-flak || ifv-hero
 	WithVoxelTurret@hitech:
-		RequiresCondition: ifv-tesla || ifv-deso || ifv-ivan || ifv-terror || ifv-psi || ifv-chrono || ifv-init || ifv-yuripr
+		RequiresCondition: ifv-tesla || ifv-deso || ifv-ivan || ifv-terror || ifv-psi || ifv-chrono || ifv-ggi || ifv-init || ifv-virus || ifv-yuripr
 
 gapile:
 	ProvidesPrerequisite@nonyuri-barracks:
@@ -594,6 +635,15 @@ dog:
 	-Berserkable:
 	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:
+	WithDeathAnimation@normal:
+		DeathTypes:
+			ExplosionDeath: 1
+			BulletDeath: 2
+			RadiationDeath: 1
+			PsychicDeath: 1
+			ElectroDeath: 2
+			VirusDeath: 1
+			BruteDeath: 2
 	Armament:
 		RequiresCondition: !in-open-topped
 	Buildable:

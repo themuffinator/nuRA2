@@ -9,6 +9,33 @@ ElectricBoltE:
 	Range: 5c0
 	ReloadDelay: 40
 	Report: itesat2a.wav, itesat2b.wav
+	Warhead@2Bounce: ElectricBounce
+		MaxTargets: 2
+		BounceRange: 3c0
+		Damage: 30
+		BoltWidth: 12
+		BoltDuration: 5
+		Colors: 5050FF, 5050FF, FFFFFF
+		BounceSounds: btesat1a.wav
+		ImpactImage: explosion
+		ImpactSequence: piffpiff
+		ImpactPalette: effect
+		ValidRelationships: Enemy, Neutral
+		ValidTargets: Ground, Water
+		InvalidTargets: Wall
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 85
+			Medium: 100
+			Heavy: 100
+			Wood: 50
+			Steel: 50
+			Concrete: 50
+			Drone: 200
+			Rocket: 100
+		DamageTypes: ElectroDeath
 
 CRElectricBolt:
 	Inherits: ElectricBolt

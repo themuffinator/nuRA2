@@ -86,6 +86,26 @@
 ^Infantry:
 	Grindable:
 		RefundPercentage: 50
+	WithDeathAnimation@effect:
+		DeathTypes:
+			RadiationDeath: 4
+			PsychicDeath: 5
+			ElectroDeath: 6
+			VirusDeath: 8
+			BruteDeath: 10
+	DeathSounds@virus:
+		Voice: VirusSwell
+		DeathTypes: VirusDeath
+	DeathSounds@brute:
+		Voice: PsyCrush
+		DeathTypes: BruteDeath
+	TakeCover:
+		DamageModifiers:
+			Prone50Percent: 50
+			Prone70Percent: 70
+			Prone80Percent: 80
+			Prone100Percent: 100
+			Prone300Percent: 300
 	Berserkable:
 	RejectsOrders@BERSERK:
 		RequiresCondition: berserk
@@ -107,7 +127,9 @@
 		DamageLevel: 80
 		DamageInterval: 14
 		InvalidTargets: ImmuneToPoison
-		DamageTypes: RadiationDeath, DefaultDeath
+		DamageTypes: VirusDeath, Prone300Percent
+		SpawnActorOnKill: viruscloud
+		SpawnActorNeutral: true
 		Versus:
 			None: 100
 			Flak: 100
@@ -120,6 +142,30 @@
 			Concrete: 0
 			Drone: 0
 			Rocket: 100
+
+^WithSwimSuit:
+	WithDeathAnimation@Water:
+		DeathTypes:
+			ExplosionDeath: 1
+			BulletDeath: 2
+			RadiationDeath: 1
+			PsychicDeath: 2
+			ElectroDeath: 1
+			VirusDeath: 1
+			BruteDeath: 2
+
+^Animal:
+	DeathSounds@virus:
+		Voice: Die
+	DeathSounds@brute:
+		Voice: Die
+	WithDeathAnimation@effect:
+		DeathTypes:
+			RadiationDeath: 1
+			PsychicDeath: 1
+			ElectroDeath: 2
+			VirusDeath: 1
+			BruteDeath: 2
 
 ^Vehicle:
 	Inherits@MACHINESHOP: ^MachineShopRepairable

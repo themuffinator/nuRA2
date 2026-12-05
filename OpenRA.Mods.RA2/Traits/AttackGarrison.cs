@@ -43,6 +43,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly List<Armament> garrisonArmaments = [];
 		readonly Dictionary<Actor, IFacing> occupantFacings = [];
 		readonly Dictionary<Actor, IPositionable> occupantPositions = [];
+		readonly Dictionary<Actor, string> occupantMuzzleImages = [];
 		readonly List<AnimationWithOffset> muzzles = [];
 		INotifyAttack[] notifyAttacks;
 		WVec[] fireOffsets;
@@ -95,6 +96,10 @@ namespace OpenRA.Mods.RA2.Traits
 			if (occPos != null)
 				occupantPositions[occupant] = occPos;
 
+			var garrisonerMuzzle = occupant.Info.TraitInfoOrDefault<GarrisonerInfo>()?.MuzzleImage;
+			if (!string.IsNullOrEmpty(garrisonerMuzzle))
+				occupantMuzzleImages[occupant] = garrisonerMuzzle;
+
 			foreach (var armament in occupant.TraitsImplementing<Armament>())
 			{
 				if (!Info.Armaments.Contains(armament.Info.Name))
@@ -109,6 +114,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			occupantFacings.Remove(occupant);
 			occupantPositions.Remove(occupant);
+			occupantMuzzleImages.Remove(occupant);
 
 			for (var i = garrisonArmaments.Count - 1; i >= 0; i--)
 			{
@@ -160,20 +166,27 @@ namespace OpenRA.Mods.RA2.Traits
 				if (!armament.CheckFire(occupant, null, target))
 					continue;
 
-				SpawnMuzzleFlash(self, windowOffset);
+				var muzzleImage = occupantMuzzleImages.TryGetValue(occupant, out var customMuzzle)
+					? customMuzzle
+					: Info.MuzzleImage;
+				SpawnMuzzleFlash(self, windowOffset, muzzleImage);
 			}
 		}
 
-		void SpawnMuzzleFlash(Actor self, WVec windowOffset)
+		void SpawnMuzzleFlash(Actor self, WVec windowOffset, string muzzleImage)
 		{
-			if (Game.Renderer == null || string.IsNullOrEmpty(Info.MuzzleImage) || string.IsNullOrEmpty(Info.MuzzleSequence))
+			if (Game.Renderer == null || string.IsNullOrEmpty(muzzleImage) || string.IsNullOrEmpty(Info.MuzzleSequence))
 				return;
 
 			var sequences = self.World.Map.Sequences;
-			if (!sequences.Images.Contains(Info.MuzzleImage) || !sequences.HasSequence(Info.MuzzleImage, Info.MuzzleSequence))
-				return;
+			if (!sequences.Images.Contains(muzzleImage) || !sequences.HasSequence(muzzleImage, Info.MuzzleSequence))
+			{
+				muzzleImage = Info.MuzzleImage;
+				if (string.IsNullOrEmpty(muzzleImage) || !sequences.Images.Contains(muzzleImage) || !sequences.HasSequence(muzzleImage, Info.MuzzleSequence))
+					return;
+			}
 
-			var muzzleAnim = new Animation(self.World, Info.MuzzleImage);
+			var muzzleAnim = new Animation(self.World, muzzleImage);
 			var muzzleFlash = new AnimationWithOffset(muzzleAnim, () => windowOffset, () => false, p => RenderUtils.ZOffsetFromCenter(self, p, 1024));
 			muzzles.Add(muzzleFlash);
 			muzzleAnim.PlayThen(Info.MuzzleSequence, () => muzzles.Remove(muzzleFlash));

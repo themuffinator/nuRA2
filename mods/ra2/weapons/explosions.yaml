@@ -260,17 +260,19 @@ CRNuke:
 	Inherits: IvanBombExplosion
 	Range: 1c0
 	Warhead@1Dam: SpreadDamage
-		Spread: 2c0
+		-Spread:
+		Range: 0, 5c0, 5c1
+		Falloff: 100, 25, 0
 		Damage: 600
 		Versus:
 			Light: 90
 			Medium: 50
 			Heavy: 50
-			Wood: 60
+			Wood: 100
 			Steel: 150
-		DamageTypes: RadiationDeath, Prone100Percent
+		DamageTypes: FlameDeath, Prone100Percent
 	Warhead@2Eff: CreateEffect
-		Explosions: large_tumu
+		Explosions: psi_wave
 		ImpactSounds: snukexpl.wav
 	Warhead@3Rad: CreateTintedCells
 		Spread: 2c0
@@ -279,15 +281,15 @@ CRNuke:
 		MaxLevel: 500
 
 TerrorBomb:
-	ReloadDelay: 20
+	ReloadDelay: 10
 	Range: 1c512
 	Report: gexpbara.wav, gexpbarb.wav, gexpbarc.wav
 	Projectile: Bullet
 		Speed: 1c682
 	Warhead@1Dam: SpreadDamage
-		Spread: 426
+		Range: 0, 2c0, 2c1
 		Damage: 225
-		Falloff: 100, 100, 50, 50, 25, 25, 0
+		Falloff: 100, 50, 0
 		Versus:
 			None: 150
 			Flak: 100

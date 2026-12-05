@@ -26,6 +26,7 @@ init:
 		CustomPipType: green
 	Garrisoner:
 		CustomPipType: purple
+		MuzzleImage: ucinit
 	Armament@garrison:
 		Name: garrison
 		Weapon: YuriOccupyW
@@ -98,11 +99,17 @@ brute:
 		InitialStance: AttackAnything
 		ScanRadius: 4
 	Armament@primary:
+		Name: primary
 		Weapon: BrutePunch
 		RequiresCondition: !in-open-topped
 	Armament@secondary:
+		Name: secondary
 		Weapon: BruteSmash
 		RequiresCondition: !in-open-topped
+	WithInfantryBody:
+		AttackSequences:
+			primary: shoot
+			secondary: smash
 	Voiced:
 		VoiceSet: BruteVoice
 	ProducibleWithLevel:
@@ -130,6 +137,8 @@ virus:
 		HP: 100
 	Armor:
 		Type: None
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 100
 	Targetable@POISONIMMUNE:
 		TargetTypes: ImmuneToPoison
 	Mobile:
@@ -157,10 +166,14 @@ virus:
 
 viruscloud:
 	Inherits: ^ExistsInWorld
+	Inherits@2: ^SpriteActor
 	-AppearsOnRadar:
 	-UpdatesPlayerStatistics:
 	-GivesExperience:
 	-Huntable:
+	-QuantizeFacingsFromSequence:
+	BodyOrientation:
+		QuantizedFacings: 1
 	Interactable:
 	Immobile:
 		OccupiesSpace: false
@@ -168,6 +181,19 @@ viruscloud:
 		Type: CenterPosition
 	Tooltip:
 		Name: actor-viruscloud.name
+	RenderSprites:
+		Image: txgasg
+	WithSpriteBody:
+		Sequence: idle
+		Palette: effect50alpha
+	WithIdleOverlay@cloud1:
+		Sequence: idle
+		Palette: effect50alpha
+		Offset: 260,-180,128
+	WithIdleOverlay@cloud2:
+		Sequence: idle
+		Palette: effect50alpha
+		Offset: -240,190,64
 	PeriodicExplosion:
 		Weapon: VirusCloudEmit
 	KillsSelf:
@@ -234,6 +260,18 @@ yuripr:
 		RequiresCondition: in-open-topped
 	MindController:
 		InvalidTargetTypes: Air
+	-IgnoresDisguise:
+	AmbientSound@HOVER:
+		SoundFiles: iyuplo1a.wav, iyuplo2a.wav, iyuplo2b.wav, iyuplo3a.wav
+		Interval: 0
+	LeavesTrails@Water:
+		Image: wake
+		Palette: effect50alpha
+		TerrainTypes: Water
+		StationaryInterval: 20
+		MovingInterval: 8
+	VoiceAnnouncement:
+		Voice: Build
 	Voiced:
 		VoiceSet: YuriPrimeVoice
 	RenderSprites:
@@ -331,4 +369,4 @@ yengineer:
 	RenderSprites:
 		Image: engineer
 	Voiced:
-		VoiceSet: EngineerVoice
+		VoiceSet: YuriEngineerVoice

@@ -28,6 +28,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Custom pip color type displayed in WithGarrisonPipsDecoration.")]
 		public readonly string CustomPipType = null;
 
+		[Desc("Optional muzzle flash image override played at building windows when this occupant fires (e.g. ucflash, uccons, ucinit).")]
+		public readonly string MuzzleImage = null;
+
 		[CursorReference]
 		[Desc("Cursor displayed when the building can be garrisoned.")]
 		public readonly string EnterCursor = "enter";

@@ -133,11 +133,13 @@ gtgcan:
 	Buildable:
 		Prerequisites: radar, ~structures.france, ~techlevel.7
 
-# Lunar Infantry (low-gravity space cosmonaut featured in Lunar theater!)
+# Lunar Infantry (low-gravity jumpjet cosmonaut featured in Lunar theater!)
 lunr:
 	Inherits@1: ^Infantry
 	Inherits@AUTOTARGET: ^AutoTargetAllAssaultMove
 	Inherits@MC: ^MindControllable
+	HiddenUnderFog:
+		Type: CenterPosition
 	Buildable:
 		Queue: Infantry
 		Prerequisites: ~disabled
@@ -145,24 +147,91 @@ lunr:
 		Description: actor-lunr.description
 	Valued:
 		Cost: 600
+	Grindable:
+		CustomRefundValue: 250
+	UpdatesPlayerStatistics:
+		AddToArmyValue: true
 	Tooltip:
 		Name: actor-lunr.name
 	Selectable:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 125
+	-TimedConditionBar@ChronoDisable:
+	-ExternalCondition@CHRONODISABLE:
+	-Mobile:
+	-ChronoshiftableWithSpriteEffect:
+	TemporalErasable:
+		-FreezeCondition:
+		ErasingCondition: erasing
 	Armor:
 		Type: None
-	Mobile:
-		Speed: 135
-		Locomotor: hoverinf
-	-TakeCover:
 	RevealsShroud:
 		Range: 8c0
+		Type: CenterPosition
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 0
+		PauseOnCondition: erasing
 	Armament@primary:
 		Weapon: LunarLaser
+	Aircraft:
+		CruiseAltitude: 3072
+		InitialFacing: 80
+		TurnSpeed: 1023
+		Speed: 135
+		AltitudeVelocity: 83
+		Voice: Move
+		AirborneCondition: airborne
+		CanHover: true
+		CanForceLand: false
+		IdleBehavior: None
+		IdealSeparation: 512
+		TakeOffOnResupply: true
+		VTOL: true
+		CanSlide: true
+	AmbientSound@JETPACK:
+		SoundFiles: iroclo2a.wav, iroclo2b.wav, iroclo2c.wav
+		Interval: 0
+		RequiresCondition: airborne
+	WithInfantryBody:
+		StandSequences: fly
+		MoveSequence: fly
+		DefaultAttackSequence: shoot-air
+		IdleSequences: idle-air
+	-Crushable:
+	-TakeCover:
+	-Targetable:
+	-WithDeathAnimation@normal:
+	-WithDeathAnimation@effect:
+	Targetable@airborne:
+		TargetTypes: Air
+		RequiresCondition: airborne
+	Targetable@ground:
+		TargetTypes: Ground, Infantry, DetonateAttack
+		RequiresCondition: !airborne
+	WithSpriteBody@shadow:
+		Name: shadow
+		Sequence: shadow
+		ForceToGround: true
+	DamagedByTintedCells:
+		RequiresCondition: !airborne
+	DamagedByTintedCells@VIRUS:
+		RequiresCondition: !airborne
+	-Passenger:
+	-SpawnActorOnDeath@flames:
+	SpawnActorOnDeath:
+		Actor: lunr.husk
+	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
 	Voiced:
 		VoiceSet: LunarInfantryVoice
+
+lunr.husk:
+	Inherits: jumpjet.husk
+	Tooltip:
+		Name: actor-lunr.name
+	Aircraft:
+		Speed: 135
+	RenderSprites:
+		Image: lunr.husk

@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Linq;
+using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -41,6 +42,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[Desc("Damage percentage multipliers per armor type (e.g. Light: 20, Medium: 15, Heavy: 10).")]
 		public readonly FrozenDictionary<string, int> Versus = FrozenDictionary<string, int>.Empty;
+
+		[ActorReference]
+		[Desc("Optional actor type to spawn at the victim's location if this tinted cell damage kills the actor (e.g. Virus gas chain reaction).")]
+		public readonly string SpawnActorOnKill = null;
+
+		[Desc("If true, SpawnActorOnKill is created owned by the Neutral player instead of the victim's owner.")]
+		public readonly bool SpawnActorNeutral = true;
 
 		public override object Create(ActorInitializer init) { return new DamagedByTintedCells(init.Self, this); }
 
@@ -126,7 +134,29 @@ namespace OpenRA.Mods.RA2.Traits
 			if (damage <= 0)
 				return;
 
+			var wasAlive = !self.IsDead;
+			var spawnCell = self.Location;
 			self.InflictDamage(self.World.WorldActor, new Damage(damage, Info.DamageTypes));
+
+			if (wasAlive && self.IsDead && !string.IsNullOrEmpty(Info.SpawnActorOnKill))
+			{
+				var actorType = Info.SpawnActorOnKill.ToLowerInvariant();
+				var owner = Info.SpawnActorNeutral
+					? self.World.Players.FirstOrDefault(p => p.NonCombatant && p.InternalName == "Neutral") ?? self.World.WorldActor.Owner
+					: self.Owner;
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Disposing || !w.Map.Rules.Actors.ContainsKey(actorType))
+						return;
+
+					w.CreateActor(actorType,
+					[
+						new OwnerInit(owner),
+						new LocationInit(spawnCell),
+						new FacingInit(WAngle.Zero)
+					]);
+				});
+			}
 
 			damageTicks = Info.DamageInterval;
 		}

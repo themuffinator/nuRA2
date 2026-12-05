@@ -15,6 +15,7 @@ using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
@@ -37,6 +38,13 @@ namespace OpenRA.Mods.RA2.Traits
 
 		[Desc("Explosion offset relative to actor's position.")]
 		public readonly WVec LocalOffset = WVec.Zero;
+
+		[SequenceReference]
+		[Desc("Optional sprite sequence played on a matching WithSpriteBody when the periodic explosion fires.")]
+		public readonly string AttackSequence = null;
+
+		[Desc("Name of the WithSpriteBody to play AttackSequence on.")]
+		public readonly string BodyName = "body";
 
 		public override object Create(ActorInitializer init) { return new PeriodicExplosion(init.Self, this); }
 
@@ -68,6 +76,7 @@ namespace OpenRA.Mods.RA2.Traits
 		AmmoPool ammoPool;
 		IFirepowerModifier[] firepowerModifiers;
 		IReloadModifier[] reloadModifiers;
+		WithSpriteBody[] spriteBodies;
 
 		public PeriodicExplosion(Actor self, PeriodicExplosionInfo info)
 			: base(info)
@@ -84,6 +93,8 @@ namespace OpenRA.Mods.RA2.Traits
 			ammoPool = self.TraitsImplementing<AmmoPool>().FirstOrDefault(la => la.Info.Name == Info.AmmoPoolName);
 			firepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
+			if (!string.IsNullOrEmpty(info.AttackSequence))
+				spriteBodies = self.TraitsImplementing<WithSpriteBody>().Where(b => b.Info.Name == info.BodyName).ToArray();
 			base.Created(self);
 		}
 
@@ -139,7 +150,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (ammoPool != null && !ammoPool.TakeAmmo(self, 1))
 				return;
 
-			var localoffset = body != null
+			var localoffset = body != null && info.LocalOffset != WVec.Zero
 				? body.LocalToWorld(info.LocalOffset.Rotate(body.QuantizeOrientation(self.Orientation)))
 				: info.LocalOffset;
 
@@ -155,6 +166,16 @@ namespace OpenRA.Mods.RA2.Traits
 			};
 
 			weapon.Impact(args.WeaponTarget, args);
+
+			if (spriteBodies != null && !string.IsNullOrEmpty(info.AttackSequence))
+			{
+				for (var i = 0; i < spriteBodies.Length; i++)
+				{
+					var sb = spriteBodies[i];
+					if (!sb.IsTraitDisabled && sb.DefaultAnimation.HasSequence(info.AttackSequence))
+						sb.PlayCustomAnimation(self, info.AttackSequence);
+				}
+			}
 
 			if (weapon.Report != null && weapon.Report.Length != 0)
 				Game.Sound.Play(SoundType.World, weapon.Report.Random(Game.CosmeticRandom), self.CenterPosition);

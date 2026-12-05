@@ -27,7 +27,8 @@ PsychicJab:
 			Rocket: 100
 		DamageTypes: Prone70Percent, TriggerProne, FlameDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: piffpiff
+		Image: largefire
+		Explosions: idle
 
 PsychicJabE:
 	Inherits: PsychicJab
@@ -44,6 +45,7 @@ YuriOccupyW:
 			Wood: 75
 			Steel: 30
 			Concrete: 20
+		DamageTypes: Prone50Percent, TriggerProne, FlameDeath
 
 YuriOccupyWE:
 	Inherits: YuriOccupyW
@@ -72,11 +74,11 @@ BrutePunch:
 			Concrete: 20
 			Drone: 200
 			Rocket: 100
-		DamageTypes: ExplosionDeath
+		DamageTypes: BruteDeath
 
 BruteSmash:
 	ReloadDelay: 60
-	Range: 1c256
+	Range: 1c102
 	Report: ibruatta.wav, ibruattb.wav, ibruattc.wav, ibruattd.wav, ibruatte.wav, ibruattf.wav
 	ValidTargets: Vehicle, Wall
 	Projectile: InstantHit
@@ -97,7 +99,7 @@ BruteSmash:
 			Concrete: 0
 			Drone: 0
 			Rocket: 0
-		DamageTypes: ExplosionDeath
+		DamageTypes: BruteDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: piffpiff
 
@@ -124,7 +126,7 @@ Virusgun:
 			Concrete: 1
 			Drone: 1
 			Rocket: 100
-		DamageTypes: Prone100Percent, RadiationDeath
+		DamageTypes: Prone100Percent, VirusDeath
 	Warhead@2VirusCloud: SpawnActorOnKill
 		Actor: viruscloud
 		ValidTargets: Infantry
@@ -169,7 +171,7 @@ SlaveShovel:
 			Concrete: 25
 			Drone: 100
 			Rocket: 100
-		DamageTypes: BulletDeath
+		DamageTypes: Prone70Percent, TriggerProne, BulletDeath
 
 SuperMindControl:
 	Inherits: MindControl
@@ -656,7 +658,7 @@ GuardianMissile:
 	ReloadDelay: 40
 	Range: 8c0
 	MinRange: 1c0
-	Report: iggiat2a.wav
+	Report: iggiat2a.wav, iggiat2b.wav
 	ValidTargets: Ground, Water, Air, Vehicle, Structure
 	Projectile: Missile
 		Speed: 280
@@ -756,7 +758,7 @@ BorisFlare:
 	Projectile: LaserZap
 		Width: 0c048
 		Duration: 20
-		Color: FF2020
+		UsePlayerColor: true
 		ZOffset: 2047
 	Warhead@1Strike: CallAirstrike
 		UnitType: bpln
@@ -1015,6 +1017,27 @@ FlakWeapon:
 		Versus:
 			Medium: 100
 
+FlakGuyGun:
+	Warhead@1Dam: SpreadDamage
+		Falloff: 100, 100, 0
+		Versus:
+			Flak: 125
+			Plate: 100
+
+FlakGuyGunE:
+	Warhead@1Dam: SpreadDamage
+		Falloff: 100, 100, 0
+		Versus:
+			Flak: 125
+			Plate: 100
+
+CRFlakGuyGun:
+	Warhead@1Dam: SpreadDamage
+		Falloff: 100, 100, 0
+		Versus:
+			Flak: 125
+			Plate: 100
+
 FlakGuyAAGun:
 	Warhead@1Dam: SpreadDamage
 		Versus:
@@ -1062,9 +1085,77 @@ TankBolt:
 TankBoltE:
 	ReloadDelay: 60
 
+M1Carbine:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+M1CarbineE:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+M60:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+M60E:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+CRM60:
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
+		Versus:
+			Plate: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+
 para:
 	Warhead@1Dam: SpreadDamage
 		Damage: 25
+		Versus:
+			Plate: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+
+paraE:
+	ReloadDelay: 15
+	Range: 6c0
+	Warhead@1Dam: SpreadDamage
+		Damage: 25
+		Versus:
+			Plate: 100
+		DamageTypes: Prone80Percent, TriggerProne, BulletDeath
+
+AlliedOccupyW:
+	Range: 6c0
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+AlliedOccupyWE:
+	Inherits: AlliedOccupyW
+	Warhead@1Dam: SpreadDamage
+		Damage: 40
+
+SovietOccupyW:
+	Range: 6c0
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Plate: 80
+
+SovietOccupyWE:
+	Inherits: SovietOccupyW
+	Warhead@1Dam: SpreadDamage
+		Damage: 30
+
+IvanBombExplosion:
+	Warhead@1Dam: SpreadDamage
+		Damage: 450
+
+CRElectricBolt:
+	ReloadDelay: 45
 
 105mmE:
 	ReloadDelay: 50
@@ -1079,6 +1170,10 @@ para:
 CRNuke:
 	Warhead@1Dam: SpreadDamage
 		Damage: 200
+		Versus:
+			Wood: 60
+	Warhead@2Eff: CreateEffect
+		Explosions: terrorist_explosion
 
 demobomb:
 	Warhead@1Dam_impact: SpreadDamage
@@ -1086,6 +1181,19 @@ demobomb:
 
 DoublePistols:
 	ReloadDelay: 5
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			None: 100
+
+DoublePistolsE:
+	ReloadDelay: 10
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			None: 100
+
+CRMP5:
+	ReloadDelay: 10
+	Range: 7c0
 
 MaverickE:
 	Burst: 1
