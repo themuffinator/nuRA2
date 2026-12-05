@@ -175,6 +175,57 @@ namespace OpenRA.Test
 			Assert.That(RA2ExpansionManager.GetPreferredMode(yrModData), Is.EqualTo("ra2"));
 		}
 
+		[TestCase(TestName = "YR-01: Random country picks uniformly across all playable countries (1/9 in RA2, 1/10 in YR)")]
+		public void RandomCountryMatchesRetailUniformSelection()
+		{
+			var expectedRa2Countries = new[] { "america", "germany", "england", "france", "korea", "cuba", "libya", "iraq", "russia" };
+			var expectedYrCountries = new[] { "america", "germany", "england", "france", "korea", "cuba", "libya", "iraq", "russia", "yuri" };
+
+			var ra2Factions = ra2Rules.Actors[SystemActors.World].TraitInfos<FactionInfo>().ToList();
+			var yrFactions = yrRules.Actors[SystemActors.World].TraitInfos<FactionInfo>().ToList();
+
+			var ra2Random = ra2Factions.Single(f => f.InternalName == "Random");
+			var yrRandom = yrFactions.Single(f => f.InternalName == "Random");
+
+			Assert.That(ra2Random.RandomFactionMembers, Is.EquivalentTo(expectedRa2Countries));
+			Assert.That(yrRandom.RandomFactionMembers, Is.EquivalentTo(expectedYrCountries));
+
+			// Verify ResolveFaction picks each country uniformly (~1/9 in RA2, ~1/10 in YR) rather than weighting by side (which gave Yuri 1/3).
+			const int Samples = 10000;
+
+			var ra2Rng = new Support.MersenneTwister(12345);
+			var ra2Counts = expectedRa2Countries.ToDictionary(c => c, _ => 0);
+			for (var i = 0; i < Samples; i++)
+			{
+				var resolved = Player.ResolveFaction("Random", ra2Factions, ra2Rng);
+				Assert.That(ra2Counts.ContainsKey(resolved.InternalName), Is.True, $"Unexpected RA2 random country: {resolved.InternalName}");
+				ra2Counts[resolved.InternalName]++;
+			}
+
+			foreach (var (country, count) in ra2Counts)
+				Assert.That(count, Is.InRange(950, 1300), $"Expected uniform ~1/9 share for RA2 country `{country}`, got {count}/{Samples}.");
+
+			var yrRng = new Support.MersenneTwister(12345);
+			var yrCounts = expectedYrCountries.ToDictionary(c => c, _ => 0);
+			for (var i = 0; i < Samples; i++)
+			{
+				var resolved = Player.ResolveFaction("Random", yrFactions, yrRng);
+				Assert.That(yrCounts.ContainsKey(resolved.InternalName), Is.True, $"Unexpected YR random country: {resolved.InternalName}");
+				yrCounts[resolved.InternalName]++;
+			}
+
+			foreach (var (country, count) in yrCounts)
+				Assert.That(count, Is.InRange(850, 1150), $"Expected uniform ~1/10 share for YR country `{country}`, got {count}/{Samples}.");
+
+			// Side-specific random options still pick strictly within their respective sides.
+			var sideRng = new Support.MersenneTwister(54321);
+			for (var i = 0; i < 200; i++)
+			{
+				Assert.That(Player.ResolveFaction("random-allies", yrFactions, sideRng).Side, Is.EqualTo("Allies"));
+				Assert.That(Player.ResolveFaction("random-soviets", yrFactions, sideRng).Side, Is.EqualTo("Soviets"));
+			}
+		}
+
 		[TestCase(TestName = "YR-01: Integrated expansion toggle control exists in Main Menu, Campaign, and Skirmish Lobby chrome")]
 		public void ExpansionToggleChromeExistsInMenus()
 		{

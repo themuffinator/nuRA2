@@ -55,7 +55,7 @@
 			Gems: 100
 			Water: 100
 	Faction@random:
-		RandomFactionMembers: random-allies, random-soviets, yuri
+		RandomFactionMembers: america, germany, england, france, korea, cuba, libya, iraq, russia, yuri
 	Faction@10:
 		Name: faction-yuri.name
 		InternalName: yuri

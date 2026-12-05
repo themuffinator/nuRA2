@@ -144,7 +144,7 @@
 	Faction@random:
 		Name: faction-random.name
 		InternalName: Random
-		RandomFactionMembers: random-allies, random-soviets
+		RandomFactionMembers: america, germany, england, france, korea, cuba, libya, iraq, russia
 		Side: Randoms
 		Description: faction-random.description
 	Faction@allies:
