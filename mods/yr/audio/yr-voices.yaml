@@ -220,14 +220,72 @@ BoomerVoice:
 	Voices:
 		Select: vboosea, vbooseb, vboosec, vboosed, vboosee
 		Move: vboomoa, vboomob, vboomoc, vboomod, vboomoe
-		Attack: vbooa1a, vbooa1b, vbooa1c, vbooa2a, vbooa2b, vbooa2c
+		Attack: vbooa2a, vbooa2b, vbooa2c, vbooa2d, vbooa2e, vbooa2f
+		AttackWater: vbooa2a, vbooa2b, vbooa2c, vbooa2d, vbooa2e, vbooa2f
+		AttackLand: vbooa1a, vbooa1b, vbooa1c, vbooa1d, vbooa1e, vbooa1f
 
 YuriHoverVoice:
 	DefaultVariant: .wav
 	Voices:
 		Select: vhoysea, vhoyseb, vhoysec, vhoysed, vhoysee
 		Move: vhoymoa, vhoymob, vhoymoc, vhoymod, vhoymoe
-		Attack: vhoymoa, vhoymob, vhoymoc
+		Attack: vhoymoa, vhoymob, vhoymoc, vhoymod, vhoymoe
+
+AlliedHoverVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vhoasea, vhoaseb, vhoasec, vhoased, vhoasee
+		Move: vhoamoa, vhoamob, vhoamoc, vhoamod, vhoamoe
+		Attack: vhoamoa, vhoamob, vhoamoc, vhoamod, vhoamoe
+
+SovietHoverVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vhossea, vhosseb, vhossec, vhossed, vhossee
+		Move: vhosmoa, vhosmob, vhosmod, vhosmoe
+		Attack: vhosmoa, vhosmob, vhosmod, vhosmoe
+
+AegisVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vaegsea, vaegseb, vaegsec, vaegsed, vaegsee
+		Move: vaegmoa, vaegmob, vaegmoc, vaegmod, vaegmoe
+		Attack: vaegata, vaegatb, vaegatc, vaegatd, vaegate, vaegatf, vaegatg, vaegath
+
+AircraftCarrierVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vairsea, vairseb, vairsec, vairsed, vairsee
+		Move: vairmoa, vairmob, vairmoc, vairmod, vairmoe
+		Attack: vairata, vairatb, vairatc, vairatd, vairate
+
+TyphoonSubVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vsubsea, vsubseb, vsubsec, vsubsed, vsubsee
+		Move: vsubmoa, vsubmob, vsubmoc, vsubmod, vsubmoe
+		Attack: vsubata, vsubatb, vsubatc, vsubatd, vsubate
+
+SeaScorpionVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vscosea, vscoseb, vscosec, vscosed, vscosee
+		Move: vscomoa, vscomob, vscomoc, vscomod, vscomoe
+		Attack: vscoata, vscoatb, vscoatc, vscoatd, vscoate
+
+TugBoatVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: gtugboaa, gtugboab
+		Move:
+		Attack:
+
+CruiseShipVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: gship1a
+		Move: vaccstaa, vaccstab
+		Attack:
 
 RobotTankVoice:
 	DefaultVariant: .wav

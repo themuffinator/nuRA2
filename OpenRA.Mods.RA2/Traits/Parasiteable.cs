@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using OpenRA.Graphics;
+using OpenRA.Mods.Cnc.Traits.Render;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -42,7 +43,7 @@ namespace OpenRA.Mods.RA2.Traits
 	}
 
 	public class Parasiteable : ConditionalTrait<ParasiteableInfo>,
-		ITick, ISync, ISpeedModifier, IRender, INotifyDamage, INotifyKilled, INotifyActorDisposing
+		ITick, ISync, ISpeedModifier, IRender, IVoxelOrientationModifier, INotifyDamage, INotifyKilled, INotifyActorDisposing
 	{
 		static readonly Damage ProbeDamage = new(1);
 
@@ -59,9 +60,16 @@ namespace OpenRA.Mods.RA2.Traits
 		string tickEffectPalette;
 		string overlayImage;
 		string overlaySequence;
+		string overlayPullSequence;
 		string overlayPalette;
+		bool overlayIsPlayerPalette;
+		bool rockHost;
+		bool inPullPhase;
+		int grappleTicks;
 		Animation overlayAnim;
 		TemporalErasable temporal;
+		Health selfHealth;
+		IFacing selfFacing;
 		IPositionable parasitePositionable;
 
 		int parasitizedToken = Actor.InvalidConditionToken;
@@ -87,6 +95,8 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			temporal = self.TraitOrDefault<TemporalErasable>();
+			selfHealth = self.TraitOrDefault<Health>();
+			selfFacing = self.TraitOrDefault<IFacing>();
 			base.Created(self);
 		}
 
@@ -125,7 +135,11 @@ namespace OpenRA.Mods.RA2.Traits
 			string effectPalette,
 			string attachOverlayImage,
 			string attachOverlaySequence,
-			string attachOverlayPalette)
+			string attachOverlayPalette,
+			string attachOverlayGrabSequence = null,
+			string attachOverlayPullSequence = null,
+			bool attachOverlayIsPlayerPalette = false,
+			bool rockHostShip = false)
 		{
 			if (!CanAcceptParasite(type) || attacker == null || attacker.IsDead || attacker.Disposed || !attacker.IsInWorld
 				|| IsInvulnerableTo(attacker))
@@ -153,16 +167,44 @@ namespace OpenRA.Mods.RA2.Traits
 			tickEffectPalette = effectPalette;
 			overlayImage = attachOverlayImage;
 			overlaySequence = attachOverlaySequence;
+			overlayPullSequence = attachOverlayPullSequence;
 			overlayPalette = attachOverlayPalette;
+			overlayIsPlayerPalette = attachOverlayIsPlayerPalette;
+			rockHost = rockHostShip;
+			inPullPhase = false;
+			grappleTicks = 0;
 			tickCountdown = 1;
 			suppressionDamage = 0;
 
-			if (Game.Renderer != null && !string.IsNullOrEmpty(overlaySequence)
-				&& self.World.Map.Sequences.HasImage(overlayImage)
-				&& self.World.Map.Sequences.HasSequence(overlayImage, overlaySequence))
+			if (Game.Renderer != null && !string.IsNullOrEmpty(overlayImage)
+				&& self.World.Map.Sequences.HasImage(overlayImage))
 			{
-				overlayAnim = new Animation(self.World, overlayImage);
-				overlayAnim.PlayRepeating(overlaySequence);
+				var hasGrab = !string.IsNullOrEmpty(attachOverlayGrabSequence)
+					&& self.World.Map.Sequences.HasSequence(overlayImage, attachOverlayGrabSequence);
+				var hasMain = !string.IsNullOrEmpty(overlaySequence)
+					&& self.World.Map.Sequences.HasSequence(overlayImage, overlaySequence);
+
+				if (hasGrab || hasMain)
+				{
+					overlayAnim = new Animation(self.World, overlayImage, () => selfFacing?.Facing ?? WAngle.Zero);
+					if (hasGrab && hasMain)
+					{
+						var mainSeq = overlaySequence;
+						overlayAnim.PlayThen(attachOverlayGrabSequence, () =>
+						{
+							if (overlayAnim != null && !string.IsNullOrEmpty(mainSeq))
+								overlayAnim.PlayRepeating(mainSeq);
+						});
+					}
+					else if (hasMain)
+					{
+						overlayAnim.PlayRepeating(overlaySequence);
+					}
+					else
+					{
+						overlayAnim.PlayRepeating(attachOverlayGrabSequence);
+					}
+				}
 			}
 
 			if (parasitizedToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.ParasitizedCondition))
@@ -280,6 +322,11 @@ namespace OpenRA.Mods.RA2.Traits
 			paralyze = false;
 			surviveExternalKill = false;
 			overlayAnim = null;
+			overlayPullSequence = null;
+			overlayIsPlayerPalette = false;
+			rockHost = false;
+			inPullPhase = false;
+			grappleTicks = 0;
 			tickCountdown = 0;
 			suppressionDamage = 0;
 
@@ -305,7 +352,20 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled || (temporal != null && temporal.IsFrozen))
 				return;
 
-			overlayAnim?.Tick();
+			grappleTicks++;
+
+			if (overlayAnim != null)
+			{
+				if (!inPullPhase && !string.IsNullOrEmpty(overlayPullSequence)
+					&& selfHealth != null && selfHealth.MaxHP > 0 && selfHealth.HP * 100 <= selfHealth.MaxHP * 35
+					&& self.World.Map.Sequences.HasSequence(overlayImage, overlayPullSequence))
+				{
+					overlayAnim.PlayRepeating(overlayPullSequence);
+					inPullPhase = true;
+				}
+
+				overlayAnim.Tick();
+			}
 
 			if (paralyze && self.CurrentActivity != null)
 				self.CancelActivity();
@@ -393,12 +453,26 @@ namespace OpenRA.Mods.RA2.Traits
 				p.Dispose();
 		}
 
+		WRot IVoxelOrientationModifier.ModifyVoxelOrientation(Actor self, in WRot orientation)
+		{
+			if (!IsParasitized || !rockHost)
+				return orientation;
+
+			var phase = new WAngle((grappleTicks * 1024 / 40) & 1023);
+			var rollDelta = new WAngle(phase.Sin() * 48 / 1024);
+			var pitchDelta = new WAngle((inPullPhase ? -40 : 0) + phase.Cos() * 18 / 1024);
+			return new WRot(orientation.Roll + rollDelta, orientation.Pitch + pitchDelta, orientation.Yaw);
+		}
+
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
 			if (!IsParasitized || overlayAnim == null)
 				return [];
 
-			var palette = wr.Palette(string.IsNullOrEmpty(overlayPalette) ? "effect" : overlayPalette);
+			var paletteName = overlayIsPlayerPalette && Parasite != null
+				? (string.IsNullOrEmpty(overlayPalette) ? "player" : overlayPalette) + Parasite.Owner.InternalName
+				: (string.IsNullOrEmpty(overlayPalette) ? "effect" : overlayPalette);
+			var palette = wr.Palette(paletteName);
 			return overlayAnim.Render(self.CenterPosition, WVec.Zero, 1024, palette);
 		}
 

@@ -63,11 +63,25 @@ AlliedNavalVoice:
 		Move: vwaamoa, vwaamob, vwaamoc, vwaamod, vwaamoe
 		Attack: vwaaata, vwaaatb, vwaaatc
 
+LandingCraftVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vwaasea, vwaaseb, vwaased
+		Move: vwaamoa, vwaamob, vwaamod, vwaamoe
+		Attack: vwaaata, vwaaatb, vwaaatc
+
 SovietNavalVoice:
 	DefaultVariant: .wav
 	Voices:
 		Select: vwassea, vwasseb, vwassec
 		Move: vwasmoa, vwasmob, vwasmoc, vwasmod
+		Attack: vwasata, vwasatb, vwasatc
+
+SubVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vwassea, vwasseb, vwassec
+		Move: vsqumova, vsqumovb
 		Attack: vwasata, vwasatb, vwasatc
 
 GIVoice:

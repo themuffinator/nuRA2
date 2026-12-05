@@ -1,10 +1,15 @@
 bsub:
+	WithMoveSound:
+		SoundFiles: vboostaa.wav, vboostab.wav
 	Inherits@1: ^Ship
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
+	-Parasiteable:
+	-Targetable@GRAPPLEABLE:
+	-Targetable@GRAPPLED:
 	Buildable:
 		Queue: Ship
-		Prerequisites: napsis, ~yayard, ~techlevel.6
+		Prerequisites: radar, ~yayard, ~techlevel.2, ~!mode.meatgrinder
 		BuildPaletteOrder: 40
 		Description: actor-bsub.description
 	Valued:
@@ -13,6 +18,8 @@ bsub:
 		AddToArmyValue: true
 	Tooltip:
 		Name: actor-bsub.name
+	Selectable:
+		Bounds: 1930, 3861, 0, -289
 	Health:
 		HP: 1200
 	HitShape:
@@ -20,17 +27,23 @@ bsub:
 		Type: Heavy
 	Mobile:
 		Speed: 75
-		TurnSpeed: 12
+		TurnSpeed: 8
 		Locomotor: naval
+	LeavesTrails:
+		RequiresCondition: !underwater
 	RevealsShroud:
 		Range: 8c0
 	Cloak:
-		InitialDelay: 125
-		CloakDelay: 125
+		InitialDelay: 25
+		CloakDelay: 30
+		CloakSound: vnavupa.wav
+		UncloakSound: vnavupa.wav
 		CloakedCondition: underwater
 		UncloakOn: Damage
 		IsPlayerPalette: true
 		DetectionTypes: Underwater
+	DecloakOnAttack:
+		Armaments: secondary
 	Targetable:
 		TargetTypes: Ground, Water, Submergeable, ShipC4
 		RequiresCondition: !underwater
@@ -40,9 +53,15 @@ bsub:
 	DetectCloaked:
 		DetectionTypes: Underwater
 		Range: 8c0
-	AttackFrontal:
-		Voice: Attack
-		FacingTolerance: 64
+	RenderDetectionCircle:
+	AttackFrontal@torpedo:
+		Voice: AttackWater
+		Armaments: primary
+		FacingTolerance: 256
+	AttackFrontal@cruise:
+		Voice: AttackLand
+		Armaments: secondary
+		FacingTolerance: 512
 	Armament@primary:
 		Name: primary
 		Weapon: BoomerTorpedo
@@ -68,6 +87,10 @@ bsub:
 		LaunchOffsets: 128,128,640, 128,-128,640
 		LaunchSound: vbooat1a.wav
 		LoadedCondition: loaded
+	FireWarheadsOnDeath:
+		Weapon: ShipExplode
+		EmptyWeapon: ShipExplode
+	SinksOnDeath:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
@@ -98,13 +121,16 @@ yhvr:
 	Inherits: lcrf
 	Buildable:
 		Queue: Ship
-		Prerequisites: ~yayard, ~techlevel.2
+		Prerequisites: ~yayard, ~techlevel.2, ~!mode.meatgrinder
 		BuildPaletteOrder: 10
 		Description: actor-yhvr.description
 	Tooltip:
 		Name: actor-yhvr.name
 	Armor:
 		Type: Heavy
+	Mobile:
+		Locomotor: lcraft-crusher
+	Grindable:
 	Cargo:
 		Types: Infantry, Vehicle, BunkerableVehicle
 	Voiced:

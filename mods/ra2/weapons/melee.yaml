@@ -95,8 +95,15 @@ SquidGrab:
 		DamageTypes: ExplosionDeath
 		TickSound: vsquat1a.wav
 		OverlayImage: sqdg
-		OverlaySequence: idle
-		OverlayPalette: effect
+		OverlayGrabSequence: grab
+		OverlaySequence: squeeze
+		OverlayPullSequence: pull
+		OverlayPalette: player
+		OverlayIsPlayerPalette: true
+		RockHost: true
+		LaunchAnimImage: sqdg_jump
+		LaunchAnimSequence: idle
+		LaunchAnimPalette: effect
 		ValidTargets: GrappleableShip
 
 SquidGrabE:

@@ -278,11 +278,14 @@ MirageGunE:
 	ReloadDelay: 110
 	Range: 8c0
 	Report: vdesatta.wav, vdesattb.wav
-	InvalidTargets: Underwater
+	InvalidTargets: Submergeable
 	Projectile: Bullet
 		Blockable: false
 		Speed: 682
 	Warhead@1Dam: SpreadDamage
+		-Spread:
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 25, 0
 		Damage: 60
 		Versus:
 			None: 100

@@ -164,10 +164,10 @@ HornetLauncher:
 ASWLauncher:
 	ReloadDelay: 150
 	Range: 8c0
-	ValidTargets: Underwater
+	ValidTargets: Submergeable
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage
-		ValidTargets: Underwater
+		ValidTargets: Submergeable
 
 V3Launcher:
 	ReloadDelay: 150

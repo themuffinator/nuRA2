@@ -11,6 +11,7 @@
 
 using OpenRA.GameRules;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
@@ -61,8 +62,31 @@ namespace OpenRA.Mods.RA2.Warheads
 		[SequenceReference(nameof(OverlayImage), allowNullImage: true)]
 		public readonly string OverlaySequence = null;
 
-		[PaletteReference]
+		[SequenceReference(nameof(OverlayImage), allowNullImage: true)]
+		[Desc("Optional one-shot attach/grab sequence played before looping OverlaySequence (retail sqdg.shp stage 0/1).")]
+		public readonly string OverlayGrabSequence = null;
+
+		[SequenceReference(nameof(OverlayImage), allowNullImage: true)]
+		[Desc("Optional final sinking/pull sequence played once the host reaches critical hull health (retail sqdg.shp stage 3).")]
+		public readonly string OverlayPullSequence = null;
+
+		[PaletteReference(nameof(OverlayIsPlayerPalette))]
 		public readonly string OverlayPalette = "effect";
+
+		[Desc("If true, OverlayPalette is a player palette BaseName tinted to the parasite owner's faction color (retail SQDG AltPalette=yes).")]
+		public readonly bool OverlayIsPlayerPalette = false;
+
+		[Desc("If true, visually rocks the grappled voxel ship while the parasite squeezes it (retail Giant Squid Rocker effect).")]
+		public readonly bool RockHost = false;
+
+		[Desc("Optional directional one-shot sprite animation played when the parasite latches onto the host (retail SQDG_N..NW).")]
+		public readonly string LaunchAnimImage = null;
+
+		[SequenceReference(nameof(LaunchAnimImage), allowNullImage: true)]
+		public readonly string LaunchAnimSequence = null;
+
+		[PaletteReference]
+		public readonly string LaunchAnimPalette = "effect";
 
 		[Desc("Fallback radius when impacting a position instead of a direct actor target.")]
 		public readonly WDist Range = new(256);
@@ -97,7 +121,15 @@ namespace OpenRA.Mods.RA2.Warheads
 			var parasiteable = victim.TraitsImplementing<Parasiteable>()
 				.FirstEnabledConditionalTraitOrDefault();
 
-			return parasiteable != null && parasiteable.AttachParasite(
+			if (parasiteable == null)
+				return false;
+
+			var attackDelta = victim.CenterPosition - firedBy.CenterPosition;
+			var launchFacing = attackDelta.HorizontalLengthSquared != 0
+				? attackDelta.Yaw
+				: (firedBy.TraitOrDefault<IFacing>()?.Facing ?? WAngle.Zero);
+
+			var attached = parasiteable.AttachParasite(
 				firedBy,
 				ParasiteType,
 				scaledDamage,
@@ -112,7 +144,28 @@ namespace OpenRA.Mods.RA2.Warheads
 				TickEffectPalette,
 				OverlayImage,
 				OverlaySequence,
-				OverlayPalette);
+				OverlayPalette,
+				OverlayGrabSequence,
+				OverlayPullSequence,
+				OverlayIsPlayerPalette,
+				RockHost);
+
+			if (attached && Game.Renderer != null && !string.IsNullOrEmpty(LaunchAnimImage) && !string.IsNullOrEmpty(LaunchAnimSequence)
+				&& victim.World.Map.Sequences.HasImage(LaunchAnimImage)
+				&& victim.World.Map.Sequences.HasSequence(LaunchAnimImage, LaunchAnimSequence))
+			{
+				var pos = victim.CenterPosition;
+				var img = LaunchAnimImage;
+				var seq = LaunchAnimSequence;
+				var pal = LaunchAnimPalette ?? "effect";
+				victim.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(pos, launchFacing, w, img, seq, pal));
+				});
+			}
+
+			return attached;
 		}
 	}
 }

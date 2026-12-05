@@ -302,6 +302,8 @@ caos:
 		Speed: 120
 		TurnSpeed: 40
 		Locomotor: wheeled
+	Passenger:
+		Weight: 2
 	Targetable:
 		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
 	RevealsShroud:

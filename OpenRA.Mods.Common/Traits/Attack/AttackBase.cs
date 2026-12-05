@@ -229,7 +229,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)
 		{
-			return order.OrderString == attackOrderName || order.OrderString == forceAttackOrderName ? Info.Voice : null;
+			var forceAttack = order.OrderString == forceAttackOrderName;
+			if (!forceAttack && order.OrderString != attackOrderName)
+				return null;
+
+			if (order.Target.IsValidFor(self) && !HasValidArmamentForTarget(order.Target, forceAttack, false))
+				return null;
+
+			return Info.Voice;
 		}
 
 		public abstract Activity GetAttackActivity(

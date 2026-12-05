@@ -1,5 +1,5 @@
 tug:
-	Inherits: ^Ship
+	Inherits: ^NonTrainableShip
 	Inherits@MC: ^MindControllable
 	Valued:
 		Cost: 500
@@ -14,6 +14,9 @@ tug:
 		Type: Light
 	RevealsShroud:
 		Range: 8c0
+	AmbientSound:
+		SoundFiles: gtugboaa.wav, gtugboab.wav
+		Interval: 350, 700
 	RenderSprites:
 	Selectable:
 		Bounds: 1544, 2509, 0, -289
@@ -24,8 +27,10 @@ tug:
 	HitShape:
 
 cruise:
-	Inherits: ^Ship
+	Inherits: ^NonTrainableShip
 	Inherits@MC: ^MindControllable
+	WithMoveSound:
+		SoundFiles: vaccstaa.wav, vaccstab.wav
 	Valued:
 		Cost: 500
 	Tooltip:
@@ -39,6 +44,10 @@ cruise:
 		Type: Light
 	RevealsShroud:
 		Range: 8c0
+	AmbientSound:
+		SoundFiles: gship1a.wav
+		Interval: 450, 900
+	SinksOnDeath:
 	RenderSprites:
 	Selectable:
 		Bounds: 1544, 2509, 0, -289

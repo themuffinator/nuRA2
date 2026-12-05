@@ -730,14 +730,27 @@ nayard:
 sapc:
 	Cargo:
 		Types: Infantry, Vehicle, BunkerableVehicle
+	Grindable:
+	Voiced:
+		VoiceSet: SovietHoverVoice
 
 sub:
 	DetectCloaked:
 		Range: 7c0
+	WithMoveSound:
+		SoundFiles: vsqumova.wav, vsqumovb.wav
+	Voiced:
+		VoiceSet: TyphoonSubVoice
+
+hyd:
+	Voiced:
+		VoiceSet: SeaScorpionVoice
 
 sqd:
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
 	DetectCloaked:
 		Range: 8c0
+	WithMoveSound:
+		SoundFiles: vsqumova.wav, vsqumovb.wav
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard

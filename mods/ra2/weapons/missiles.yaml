@@ -114,14 +114,22 @@ Medusa:
 	Report: vaegatta.wav, vaegattb.wav
 	Burst: 1
 	Projectile: Missile
+		Image: medusa
 		Speed: 480
+		MinimumLaunchAngle: 128
+		MaximumLaunchAngle: 192
+		HomingActivationDelay: 3
 		ContrailLength: 35
+		ContrailStartColor: D0D0D0
 		LockOnProbability: 100
 		RangeLimit: 18c0
 		CloseEnough: 480
 	Warhead@1Dam: SpreadDamage
-		Spread: 60
+		-Spread:
+		Range: 0, 0c307, 0c308
+		Falloff: 100, 100, 0
 		Damage: 100
+		DamageTypes: Prone100Percent, ExplosionDeath
 
 MedusaE:
 	Inherits: Medusa
@@ -222,17 +230,18 @@ SubTorpedo:
 	ValidTargets: Water, Underwater
 	Burst: 1
 	BurstDelays: 20
-	Projectile: Missile
-		Image: missile
-		Speed: 102
-		TrailImage: bbblelrg
+	Projectile: VoxelTorpedo
+		Image: subt
+		Speed: 160
 		HorizontalRateOfTurn: 48
-		RangeLimit: 8c409
+		Arm: 2
+		RangeLimit: 8c512
 		BoundToTerrainType: Water
-		Palette: shadow
-		TerrainHeightAware: true
+		TrailImage: bbblelrg
+		TrailInterval: 2
 	Warhead@1Dam: SpreadDamage
-		Spread: 426
+		Range: 0, 0c512, 0c513
+		Falloff: 100, 80, 0
 		Damage: 100
 		ValidTargets: Water, Underwater, Bridge
 		Versus:
@@ -247,7 +256,7 @@ SubTorpedo:
 			Concrete: 60
 			Drone: 25
 			Rocket: 100
-		DamageTypes: ExplosionDeath
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2EffWater: CreateEffect
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
@@ -260,6 +269,8 @@ SubTorpedo:
 SubTorpedoE:
 	Inherits: SubTorpedo
 	Burst: 2
+	Projectile: VoxelTorpedo
+		Speed: 120
 
 HornetBomb:
 	Inherits: ^Missile

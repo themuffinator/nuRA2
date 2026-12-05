@@ -170,7 +170,7 @@ stang:
 sub:
 	idle:
 
-subt: #Sub Torpedo needs voxel projectiles
+subt:
 	idle:
 
 suvb:
@@ -219,7 +219,7 @@ v3rocket:
 
 vlad:
 	idle:
-#Needs without weapon image vladwo
+	empty: vladwo
 
 wini:
 	idle:

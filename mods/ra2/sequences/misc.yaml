@@ -406,6 +406,11 @@ dragon:
 		Filename: dragon.shp
 		Facings: 32
 
+medusa:
+	idle:
+		Filename: medusa.shp
+		Facings: 32
+
 smokey2:
 	idle:
 		Filename: smokey2.shp
@@ -942,7 +947,51 @@ ucflash:
 		Tick: 40
 
 sqdg:
+	Defaults:
+		Filename: sqdg.shp
+	grab:
+		Start: 0
+		Length: 10
+		Facings: -8
+		Tick: 120
+	squeeze:
+		Start: 80
+		Length: 10
+		Facings: -8
+		Tick: 160
+	pull:
+		Start: 160
+		Length: 10
+		Facings: -8
+		Tick: 160
+
+sqdg_jump:
 	idle:
-		Filename: sqdg_s.shp
-		Length: *
-		Tick: 60
+		Facings: 8
+		Length: 15
+		Tick: 50
+		Combine:
+			0:
+				Filename: sqdg_n.shp
+				Length: 15
+			1:
+				Filename: sqdg_nw.shp
+				Length: 15
+			2:
+				Filename: sqdg_w.shp
+				Length: 15
+			3:
+				Filename: sqdg_sw.shp
+				Length: 15
+			4:
+				Filename: sqdg_s.shp
+				Length: 15
+			5:
+				Filename: sqdg_se.shp
+				Length: 15
+			6:
+				Filename: sqdg_e.shp
+				Length: 15
+			7:
+				Filename: sqdg_ne.shp
+				Length: 15

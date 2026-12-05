@@ -162,7 +162,8 @@ dron:
 		TargetTypes: ImmuneToRadiation
 	RevealsShroud:
 		Range: 4c0
-	-Passenger:
+	Passenger:
+		Weight: 2
 	RenderSprites:
 	-RenderVoxels:
 	WithInfantryBody:

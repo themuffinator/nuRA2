@@ -75,6 +75,7 @@ actor-v3-description =
 actor-v3rocket-name = V3 Rocket
 
 actor-dred-name = Dreadnought
+actor-vlad-name = Vladimir's Dreadnought
 actor-dred-description =
     Heavy missile battleship.
       Strong vs Structures, Slow Vehicles

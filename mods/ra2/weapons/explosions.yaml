@@ -527,6 +527,13 @@ ShipExplodeSmall:
 		ImpactSounds: gnavsina.wav
 		ValidTargets: Water
 
+DolphinExplode:
+	Warhead@1WaterSplash: CreateEffect
+		Explosions: large_watersplash
+		ImpactSounds: gexpwala.wav
+		ValidTargets: Water
+		ImpactActors: false
+
 CrateExplosion:
 	Warhead@1Dam: SpreadDamage
 		Spread: 1c0

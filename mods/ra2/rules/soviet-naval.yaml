@@ -23,10 +23,18 @@ sapc:
 	Mobile:
 		TurnSpeed: 20
 		Speed: 90
-		Locomotor: lcraft
+		Locomotor: lcraft-crusher
 		PauseOnCondition: notmobile || chronodisable
+	Hovers:
+		InitialHeight: 120
+		BobDistance: -43
+		Ticks: 8
+		FallTicks: 10
+		RiseTicks: 20
 	RevealsShroud:
 		Range: 6c0
+	Parasiteable:
+		AcceptedTypes: GiantSquid, TerrorDrone
 	GrantConditionOnTerrain@Water:
 		TerrainTypes: Water
 		Condition: on-water
@@ -39,6 +47,12 @@ sapc:
 	Targetable@GRAPPLEABLE:
 		RequiresCondition: !parasitized && on-water
 		TargetTypes: GrappleableShip
+	Targetable@PARASITEVEHICLE:
+		RequiresCondition: !parasitized && !on-water
+		TargetTypes: ParasiteVehicle
+	Targetable@REPAIR:
+		RequiresCondition: damaged || parasitized
+		TargetTypes: Repair
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -46,6 +60,11 @@ sapc:
 		UnloadTerrainTypes: Clear, Rough, Rail, Road, DirtRoad, Beach, Ore, Gems
 		UnloadVoice: Move
 		LoadingCondition: notmobile
+	WithCargoSound:
+		EnterSounds: genter1a.wav
+		ExitSounds: gexit1a.wav
+	SoundOnDamageTransition:
+		DestroyedSounds: vgendiea.wav, vgendieb.wav, vgendiec.wav, vgendied.wav, vgendiee.wav, vgendief.wav
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
@@ -84,7 +103,8 @@ sub:
 	Mobile:
 		TurnSpeed: 8
 		Speed: 60
-	-LeavesTrails:
+	LeavesTrails:
+		RequiresCondition: !underwater
 	RevealsShroud:
 		Range: 4c0
 	Targetable:
@@ -95,8 +115,8 @@ sub:
 		RequiresCondition: underwater
 	Cloak:
 		DetectionTypes: Underwater
-		InitialDelay: 50
-		CloakDelay: 75
+		InitialDelay: 25
+		CloakDelay: 30
 		CloakSound: vnavupa.wav
 		UncloakSound: vnavupa.wav
 		CloakedCondition: underwater
@@ -114,7 +134,7 @@ sub:
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
-		FacingTolerance: 0
+		FacingTolerance: 256
 	DetectCloaked:
 		DetectionTypes: Underwater
 		Range: 4c0
@@ -122,6 +142,9 @@ sub:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
+	SinksOnDeath:
+	Voiced:
+		VoiceSet: SubVoice
 	WithVoxelBody:
 	RenderSprites:
 	HitShape:
@@ -156,7 +179,7 @@ hyd:
 		Range: 8c0
 	AttackFrontal:
 		Voice: Attack
-		FacingTolerance: 0
+		FacingTolerance: 256
 	Armament@primary:
 		Weapon: FlakTrackGun
 		LocalOffset: 256,0,1408
@@ -223,7 +246,7 @@ sqd:
 		DamageCooldown: 125
 		RequiresCondition: hospital-heal
 	Mobile:
-		TurnSpeed: 24
+		TurnSpeed: 160
 		Speed: 120
 		Locomotor: naval
 		Voice: Move
@@ -235,20 +258,25 @@ sqd:
 	TemporalErasable:
 	IvanBombable:
 	Armament@grab:
+		Name: grab
 		Weapon: SquidGrab
 		RequiresCondition: !rank-elite
 	Armament@grab-elite:
+		Name: grab
 		Weapon: SquidGrabE
 		RequiresCondition: rank-elite
 	Armament@punch:
+		Name: punch
 		Weapon: SquidPunch
 		RequiresCondition: !rank-elite
 	Armament@punch-elite:
+		Name: punch
 		Weapon: SquidPunchE
 		RequiresCondition: rank-elite
 	AttackFrontal:
 		Voice: Attack
-		FacingTolerance: 0
+		Armaments: grab, punch
+		FacingTolerance: 256
 	AutoTarget:
 		InitialStance: AttackAnything
 		ScanRadius: 5
@@ -259,13 +287,15 @@ sqd:
 		Range: 5c0
 	Cloak:
 		DetectionTypes: Underwater
-		InitialDelay: 50
-		CloakDelay: 75
+		InitialDelay: 25
+		CloakDelay: 30
 		CloakSound: vnavupa.wav
 		UncloakSound: vnavupa.wav
 		CloakedCondition: underwater
-		UncloakOn: Damage, Attack
+		UncloakOn: Damage
 		IsPlayerPalette: true
+	DecloakOnAttack:
+		Armaments: punch
 	Targetable:
 		TargetTypes: Ground, Water, Submergeable
 		RequiresCondition: !underwater
@@ -355,6 +385,9 @@ dred:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
+	SinksOnDeath:
+		Sequence: idle
+		EmptySequence: empty
 	WithVoxelBody@FULL:
 		RequiresCondition: loaded
 	WithVoxelBody@EMPTY:
@@ -362,3 +395,22 @@ dred:
 		RequiresCondition: !loaded
 	RenderSprites:
 	HitShape:
+
+vlad:
+	Inherits: dred
+	-Buildable:
+	Valued:
+		Cost: 2500
+	Tooltip:
+		Name: actor-vlad-name
+	Health:
+		HP: 1500
+	Mobile:
+		TurnSpeed: 4
+		Speed: 120
+	RevealsShroud:
+		Range: 8c0
+	RenderVoxels:
+		Image: vlad
+	RenderSprites:
+		Image: vlad

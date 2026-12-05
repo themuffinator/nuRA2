@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Graphics;
 using OpenRA.Mods.Common.Traits;
@@ -19,6 +20,11 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.Cnc.Traits.Render
 {
+	public interface IVoxelOrientationModifier
+	{
+		WRot ModifyVoxelOrientation(Actor self, in WRot orientation);
+	}
+
 	[Desc("Also returns a default selection size that is calculated automatically from the voxel dimensions.")]
 	public class WithVoxelBodyInfo : ConditionalTraitInfo, IRenderActorPreviewVoxelsInfo, Requires<RenderVoxelsInfo>
 	{
@@ -45,6 +51,7 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 	{
 		readonly ModelAnimation modelAnimation;
 		readonly RenderVoxels rv;
+		IVoxelOrientationModifier[] orientationModifiers = [];
 
 		public WithVoxelBody(Actor self, WithVoxelBodyInfo info)
 			: base(info)
@@ -54,10 +61,23 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 
 			var model = rv.Renderer.ModelCache.GetModelSequence(rv.Image, info.Sequence);
 			modelAnimation = new ModelAnimation(model, () => info.Offset,
-				() => body.QuantizeOrientation(self.Orientation),
+				() =>
+				{
+					var rot = body.QuantizeOrientation(self.Orientation);
+					for (var i = 0; i < orientationModifiers.Length; i++)
+						rot = orientationModifiers[i].ModifyVoxelOrientation(self, rot);
+
+					return rot;
+				},
 				() => IsTraitDisabled, () => 0, info.ShowShadow);
 
 			rv.Add(modelAnimation);
+		}
+
+		protected override void Created(Actor self)
+		{
+			base.Created(self);
+			orientationModifiers = self.TraitsImplementing<IVoxelOrientationModifier>().ToArray();
 		}
 
 		Rectangle IAutoMouseBounds.AutoMouseoverBounds(Actor self, WorldRenderer wr)

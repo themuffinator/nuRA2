@@ -25,8 +25,16 @@ lcrf:
 		Speed: 90
 		Locomotor: lcraft
 		PauseOnCondition: notmobile || chronodisable
+	Hovers:
+		InitialHeight: 120
+		BobDistance: -43
+		Ticks: 8
+		FallTicks: 10
+		RiseTicks: 20
 	RevealsShroud:
 		Range: 6c0
+	Parasiteable:
+		AcceptedTypes: GiantSquid, TerrorDrone
 	GrantConditionOnTerrain@Water:
 		TerrainTypes: Water
 		Condition: on-water
@@ -39,6 +47,12 @@ lcrf:
 	Targetable@GRAPPLEABLE:
 		RequiresCondition: !parasitized && on-water
 		TargetTypes: GrappleableShip
+	Targetable@PARASITEVEHICLE:
+		RequiresCondition: !parasitized && !on-water
+		TargetTypes: ParasiteVehicle
+	Targetable@REPAIR:
+		RequiresCondition: damaged || parasitized
+		TargetTypes: Repair
 	Cargo:
 		Types: Infantry, Vehicle
 		MaxWeight: 12
@@ -46,13 +60,18 @@ lcrf:
 		UnloadTerrainTypes: Clear, Rough, Rail, Road, DirtRoad, Beach, Ore, Gems
 		UnloadVoice: Move
 		LoadingCondition: notmobile
+	WithCargoSound:
+		EnterSounds: genter1a.wav
+		ExitSounds: gexit1a.wav
+	SoundOnDamageTransition:
+		DestroyedSounds: vgendiea.wav, vgendieb.wav, vgendiec.wav, vgendied.wav, vgendiee.wav, vgendief.wav
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:
-		VoiceSet: AlliedNavalVoice
+		VoiceSet: LandingCraftVoice
 	HitShape:
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -109,7 +128,7 @@ dest:
 		Weapon: ASWLauncher
 	CarrierParent:
 		Actors: asw
-		RespawnTicks: 300
+		RespawnTicks: 400
 		ArmamentNames: asw
 		LoadedCondition: loaded
 	WithCarrierParentPipsDecoration:
@@ -134,6 +153,9 @@ dest:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
+	SinksOnDeath:
+		Sequence: idle
+		EmptySequence: empty
 	WithVoxelBody@FULL:
 		RequiresCondition: loaded
 	WithVoxelBody@EMPTY:
@@ -174,9 +196,13 @@ aegis:
 		Range: 8c0
 	Armament@primary:
 		Weapon: Medusa
+		LocalOffset: 384,128,448, 384,-128,448, 256,160,448, 256,-160,448, 128,128,448, 128,-128,448, 0,160,448, 0,-160,448, -128,128,448, -128,-128,448
+		LocalYaw: 0, 102, 204, 307, 409, 512, 614, 716, 819, 921
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: MedusaE
+		LocalOffset: 384,128,448, 384,-128,448, 256,160,448, 256,-160,448, 128,128,448, 128,-128,448, 0,160,448, 0,-160,448, -128,128,448, -128,-128,448
+		LocalYaw: 0, 102, 204, 307, 409, 512, 614, 716, 819, 921
 		RequiresCondition: rank-elite
 	AttackFollow:
 		Voice: Attack
@@ -185,6 +211,7 @@ aegis:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
+	SinksOnDeath:
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:
@@ -250,8 +277,9 @@ dlph:
 	AttackFrontal:
 		Voice: Attack
 		Armaments: primary, detach
-		FacingTolerance: 0
+		FacingTolerance: 256
 	AutoTarget:
+		ScanRadius: 4
 	AutoTargetPriority@DETACH:
 		Priority: 3
 		ValidRelationships: Ally
@@ -260,8 +288,8 @@ dlph:
 		Range: 4c0
 	Cloak:
 		DetectionTypes: Underwater
-		InitialDelay: 50
-		CloakDelay: 75
+		InitialDelay: 25
+		CloakDelay: 30
 		CloakSound: vnavupa.wav
 		UncloakSound: vnavupa.wav
 		CloakedCondition: underwater
@@ -297,11 +325,12 @@ dlph:
 	WithInfantryBody:
 		MinIdleDelay: 1
 		MaxIdleDelay: 2
-		IdleSequences: idle
+		IdleSequences: idle, cheer
 		StandSequences: stand
 		DefaultAttackSequence: shoot
-	WithDeathAnimation:
-		UseDeathTypeSuffix: false
+	FireWarheadsOnDeath:
+		Weapon: DolphinExplode
+		EmptyWeapon: DolphinExplode
 	RepairableNear:
 		Voice: Move
 		CloseEnough: 3c512
@@ -344,9 +373,11 @@ carrier:
 		FacingTolerance: 512
 	AutoTarget:
 		InitialStance: ReturnFire
+		ScanRadius: 10
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode
+	SinksOnDeath:
 	WithVoxelBody:
 	RenderSprites:
 	Voiced:

@@ -440,6 +440,21 @@ gayard:
 		Start: 18
 		Length: 18
 		ShadowStart: 54
+	production:
+		Filename: ggyard_d.shp
+		TilesetFilenames:
+			SNOW: gayard_d.shp
+		Length: 42
+		ShadowStart: 84
+		Tick: 120
+	damaged-production:
+		Filename: ggyard_d.shp
+		TilesetFilenames:
+			SNOW: gayard_d.shp
+		Start: 42
+		Length: 42
+		ShadowStart: 126
+		Tick: 120
 	icon:
 		Filename: ayaricon.shp
 

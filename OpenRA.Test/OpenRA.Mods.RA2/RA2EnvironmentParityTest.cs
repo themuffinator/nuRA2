@@ -238,12 +238,16 @@ namespace OpenRA.Test
 		[TestCase(TestName = "Water/naval transitions, theater Beach types, and non-playable prop parity match retail RA2")]
 		public void WaterTransitionsTheatersAndNonPlayableParity()
 		{
-			// Amphibious transport can cross bridges and switches targetability between land and water.
+			// Amphibious hovercraft transports can cross bridges/beaches with retail SpeedType=Hover speeds
+			// and switch targetability between land and water.
 			Assert.That(GetField("World", "Locomotor@LANDINGCRAFT", "TerrainSpeeds"), Is.Null);
 			var lcraftSpeeds = GetTrait("World", "Locomotor@LANDINGCRAFT").NodeWithKey("TerrainSpeeds").Value;
-			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Bridge")?.Value.Value, Is.EqualTo("100"));
+			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Clear")?.Value.Value, Is.EqualTo("50"));
+			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Road")?.Value.Value, Is.EqualTo("75"));
+			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Bridge")?.Value.Value, Is.EqualTo("75"));
 			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Water")?.Value.Value, Is.EqualTo("100"));
-			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Beach")?.Value.Value, Is.EqualTo("60"));
+			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Beach")?.Value.Value, Is.EqualTo("75"));
+			Assert.That(lcraftSpeeds.NodeWithKeyOrDefault("Rail")?.Value.Value, Is.EqualTo("100"));
 
 			foreach (var transport in new[] { "lcrf", "sapc" })
 			{

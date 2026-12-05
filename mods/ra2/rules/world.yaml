@@ -111,13 +111,27 @@
 		Name: lcraft
 		Crushes: crate
 		TerrainSpeeds:
-			Clear: 80
-			Rough: 80
-			Rail: 50
-			Road: 100
-			Bridge: 100
-			DirtRoad: 100
-			Beach: 60
+			Clear: 50
+			Rough: 50
+			Rail: 100
+			Road: 75
+			Bridge: 75
+			DirtRoad: 75
+			Beach: 75
+			Ore: 50
+			Gems: 50
+			Water: 100
+	Locomotor@LANDINGCRAFTCRUSHER:
+		Name: lcraft-crusher
+		Crushes: crate, fence, infantry
+		TerrainSpeeds:
+			Clear: 50
+			Rough: 50
+			Rail: 100
+			Road: 75
+			Bridge: 75
+			DirtRoad: 75
+			Beach: 75
 			Ore: 50
 			Gems: 50
 			Water: 100

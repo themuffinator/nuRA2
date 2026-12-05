@@ -539,6 +539,38 @@ dlph:
 lcrf:
 	Cargo:
 		Types: Infantry, Vehicle, BunkerableVehicle
+	Grindable:
+	Voiced:
+		VoiceSet: AlliedHoverVoice
+
+aegis:
+	Voiced:
+		VoiceSet: AegisVoice
+
+carrier:
+	Voiced:
+		VoiceSet: AircraftCarrierVoice
+
+tug:
+	Valued:
+		Cost: 0
+	Grindable:
+		CustomRefundValue: 100
+	SinksOnDeath:
+	Voiced:
+		VoiceSet: TugBoatVoice
+
+cruise:
+	Valued:
+		Cost: 0
+	Grindable:
+		CustomRefundValue: 100
+	Voiced:
+		VoiceSet: CruiseShipVoice
+
+cdest:
+	Voiced:
+		VoiceSet: TugBoatVoice
 
 amcv:
 	-Crushable@VEHICLE:

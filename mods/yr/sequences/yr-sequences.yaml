@@ -640,10 +640,71 @@ yayard:
 		Filename: ygyard.shp
 		TilesetFilenames:
 			SNOW: yayard.shp
+		ShadowStart: 3
 	damaged-idle:
 		Filename: ygyard.shp
 		TilesetFilenames:
 			SNOW: yayard.shp
+		Start: 2
+		ShadowStart: 5
+	idle-crane:
+		Filename: ygyard_a.shp
+		TilesetFilenames:
+			SNOW: yayard_a.shp
+		Length: 16
+		ShadowStart: 32
+		Tick: 200
+	damaged-idle-crane:
+		Filename: ygyard_a.shp
+		TilesetFilenames:
+			SNOW: yayard_a.shp
+		Start: 16
+		Length: 16
+		ShadowStart: 48
+		Tick: 200
+	idle-waves:
+		Filename: ygyard_c.shp
+		TilesetFilenames:
+			SNOW: yayard_c.shp
+		Length: 16
+		Tick: 200
+	damaged-idle-waves:
+		Filename: ygyard_c.shp
+		TilesetFilenames:
+			SNOW: yayard_c.shp
+		Start: 16
+		Length: 16
+		Tick: 200
+	repair:
+		Filename: ygyard_s.shp
+		TilesetFilenames:
+			SNOW: yayard_s.shp
+		Length: 16
+		ShadowStart: 32
+		Tick: 120
+	damaged-repair:
+		Filename: ygyard_s.shp
+		TilesetFilenames:
+			SNOW: yayard_s.shp
+		Start: 16
+		Length: 16
+		ShadowStart: 48
+		Tick: 120
+	production:
+		Filename: ygyard_d.shp
+		TilesetFilenames:
+			SNOW: yayard_d.shp
+		Length: 16
+		ShadowStart: 32
+		Tick: 120
+	damaged-production:
+		Filename: ygyard_d.shp
+		TilesetFilenames:
+			SNOW: yayard_d.shp
+		Start: 16
+		Length: 16
+		ShadowStart: 48
+		Tick: 120
 	make:
 		Filename: ygyardmk.shp
 		TilesetFilenames:

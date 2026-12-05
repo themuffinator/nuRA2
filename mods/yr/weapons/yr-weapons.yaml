@@ -564,13 +564,20 @@ BoomerTorpedo:
 	BurstDelays: 12
 	Report: vbooat2a.wav
 	ValidTargets: Water, Underwater
-	Projectile: Bullet
+	Projectile: VoxelTorpedo
+		Image: subt
 		Speed: 213
-		Image: 120mm
+		HorizontalRateOfTurn: 48
+		Arm: 2
+		RangeLimit: 8c512
+		BoundToTerrainType: Water
+		TrailImage: bbblelrg
+		TrailInterval: 2
 	Warhead@1Dam: SpreadDamage
-		Spread: 512
+		Range: 0, 0c512, 0c513
+		Falloff: 100, 80, 0
 		Damage: 60
-		ValidTargets: Water, Underwater
+		ValidTargets: Water, Underwater, Bridge
 		Versus:
 			None: 100
 			Flak: 100
@@ -583,16 +590,22 @@ BoomerTorpedo:
 			Concrete: 60
 			Drone: 25
 			Rocket: 100
-		DamageTypes: ExplosionDeath
+		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2EffWater: CreateEffect
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water, Underwater
+	Warhead@3EffGround: CreateEffect
+		Explosions: medium_clsn
+		ImpactSounds: gexp14a.wav
+		ValidTargets: Ground
 
 BoomerTorpedoE:
 	Inherits: BoomerTorpedo
 	Burst: 4
 	BurstDelays: 8
+	Projectile: VoxelTorpedo
+		Speed: 154
 
 CruiseLauncher:
 	ReloadDelay: 50
@@ -1047,8 +1060,21 @@ FlakGuyAAGun:
 		Versus:
 			Medium: 80
 
+FlakTrackGun:
+	ReloadDelay: 25
+	Warhead@1Dam: SpreadDamage
+		Falloff: 100, 100, 0
+		Versus:
+			Flak: 125
+			Plate: 100
+
 FlakTrackGunE:
 	ReloadDelay: 25
+	Warhead@1Dam: SpreadDamage
+		Falloff: 100, 100, 0
+		Versus:
+			Flak: 125
+			Plate: 100
 
 MammothTusk:
 	Warhead@1Dam: SpreadDamage
@@ -1066,7 +1092,26 @@ SquidPunch:
 	Warhead@1Dam: SpreadDamage
 		Damage: 100
 		Versus:
+			Flak: 100
+			Plate: 100
 			Medium: 70
+
+SquidPunchE:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Flak: 100
+			Plate: 100
+			Medium: 70
+
+155mm:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Steel: 100
+
+155mmE:
+	Warhead@1Dam: SpreadDamage
+		Versus:
+			Steel: 100
 
 20mmrapid:
 	Warhead@1Dam: SpreadDamage

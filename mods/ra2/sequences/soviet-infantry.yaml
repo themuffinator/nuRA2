@@ -27,7 +27,7 @@ sqd:
 		Tick: 80
 	punch:
 		Start: 168
-		Length: 14
+		Length: 16
 		Facings: -8
 		Tick: 120
 	icon:

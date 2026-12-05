@@ -285,7 +285,7 @@ v3:
 vlad:
 	Inherits@MC: ^MindControllable
 	icon:
-		Filename: xxicon.shp
+		Filename: carricon.shp
 
 wini:
 	Inherits@MC: ^MindControllable
