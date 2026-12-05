@@ -73,6 +73,30 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		[FluentReference("fps")]
 		const string FrameLimiter = "checkbox-frame-limiter";
 
+		[FluentReference]
+		const string AntiAliasingOff = "options-antialiasing.off";
+
+		[FluentReference]
+		const string AntiAliasingVoxelSSAA = "options-antialiasing.voxel-ssaa";
+
+		[FluentReference]
+		const string AntiAliasingFXAA = "options-antialiasing.fxaa";
+
+		[FluentReference]
+		const string AntiAliasingSMAA = "options-antialiasing.smaa";
+
+		[FluentReference]
+		const string AntiAliasingOffDesc = "options-antialiasing-desc.off";
+
+		[FluentReference]
+		const string AntiAliasingVoxelSSAADesc = "options-antialiasing-desc.voxel-ssaa";
+
+		[FluentReference]
+		const string AntiAliasingFXAADesc = "options-antialiasing-desc.fxaa";
+
+		[FluentReference]
+		const string AntiAliasingSMAADesc = "options-antialiasing-desc.smaa";
+
 		static readonly FrozenSet<Size> CommonResolutions = new Size[]
 		{
 			new(1024, 720),   // OpenRA minimum
@@ -126,6 +150,40 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			automatic = FluentProvider.GetMessage(Automatic);
 			manual = FluentProvider.GetMessage(Manual);
 			disabled = FluentProvider.GetMessage(Disabled);
+		}
+
+		public static string GetAntiAliasingName(AntiAliasingMode mode)
+		{
+			switch (mode)
+			{
+				case AntiAliasingMode.Off:
+					return FluentProvider.GetMessage(AntiAliasingOff);
+				case AntiAliasingMode.VoxelSSAA:
+					return FluentProvider.GetMessage(AntiAliasingVoxelSSAA);
+				case AntiAliasingMode.FXAA:
+					return FluentProvider.GetMessage(AntiAliasingFXAA);
+				case AntiAliasingMode.SMAA:
+					return FluentProvider.GetMessage(AntiAliasingSMAA);
+				default:
+					return mode.ToString();
+			}
+		}
+
+		public static string GetAntiAliasingDescription(AntiAliasingMode mode)
+		{
+			switch (mode)
+			{
+				case AntiAliasingMode.Off:
+					return FluentProvider.GetMessage(AntiAliasingOffDesc);
+				case AntiAliasingMode.VoxelSSAA:
+					return FluentProvider.GetMessage(AntiAliasingVoxelSSAADesc);
+				case AntiAliasingMode.FXAA:
+					return FluentProvider.GetMessage(AntiAliasingFXAADesc);
+				case AntiAliasingMode.SMAA:
+					return FluentProvider.GetMessage(AntiAliasingSMAADesc);
+				default:
+					return "";
+			}
 		}
 
 		public static string GetViewportSizeName(ModData modData, WorldViewport worldViewport)
@@ -206,6 +264,21 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				displayControllerDropdown.OnMouseDown = _ => ShowDisplayControllerDropdown(displayControllerDropdown, controllers, autoLabel, graphicSettings);
 				displayControllerDropdown.GetText = () => controllerLabel.Update(graphicSettings.DisplayController);
 				displayControllerDropdown.IsDisabled = () => controllers.Length == 0 && string.IsNullOrEmpty(graphicSettings.DisplayController);
+			}
+
+			var antiAliasingDropdown = panel.GetOrNull<DropDownButtonWidget>("ANTIALIASING_DROPDOWN");
+			if (antiAliasingDropdown != null)
+			{
+				var antiAliasingLabel = new CachedTransform<AntiAliasingMode, string>(GetAntiAliasingName);
+				antiAliasingDropdown.OnMouseDown = _ => ShowAntiAliasingDropdown(antiAliasingDropdown, graphicSettings);
+				antiAliasingDropdown.GetText = () => antiAliasingLabel.Update(graphicSettings.AntiAliasing);
+			}
+
+			var antiAliasingDesc = panel.GetOrNull<LabelWidget>("ANTIALIASING_DESC");
+			if (antiAliasingDesc != null)
+			{
+				var descLabel = new CachedTransform<AntiAliasingMode, string>(GetAntiAliasingDescription);
+				antiAliasingDesc.GetText = () => descLabel.Update(graphicSettings.AntiAliasing);
 			}
 
 			var statusBarsDropDown = panel.Get<DropDownButtonWidget>("STATUS_BAR_DROPDOWN");
@@ -353,6 +426,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				graphicSettings.CursorDouble = defaultGraphicSettings.CursorDouble;
 				graphicSettings.ViewportDistance = defaultGraphicSettings.ViewportDistance;
 				graphicSettings.SmoothShroud = defaultGraphicSettings.SmoothShroud;
+				graphicSettings.AntiAliasing = defaultGraphicSettings.AntiAliasing;
 
 				windowWidth.Text = graphicSettings.WindowedSize.X.ToString(NumberFormatInfo.CurrentInfo);
 				windowHeight.Text = graphicSettings.WindowedSize.Y.ToString(NumberFormatInfo.CurrentInfo);
@@ -650,6 +724,30 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			}
 
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, options, SetupItem);
+		}
+
+		static void ShowAntiAliasingDropdown(DropDownButtonWidget dropdown, GraphicSettings graphicSettings)
+		{
+			var modes = new[]
+			{
+				AntiAliasingMode.Off,
+				AntiAliasingMode.VoxelSSAA,
+				AntiAliasingMode.FXAA,
+				AntiAliasingMode.SMAA
+			};
+
+			ScrollItemWidget SetupItem(AntiAliasingMode mode, ScrollItemWidget itemTemplate)
+			{
+				var item = ScrollItemWidget.Setup(itemTemplate,
+					() => graphicSettings.AntiAliasing == mode,
+					() => graphicSettings.AntiAliasing = mode);
+
+				var label = GetAntiAliasingName(mode);
+				item.Get<LabelWidget>("LABEL").GetText = () => label;
+				return item;
+			}
+
+			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, modes, SetupItem);
 		}
 
 		static void ShowTargetLinesDropdown(DropDownButtonWidget dropdown, GameSettings gameSettings)

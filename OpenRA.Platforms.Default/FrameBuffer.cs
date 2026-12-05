@@ -21,14 +21,16 @@ namespace OpenRA.Platforms.Default
 		readonly ITexture texture;
 		readonly Size size;
 		readonly Color clearColor;
+		readonly bool hasDepthBuffer;
 		uint framebuffer, depth;
 		bool disposed;
 		bool scissored;
 
-		public FrameBuffer(Size size, ITextureInternal texture, Color clearColor)
+		public FrameBuffer(Size size, ITextureInternal texture, Color clearColor, bool enableDepthBuffer = true)
 		{
 			this.size = size;
 			this.clearColor = clearColor;
+			hasDepthBuffer = enableDepthBuffer;
 			if (!Exts.IsPowerOf2(size.Width) || !Exts.IsPowerOf2(size.Height))
 				throw new InvalidDataException($"Frame buffer size ({size.Width}x{size.Height}) must be a power of two");
 
@@ -43,19 +45,22 @@ namespace OpenRA.Platforms.Default
 			OpenGL.glFramebufferTexture2D(OpenGL.GL_FRAMEBUFFER, OpenGL.GL_COLOR_ATTACHMENT0, OpenGL.GL_TEXTURE_2D, texture.ID, 0);
 			OpenGL.CheckGLError();
 
-			// Depth
-			OpenGL.glGenRenderbuffers(1, out depth);
-			OpenGL.CheckGLError();
+			// Depth (optional for color-only post-processing buffers)
+			if (enableDepthBuffer)
+			{
+				OpenGL.glGenRenderbuffers(1, out depth);
+				OpenGL.CheckGLError();
 
-			OpenGL.glBindRenderbuffer(OpenGL.GL_RENDERBUFFER, depth);
-			OpenGL.CheckGLError();
+				OpenGL.glBindRenderbuffer(OpenGL.GL_RENDERBUFFER, depth);
+				OpenGL.CheckGLError();
 
-			var glDepth = OpenGL.Profile == GLProfile.Embedded ? OpenGL.GL_DEPTH_COMPONENT16 : OpenGL.GL_DEPTH_COMPONENT;
-			OpenGL.glRenderbufferStorage(OpenGL.GL_RENDERBUFFER, glDepth, size.Width, size.Height);
-			OpenGL.CheckGLError();
+				var glDepth = OpenGL.Profile == GLProfile.Embedded ? OpenGL.GL_DEPTH_COMPONENT16 : OpenGL.GL_DEPTH_COMPONENT;
+				OpenGL.glRenderbufferStorage(OpenGL.GL_RENDERBUFFER, glDepth, size.Width, size.Height);
+				OpenGL.CheckGLError();
 
-			OpenGL.glFramebufferRenderbuffer(OpenGL.GL_FRAMEBUFFER, OpenGL.GL_DEPTH_ATTACHMENT, OpenGL.GL_RENDERBUFFER, depth);
-			OpenGL.CheckGLError();
+				OpenGL.glFramebufferRenderbuffer(OpenGL.GL_FRAMEBUFFER, OpenGL.GL_DEPTH_ATTACHMENT, OpenGL.GL_RENDERBUFFER, depth);
+				OpenGL.CheckGLError();
+			}
 
 			// Test for completeness
 			var status = OpenGL.glCheckFramebufferStatus(OpenGL.GL_FRAMEBUFFER);
@@ -84,11 +89,18 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLError();
 			OpenGL.SetViewport(0, 0, size.Width, size.Height);
 			OpenGL.CheckGLError();
-			OpenGL.glDepthMask(1);
-			OpenGL.CheckGLError();
+			if (hasDepthBuffer)
+			{
+				OpenGL.glDepthMask(1);
+				OpenGL.CheckGLError();
+			}
+
 			OpenGL.glClearColor(clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f);
 			OpenGL.CheckGLError();
-			OpenGL.glClear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
+			var clearMask = hasDepthBuffer
+				? OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT
+				: OpenGL.GL_COLOR_BUFFER_BIT;
+			OpenGL.glClear(clearMask);
 			OpenGL.CheckGLError();
 		}
 
@@ -141,8 +153,11 @@ namespace OpenRA.Platforms.Default
 
 			OpenGL.glDeleteFramebuffers(1, ref framebuffer);
 			OpenGL.CheckGLError();
-			OpenGL.glDeleteRenderbuffers(1, ref depth);
-			OpenGL.CheckGLError();
+			if (depth != 0)
+			{
+				OpenGL.glDeleteRenderbuffers(1, ref depth);
+				OpenGL.CheckGLError();
+			}
 		}
 	}
 }

@@ -113,9 +113,9 @@ namespace OpenRA.Platforms.Default
 						getCreateFrameBuffer =
 							tuple =>
 							{
-								var t = ((Size, Color))tuple;
+								var t = ((Size, Color, bool))tuple;
 								return new ThreadedFrameBuffer(this,
-									context.CreateFrameBuffer(t.Item1, (ITextureInternal)CreateTexture(), t.Item2));
+									context.CreateFrameBuffer(t.Item1, (ITextureInternal)CreateTexture(), t.Item2, t.Item3));
 							};
 						getCreateShader = bindings => new ThreadedShader(this, context.CreateShader((IShaderBindings)bindings));
 						getCreateEmptyVertexBuffer =
@@ -533,12 +533,17 @@ namespace OpenRA.Platforms.Default
 
 		public IFrameBuffer CreateFrameBuffer(Size s)
 		{
-			return Send(getCreateFrameBuffer, (s, Color.FromArgb(0)));
+			return Send(getCreateFrameBuffer, (s, Color.FromArgb(0), true));
 		}
 
 		public IFrameBuffer CreateFrameBuffer(Size s, Color clearColor)
 		{
-			return Send(getCreateFrameBuffer, (s, clearColor));
+			return Send(getCreateFrameBuffer, (s, clearColor, true));
+		}
+
+		public IFrameBuffer CreateFrameBuffer(Size s, Color clearColor, bool enableDepthBuffer)
+		{
+			return Send(getCreateFrameBuffer, (s, clearColor, enableDepthBuffer));
 		}
 
 		public IShader CreateShader(IShaderBindings bindings)

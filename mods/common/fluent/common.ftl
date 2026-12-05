@@ -374,6 +374,18 @@ options-target-lines =
 
 checkbox-frame-limiter = Enable Frame Limiter ({ $fps } FPS)
 
+options-antialiasing =
+    .off = Off
+    .voxel-ssaa = Voxels Only (2× SSAA)
+    .fxaa = FXAA (Fast)
+    .smaa = SMAA (High)
+
+options-antialiasing-desc =
+    .off = Classic pixel-accurate rendering with no anti-aliasing.
+    .voxel-ssaa = 2× supersampled 3D voxel units and shadows; raw 2D sprites.
+    .fxaa = Fast single-pass world edge smoothing with 2× voxel supersampling.
+    .smaa = Texture-preserving SMAA 1× edge smoothing with 2× voxel supersampling.
+
 ## HotkeysSettingsLogic
 label-original-notice = The default is "{ $key }"
 label-duplicate-notice = This is already used for "{ $key }" in the { $context } context

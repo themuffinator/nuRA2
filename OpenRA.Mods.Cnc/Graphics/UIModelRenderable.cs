@@ -108,7 +108,11 @@ namespace OpenRA.Mods.Cnc.Graphics
 					Game.Renderer.RgbaSpriteRenderer.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, Vector3.One, 1f);
 				}
 
-				Game.Renderer.RgbaSpriteRenderer.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size);
+				var spriteScale = renderProxy.SpriteScale;
+				Game.Renderer.RgbaSpriteRenderer.DrawSprite(
+					renderProxy.Sprite,
+					pxOrigin - 0.5f * spriteScale * renderProxy.Sprite.Size,
+					spriteScale);
 			}
 
 			public void RenderDebugGeometry(WorldRenderer wr) { }

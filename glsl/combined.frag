@@ -208,9 +208,10 @@ void main()
 		c = ColorShift(c, vTexPalette);
 
 	// A negative tint alpha indicates that the tint should replace the colour instead of multiplying it
+	// For RGBA sprites (such as 2x supersampled voxels), preserve coverage alpha along antialiased silhouettes
 	vec4 outColor;
 	if (vTint.a < 0.0)
-		outColor = vec4(vTint.rgb, -vTint.a);
+		outColor = isPaletted ? vec4(vTint.rgb, -vTint.a) : vec4(vTint.rgb, -vTint.a) * c.a;
 	else
 		outColor = c * vTint;
 

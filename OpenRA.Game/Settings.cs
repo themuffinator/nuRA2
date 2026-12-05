@@ -48,6 +48,7 @@ namespace OpenRA
 	}
 
 	public enum WorldViewport { Native, Close, Medium, Far }
+	public enum AntiAliasingMode { Off, VoxelSSAA, FXAA, SMAA }
 
 	public abstract class SettingsModule
 	{
@@ -288,6 +289,9 @@ namespace OpenRA
 
 		[Desc("Render smooth line of sight, fog, and shroud boundaries instead of blocky tile transitions.")]
 		public bool SmoothShroud = true;
+
+		[Desc("Anti-aliasing mode for the game world (Off, VoxelSSAA, FXAA, SMAA).")]
+		public AntiAliasingMode AntiAliasing = AntiAliasingMode.SMAA;
 
 		public GraphicSettings Clone()
 		{

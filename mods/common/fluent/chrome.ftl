@@ -638,6 +638,11 @@ label-display-selection-container = Select Display:
 dropdownbutton-display-selection-container-dropdown = Standard
 checkbox-vsync-container = Enable VSync
 checkbox-frame-limit-gamespeed-container = Limit framerate to game tick rate
+
+label-antialiasing-dropdown-container =
+    .label = Anti-Aliasing:
+    .tooltip = Smooth jagged edges on 3D voxel units and the game world without blurring UI or text
+
 label-gl-profile-dropdown-container = OpenGL Profile:
 label-display-controller-dropdown-container = Display Controller:
 label-restart-required-container-video-desc = Display and OpenGL changes require restart

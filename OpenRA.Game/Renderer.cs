@@ -29,6 +29,7 @@ namespace OpenRA
 		public RgbaSpriteRenderer WorldRgbaSpriteRenderer { get; }
 		public RgbaColorRenderer WorldRgbaColorRenderer { get; }
 		public SmoothShroudRenderer SmoothShroudRenderer { get; }
+		readonly WorldAntiAliasingRenderer worldAntiAliasingRenderer;
 		public IRenderer[] WorldRenderers = [];
 		public RgbaColorRenderer RgbaColorRenderer { get; }
 		public SpriteRenderer SpriteRenderer { get; }
@@ -113,6 +114,7 @@ namespace OpenRA
 			WorldRgbaSpriteRenderer = new RgbaSpriteRenderer(WorldSpriteRenderer);
 			WorldRgbaColorRenderer = new RgbaColorRenderer(WorldSpriteRenderer);
 			SmoothShroudRenderer = new SmoothShroudRenderer(this);
+			worldAntiAliasingRenderer = new WorldAntiAliasingRenderer(this);
 			SpriteRenderer = new SpriteRenderer(this, tempVertexBuffer, quadIndexBuffer, Context.CreateShader(combinedBindings));
 			RgbaSpriteRenderer = new RgbaSpriteRenderer(SpriteRenderer);
 			RgbaColorRenderer = new RgbaColorRenderer(SpriteRenderer);
@@ -353,21 +355,25 @@ namespace OpenRA
 				Flush();
 				worldBuffer.Unbind();
 
-				// Render the world buffer into the UI buffer
-				screenBuffer.Bind();
+				// Render the world buffer into the UI buffer (with optional world-space anti-aliasing)
+				var aaMode = Game.Settings?.Graphics?.AntiAliasing ?? AntiAliasingMode.Off;
+				if (!worldAntiAliasingRenderer.Draw(aaMode, worldBuffer, worldSprite, screenBuffer, screenSprite))
+				{
+					screenBuffer.Bind();
 
-				var scale = Window.EffectiveWindowScale;
+					var scale = Window.EffectiveWindowScale;
 
-				// We added 1 to worldSprite now we need to subtract.
-				var bufferScale = new Vector3(
-					screenSprite.Bounds.Width / scale / (worldSprite.Size.X - 1),
-					-screenSprite.Bounds.Height / scale / (worldSprite.Size.Y - 1),
-					1f);
+					// We added 1 to worldSprite now we need to subtract.
+					var bufferScale = new Vector3(
+						screenSprite.Bounds.Width / scale / (worldSprite.Size.X - 1),
+						-screenSprite.Bounds.Height / scale / (worldSprite.Size.Y - 1),
+						1f);
 
-				SpriteRenderer.EnablePixelArtScaling(true);
-				RgbaSpriteRenderer.DrawSprite(worldSprite, Vector3.Zero, bufferScale);
-				Flush();
-				SpriteRenderer.EnablePixelArtScaling(false);
+					SpriteRenderer.EnablePixelArtScaling(true);
+					RgbaSpriteRenderer.DrawSprite(worldSprite, Vector3.Zero, bufferScale);
+					Flush();
+					SpriteRenderer.EnablePixelArtScaling(false);
+				}
 			}
 			else
 			{
@@ -484,6 +490,11 @@ namespace OpenRA
 		public IFrameBuffer CreateFrameBuffer(Size s)
 		{
 			return Context.CreateFrameBuffer(s);
+		}
+
+		public IFrameBuffer CreateFrameBuffer(Size s, Color clearColor, bool enableDepthBuffer)
+		{
+			return Context.CreateFrameBuffer(s, clearColor, enableDepthBuffer);
 		}
 
 		public IShader CreateShader(IShaderBindings bindings)
@@ -664,6 +675,7 @@ namespace OpenRA
 				windowSizeChangedHandler = null;
 			}
 
+			worldAntiAliasingRenderer?.Dispose();
 			worldBuffer?.Dispose();
 			screenBuffer?.Dispose();
 			bufferSnapshot?.Dispose();

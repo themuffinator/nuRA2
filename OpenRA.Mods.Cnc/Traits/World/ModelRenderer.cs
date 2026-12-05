@@ -28,13 +28,15 @@ namespace OpenRA.Mods.Cnc.Traits
 		public readonly Sprite ShadowSprite;
 		public readonly float ShadowDirection;
 		public readonly Vector3[] ProjectedShadowBounds;
+		public readonly float SpriteScale;
 
-		public ModelRenderProxy(Sprite sprite, Sprite shadowSprite, Vector3[] projectedShadowBounds, float shadowDirection)
+		public ModelRenderProxy(Sprite sprite, Sprite shadowSprite, Vector3[] projectedShadowBounds, float shadowDirection, float spriteScale = 1f)
 		{
 			Sprite = sprite;
 			ShadowSprite = shadowSprite;
 			ProjectedShadowBounds = projectedShadowBounds;
 			ShadowDirection = shadowDirection;
+			SpriteScale = spriteScale;
 		}
 	}
 
@@ -131,10 +133,33 @@ namespace OpenRA.Mods.Cnc.Traits
 			shader.SetMatrix("View", view);
 		}
 
+		public static int ResolveVoxelSupersampleFactor(AntiAliasingMode mode, Vector2 tl, Vector2 br, int sheetSize)
+		{
+			if (mode == AntiAliasingMode.Off)
+				return 1;
+
+			// Guard against oversized custom models overflowing a single render sheet when 2x supersampled.
+			var width = (br.X - tl.X) * 2f;
+			var height = (br.Y - tl.Y) * 2f;
+			return width < sheetSize - 16 && height < sheetSize - 16 ? 2 : 1;
+		}
+
+		public static void CalculateSupersampledSpriteGeometry(
+			Vector2 tl, Vector2 br, int supersample, out Size spriteSize, out int2 spriteOffset)
+		{
+			CalculateSpriteGeometry(tl, br, 1f, out var baseSize, out var baseOffset);
+			spriteSize = new Size(baseSize.Width * supersample, baseSize.Height * supersample);
+			spriteOffset = baseOffset * supersample;
+		}
+
+		static TextureScaleFilter DesiredSheetFilter => (Game.Settings?.Graphics?.AntiAliasing ?? AntiAliasingMode.Off) != AntiAliasingMode.Off
+			? TextureScaleFilter.Linear
+			: TextureScaleFilter.Nearest;
+
 		public ModelRenderProxy RenderAsync(
 			WorldRenderer wr, IEnumerable<ModelAnimation> models, in WRot camera, float scale,
 			in WRot groundOrientation, in WRot lightSource, ImmutableArray<float> lightAmbientColor, ImmutableArray<float> lightDiffuseColor,
-			PaletteReference color, PaletteReference normals, PaletteReference shadowPalette)
+			PaletteReference color, PaletteReference normals, PaletteReference shadowPalette, Vector2 subpixelOffset = default)
 		{
 			if (!isInFrame)
 				throw new InvalidOperationException("BeginFrame has not been called. You cannot render until a frame has been started.");
@@ -216,14 +241,21 @@ namespace OpenRA.Mods.Cnc.Traits
 			var shadowCorrectionTransform = Matrix4x4.Identity;
 			sheetBuilderForFrame ??= new SheetBuilder(SheetType.BGRA, AllocateSheet);
 
-			CalculateSpriteGeometry(tl, br, 1, out var spriteSize, out var spriteOffset);
+			var aaMode = Game.Settings?.Graphics?.AntiAliasing ?? AntiAliasingMode.Off;
+			var voxelSupersample = ResolveVoxelSupersampleFactor(aaMode, tl, br, sheetSize);
+			CalculateSupersampledSpriteGeometry(tl, br, voxelSupersample, out var spriteSize, out var spriteOffset);
 			var sprite = sheetBuilderForFrame.Allocate(spriteSize, 0, spriteOffset.ToVector3());
 			var sb = sprite.Bounds;
 			var spriteCenter = new Vector2(sb.Left + sb.Width / 2, sb.Top + sb.Height / 2);
-			var translateMtx = Matrix4x4.CreateTranslation(spriteCenter.X - spriteOffset.X, sheetSize - (spriteCenter.Y - spriteOffset.Y), 0);
+			var subpixelShift = voxelSupersample > 1 ? subpixelOffset * voxelSupersample : Vector2.Zero;
+			var translateMtx = Matrix4x4.CreateTranslation(
+				spriteCenter.X - spriteOffset.X + subpixelShift.X,
+				sheetSize - (spriteCenter.Y - spriteOffset.Y + subpixelShift.Y),
+				0);
 
 			// Column-major: translateMtx * FlipMtx == Row-major: FlipMtx * translateMtx
-			var correctionTransform = FlipMtx * translateMtx;
+			var flipMtx = voxelSupersample > 1 ? ShadowScaleFlipMtx : FlipMtx;
+			var correctionTransform = flipMtx * translateMtx;
 
 			if (hasShadow)
 			{
@@ -352,7 +384,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			var screenLightVector = Vector4.Transform(Vector4.Transform(ZVector, invShadowTransform), cameraTransform);
 			var shadowDirection = MathF.Abs(screenLightVector.Y) > 1e-6f ? -screenLightVector.Z / screenLightVector.Y : 0f;
-			return new ModelRenderProxy(sprite, shadowSprite, screenCorners, shadowDirection);
+			return new ModelRenderProxy(sprite, shadowSprite, screenCorners, shadowDirection, 1f / voxelSupersample);
 		}
 
 		List<RenderCommand> GetRenderCommandsForSheet(Sheet sheet)
@@ -495,15 +527,19 @@ namespace OpenRA.Mods.Cnc.Traits
 
 		public Sheet AllocateSheet()
 		{
+			var filter = DesiredSheetFilter;
+
 			// Reuse cached fbo
 			if (unmappedBuffers.Count > 0)
 			{
 				var kv = unmappedBuffers.Pop();
+				kv.Value.Texture.ScaleFilter = filter;
 				mappedBuffers.Add(kv.Key, kv.Value);
 				return kv.Key;
 			}
 
 			var framebuffer = renderer.CreateFrameBuffer(new Size(sheetSize, sheetSize));
+			framebuffer.Texture.ScaleFilter = filter;
 			var sheet = new Sheet(SheetType.BGRA, framebuffer.Texture);
 			mappedBuffers.Add(sheet, framebuffer);
 

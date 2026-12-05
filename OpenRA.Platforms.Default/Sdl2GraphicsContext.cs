@@ -108,19 +108,25 @@ namespace OpenRA.Platforms.Default
 		public IFrameBuffer CreateFrameBuffer(Size s)
 		{
 			VerifyThreadAffinity();
-			return new FrameBuffer(s, new Texture(), Color.FromArgb(0));
+			return new FrameBuffer(s, new Texture(), Color.FromArgb(0), true);
 		}
 
 		public IFrameBuffer CreateFrameBuffer(Size s, Color clearColor)
 		{
 			VerifyThreadAffinity();
-			return new FrameBuffer(s, new Texture(), clearColor);
+			return new FrameBuffer(s, new Texture(), clearColor, true);
 		}
 
-		public IFrameBuffer CreateFrameBuffer(Size s, ITextureInternal texture, Color clearColor)
+		public IFrameBuffer CreateFrameBuffer(Size s, Color clearColor, bool enableDepthBuffer)
 		{
 			VerifyThreadAffinity();
-			return new FrameBuffer(s, texture, clearColor);
+			return new FrameBuffer(s, new Texture(), clearColor, enableDepthBuffer);
+		}
+
+		public IFrameBuffer CreateFrameBuffer(Size s, ITextureInternal texture, Color clearColor, bool enableDepthBuffer = true)
+		{
+			VerifyThreadAffinity();
+			return new FrameBuffer(s, texture, clearColor, enableDepthBuffer);
 		}
 
 		public IShader CreateShader(IShaderBindings bindings)

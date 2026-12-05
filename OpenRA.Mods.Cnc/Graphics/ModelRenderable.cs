@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -168,10 +169,12 @@ namespace OpenRA.Mods.Cnc.Graphics
 				visibleModels = draw.ToArray();
 				var map = wr.World.Map;
 				var groundOrientation = map.TerrainOrientation(map.CellContaining(model.Pos));
+				var pxOrigin = wr.ScreenPosition(model.Pos);
+				var subpixelOffset = new Vector2(pxOrigin.X - MathF.Round(pxOrigin.X), pxOrigin.Y - MathF.Round(pxOrigin.Y));
 				renderProxy = model.renderer.RenderAsync(
 					wr, visibleModels, model.camera, model.scale, groundOrientation, model.lightSource,
 					model.lightAmbientColor, model.lightDiffuseColor,
-					model.Palette, model.normalsPalette, model.shadowPalette);
+					model.Palette, model.normalsPalette, model.shadowPalette, subpixelOffset);
 			}
 
 			public void Render(WorldRenderer wr)
@@ -184,6 +187,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 					return;
 
 				if (depthPass == SpriteRenderer.DepthPass.Translucent
+					&& renderProxy.SpriteScale >= 1f
 					&& (model.TintModifiers & TintModifiers.ReplaceColor) != 0 && model.Alpha >= 0.99f)
 					return;
 
@@ -233,7 +237,11 @@ namespace OpenRA.Mods.Cnc.Graphics
 					wrsr.DrawSprite(renderProxy.ShadowSprite, sa, sb, sc, sd, cachedTint, cachedAlpha);
 				}
 
-				wrsr.DrawSprite(renderProxy.Sprite, pxOrigin - 0.5f * renderProxy.Sprite.Size, 1f, cachedTint, cachedAlpha);
+				var spriteScale = renderProxy.SpriteScale;
+				var drawOrigin = spriteScale < 1f
+					? new Vector3(MathF.Round(pxOrigin.X), MathF.Round(pxOrigin.Y), pxOrigin.Z)
+					: pxOrigin;
+				wrsr.DrawSprite(renderProxy.Sprite, drawOrigin - 0.5f * spriteScale * renderProxy.Sprite.Size, spriteScale, cachedTint, cachedAlpha);
 			}
 
 			public void RenderDebugGeometry(WorldRenderer wr)
@@ -246,9 +254,10 @@ namespace OpenRA.Mods.Cnc.Graphics
 				var pxOrigin = wr.Screen3DPosition(model.Pos);
 
 				// Draw sprite rect
-				var offset = pxOrigin + renderProxy.Sprite.Offset - 0.5f * renderProxy.Sprite.Size;
+				var spriteScale = renderProxy.SpriteScale;
+				var offset = pxOrigin + spriteScale * (renderProxy.Sprite.Offset - 0.5f * renderProxy.Sprite.Size);
 				var tl = wr.Viewport.WorldToViewPx(int2.FromVector(offset));
-				var br = wr.Viewport.WorldToViewPx(int2.FromVector(offset + renderProxy.Sprite.Size));
+				var br = wr.Viewport.WorldToViewPx(int2.FromVector(offset + spriteScale * renderProxy.Sprite.Size));
 				Game.Renderer.RgbaColorRenderer.DrawRect(tl.ToVector3(), br.ToVector3(), 1, Color.Red);
 
 				// Draw transformed shadow sprite rect
