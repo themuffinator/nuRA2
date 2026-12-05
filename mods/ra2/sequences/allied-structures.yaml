@@ -705,15 +705,20 @@ gaspysat:
 		TilesetFilenames:
 			SNOW: gaspst_a.shp
 		Length: 16
+		ShadowStart: 32
 		Tick: 180
+		ZOffset: 32
 	damaged-idle-dish:
 		Filename: ggspst_a.shp
 		TilesetFilenames:
 			SNOW: gaspst_a.shp
 		Start: 16
 		Length: 16
+		ShadowStart: 48
 		Tick: 180
+		ZOffset: 32
 	make:
+		Filename: gtspstmk.shp
 		TilesetFilenames:
 			TEMPERATE: gtspstmk.shp
 			SNOW: gaspstmk.shp

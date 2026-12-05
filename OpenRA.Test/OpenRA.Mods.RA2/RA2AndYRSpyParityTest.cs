@@ -218,7 +218,8 @@ namespace OpenRA.Test
 				{
 					var inf = rules.Actors[rad].TraitInfo<InfiltrateForExplorationInfo>();
 					Assert.That(inf.ShareExploration, Is.False, $"{label} {rad} must not share exploration (RA2/YR reshroud-only)");
-					Assert.That(inf.SabotageCondition, Is.EqualTo("sabotaged"), $"{label} {rad} sabotages SpySat");
+					Assert.That(inf.SabotageCondition, Is.Null, $"{label} {rad} must not sabotage SpySat (retail SpySat pins map revealed)");
+					Assert.That(inf.SuppressNotificationsWhenPrevented, Is.True, $"{label} {rad} suppresses sabotage EVA when SpySat is active");
 					Assert.That(rules.Actors[rad].HasTraitInfo<InfiltrateForSupportPowerResetInfo>(), Is.False,
 						$"{label} {rad} radar infiltration must not reset support power timer");
 				}

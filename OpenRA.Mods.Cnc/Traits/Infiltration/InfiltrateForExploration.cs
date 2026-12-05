@@ -50,6 +50,9 @@ namespace OpenRA.Mods.Cnc.Traits
 		[Desc("Whether to also copy the victim's explored shroud to the infiltrator (RA1=true, RA2/YR=false).")]
 		public readonly bool ShareExploration = true;
 
+		[Desc("Suppress infiltrated/infiltration notifications when shroud reset is prevented (e.g. active RA2/YR SpySat).")]
+		public readonly bool SuppressNotificationsWhenPrevented = false;
+
 		public override object Create(ActorInitializer init) { return new InfiltrateForExploration(this); }
 	}
 
@@ -67,21 +70,26 @@ namespace OpenRA.Mods.Cnc.Traits
 			if (!info.Types.Overlaps(types))
 				return;
 
-			if (info.InfiltratedNotification != null)
-				Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", info.InfiltratedNotification, self.Owner.Faction.InternalName);
+			var preventReset = self.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
+				.Any(p => p.PreventShroudReset(self.Owner.PlayerActor));
 
-			if (info.InfiltrationNotification != null)
-				Game.Sound.PlayNotification(self.World.Map.Rules, infiltrator.Owner, "Speech", info.InfiltrationNotification, infiltrator.Owner.Faction.InternalName);
+			if (!preventReset || !info.SuppressNotificationsWhenPrevented)
+			{
+				if (info.InfiltratedNotification != null)
+					Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", info.InfiltratedNotification, self.Owner.Faction.InternalName);
 
-			TextNotificationsManager.AddTransientLine(self.Owner, info.InfiltratedTextNotification);
-			TextNotificationsManager.AddTransientLine(infiltrator.Owner, info.InfiltrationTextNotification);
+				if (info.InfiltrationNotification != null)
+					Game.Sound.PlayNotification(self.World.Map.Rules, infiltrator.Owner, "Speech", info.InfiltrationNotification, infiltrator.Owner.Faction.InternalName);
+
+				TextNotificationsManager.AddTransientLine(self.Owner, info.InfiltratedTextNotification);
+				TextNotificationsManager.AddTransientLine(infiltrator.Owner, info.InfiltrationTextNotification);
+			}
 
 			infiltrator.Owner.PlayerActor.TraitOrDefault<PlayerExperience>()?.GiveExperience(info.PlayerExperience);
 
 			if (info.ShareExploration)
 				infiltrator.Owner.Shroud.Explore(self.Owner.Shroud);
-			var preventReset = self.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
-				.Any(p => p.PreventShroudReset(self.Owner.PlayerActor));
+
 			if (!preventReset)
 			{
 				if (!string.IsNullOrEmpty(info.SabotageCondition) && info.SabotageDuration > 0)

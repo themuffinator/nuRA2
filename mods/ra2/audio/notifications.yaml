@@ -135,6 +135,8 @@ Sounds:
 	Notifications:
 		RadarUp: uradaron
 		RadarDown: uradarof
+		SpySatUp: bspyon
+		SpySatDown: bspyof
 		CashTickUp: ucredup
 			VolumeModifier: 0.35
 		CashTickDown: ucreddn

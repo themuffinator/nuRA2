@@ -498,9 +498,8 @@ napsis:
 		Types: SpyInfiltrate
 		InfiltrationNotification: BuildingInfiltratedRadarSabotaged
 		InfiltratedNotification: RadarSabotaged
-		SabotageCondition: sabotaged
-		SabotageDuration: 750
 		ShareExploration: false
+		SuppressNotificationsWhenPrevented: true
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate
 	SpawnSurvivors:

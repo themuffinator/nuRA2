@@ -104,6 +104,7 @@ Player:
 		CheckboxEnabled: true
 		CheckboxDisplayOrder: 11
 	GpsWatcher:
+	SpySatWatcher:
 	Shroud:
 		FogCheckboxEnabled: false
 		FogCheckboxDisplayOrder: 8

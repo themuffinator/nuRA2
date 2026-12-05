@@ -1793,3 +1793,10 @@ bridgb2:
 			DESERT: bridgb.des
 			LUNAR: bridgb.lun
 			URBANN: bridgb.ubn
+
+gaspysat:
+	make:
+		TilesetFilenames:
+			DESERT: gdspstmk.shp
+			LUNAR: glspstmk.shp
+			URBANN: gnspstmk.shp

@@ -370,9 +370,8 @@ gaairc:
 		Types: SpyInfiltrate
 		InfiltrationNotification: BuildingInfiltratedRadarSabotaged
 		InfiltratedNotification: RadarSabotaged
-		SabotageCondition: sabotaged
-		SabotageDuration: 750
 		ShareExploration: false
+		SuppressNotificationsWhenPrevented: true
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e1, e1
@@ -986,18 +985,14 @@ gaspysat:
 		Range: 5c0
 	WithIdleOverlay@dish:
 		Sequence: idle-dish
-		PauseOnCondition: lowpower
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	Power:
 		Amount: -100
-	ExternalCondition@SABOTAGED:
-		Condition: sabotaged
 	ProvidesRadar:
-		RequiresCondition: !lowpower && !temporal-frozen && !sabotaged
-	RevealsMap:
-		RequiresCondition: !lowpower && !sabotaged && !temporal-frozen
-		RevealGeneratedShroud: false
-		RespectFogOfWar: true
+		RequiresCondition: !lowpower && !temporal-frozen
+	ProvidesSpySat:
+		RequiresCondition: !temporal-frozen
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical

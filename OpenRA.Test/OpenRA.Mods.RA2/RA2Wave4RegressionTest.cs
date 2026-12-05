@@ -73,19 +73,21 @@ namespace OpenRA.Test
 			Assert.That(lcrf.Any(n => n.Key == "Inherits" && n.Value.Value == "^NonTrainableShip"), Is.True);
 		}
 
-		[TestCase(TestName = "Wave 4: Spy Satellite respects Fog of War and suspends on Spy radar sabotage")]
+		[TestCase(TestName = "Wave 4: Spy Satellite respects optional Fog of War and pins map against Spy radar sabotage")]
 		public void SpySatelliteRespectsFogAndSabotage()
 		{
+			var playerRules = MiniYaml.FromFile(Path.Combine(RepoRoot, "mods", "ra2", "rules", "player.yaml")).ToList();
+			var player = playerRules.Single(n => n.Key == "Player").Value.Nodes;
+			Assert.That(player.Any(n => n.Key == "SpySatWatcher"), Is.True);
+
 			var alliedStruct = MiniYaml.FromFile(Path.Combine(RepoRoot, "mods", "ra2", "rules", "allied-structures.yaml")).ToList();
 			var spysat = alliedStruct.Single(n => n.Key == "gaspysat").Value.Nodes;
-			var rev = spysat.Single(n => n.Key == "RevealsMap").Value.ToDictionary();
-			Assert.That(rev["RespectFogOfWar"].Value, Is.EqualTo("true"));
-			Assert.That(rev["RequiresCondition"].Value, Does.Contain("!sabotaged"));
-			Assert.That(spysat.Any(n => n.Key == "ExternalCondition@SABOTAGED"), Is.True);
+			Assert.That(spysat.Any(n => n.Key == "ProvidesSpySat"), Is.True);
+			Assert.That(spysat.Any(n => n.Key == "ExternalCondition@SABOTAGED"), Is.False);
 
 			var gaairc = alliedStruct.Single(n => n.Key == "gaairc").Value.Nodes;
 			var inf = gaairc.Single(n => n.Key == "InfiltrateForExploration").Value.ToDictionary();
-			Assert.That(inf["SabotageCondition"].Value, Is.EqualTo("sabotaged"));
+			Assert.That(inf["SuppressNotificationsWhenPrevented"].Value, Is.EqualTo("true"));
 		}
 
 		[TestCase(TestName = "Wave 4: VXL lighting uses positive ambient colors and removes negative-ambient workaround")]

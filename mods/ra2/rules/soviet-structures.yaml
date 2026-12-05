@@ -334,9 +334,8 @@ naradr:
 		Types: SpyInfiltrate
 		InfiltrationNotification: BuildingInfiltratedRadarSabotaged
 		InfiltratedNotification: RadarSabotaged
-		SabotageCondition: sabotaged
-		SabotageDuration: 750
 		ShareExploration: false
+		SuppressNotificationsWhenPrevented: true
 	Power:
 		Amount: -50
 	SpawnSurvivors:

@@ -871,7 +871,9 @@ canewy05:
 	RevealsShroud:
 		Range: 4c0
 	ProvidesRadar:
-		RequiresCondition: garrisoned
+		RequiresCondition: garrisoned && !temporal-frozen
+	ProvidesSpySat:
+		RequiresCondition: garrisoned && !temporal-frozen
 	Health:
 		HP: 1000
 	Building:
@@ -3817,7 +3819,9 @@ cachig05:
 	RevealsShroud:
 		Range: 6c0
 	ProvidesRadar:
-		RequiresCondition: garrisoned
+		RequiresCondition: garrisoned && !temporal-frozen
+	ProvidesSpySat:
+		RequiresCondition: garrisoned && !temporal-frozen
 	Health:
 		HP: 1000
 	Building:
