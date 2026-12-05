@@ -1111,6 +1111,13 @@ namespace OpenRA.Test
 				"Once completely eliminated (0 production, 0 economy, 0 combat units), teammate AI should forfeit cleanly.");
 			Assert.That(strongAlly.WinState, Is.EqualTo(WinState.Undefined),
 				"Allied teammate must continue fighting normally after a wiped-out ally forfeits.");
+
+			sim.Tick(25);
+			var orphanedBotActors = sim.World.Actors
+				.Where(a => a.Owner == crippledBot && a != crippledBot.PlayerActor && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.ToList();
+			Assert.That(orphanedBotActors, Is.Empty,
+				"Forfeited AI must not leave behind live untargetable actors (e.g. building survivors or sell crew).");
 		}
 
 		[Test]
@@ -1199,6 +1206,254 @@ namespace OpenRA.Test
 			Assert.That(enemyState2, Is.EqualTo(enemyState1), "Replay must match winning opponent WinState.");
 			Assert.That(run2Hashes, Is.EqualTo(run1Hashes),
 				"Host AI Fire Sale + Last Stand + Surrender and lockstep replay must produce bit-identical World.SyncHash().");
+		}
+
+		[Test]
+		public void PlayerQuit_ContinuingGameLeavesNoOrphanedSurvivorOrSellInfantry()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "True",
+				["explored"] = "True"
+			};
+
+			// 3-player FFA: Player 0 quits while Players 1 and 2 continue fighting.
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia", "france"],
+				bots: [null, null, null],
+				options: options);
+			var quitter = sim.Players[0];
+			var opponent1 = sim.Players[1];
+			var opponent2 = sim.Players[2];
+
+			var conyard = sim.Spawn("gacnst", quitter, sim.Cell(6, 6));
+			var powerSellingSameTick = sim.Spawn("gapowr", quitter, sim.Cell(11, 6));
+			var barracksSellingEarlier = sim.Spawn("gapile", quitter, sim.Cell(6, 11));
+			var warFactory = sim.Spawn("gaweap", quitter, sim.Cell(11, 11));
+
+			sim.Spawn("nacnst", opponent1, sim.Cell(20, 22));
+			sim.Spawn("gacnst", opponent2, sim.Cell(6, 22));
+
+			// Start selling one building before surrendering, and sell another on the exact same tick as Surrender.
+			sim.IssuePlayerOrder(quitter, new Order("Sell", barracksSellingEarlier, Target.FromActor(barracksSellingEarlier), false));
+			sim.Tick(1);
+
+			sim.IssuePlayerOrder(quitter, new Order("Sell", powerSellingSameTick, Target.FromActor(powerSellingSameTick), false));
+			sim.IssuePlayerOrder(quitter, new Order("Surrender", quitter.PlayerActor, false));
+			sim.Tick(60);
+
+			Assert.That(quitter.WinState, Is.EqualTo(WinState.Lost), "Quitting player must transition to WinState.Lost.");
+			Assert.That(opponent1.WinState, Is.EqualTo(WinState.Undefined), "Remaining opponent 1 must stay in the match.");
+			Assert.That(opponent2.WinState, Is.EqualTo(WinState.Undefined), "Remaining opponent 2 must stay in the match.");
+
+			Assert.That(conyard.IsDead || conyard.Disposed, Is.True);
+			Assert.That(warFactory.IsDead || warFactory.Disposed, Is.True);
+
+			var orphanedActors = sim.World.Actors
+				.Where(a => a.Owner == quitter && a != quitter.PlayerActor && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.Select(a => a.Info.Name)
+				.ToList();
+			Assert.That(orphanedActors, Is.Empty,
+				"Defeated/quitting player must not leave behind live untargetable infantry from SpawnSurvivors or SpawnActorsOnSell.");
+		}
+
+		[Test]
+		public void PlayerQuit_YuriBuildingsLeaveNoOrphanedInfantry()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "True",
+				["explored"] = "True"
+			};
+
+			using var sim = new AIHeadlessSim(
+				yrModData,
+				yrMapDir,
+				factions: ["yuri", "america", "russia"],
+				bots: [null, null, null],
+				options: options);
+			var quitter = sim.Players[0];
+			var opponent1 = sim.Players[1];
+			var opponent2 = sim.Players[2];
+
+			sim.Spawn("yacnst", quitter, sim.Cell(6, 6));
+			var bioReactor = sim.Spawn("yapowr", quitter, sim.Cell(11, 6));
+			sim.Spawn("yabrck", quitter, sim.Cell(6, 11));
+
+			sim.Spawn("gacnst", opponent1, sim.Cell(20, 22));
+			sim.Spawn("nacnst", opponent2, sim.Cell(6, 22));
+
+			sim.IssuePlayerOrder(quitter, new Order("Sell", bioReactor, Target.FromActor(bioReactor), false));
+			sim.IssuePlayerOrder(quitter, new Order("Surrender", quitter.PlayerActor, false));
+			sim.Tick(60);
+
+			Assert.That(quitter.WinState, Is.EqualTo(WinState.Lost), "Quitting Yuri player must transition to WinState.Lost.");
+			Assert.That(opponent1.WinState, Is.EqualTo(WinState.Undefined));
+			Assert.That(opponent2.WinState, Is.EqualTo(WinState.Undefined));
+
+			var orphanedActors = sim.World.Actors
+				.Where(a => a.Owner == quitter && a != quitter.PlayerActor && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.Select(a => a.Info.Name)
+				.ToList();
+			Assert.That(orphanedActors, Is.Empty,
+				"Quitting Yuri player must not leave behind live untargetable Initiates or Engineers.");
+		}
+
+		[Test]
+		public void Forfeit_FireSaleAndImmediateSurrenderLeavesNoOrphanedInfantry()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "True",
+				["explored"] = "True"
+			};
+
+			// 3-player FFA: Medium AI has EnableFireSale: true and 0 combat units -> fires ExecuteFireSale + IssueForfeit together.
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2FastForfeitMapDir,
+				factions: ["america", "russia", "france"],
+				bots: ["medium", null, null],
+				options: options);
+			var bot = sim.Players[0];
+			var opponent1 = sim.Players[1];
+			var opponent2 = sim.Players[2];
+			RemoveStartingActors(sim, bot);
+
+			sim.Spawn("gapowr", bot, sim.Cell(6, 6));
+			sim.Spawn("gapile", bot, sim.Cell(10, 6));
+			sim.Spawn("gaairc", bot, sim.Cell(6, 10));
+
+			sim.Spawn("nacnst", opponent1, sim.Cell(20, 22));
+			for (var i = 0; i < 6; i++)
+				sim.Spawn("htnk", opponent1, sim.Cell(18 + i % 3, 18 + i / 3));
+
+			sim.Spawn("gacnst", opponent2, sim.Cell(6, 22));
+
+			for (var step = 0; step < 30 && bot.WinState == WinState.Undefined; step++)
+				sim.Tick(25);
+
+			sim.Tick(60);
+
+			Assert.That(bot.WinState, Is.EqualTo(WinState.Lost), "Crippled AI must forfeit.");
+			Assert.That(opponent1.WinState, Is.EqualTo(WinState.Undefined), "Game must continue for remaining opponents.");
+			Assert.That(opponent2.WinState, Is.EqualTo(WinState.Undefined), "Game must continue for remaining opponents.");
+
+			var orphanedActors = sim.World.Actors
+				.Where(a => a.Owner == bot && a != bot.PlayerActor && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.Select(a => a.Info.Name)
+				.ToList();
+			Assert.That(orphanedActors, Is.Empty,
+				"AI fire-sale + immediate surrender must not leave behind live untargetable infantry.");
+		}
+
+		[Test]
+		public void PlayerQuit_ShortGameSellingLastBuildingLeavesNoOrphanedInfantry()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "True",
+				["explored"] = "True"
+			};
+
+			// 3-player FFA with Short Game enabled: Player 0 sells their sole remaining building.
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia", "france"],
+				bots: [null, null, null],
+				options: options);
+			var seller = sim.Players[0];
+			var opponent1 = sim.Players[1];
+			var opponent2 = sim.Players[2];
+
+			var lastBuilding = sim.Spawn("gapowr", seller, sim.Cell(6, 6));
+			sim.Spawn("nacnst", opponent1, sim.Cell(20, 22));
+			sim.Spawn("gacnst", opponent2, sim.Cell(6, 22));
+
+			// Remove seller's starting MCV so lastBuilding is seller's sole required Short Game structure.
+			foreach (var a in sim.World.Actors.Where(a => a.Owner == seller && a != lastBuilding && a != seller.PlayerActor && !a.IsDead).ToList())
+				a.Dispose();
+			sim.Tick(1);
+
+			sim.IssuePlayerOrder(seller, new Order("Sell", lastBuilding, Target.FromActor(lastBuilding), false));
+			sim.Tick(60);
+
+			Assert.That(seller.WinState, Is.EqualTo(WinState.Lost), "Selling last building in Short Game must defeat the player.");
+			Assert.That(opponent1.WinState, Is.EqualTo(WinState.Undefined));
+			Assert.That(opponent2.WinState, Is.EqualTo(WinState.Undefined));
+
+			var orphanedActors = sim.World.Actors
+				.Where(a => a.Owner == seller && a != seller.PlayerActor && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.Select(a => a.Info.Name)
+				.ToList();
+			Assert.That(orphanedActors, Is.Empty,
+				"Selling the last required building in Short Game must not leave behind live untargetable sell crew.");
+		}
+
+		[Test]
+		public void NormalSellAndCombatDestruction_StillSpawnsInfantryWhilePlayerAlive()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "False",
+				["explored"] = "True"
+			};
+
+			using var sim = new AIHeadlessSim(
+				ra2ModData,
+				ra2MapDir,
+				factions: ["america", "russia"],
+				bots: [null, null],
+				options: options);
+			var player = sim.Players[0];
+			var enemy = sim.Players[1];
+
+			var power = sim.Spawn("gapowr", player, sim.Cell(6, 6));
+			var barracks = sim.Spawn("gapile", player, sim.Cell(11, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(20, 22));
+
+			// Remove player's starting MCV so selling power later truly tests selling the sole remaining building.
+			foreach (var a in sim.World.Actors.Where(a => a.Owner == player && a != power && a != barracks && a != player.PlayerActor && !a.IsDead).ToList())
+				a.Dispose();
+			sim.Tick(1);
+
+			// Destroy barracks with BulletDeath while player is still alive -> SpawnSurvivors must spawn e1.
+			barracks.Kill(enemy.PlayerActor, new BitSet<DamageType>("BulletDeath"));
+			sim.Tick(5);
+
+			var combatSurvivors = sim.World.Actors
+				.Where(a => a.Owner == player && a.Info.Name == "e1" && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.ToList();
+			Assert.That(combatSurvivors, Is.Not.Empty,
+				"Destroying a live player's building in combat must still spawn survivors.");
+
+			// Remove combat survivors so power is the player's sole remaining building, then sell it in Long Game.
+			foreach (var s in combatSurvivors)
+				s.Dispose();
+			sim.Tick(2);
+
+			sim.IssuePlayerOrder(player, new Order("Sell", power, Target.FromActor(power), false));
+			sim.Tick(40);
+
+			Assert.That(player.WinState, Is.EqualTo(WinState.Undefined),
+				"Selling the last building in Long Game must keep the player alive via spawned sell crew.");
+			var sellCrew = sim.World.Actors
+				.Where(a => a.Owner == player && a.Info.Name == "e1" && !a.IsDead && !a.Disposed && a.IsInWorld)
+				.ToList();
+			Assert.That(sellCrew, Is.Not.Empty,
+				"Selling a live player's building must still spawn sell crew infantry.");
 		}
 
 		[Test]

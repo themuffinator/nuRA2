@@ -74,7 +74,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void Sell(Actor self)
 		{
-			if (IsTraitDisabled || selling || self.Disposed)
+			if (IsTraitDisabled || selling || self.Disposed || self.IsDead || self.WillDispose || self.Owner.WinState == WinState.Lost)
 				return;
 
 			selling = true;

@@ -69,13 +69,17 @@ namespace OpenRA.Mods.Common.Traits
 
 			allowSpawn = Info.AllowRespawn;
 
+			var owner = self.Owner;
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || self.Disposed || self.IsDead || owner.WinState == WinState.Lost)
+					return;
+
 				w.CreateActor(Info.Actor,
 				[
 					new ParentActorInit(self),
 					new LocationInit(self.Location + Info.SpawnOffset),
-					new OwnerInit(self.Owner),
+					new OwnerInit(owner),
 					new FacingInit(Info.Facing),
 				]);
 			});

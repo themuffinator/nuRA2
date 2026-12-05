@@ -53,8 +53,10 @@ namespace OpenRA.Mods.Common.Traits
 
 		void Emit(Actor self)
 		{
-			if (IsTraitDisabled || !correctFaction)
+			if (IsTraitDisabled || !correctFaction || self.Owner.WinState == WinState.Lost)
 				return;
+
+			var owner = self.Owner;
 
 			var buildingInfo = self.Info.TraitInfoOrDefault<BuildingInfo>();
 			if (buildingInfo == null)
@@ -101,11 +103,17 @@ namespace OpenRA.Mods.Common.Traits
 					guaranteedActorTypes.Remove(at);
 					dudesValue -= at.Cost;
 
-					self.World.AddFrameEndTask(w => w.CreateActor(at.Name,
-					[
-						new LocationInit(loc),
-						new OwnerInit(self.Owner),
-					]));
+					self.World.AddFrameEndTask(w =>
+					{
+						if (w.Disposing || owner.WinState == WinState.Lost)
+							return;
+
+						w.CreateActor(at.Name,
+						[
+							new LocationInit(loc),
+							new OwnerInit(owner),
+						]);
+					});
 				}
 
 				if (eligibleLocations.Count == 0)
@@ -130,11 +138,17 @@ namespace OpenRA.Mods.Common.Traits
 				eligibleLocations.Remove(loc);
 				dudesValue -= at.Cost;
 
-				self.World.AddFrameEndTask(w => w.CreateActor(at.Name,
-				[
-					new LocationInit(loc),
-					new OwnerInit(self.Owner),
-				]));
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Disposing || owner.WinState == WinState.Lost)
+						return;
+
+					w.CreateActor(at.Name,
+					[
+						new LocationInit(loc),
+						new OwnerInit(owner),
+					]);
+				});
 			}
 		}
 

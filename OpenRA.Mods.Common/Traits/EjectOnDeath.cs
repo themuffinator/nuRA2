@@ -57,8 +57,12 @@ namespace OpenRA.Mods.Common.Traits
 			if ((inAir && !Info.EjectInAir) || (!inAir && !Info.EjectOnGround))
 				return;
 
+			var owner = self.Owner;
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || owner.WinState == WinState.Lost)
+					return;
+
 				if (!Info.AllowUnsuitableCell)
 				{
 					var pilotInfo = self.World.Map.Rules.Actors[Info.PilotActor.ToLowerInvariant()];
@@ -69,7 +73,7 @@ namespace OpenRA.Mods.Common.Traits
 
 				var td = new TypeDictionary
 				{
-					new OwnerInit(self.Owner),
+					new OwnerInit(owner),
 					new LocationInit(self.Location),
 				};
 

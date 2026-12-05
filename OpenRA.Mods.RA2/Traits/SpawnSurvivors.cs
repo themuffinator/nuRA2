@@ -99,7 +99,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void Spawn(Actor self)
 		{
-			if (spawned || Info.Actors.Length == 0)
+			if (spawned || Info.Actors.Length == 0 || self.Owner.WinState == WinState.Lost)
 				return;
 
 			spawned = true;
@@ -112,7 +112,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			self.World.AddFrameEndTask(w =>
 			{
-				if (w.Disposing)
+				if (w.Disposing || owner.WinState == WinState.Lost)
 					return;
 
 				var locomotors = w.WorldActor.TraitsImplementing<Locomotor>().ToArray();
