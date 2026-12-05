@@ -450,7 +450,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public static bool IsValidGroundThreat(Actor ownerActor, Actor candidate, WDist maxRange)
 		{
-			if (candidate == null || candidate.IsDead || candidate.Disposed || !candidate.IsInWorld)
+			if (ownerActor == null || ownerActor.OccupiesSpace == null || ownerActor.Owner == null
+				|| candidate == null || candidate.IsDead || candidate.Disposed || !candidate.IsInWorld
+				|| candidate.OccupiesSpace == null || candidate.Owner == null)
 				return false;
 
 			if (ownerActor.Owner.RelationshipWith(candidate.Owner) != PlayerRelationship.Enemy)
@@ -464,7 +466,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public static Player ResolveLiberator(Actor self, AttackInfo e)
 		{
-			return e.Attacker != null && !e.Attacker.Disposed
+			return e.Attacker != null && !e.Attacker.Disposed && e.Attacker.Owner != null
 				&& self.Owner.RelationshipWith(e.Attacker.Owner) == PlayerRelationship.Enemy
 				&& !e.Attacker.Owner.NonCombatant
 				&& e.Attacker.Owner.WinState != WinState.Lost

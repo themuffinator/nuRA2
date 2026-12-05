@@ -650,6 +650,51 @@ namespace OpenRA.Test
 			Assert.That(hash2, Is.EqualTo(hash1), "Slave Miner simulation sync hash must be strictly deterministic.");
 		}
 
+		[TestCase(TestName = "Slave Miner damaged or killed by non-spatial PlayerActor does not throw and still liberates Slaves")]
+		public void SlaveMinerDamagedByNonSpatialPlayerActorDoesNotThrow()
+		{
+			using var sim = new HeadlessSim(
+				yrModData,
+				humanParityMapDir,
+				factions: ["yuri", "russia"],
+				bots: [null, null],
+				options: new Dictionary<string, string>
+				{
+					{ "startingunits", "none" },
+					{ "startingcash", "0" },
+					{ "shortgame", "false" }
+				},
+				seed: 4243);
+
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("nacnst", enemy, sim.Cell(28, 28));
+
+			var yarefn = sim.Spawn("yarefn", yuri, sim.Cell(10, 10));
+			var smin = sim.Spawn("smin", yuri, sim.Cell(15, 10));
+			sim.Tick(5);
+
+			var miner = yarefn.Trait<SlaveMiner>();
+			var carrier = smin.Trait<SlaveCarrier>();
+			Assert.That(miner.ActiveSlaveCount, Is.EqualTo(5));
+
+			// PlayerActor has OccupiesSpace == null (e.g. IvanBombable detonation after bomber dies, or support powers).
+			Assert.DoesNotThrow(() => yarefn.InflictDamage(enemy.PlayerActor, new Damage(50)));
+			Assert.DoesNotThrow(() => smin.InflictDamage(enemy.PlayerActor, new Damage(50)));
+			Assert.DoesNotThrow(() => miner.Slaves[0].InflictDamage(enemy.PlayerActor, new Damage(10)));
+			Assert.That(miner.CurrentThreat, Is.Null);
+			Assert.That(carrier.CurrentThreat, Is.Null);
+
+			Assert.DoesNotThrow(() => yarefn.Kill(enemy.PlayerActor));
+			sim.Tick(5);
+
+			var freedSlaves = sim.World.Actors.Where(a => a.Info.Name == "slav" && !a.IsDead && !a.Disposed).ToArray();
+			Assert.That(freedSlaves.Length, Is.EqualTo(5));
+			Assert.That(freedSlaves.All(s => s.Owner == enemy && s.Trait<SlaveWorker>().IsFreed), Is.True,
+				"Slaves must still be liberated to the enemy player when killed by a non-spatial PlayerActor.");
+		}
+
 		(int Earned, int SyncHash) RunHumanDeterministicHarvest(int seed)
 		{
 			using var sim = new HeadlessSim(
