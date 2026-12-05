@@ -25,7 +25,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly string[] ExcludePalette =
 		[
 			"cursor", "chrome", "ts-chrome", "cameo-chevron", "colorpicker", "pips",
-			"fog", "shroud", "effect", "effect50alpha", "effect75alpha", "ra",
+			"fog", "shroud", "effect", "effect50alpha", "effect75", "effect75alpha", "ra",
 			"mouse", "ts-mouse", "shadow", "invuln", "highlight", "moveflash",
 			"disabled", "normals", "ts-normals"
 		];

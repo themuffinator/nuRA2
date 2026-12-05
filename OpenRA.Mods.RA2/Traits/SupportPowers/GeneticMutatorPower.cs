@@ -42,10 +42,10 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Target types eligible for genetic mutation.")]
 		public readonly BitSet<TargetableType> ValidTargetTypes = new("Infantry");
 
-		[Desc("Actor types immune to Genetic Mutator (retail YR mutates heroes like Tanya, Boris, and Yuri Prime).")]
+		[Desc("Actor types immune to Genetic Mutator (retail YR mutates human heroes like Tanya, Boris, and Yuri Prime, but not Brutes or non-human animals).")]
 		public readonly FrozenSet<string> ImmuneActors = new HashSet<string>
 		{
-			"brute", "dog", "adog"
+			"brute", "dog", "adog", "cow", "all", "polarb", "josh", "caml", "dnoa", "dnob"
 		}.ToFrozenSet();
 
 		[Desc("Sound played when the Genetic Mutator strikes.")]

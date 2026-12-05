@@ -763,6 +763,70 @@ gaweat:
 		Filename: ggweth.shp
 		TilesetFilenames:
 			SNOW: gaweth.shp
+	super-idle:
+		Filename: ggweth_e.shp
+		TilesetFilenames:
+			SNOW: gaweth_e.shp
+		ShadowStart: 2
+		ZOffset: 64
+	damaged-super-idle:
+		Filename: ggweth_e.shp
+		TilesetFilenames:
+			SNOW: gaweth_e.shp
+		Start: 1
+		ShadowStart: 3
+		ZOffset: 64
+	super-open:
+		Filename: ggweth_f.shp
+		TilesetFilenames:
+			SNOW: gaweth_f.shp
+		Length: 12
+		ShadowStart: 24
+		Tick: 80
+		ZOffset: 64
+	damaged-super-open:
+		Filename: ggweth_f.shp
+		TilesetFilenames:
+			SNOW: gaweth_f.shp
+		Start: 12
+		Length: 12
+		ShadowStart: 36
+		Tick: 80
+		ZOffset: 64
+	super-ready:
+		Filename: ggweth_g.shp
+		TilesetFilenames:
+			SNOW: gaweth_g.shp
+		Length: 12
+		ShadowStart: 24
+		Tick: 80
+		ZOffset: 64
+	damaged-super-ready:
+		Filename: ggweth_g.shp
+		TilesetFilenames:
+			SNOW: gaweth_g.shp
+		Start: 12
+		Length: 12
+		ShadowStart: 36
+		Tick: 80
+		ZOffset: 64
+	super-fire:
+		Filename: ggweth_h.shp
+		TilesetFilenames:
+			SNOW: gaweth_h.shp
+		Length: 12
+		ShadowStart: 24
+		Tick: 80
+		ZOffset: 64
+	damaged-super-fire:
+		Filename: ggweth_h.shp
+		TilesetFilenames:
+			SNOW: gaweth_h.shp
+		Start: 12
+		Length: 12
+		ShadowStart: 36
+		Tick: 80
+		ZOffset: 64
 	make:
 		TilesetFilenames:
 			TEMPERATE: gtwethmk.shp
@@ -785,18 +849,69 @@ gacsph:
 		Filename: ggcsph.shp
 		TilesetFilenames:
 			SNOW: gacsph.shp
-	idle-dome:
+	super-idle:
 		Filename: ggcsph_e.shp
 		TilesetFilenames:
 			SNOW: gacsph_e.shp
 		ShadowStart: 2
 		ZOffset: 128
-	damaged-idle-dome:
+	damaged-super-idle:
 		Filename: ggcsph_e.shp
 		TilesetFilenames:
 			SNOW: gacsph_e.shp
 		Start: 1
 		ShadowStart: 3
+		ZOffset: 128
+	super-open:
+		Filename: ggcsph_f.shp
+		TilesetFilenames:
+			SNOW: gacsph_f.shp
+		Length: 12
+		ShadowStart: 24
+		Tick: 80
+		ZOffset: 128
+	damaged-super-open:
+		Filename: ggcsph_f.shp
+		TilesetFilenames:
+			SNOW: gacsph_f.shp
+		Start: 12
+		Length: 12
+		ShadowStart: 36
+		Tick: 80
+		ZOffset: 128
+	super-ready:
+		Filename: ggcsph_g.shp
+		TilesetFilenames:
+			SNOW: gacsph_g.shp
+		Length: 6
+		ShadowStart: 12
+		Tick: 80
+		ZOffset: 128
+	damaged-super-ready:
+		Filename: ggcsph_g.shp
+		TilesetFilenames:
+			SNOW: gacsph_g.shp
+		Start: 6
+		Length: 6
+		ShadowStart: 18
+		Tick: 80
+		ZOffset: 128
+	super-fire:
+		Filename: ggcsph_h.shp
+		TilesetFilenames:
+			SNOW: gacsph_h.shp
+		Length: 15
+		ShadowStart: 30
+		Tick: 80
+		ZOffset: 128
+	damaged-super-fire:
+		Filename: ggcsph_h.shp
+		TilesetFilenames:
+			SNOW: gacsph_h.shp
+		Start: 15
+		Length: 15
+		ShadowStart: 45
+		Tick: 80
 		ZOffset: 128
 	make:
 		TilesetFilenames:

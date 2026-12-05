@@ -108,3 +108,12 @@ World:
 		FadeoutType: Linear
 		Darkest: 32
 		Brightest: 160
+	WeatherPaletteEffect@PSYCHICDOMINATOR:
+		Type: PsychicDominator
+		Color: 421054
+		Ratio: 0.45
+		Length: 140
+		FadeInTicks: 25
+		FadeOutTicks: 40
+		FlashColor: E088FF
+		FlashRatio: 0.30

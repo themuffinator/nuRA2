@@ -316,9 +316,9 @@ CRTerrorBomb:
 NukePayload:
 	ValidTargets: Ground, Water, Air
 	Warhead@1Dam_impact: SpreadDamage
-		Spread: 1c0
+		Range: 0, 10c0, 10c1
 		Damage: 600
-		Falloff: 100, 50, 25, 13, 6, 3, 2, 1, 0
+		Falloff: 100, 2, 0
 		ValidTargets: Ground, Water, Air
 		Versus:
 			None: 100
@@ -334,6 +334,15 @@ NukePayload:
 			Rocket: 100
 		AffectsParent: true
 		DamageTypes: Prone50Percent, TriggerProne, RadiationDeath
+	Warhead@1Dam_walls: SpreadDamage
+		Range: 0, 10c0, 10c1
+		Damage: 10000
+		Falloff: 100, 100, 0
+		ValidTargets: Wall
+		Versus:
+			Concrete: 100
+		AffectsParent: true
+		DamageTypes: RadiationDeath
 	Warhead@2Res_impact: DestroyResource
 		Size: 10
 	Warhead@3Eff_impact: CreateEffect
@@ -355,6 +364,8 @@ atomic:
 	Warhead@1Dam_impact: SpreadDamage
 		DamageTypes: RadiationDeath
 		Delay: 25
+	Warhead@1Dam_walls: SpreadDamage
+		Delay: 25
 	Warhead@2Res_impact: DestroyResource
 		Delay: 25
 	Warhead@3Eff_impact: CreateEffect
@@ -364,19 +375,27 @@ atomic:
 		SmudgeType: LargeScorch
 		Size: 5
 		Delay: 25
+	Warhead@4Smu_crater: LeaveSmudge
+		SmudgeType: LargeCrater
+		Size: 2
+		Delay: 25
 	Warhead@4Radiation: CreateTintedCells
 		Delay: 25
 	Warhead@21Shake: ShakeScreen
-		Duration: 20
-		Intensity: 5
+		Delay: 25
+		Duration: 25
+		Intensity: 6
 		Multiplier: 1,1
 	Warhead@7FlashEffect: FlashEffect
-		Duration: 20
+		Delay: 25
+		Duration: 35
 		FlashType: Nuke
 
 demobomb:
 	Inherits: NukePayload
+	-Warhead@1Dam_walls:
 	Warhead@1Dam_impact: SpreadDamage
+		-Range:
 		Damage: 400
 		Spread: 2c512
 		Falloff: 100, 70, 40, 15, 0

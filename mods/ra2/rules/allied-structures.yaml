@@ -1064,8 +1064,22 @@ gaweat:
 		Type: Concrete
 	RevealsShroud:
 		Range: 5c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
+	WithSuperweaponChargeOverlay:
+		OrderName: WeatherControlDevice
+		ChargedAnimTicks: 1500
+		IdleSequence: super-idle
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		OpenSound: swearead.wav
+		PauseOnCondition: lowpower || temporal-frozen
+		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -1094,7 +1108,9 @@ gaweat:
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
 		DisplayRadarPing: true
+		DisplayDetectedRadarPing: true
 		Weapon: LightningStorm
+		Separation: 3
 		PauseOnCondition: lowpower || temporal-frozen
 		Cursor: weatherstorm
 		PaletteEffectType: LightningStorm
@@ -1128,10 +1144,21 @@ gacsph:
 		Type: Concrete
 	RevealsShroud:
 		Range: 5c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
-	WithIdleOverlay:
-		Sequence: idle-dome
+	WithSuperweaponChargeOverlay:
+		OrderName: Chronoshift
+		ChargedAnimTicks: 1500
+		IdleSequence: super-idle
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		OpenSound: schropen.wav
+		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
@@ -1158,11 +1185,13 @@ gacsph:
 		IncomingSpeechNotification: ChronosphereActivated
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
+		DisplayDetectedRadarPing: True
 		KillCargo: False
 		KillOnInvalidTerrain: True
 		SelectionCursor: chronosphere
 		TargetCursor: chronosphere
 		TargetOverlayPalette: effect75alpha
+		EffectPalette: effect75
 		PauseOnCondition: lowpower || temporal-frozen
 		Dimensions: 3, 3
 		Footprint: xxx xxx xxx

@@ -1226,3 +1226,8 @@ HornetBombE:
 	Warhead@1Dam: SpreadDamage
 		Versus:
 			Steel: 100
+
+LightningStorm:
+	Warhead@2Dam: SpreadDamage
+		Versus:
+			Concrete: 2

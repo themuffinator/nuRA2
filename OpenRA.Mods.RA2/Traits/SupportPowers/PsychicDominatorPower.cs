@@ -42,20 +42,39 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Target types excluded from permanent mind control (structures are damaged instead of captured; airborne units are immune).")]
 		public readonly BitSet<TargetableType> ExcludedCaptureTargetTypes = new("Structure", "Air");
 
-		[Desc("Sound played when the Psychic Dominator activates.")]
-		public readonly string ActivateSound = "spsyact.wav";
+		[Desc("Global sound played when the Psychic Dominator activates (retail PsychicDominatorActivate = spsydom.wav).")]
+		public readonly string ActivateSound = "spsydom.wav";
 
-		[Desc("Sound played when the psychic shockwave strikes.")]
-		public readonly string ImpactSound = "spsyimp.wav";
+		[Desc("Optional sound played when the psychic shockwave strikes.")]
+		public readonly string ImpactSound = null;
 
-		[Desc("Optional visual effect sprite image played at impact.")]
-		public readonly string EffectImage = "ring1";
+		[Desc("Sprite image played during deferment (retail DominatorFirstAnim = PDFXCLD).")]
+		public readonly string DefermentEffectImage = "explosion";
+
+		[SequenceReference(nameof(DefermentEffectImage), allowNullImage: true)]
+		[Desc("Sequence played at target center during deferment before the psychic wave strikes.")]
+		public readonly string DefermentEffectSequence = "psi_dominator_cloud";
+
+		[PaletteReference]
+		public readonly string DefermentEffectPalette = "effect";
+
+		[Desc("Visual effect sprite image played at impact (retail DominatorSecondAnim = PDFXLOC).")]
+		public readonly string EffectImage = "explosion";
 
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
-		public readonly string EffectSequence = "idle";
+		public readonly string EffectSequence = "psi_dominator_wave";
 
 		[PaletteReference]
 		public readonly string EffectPalette = "effect";
+
+		[Desc("Corresponds to Type from WeatherPaletteEffect on the world actor for global purple storm tinting.")]
+		public readonly string PaletteEffectType = "PsychicDominator";
+
+		[Desc("Screen shake duration in ticks on Psychic Dominator impact.")]
+		public readonly int ShakeDuration = 16;
+
+		[Desc("Screen shake intensity on Psychic Dominator impact.")]
+		public readonly int ShakeIntensity = 4;
 
 		public readonly string FootprintImage = "overlay";
 
@@ -96,7 +115,28 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			var centerCell = world.Map.CellContaining(targetPos);
 
 			if (!string.IsNullOrEmpty(info.ActivateSound))
-				Game.Sound.Play(SoundType.World, info.ActivateSound, targetPos);
+				Game.Sound.Play(SoundType.UI, info.ActivateSound);
+
+			if (!string.IsNullOrEmpty(info.PaletteEffectType))
+			{
+				var paletteDuration = info.ImpactDelay + 55;
+				foreach (var paletteEffect in world.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
+					if (paletteEffect.Info.Type == info.PaletteEffectType)
+						paletteEffect.Enable(paletteDuration);
+			}
+
+			if (Game.Renderer != null
+				&& !string.IsNullOrEmpty(info.DefermentEffectImage)
+				&& !string.IsNullOrEmpty(info.DefermentEffectSequence)
+				&& world.Map.Sequences.Images.Contains(info.DefermentEffectImage)
+				&& world.Map.Sequences.HasSequence(info.DefermentEffectImage, info.DefermentEffectSequence))
+			{
+				world.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(targetPos, w, info.DefermentEffectImage, info.DefermentEffectSequence, info.DefermentEffectPalette));
+				});
+			}
 
 			static bool IsProtectedFromMindControl(Actor victim, Actor attacker)
 			{
@@ -121,6 +161,16 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 				if (!string.IsNullOrEmpty(info.ImpactSound))
 					Game.Sound.Play(SoundType.World, info.ImpactSound, targetPos);
+
+				if (!string.IsNullOrEmpty(info.PaletteEffectType))
+				{
+					foreach (var paletteEffect in world.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
+						if (paletteEffect.Info.Type == info.PaletteEffectType)
+							paletteEffect.Flash(6);
+				}
+
+				if (info.ShakeDuration > 0 && info.ShakeIntensity > 0)
+					world.WorldActor.TraitOrDefault<ScreenShaker>()?.AddEffect(info.ShakeDuration, targetPos, info.ShakeIntensity);
 
 				if (Game.Renderer != null
 					&& !string.IsNullOrEmpty(info.EffectImage)

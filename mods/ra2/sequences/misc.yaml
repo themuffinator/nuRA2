@@ -303,6 +303,14 @@ explosion:
 		Filename: nukeanim.shp
 	nuke_ball:
 		Filename: nukeball.shp
+	nuke_takeoff:
+		Filename: nuketo.shp
+		Offset: 0, -24, 48
+		ZOffset: 1024
+	iron_blast:
+		Filename: ironblst.shp
+		Tick: 50
+		ZOffset: 2048
 	demotruck_explosion:
 		Filename: demtexp.shp
 	elite_explosion:
@@ -366,12 +374,27 @@ chrono:
 		Filename: warpout.shp
 		Length: *
 		ZOffset: 1024
-	chronobubble:
-		Filename: chronobm.shp
-		Length: *
+	chronoplace:
+		Filename: chronoar.shp
+		Start: 11
+		Length: 6
 		Tick: 60
 		ZOffset: 2048
-		BlendMode: Additive
+	chronoblast:
+		Filename: chronofd.shp
+		Length: *
+		Tick: 50
+		ZOffset: 2048
+	chronoblast-dest:
+		Filename: chronotg.shp
+		Length: *
+		Tick: 50
+		ZOffset: 2048
+	chronobubble:
+		Filename: chronofd.shp
+		Length: *
+		Tick: 50
+		ZOffset: 2048
 
 discus:
 	idle:

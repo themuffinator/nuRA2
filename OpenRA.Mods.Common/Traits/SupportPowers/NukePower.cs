@@ -78,6 +78,23 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Use the Player Palette to render the trail sequence.")]
 		public readonly bool TrailUsePlayerPalette = false;
 
+		[Desc("Optional global siren sound played on launch alongside LaunchSound/IncomingSound (e.g. snuksire.wav).")]
+		public readonly string SirenSound = null;
+
+		[Desc("Optional sprite image played at the launch silo on missile ignition (e.g. retail NUKETO plume).")]
+		public readonly string TakeoffEffectImage = null;
+
+		[SequenceReference(nameof(TakeoffEffectImage), allowNullImage: true)]
+		[Desc("Sprite sequence played at the launch silo on missile ignition.")]
+		public readonly string TakeoffEffectSequence = null;
+
+		[PaletteReference]
+		[Desc("Palette used to render TakeoffEffectSequence.")]
+		public readonly string TakeoffEffectPalette = "effect";
+
+		[Desc("Emit smoke trail particles during missile descent as well as ascent.")]
+		public readonly bool TrailOnDescent = true;
+
 		[Desc("Travel time - split equally between ascent and descent.")]
 		public readonly int FlightDelay = 400;
 
@@ -160,6 +177,9 @@ namespace OpenRA.Mods.Common.Traits
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
+			if (!string.IsNullOrEmpty(info.SirenSound))
+				Game.Sound.Play(SoundType.UI, info.SirenSound);
+
 			Activate(self, order.Target.CenterPosition);
 		}
 
@@ -173,7 +193,8 @@ namespace OpenRA.Mods.Common.Traits
 				launchPos,
 				targetPosition, info.DetonationAltitude, info.RemoveMissileOnDetonation,
 				info.FlightVelocity, info.MissileDelay, info.FlightDelay, skipAscent,
-				info.TrailImage, info.TrailSequences, info.TrailPalette, info.TrailUsePlayerPalette, info.TrailDelay, info.TrailInterval);
+				info.TrailImage, info.TrailSequences, info.TrailPalette, info.TrailUsePlayerPalette, info.TrailDelay, info.TrailInterval,
+				info.TrailOnDescent, info.TakeoffEffectImage, info.TakeoffEffectSequence, info.TakeoffEffectPalette);
 
 			self.World.AddFrameEndTask(w => w.Add(missile));
 

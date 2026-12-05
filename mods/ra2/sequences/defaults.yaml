@@ -123,6 +123,7 @@
 ^MindControllable:
 	mindcontrol:
 		Filename: yuricntl.shp
+		Facings: 1
 		Length: *
 		Offset: 0, -24, 24
 

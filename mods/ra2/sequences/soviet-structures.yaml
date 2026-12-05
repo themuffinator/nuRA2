@@ -647,26 +647,67 @@ namisl:
 		Offset: 0, -42, 42
 	idle:
 		Filename: ngmisl_e.shp
+		TilesetFilenames:
+			SNOW: namisl_e.shp
 		ShadowStart: 2
 	damaged-idle:
 		Filename: ngmisl_e.shp
+		TilesetFilenames:
+			SNOW: namisl_e.shp
 		ShadowStart: 3
 	critical-idle:
 		Filename: ngmisl_e.shp
+		TilesetFilenames:
+			SNOW: namisl_e.shp
 		Start: 1
 		ShadowStart: 3
-	# TODO: ngmisl_f is actually the open sequence
-	active:
+	super-open:
 		Filename: ngmisl_f.shp
+		TilesetFilenames:
+			SNOW: namisl_f.shp
 		Length: 16
 		ShadowStart: 32
-		Tick: 120
-	damaged-active:
+		Tick: 80
+		ZOffset: 64
+	damaged-super-open:
 		Filename: ngmisl_f.shp
+		TilesetFilenames:
+			SNOW: namisl_f.shp
 		Start: 16
 		Length: 16
 		ShadowStart: 48
-		Tick: 120
+		Tick: 80
+		ZOffset: 64
+	super-ready:
+		Filename: ngmisl_g.shp
+		TilesetFilenames:
+			SNOW: namisl_g.shp
+		ShadowStart: 2
+		ZOffset: 64
+	damaged-super-ready:
+		Filename: ngmisl_g.shp
+		TilesetFilenames:
+			SNOW: namisl_g.shp
+		Start: 1
+		ShadowStart: 3
+		ZOffset: 64
+	super-fire:
+		Filename: ngmisl_h.shp
+		TilesetFilenames:
+			SNOW: namisl_h.shp
+		Length: 16
+		ShadowStart: 32
+		Tick: 80
+		ZOffset: 64
+	damaged-super-fire:
+		Filename: ngmisl_h.shp
+		TilesetFilenames:
+			SNOW: namisl_h.shp
+		Start: 16
+		Length: 16
+		ShadowStart: 48
+		Tick: 80
+		ZOffset: 64
 	make:
 		TilesetFilenames:
 			TEMPERATE: ntmislmk.shp
@@ -708,6 +749,52 @@ nairon:
 		Start: 12
 		Length: 12
 		ShadowStart: 36
+	super-open:
+		Filename: ngiron_f.shp
+		TilesetFilenames:
+			SNOW: nairon_f.shp
+		Length: 11
+		Tick: 80
+		ZOffset: 64
+	damaged-super-open:
+		Filename: ngiron_f.shp
+		TilesetFilenames:
+			SNOW: nairon_f.shp
+		Start: 21
+		Length: 11
+		Tick: 80
+		ZOffset: 64
+	super-ready:
+		Filename: ngiron_f.shp
+		TilesetFilenames:
+			SNOW: nairon_f.shp
+		Start: 11
+		Length: 10
+		Tick: 80
+		ZOffset: 64
+	damaged-super-ready:
+		Filename: ngiron_f.shp
+		TilesetFilenames:
+			SNOW: nairon_f.shp
+		Start: 32
+		Length: 10
+		Tick: 80
+		ZOffset: 64
+	super-fire:
+		Filename: ngiron_h.shp
+		TilesetFilenames:
+			SNOW: nairon_h.shp
+		Length: 12
+		Tick: 80
+		ZOffset: 64
+	damaged-super-fire:
+		Filename: ngiron_h.shp
+		TilesetFilenames:
+			SNOW: nairon_h.shp
+		Start: 12
+		Length: 12
+		Tick: 80
+		ZOffset: 64
 	make:
 		TilesetFilenames:
 			TEMPERATE: ntironmk.shp

@@ -286,6 +286,8 @@
 		Condition: invulnerability
 	ExternalCondition@INVULNERABILITY:
 		Condition: invulnerability
+	WithInvulnerabilityFeedback@ironcurtain:
+		RequiresCondition: invulnerability
 
 ^ChronoDisable:
 	TimedConditionBar@ChronoDisable:

@@ -55,7 +55,18 @@ namespace OpenRA.GameRules
 					interruptType = FieldLoader.GetValue<SoundPool.InterruptType>(interruptTypeNode.Key, interruptTypeNode.Value.Value);
 
 				var names = FieldLoader.GetValue<ImmutableArray<string>>(t.Key, t.Value.Value);
-				var sp = new SoundPool(volumeModifier, interruptType, names);
+
+				FrozenDictionary<string, ImmutableArray<string>> variantOverrides = null;
+				var overridesNode = t.Value.NodeWithKeyOrDefault("Overrides");
+				if (overridesNode != null && overridesNode.Value.Nodes.Length > 0)
+				{
+					var overrideDict = new Dictionary<string, ImmutableArray<string>>(overridesNode.Value.Nodes.Length);
+					foreach (var o in overridesNode.Value.Nodes)
+						overrideDict[o.Key] = FieldLoader.GetValue<ImmutableArray<string>>(o.Key, o.Value.Value);
+					variantOverrides = overrideDict.ToFrozenDictionary();
+				}
+
+				var sp = new SoundPool(volumeModifier, interruptType, names, variantOverrides);
 				ret.Add(t.Key, sp);
 			}
 
@@ -71,16 +82,22 @@ namespace OpenRA.GameRules
 		public readonly InterruptType Type;
 		readonly ImmutableArray<string> clips;
 		readonly List<string> liveclips = [];
+		readonly FrozenDictionary<string, ImmutableArray<string>> variantOverrides;
 
-		public SoundPool(float volumeModifier, InterruptType interruptType, ImmutableArray<string> clips)
+		public SoundPool(float volumeModifier, InterruptType interruptType, ImmutableArray<string> clips,
+			FrozenDictionary<string, ImmutableArray<string>> variantOverrides = null)
 		{
 			VolumeModifier = volumeModifier;
 			Type = interruptType;
 			this.clips = clips;
+			this.variantOverrides = variantOverrides;
 		}
 
-		public string GetNext()
+		public string GetNext(string variant = null)
 		{
+			if (variant != null && variantOverrides != null && variantOverrides.TryGetValue(variant, out var overrideClips) && overrideClips.Length > 0)
+				return overrideClips[Game.CosmeticRandom.Next(overrideClips.Length)];
+
 			if (liveclips.Count == 0)
 				liveclips.AddRange(clips);
 

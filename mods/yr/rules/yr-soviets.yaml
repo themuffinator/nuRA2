@@ -546,6 +546,8 @@ naradr:
 		Description: support-power-spy-plane.description
 		EndChargeSpeechNotification: SpyPlaneReady
 		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: SpyPlaneEnRoute
+		DisplayRadarPing: true
 		PauseOnCondition: temporal-frozen
 	SupportPowerChargeBar:
 
@@ -562,6 +564,7 @@ natech:
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
 		SupportPowerPaletteOrder: 40
+		Prerequisites: ~global-superweapons
 		Condition: forceshield
 		Duration: 500
 		PowerOutageDuration: 1000
@@ -570,6 +573,11 @@ natech:
 		Description: support-power-force-shield.description
 		EndChargeSpeechNotification: ForceShieldReady
 		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ForceShieldActivated
+		IncomingSpeechNotification: ForceShieldActivated
+		EffectImage: explosion
+		EffectSequence: force_shield
+		EffectPalette: effect75
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 

@@ -48,6 +48,24 @@ gendeath:
 		Tick: 50
 		Offset: 0, -40, 40
 
+explosion:
+	force_shield:
+		Filename: forcshld.shp
+		Length: *
+		Tick: 50
+		ZOffset: 2048
+	psi_dominator_cloud:
+		Filename: pdfxcld.shp
+		Length: *
+		Tick: 50
+		Offset: 0, -48, 48
+		ZOffset: 2048
+	psi_dominator_wave:
+		Filename: pdfxloc.shp
+		Length: *
+		Tick: 50
+		ZOffset: 2048
+
 txgasg:
 	idle:
 		Filename: txgasg.shp
@@ -845,6 +863,85 @@ yagntc:
 		Filename: yggntc.shp
 		TilesetFilenames:
 			SNOW: yagntc.shp
+	super-idle:
+		Filename: yggntc_e.shp
+		TilesetFilenames:
+			SNOW: yagntc_e.shp
+		ShadowStart: 2
+		ZOffset: 64
+	damaged-super-idle:
+		Filename: yggntc_e.shp
+		TilesetFilenames:
+			SNOW: yagntc_e.shp
+		Start: 1
+		ShadowStart: 3
+		ZOffset: 64
+	super-open:
+		Filename: yggntc_f.shp
+		TilesetFilenames:
+			SNOW: yagntc_f.shp
+		Length: 31
+		ShadowStart: 62
+		Tick: 80
+		ZOffset: 64
+	damaged-super-open:
+		Filename: yggntc_f.shp
+		TilesetFilenames:
+			SNOW: yagntc_f.shp
+		Start: 31
+		Length: 31
+		ShadowStart: 93
+		Tick: 80
+		ZOffset: 64
+	super-ready:
+		Filename: yggntc_f.shp
+		TilesetFilenames:
+			SNOW: yagntc_f.shp
+		Start: 15
+		Length: 16
+		ShadowStart: 77
+		Tick: 45
+		ZOffset: 64
+	damaged-super-ready:
+		Filename: yggntc_f.shp
+		TilesetFilenames:
+			SNOW: yagntc_f.shp
+		Start: 47
+		Length: 15
+		ShadowStart: 109
+		Tick: 45
+		ZOffset: 64
+	super-fire:
+		Filename: yggntc_h.shp
+		TilesetFilenames:
+			SNOW: yagntc_h.shp
+		Length: 31
+		ShadowStart: 62
+		Tick: 80
+		ZOffset: 64
+	damaged-super-fire:
+		Filename: yggntc_h.shp
+		TilesetFilenames:
+			SNOW: yagntc_h.shp
+		Start: 32
+		Length: 30
+		ShadowStart: 94
+		Tick: 80
+		ZOffset: 64
+	super-lowpower:
+		Filename: yggntc_h.shp
+		TilesetFilenames:
+			SNOW: yagntc_h.shp
+		Start: 15
+		ShadowStart: 77
+		ZOffset: 64
+	damaged-super-lowpower:
+		Filename: yggntc_h.shp
+		TilesetFilenames:
+			SNOW: yagntc_h.shp
+		Start: 47
+		ShadowStart: 109
+		ZOffset: 64
 	make:
 		Filename: yggntcmk.shp
 		TilesetFilenames:
@@ -867,6 +964,85 @@ yappet:
 		Filename: ygppet.shp
 		TilesetFilenames:
 			SNOW: yappet.shp
+	idle-glow:
+		Filename: ygppet_a.shp
+		TilesetFilenames:
+			SNOW: yappet_a.shp
+		Length: 5
+		Tick: 95
+		ZOffset: 128
+	damaged-idle-glow:
+		Filename: ygppet_a.shp
+		TilesetFilenames:
+			SNOW: yappet_a.shp
+		Start: 5
+		Length: 5
+		Tick: 95
+		ZOffset: 128
+	super-idle:
+		Filename: ygppet_e.shp
+		TilesetFilenames:
+			SNOW: yappet_e.shp
+		ShadowStart: 2
+		ZOffset: 64
+	damaged-super-idle:
+		Filename: ygppet_e.shp
+		TilesetFilenames:
+			SNOW: yappet_e.shp
+		Start: 1
+		ShadowStart: 3
+		ZOffset: 64
+	super-open:
+		Filename: ygppet_f.shp
+		TilesetFilenames:
+			SNOW: yappet_f.shp
+		Length: 19
+		ShadowStart: 38
+		Tick: 80
+		ZOffset: 64
+	damaged-super-open:
+		Filename: ygppet_f.shp
+		TilesetFilenames:
+			SNOW: yappet_f.shp
+		Start: 19
+		Length: 19
+		ShadowStart: 57
+		Tick: 80
+		ZOffset: 64
+	super-ready:
+		Filename: ygppet_g.shp
+		TilesetFilenames:
+			SNOW: yappet_g.shp
+		Length: 8
+		ShadowStart: 16
+		Tick: 80
+		ZOffset: 64
+	damaged-super-ready:
+		Filename: ygppet_g.shp
+		TilesetFilenames:
+			SNOW: yappet_g.shp
+		Start: 8
+		Length: 8
+		ShadowStart: 24
+		Tick: 80
+		ZOffset: 64
+	super-fire:
+		Filename: ygppet_h.shp
+		TilesetFilenames:
+			SNOW: yappet_h.shp
+		Length: 19
+		ShadowStart: 38
+		Tick: 80
+		ZOffset: 64
+	damaged-super-fire:
+		Filename: ygppet_h.shp
+		TilesetFilenames:
+			SNOW: yappet_h.shp
+		Start: 19
+		Length: 19
+		ShadowStart: 57
+		Tick: 80
+		ZOffset: 64
 	make:
 		Filename: ygppetmk.shp
 		TilesetFilenames:

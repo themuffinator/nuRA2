@@ -44,6 +44,16 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Amount of random clouds spawned.")]
 		public readonly int ScatterCount = 1;
 
+		[Desc("Minimum cell separation between concurrent lightning strikes (retail RA2 LightningSeparation = 3).")]
+		public readonly int Separation = 3;
+
+		[Desc("Ticks a struck cell remains excluded from nearby scatter bolts.")]
+		public readonly int StrikeSeparationDuration = 60;
+
+		[NotificationReference("Speech")]
+		[Desc("Speech notification played to the owner if another Lightning Storm is already active and this storm is queued.")]
+		public readonly string UnavailableSpeechNotification = null;
+
 		[Desc("Spawn offset interval for the clouds relative to the target in X direction.")]
 		public readonly int2 OffsetsX = new(-5120, 5120);
 
@@ -100,15 +110,30 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			self.World.AddFrameEndTask(w =>
 			{
+				var existingRemaining = 0;
+				foreach (var existing in w.Effects.OfType<WeatherControlStormEffect>())
+				{
+					if (existing.IsActive)
+						existingRemaining = System.Math.Max(existingRemaining, existing.RemainingTotalTicks);
+				}
+
+				var queued = existingRemaining > 0;
+				if (queued && !string.IsNullOrEmpty(info.UnavailableSpeechNotification))
+				{
+					Game.Sound.PlayNotification(w.Map.Rules, owner, "Speech",
+						info.UnavailableSpeechNotification, owner.Faction.InternalName);
+				}
+
 				PlayLaunchSounds();
 
-				var storm = new WeatherControlStormEffect(self, owner, info, targetPos);
+				var initialDeferment = queued ? existingRemaining + 15 : info.Deferment;
+				var storm = new WeatherControlStormEffect(self, owner, info, targetPos, initialDeferment);
 				activeStorm = storm;
 				w.Add(storm);
 
 				if (!string.IsNullOrEmpty(info.PaletteEffectType))
 				{
-					var paletteDuration = info.Deferment + info.Duration + 60;
+					var paletteDuration = initialDeferment + info.Duration + 60;
 					var paletteEffects = w.WorldActor.TraitsImplementing<WeatherPaletteEffect>().Where(p => p.Info.Type == info.PaletteEffectType);
 					foreach (var paletteEffect in paletteEffects)
 						paletteEffect.Enable(paletteDuration);
@@ -122,6 +147,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly Player owner;
 			readonly WeatherControlSupportPowerInfo info;
 			readonly WeatherPaletteEffect[] paletteEffects;
+			readonly List<(CPos Cell, int RemainingTicks)> recentStrikes = [];
 
 			[VerifySync]
 			readonly WPos targetPos;
@@ -139,14 +165,15 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			int duration;
 
 			public bool IsActive { get; private set; } = true;
+			public int RemainingTotalTicks => System.Math.Max(0, deferment) + System.Math.Max(0, duration);
 
-			public WeatherControlStormEffect(Actor sourceActor, Player owner, WeatherControlSupportPowerInfo info, WPos targetPos)
+			public WeatherControlStormEffect(Actor sourceActor, Player owner, WeatherControlSupportPowerInfo info, WPos targetPos, int initialDeferment)
 			{
 				this.sourceActor = sourceActor;
 				this.owner = owner;
 				this.info = info;
 				this.targetPos = targetPos;
-				deferment = info.Deferment;
+				deferment = initialDeferment;
 				duration = info.Duration;
 				paletteEffects = !string.IsNullOrEmpty(info.PaletteEffectType)
 					? sourceActor.World.WorldActor.TraitsImplementing<WeatherPaletteEffect>()
@@ -154,15 +181,48 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					: [];
 			}
 
-			WVec RandomOffset(World world)
+			WPos PickScatterPosition(World world)
 			{
-				var x = world.SharedRandom.Next(info.OffsetsX.X, info.OffsetsX.Y);
-				var y = world.SharedRandom.Next(info.OffsetsY.X, info.OffsetsY.Y);
-				return new WVec(x, y, 0);
+				var minDistSq = info.Separation > 0 ? info.Separation * info.Separation : 0;
+				var attempts = minDistSq > 0 ? 12 : 1;
+				var chosenPos = targetPos;
+
+				for (var attempt = 0; attempt < attempts; attempt++)
+				{
+					var x = world.SharedRandom.Next(info.OffsetsX.X, info.OffsetsX.Y);
+					var y = world.SharedRandom.Next(info.OffsetsY.X, info.OffsetsY.Y);
+					var candidatePos = targetPos + new WVec(x, y, 0);
+					var candidateCell = world.Map.CellContaining(candidatePos);
+					if (!world.Map.Contains(candidateCell))
+					{
+						candidateCell = world.Map.Clamp(candidateCell);
+						candidatePos = world.Map.CenterOfCell(candidateCell);
+					}
+
+					chosenPos = candidatePos;
+					if (minDistSq <= 0 || IsWellSeparated(candidateCell, minDistSq))
+						break;
+				}
+
+				return chosenPos;
 			}
 
-			void Strike(WPos pos)
+			bool IsWellSeparated(CPos cell, int minDistSq)
 			{
+				for (var i = 0; i < recentStrikes.Count; i++)
+				{
+					if ((cell - recentStrikes[i].Cell).LengthSquared < minDistSq)
+						return false;
+				}
+
+				return true;
+			}
+
+			void Strike(World world, WPos pos)
+			{
+				if (info.Separation > 0 && info.StrikeSeparationDuration > 0)
+					recentStrikes.Add((world.Map.CellContaining(pos), info.StrikeSeparationDuration));
+
 				var actor = sourceActor != null && !sourceActor.Disposed && sourceActor.Owner == owner ? sourceActor : owner.PlayerActor;
 				var target = Target.FromPos(pos);
 				var warheadArgs = new WarheadArgs
@@ -182,6 +242,15 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (!IsActive)
 					return;
 
+				for (var i = recentStrikes.Count - 1; i >= 0; i--)
+				{
+					var remaining = recentStrikes[i].RemainingTicks - 1;
+					if (remaining <= 0)
+						recentStrikes.RemoveAt(i);
+					else
+						recentStrikes[i] = (recentStrikes[i].Cell, remaining);
+				}
+
 				if (deferment > 0)
 				{
 					deferment--;
@@ -200,7 +269,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				{
 					hitDelay = info.HitDelay;
 					struck = true;
-					Strike(targetPos);
+					Strike(world, targetPos);
 				}
 
 				if (--scatterDelay < 0)
@@ -210,12 +279,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 					for (var i = 0; i < info.ScatterCount; i++)
 					{
-						var strikePos = targetPos + RandomOffset(world);
-						var strikeCell = world.Map.CellContaining(strikePos);
-						if (!world.Map.Contains(strikeCell))
-							strikePos = world.Map.CenterOfCell(world.Map.Clamp(strikeCell));
-
-						Strike(strikePos);
+						var strikePos = PickScatterPosition(world);
+						Strike(world, strikePos);
 					}
 				}
 

@@ -71,7 +71,7 @@ namespace OpenRA.Mods.Common.Traits
 				PlayLaunchSounds();
 				Game.Sound.Play(SoundType.World, info.DeploySound, position);
 
-				if (!string.IsNullOrEmpty(info.EffectSequence) && !string.IsNullOrEmpty(info.EffectPalette))
+				if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectSequence) && !string.IsNullOrEmpty(info.EffectPalette))
 				{
 					var palette = info.EffectPalette;
 					if (info.EffectPaletteIsPlayerPalette)

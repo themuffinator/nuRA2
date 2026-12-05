@@ -180,6 +180,8 @@ namespace OpenRA.Mods.Common.Traits
 		public void ResetTimer()
 		{
 			remainingSubTicks = TotalTicks * 100;
+			notifiedCharging = false;
+			notifiedReady = false;
 		}
 
 		public SupportPowerInstance(string key, SupportPowerInfo info, SupportPowerManager manager)

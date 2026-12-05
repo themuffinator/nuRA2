@@ -79,6 +79,7 @@ caairp:
 		CameraActor: camera
 		Prerequisites: ~techparadrops.allies
 		ArrowSequence: arrow
+		PauseOnCondition: temporal-frozen
 	ParatroopersPower@Soviets:
 		OrderName: SovietParatroopers
 		Icon: paradrop
@@ -96,6 +97,7 @@ caairp:
 		CameraActor: camera
 		Prerequisites: ~techparadrops.soviets
 		ArrowSequence: arrow
+		PauseOnCondition: temporal-frozen
 	SupportPowerChargeBar:
 	WithIdleOverlay@decoration:
 	WithIdleOverlay@flag:

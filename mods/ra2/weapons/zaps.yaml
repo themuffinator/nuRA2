@@ -378,14 +378,16 @@ LightningStorm:
 	Warhead@1Eff: CreateEffect
 		Delay: 0
 		Explosions: weathercloud1, weathercloud2, weathercloud3
-		UsePlayerPalette: true
+		UsePlayerPalette: false
 		ExplosionPalette: player
 		ValidTargets: Ground, Water
 		ImpactActors: false
 	Warhead@2Dam: SpreadDamage
 		Delay: 56
-		Spread: 3c0
+		Range: 0, 2c0, 2c1
+		Falloff: 100, 50, 0
 		Damage: 250
+		ValidTargets: Ground, Water, Wall
 		AffectsParent: true
 		Versus:
 			None: 100
@@ -399,7 +401,7 @@ LightningStorm:
 			Concrete: 3
 			Drone: 100
 			Rocket: 100
-		DamageTypes: Prone100Percent
+		DamageTypes: Prone100Percent, ElectroDeath
 	Warhead@3Eff: CreateEffect
 		Delay: 56
 		Explosions: weatherbolt1, weatherbolt2, weatherbolt3
@@ -412,3 +414,8 @@ LightningStorm:
 	Warhead@5Smu: LeaveSmudge
 		Delay: 56
 		SmudgeType: LargeScorch
+	Warhead@6Shake: ShakeScreen
+		Delay: 56
+		Duration: 6
+		Intensity: 2
+		Multiplier: 1,1

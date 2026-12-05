@@ -75,11 +75,29 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		public readonly string WarpOutSequence = "warpout";
 
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
-		[Desc("3x3 chronosphere bubble dome animation spawned at source and destination.")]
+		[Desc("3x3 chronosphere bubble dome fallback animation.")]
 		public readonly string ChronoBubbleSequence = "chronobubble";
 
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Retail ChronoBlast (CHRONOFD) dome animation spawned at the source 3x3 center.")]
+		public readonly string ChronoBlastSourceSequence = "chronoblast";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Retail ChronoBlastDest (CHRONOTG) dome animation spawned at the destination 3x3 center.")]
+		public readonly string ChronoBlastDestSequence = "chronoblast-dest";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Retail ChronoPlacement (CHRONOAR) portal animation rendered on the selected source area while picking destination.")]
+		public readonly string ChronoPlacementSequence = "chronoplace";
+
 		[PaletteReference]
-		public readonly string EffectPalette = "effect";
+		public readonly string EffectPalette = "effect75";
+
+		[Desc("Sound played when locking the Chronosphere source 3x3 selection.")]
+		public readonly string ChronoSelectSound = "schrlo1.wav";
+
+		[Desc("Global sound played when the Chronosphere teleports units (retail ChronosphereMove = schrmov.wav).")]
+		public readonly string ChronoMoveSound = "schrmov.wav";
 
 		public override object Create(ActorInitializer init) { return new RA2ChronoshiftPower(init.Self, this); }
 	}
@@ -111,21 +129,33 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
+			if (!string.IsNullOrEmpty(info.ChronoMoveSound))
+				Game.Sound.Play(SoundType.UI, info.ChronoMoveSound);
+
 			var destinationOrigin = self.World.Map.CellContaining(order.Target.CenterPosition);
 			var targetDelta = destinationOrigin - order.ExtraLocation;
 
-			if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage) && !string.IsNullOrEmpty(info.ChronoBubbleSequence))
+			if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage))
 			{
 				var sourceCenter = self.World.Map.CenterOfCell(order.ExtraLocation);
 				var destCenter = self.World.Map.CenterOfCell(destinationOrigin);
 				self.World.AddFrameEndTask(w =>
 				{
-					if (!w.Disposing && w.Map.Sequences.Images.Contains(info.EffectImage)
-						&& w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBubbleSequence))
-					{
-						w.Add(new SpriteEffect(sourceCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
-						w.Add(new SpriteEffect(destCenter, w, info.EffectImage, info.ChronoBubbleSequence, info.EffectPalette));
-					}
+					if (w.Disposing || !w.Map.Sequences.Images.Contains(info.EffectImage))
+						return;
+
+					var sourceSeq = !string.IsNullOrEmpty(info.ChronoBlastSourceSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBlastSourceSequence)
+						? info.ChronoBlastSourceSequence
+						: info.ChronoBubbleSequence;
+					var destSeq = !string.IsNullOrEmpty(info.ChronoBlastDestSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.ChronoBlastDestSequence)
+						? info.ChronoBlastDestSequence
+						: info.ChronoBubbleSequence;
+
+					if (!string.IsNullOrEmpty(sourceSeq) && w.Map.Sequences.HasSequence(info.EffectImage, sourceSeq))
+						w.Add(new SpriteEffect(sourceCenter, w, info.EffectImage, sourceSeq, info.EffectPalette));
+
+					if (!string.IsNullOrEmpty(destSeq) && w.Map.Sequences.HasSequence(info.EffectImage, destSeq))
+						w.Add(new SpriteEffect(destCenter, w, info.EffectImage, destSeq, info.EffectPalette));
 				});
 			}
 
@@ -359,6 +389,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 			{
+				if (!string.IsNullOrEmpty(power.info.ChronoSelectSound))
+					Game.Sound.Play(SoundType.World, power.info.ChronoSelectSound, world.Map.CenterOfCell(cell));
+
 				world.CancelInputMode();
 				world.OrderGenerator = new SelectChronoshiftDestination(world, order, manager, power, cell);
 				yield break;
@@ -415,6 +448,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly float validAlpha, invalidAlpha, sourceAlpha;
 			readonly SupportPowerManager manager;
 			readonly string order;
+			readonly Animation placementAnim;
 
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
 
@@ -444,6 +478,15 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				var sourceSequence = sequences.GetSequence(power.info.FootprintImage, power.info.SourceFootprintSequence);
 				sourceTile = sourceSequence.GetSprite(0);
 				sourceAlpha = sourceSequence.GetAlpha(0);
+
+				if (!string.IsNullOrEmpty(power.info.EffectImage)
+					&& !string.IsNullOrEmpty(power.info.ChronoPlacementSequence)
+					&& sequences.Images.Contains(power.info.EffectImage)
+					&& sequences.HasSequence(power.info.EffectImage, power.info.ChronoPlacementSequence))
+				{
+					placementAnim = new Animation(world, power.info.EffectImage);
+					placementAnim.PlayRepeating(power.info.ChronoPlacementSequence);
+				}
 			}
 
 			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
@@ -461,6 +504,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			protected override void Tick(World world)
 			{
+				placementAnim?.Tick();
+
 				if (!manager.Powers.TryGetValue(order, out var p) || !p.Active || !p.Ready)
 					world.CancelInputMode();
 			}
@@ -510,6 +555,13 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				foreach (var t in power.CellsMatching(sourceLocation, footprint, dimensions))
 					yield return new SpriteRenderable(
 						sourceTile, wr.World.Map.CenterOfCell(t), WVec.Zero, -511, palette, 1f, sourceAlpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+
+				if (placementAnim != null)
+				{
+					var effectPal = wr.Palette(power.info.EffectPalette);
+					foreach (var r in placementAnim.Render(world.Map.CenterOfCell(sourceLocation), effectPal))
+						yield return r;
+				}
 			}
 
 			bool IsValidTarget(CPos xy)

@@ -12,10 +12,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using OpenRA.Effects;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
+using OpenRA.Mods.RA2.Traits.Render;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -49,8 +52,21 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Sound played at the target location when the Iron Curtain activates.")]
 		public readonly string OnFireSound = "siroon.wav";
 
+		[Desc("Sound played when the Iron Curtain invulnerability wears off (retail IronCurtainOff = siroof.wav).")]
+		public readonly string ExpireSound = "siroof.wav";
+
+		[Desc("Sprite image for the Iron Curtain invoke animation (retail IronCurtainInvokeAnim = IRONBLST).")]
+		public readonly string EffectImage = "explosion";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Sequence played at target center when the Iron Curtain activates.")]
+		public readonly string EffectSequence = "iron_blast";
+
+		[PaletteReference]
+		public readonly string EffectPalette = "effect50alpha";
+
 		[SequenceReference]
-		[Desc("Sequence to play on the Iron Curtain building when activated.")]
+		[Desc("Fallback sequence to play on the Iron Curtain building when activated if no WithSuperweaponChargeOverlay is present.")]
 		public readonly string Sequence = "active";
 
 		public readonly string FootprintImage = "overlay";
@@ -86,14 +102,32 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			base.Activate(self, order, manager);
 			PlayLaunchSounds();
 
-			var wsb = self.TraitOrDefault<WithSpriteBody>();
-			if (wsb != null && !string.IsNullOrEmpty(info.Sequence) && wsb.DefaultAnimation.HasSequence(info.Sequence))
-				wsb.PlayCustomAnimation(self, info.Sequence);
+			if (self.TraitOrDefault<WithSuperweaponChargeOverlay>() == null)
+			{
+				var wsb = self.TraitOrDefault<WithSpriteBody>();
+				if (wsb != null && !string.IsNullOrEmpty(info.Sequence) && wsb.DefaultAnimation.HasSequence(info.Sequence))
+					wsb.PlayCustomAnimation(self, info.Sequence);
+			}
 
+			var targetPos = order.Target.CenterPosition;
 			if (!string.IsNullOrEmpty(info.OnFireSound))
-				Game.Sound.Play(SoundType.World, info.OnFireSound, order.Target.CenterPosition);
+				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 
-			var centerCell = self.World.Map.CellContaining(order.Target.CenterPosition);
+			if (Game.Renderer != null
+				&& !string.IsNullOrEmpty(info.EffectImage)
+				&& !string.IsNullOrEmpty(info.EffectSequence)
+				&& self.World.Map.Sequences.Images.Contains(info.EffectImage)
+				&& self.World.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
+			{
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette));
+				});
+			}
+
+			var centerCell = self.World.Map.CellContaining(targetPos);
+			var protectedAny = false;
 			foreach (var actor in ActorsInFootprint(centerCell).OrderBy(a => a.ActorID))
 			{
 				if (actor.IsDead || actor.Disposed)
@@ -112,11 +146,22 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (ext != null)
 				{
 					ext.GrantCondition(actor, self, info.Duration);
+					protectedAny = true;
 
 					var parasiteable = actor.TraitOrDefault<Parasiteable>();
 					if (parasiteable != null && parasiteable.IsParasitized)
 						parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
 				}
+			}
+
+			if (protectedAny && info.Duration > 0 && !string.IsNullOrEmpty(info.ExpireSound))
+			{
+				var expireSound = info.ExpireSound;
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new DelayedAction(info.Duration, () => Game.Sound.Play(SoundType.World, expireSound, targetPos)));
+				});
 			}
 		}
 

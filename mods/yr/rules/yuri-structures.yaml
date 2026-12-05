@@ -485,10 +485,13 @@ napsis:
 		Description: support-power-psychic-reveal.description
 		EndChargeSpeechNotification: PsychicRevealReady
 		SelectTargetSpeechNotification: SelectTarget
+		DeploySound: spsyreve.wav
+		DisplayRadarPing: true
 		Actor: camera.psychicreveal
 		LifeTime: 250
 		EffectImage: explosion
 		EffectSequence: psi_wave
+		EffectPalette: effect
 		PauseOnCondition: temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForExploration:
@@ -513,10 +516,10 @@ camera.psychicreveal:
 		OccupiesSpace: false
 	ScriptTriggers:
 	RevealsShroud:
-		Range: 14c0
+		Range: 15c0
 		Type: CenterPosition
 	DetectCloaked:
-		Range: 14c0
+		Range: 15c0
 		DetectionTypes: Cloak, Underwater
 
 yatech:
@@ -557,6 +560,7 @@ yatech:
 		BlockedCursor: move-blocked
 		ChargeInterval: 7500
 		SupportPowerPaletteOrder: 40
+		Prerequisites: ~global-superweapons
 		Condition: forceshield
 		Duration: 500
 		PowerOutageDuration: 1000
@@ -565,6 +569,11 @@ yatech:
 		Description: support-power-force-shield.description
 		EndChargeSpeechNotification: ForceShieldReady
 		SelectTargetSpeechNotification: SelectTarget
+		LaunchSpeechNotification: ForceShieldActivated
+		IncomingSpeechNotification: ForceShieldActivated
+		EffectImage: explosion
+		EffectSequence: force_shield
+		EffectPalette: effect75
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPower:
@@ -850,9 +859,24 @@ yagntc:
 	Armor:
 		Type: Concrete
 	RevealsShroud:
-		Range: 6c0
+		Range: 5c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
+	WithSuperweaponChargeOverlay:
+		OrderName: GeneticMutator
+		ChargedAnimTicks: 1500
+		IdleSequence: super-idle
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		LowPowerSequence: super-lowpower
+		OpenSound: sgenopen.wav
+		PauseOnCondition: lowpower || temporal-frozen
+		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -864,17 +888,20 @@ yagntc:
 		ChargeInterval: 7500
 		SupportPowerPaletteOrder: 50
 		MutatedActor: brute
-		EffectImage: explosion
-		EffectSequence: psi_wave
+		EffectImage: gendeath
+		EffectSequence: idle
 		Name: support-power-genetic-mutator.name
 		Description: support-power-genetic-mutator.description
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
+		DisplayRadarPing: true
+		DisplayDetectedRadarPing: true
 		BeaconPoster: muteicon
-		BeginChargeSpeechNotification: GeneticMutatorDetected
+		DetectedSpeechNotification: GeneticMutatorDetected
 		EndChargeSpeechNotification: GeneticMutatorReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: GeneticMutatorActivated
+		IncomingSpeechNotification: GeneticMutatorActivated
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
@@ -916,9 +943,27 @@ yappet:
 	Armor:
 		Type: Concrete
 	RevealsShroud:
-		Range: 6c0
+		Range: 5c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
+	WithIdleOverlay@glow:
+		Sequence: idle-glow
+		PauseOnCondition: lowpower
+		RequiresCondition: !build-incomplete
+	WithSuperweaponChargeOverlay:
+		OrderName: PsychicDominator
+		ChargedAnimTicks: 1500
+		IdleSequence: super-idle
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		OpenSound: spsyopen.wav
+		PauseOnCondition: lowpower || temporal-frozen
+		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
@@ -931,17 +976,25 @@ yappet:
 		SupportPowerPaletteOrder: 60
 		BlastWeapon: PsychicDominatorBlast
 		ImpactDelay: 75
+		DefermentEffectImage: explosion
+		DefermentEffectSequence: psi_dominator_cloud
+		DefermentEffectPalette: effect
 		EffectImage: explosion
-		EffectSequence: psi_wave
+		EffectSequence: psi_dominator_wave
+		EffectPalette: effect
+		PaletteEffectType: PsychicDominator
 		Name: support-power-psychic-dominator.name
 		Description: support-power-psychic-dominator.description
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
+		DisplayRadarPing: true
+		DisplayDetectedRadarPing: true
 		BeaconPoster: pdomicon
-		BeginChargeSpeechNotification: PsychicDominatorDetected
+		DetectedSpeechNotification: PsychicDominatorDetected
 		EndChargeSpeechNotification: PsychicDominatorReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: PsychicDominatorActivated
+		IncomingSpeechNotification: PsychicDominatorActivated
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:

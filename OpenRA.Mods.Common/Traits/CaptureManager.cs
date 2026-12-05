@@ -116,9 +116,29 @@ namespace OpenRA.Mods.Common.Traits
 				(a, b) => a.Union(b.Info.Types));
 		}
 
+		static readonly Damage CaptureProbeDamage = new(1);
+
+		static bool IsTargetProtectedFromCapture(Actor targetActor, Actor captor)
+		{
+			if (targetActor == null || targetActor.Disposed || targetActor.IsDead)
+				return true;
+
+			if (targetActor.Owner.IsAlliedWith(captor.Owner))
+				return false;
+
+			foreach (var mod in targetActor.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(captor, CaptureProbeDamage) <= 0)
+					return true;
+
+			return false;
+		}
+
 		/// <summary>Should only be called from the captor's CaptureManager.</summary>
 		public bool CanTarget(CaptureManager target)
 		{
+			if (IsTargetProtectedFromCapture(target.self, self))
+				return false;
+
 			return CanTarget(target.self.Owner, target.capturableTypes);
 		}
 
@@ -155,7 +175,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public Captures ValidCapturesWithLowestSabotageThreshold(CaptureManager target)
 		{
-			if (target.self.IsDead)
+			if (target.self.IsDead || IsTargetProtectedFromCapture(target.self, self))
 				return null;
 
 			var relationship = self.Owner.RelationshipWith(target.self.Owner);

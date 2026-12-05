@@ -18,6 +18,9 @@ caslab:
 		Type: Steel
 	RevealsShroud:
 		Range: 6c0
+	CaptureNotification:
+		Notification: SecretLabCaptured
+		LoseNotification: TechBuildingLost
 	TechSecretLab:
 		SecretPrerequisites: infantry.england, infantry.cuba, infantry.iraq, infantry.yuri, vehicles.germany, vehicles.russia, vehicles.libya, structures.france
 		NativeFactions:
@@ -46,6 +49,9 @@ camach:
 		Type: Concrete
 	RevealsShroud:
 		Range: 6c0
+	CaptureNotification:
+		Notification: MachineShopCaptured
+		LoseNotification: TechBuildingLost
 	ProvidesPrerequisite@machineshop:
 		Prerequisite: machineshop
 		ResetOnOwnerChange: true
@@ -74,14 +80,21 @@ capowr:
 		RequiresCondition: !power-outage && !temporal-frozen
 	PowerTooltip:
 
-# Tech Airport gains Yuri Paratroopers (6 Initiates) in Yuri's Revenge
+# Tech Airport gains Yuri Paratroopers (6 Initiates) and retail YR EVA speech in Yuri's Revenge
 caairp:
 	RevealsShroud:
 		Range: 6c0
+	CaptureNotification:
+		Notification: AirfieldCaptured
+		LoseNotification: TechBuildingLost
 	ProvidesPrerequisite@Yuri:
 		Prerequisite: techparadrops.yuri
 		Factions: yuri
 		ResetOnOwnerChange: true
+	ParatroopersPower@Allies:
+		EndChargeSpeechNotification: ParatroopersReady
+	ParatroopersPower@Soviets:
+		EndChargeSpeechNotification: ParatroopersReady
 	ParatroopersPower@Yuri:
 		OrderName: YuriParatroopers
 		Icon: paradrop
@@ -90,7 +103,7 @@ caairp:
 		SupportPowerPaletteOrder: 20
 		Name: support-power-yuri-paratroopers.name
 		Description: support-power-yuri-paratroopers.description
-		EndChargeSpeechNotification: ReinforcementsReady
+		EndChargeSpeechNotification: ParatroopersReady
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: ReinforcementsArrived
 		DropItems: init,init,init,init,init,init
@@ -99,10 +112,19 @@ caairp:
 		CameraActor: camera
 		Prerequisites: ~techparadrops.yuri
 		ArrowSequence: arrow
+		PauseOnCondition: temporal-frozen
 
 caoild:
 	RevealsShroud:
 		Range: 6c0
+	CaptureNotification:
+		Notification: OilRefineryCaptured
+		LoseNotification: TechBuildingLost
+
+cahosp:
+	CaptureNotification:
+		Notification: HospitalCaptured
+		LoseNotification: TechBuildingLost
 
 # Allow secret units unlocked via Tech Secret Lab to be trained by ANY faction with Barracks/War Factory
 snipe:

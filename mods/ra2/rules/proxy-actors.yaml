@@ -27,6 +27,7 @@ crate.nuke:
 		LaunchSpeechNotification: AtomBombLaunchDetected
 		IncomingSound: snuklaun.wav
 		IncomingSpeechNotification: AtomBombLaunchDetected
+		SirenSound: snuksire.wav
 		SelectTargetSpeechNotification: SelectTarget
 		MissileWeapon: atomic
 		MissileImage: atomic
@@ -43,4 +44,5 @@ crate.nuke:
 		TrailSequences: idle
 		TrailDelay: 0
 		TrailInterval: 2
+		TrailOnDescent: false
 		CircleRanges: 9c0, 8c0, 7c0, 6c0, 5c0, 4c0, 3c0, 2c0, 1c0

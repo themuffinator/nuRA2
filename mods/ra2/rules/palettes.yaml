@@ -100,6 +100,10 @@
 		Name: effect50alpha
 		BasePalette: effect
 		Alpha: 0.5
+	PaletteFromPaletteWithAlpha@effect75:
+		Name: effect75
+		BasePalette: effect
+		Alpha: 0.75
 	PaletteFromFile@mousepal:
 		Name: mouse
 		Filename: mousepal.pal
@@ -172,7 +176,7 @@
 		Alpha: 0.75
 	FlashPostProcessEffect@NUKE:
 		Type: Nuke
-		Length: 90
+		Length: 35
 	WeatherPaletteEffect@LIGHTNINGSTORM:
 		Type: LightningStorm
 		Color: 08112E

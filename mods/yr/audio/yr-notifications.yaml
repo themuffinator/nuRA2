@@ -1,15 +1,31 @@
 Speech:
 	Prefixes:
 		yuri: cyur
+	DisablePrefixes: PsychicRevealReady
 	Notifications:
-		GeneticMutatorDetected: 138
-		GeneticMutatorReady: 139
-		GeneticMutatorActivated: 140
-		PsychicDominatorDetected: 141
-		PsychicDominatorReady: 142
-		PsychicDominatorActivated: 143
-		ForceShieldReady: 144
-		PsychicRevealReady: 145
-		SpyPlaneReady: 146
-		SecretLabCaptured: 105
-		MachineShopCaptured: 105
+		PsychicDominatorDetected: 125
+		PsychicDominatorActivated:
+		PsychicDominatorReady: 127
+		GeneticMutatorDetected: 128
+		GeneticMutatorActivated: 129
+		GeneticMutatorReady: 130
+		AirstrikeInitiated: 131
+		ForceShieldReady: 132
+		ForceShieldActivated: 133
+		HospitalCaptured: 134
+		MachineShopCaptured: 135
+		AirfieldCaptured: 136
+		SecretLabCaptured: 137
+		OilRefineryCaptured: 138
+		RepairFacilityCaptured: 139
+		RobotTanksOffline: 140
+		RobotTanksBackOnline: 141
+		SpyPlaneEnRoute: 142
+		ParatroopersReady: 150
+			Overrides:
+				yuri: 151
+		WeatherControlUnavailable: 151
+			Overrides:
+				yuri: 152
+		SpyPlaneReady: 153
+		PsychicRevealReady: spsyread

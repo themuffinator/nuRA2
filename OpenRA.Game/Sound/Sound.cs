@@ -436,17 +436,19 @@ namespace OpenRA
 				pool = p;
 			}
 
-			var clip = pool.GetNext();
+			var clip = pool.GetNext(variant);
 			if (string.IsNullOrEmpty(clip))
 				return false;
 
-			if (variant != null)
-			{
-				if (rules.Variants.TryGetValue(variant, out var v) && v.Length > 0 && !rules.DisableVariants.Contains(definition))
-					suffix = v[(int)(id % v.Length)];
-				if (rules.Prefixes.TryGetValue(variant, out var p) && p.Length > 0 && !rules.DisablePrefixes.Contains(definition))
-					prefix = p[(int)(id % p.Length)];
-			}
+			if (rules.DisableVariants.Contains(definition))
+				suffix = "";
+			else if (variant != null && rules.Variants.TryGetValue(variant, out var v) && v.Length > 0)
+				suffix = v[(int)(id % v.Length)];
+
+			if (rules.DisablePrefixes.Contains(definition))
+				prefix = "";
+			else if (variant != null && rules.Prefixes.TryGetValue(variant, out var p) && p.Length > 0)
+				prefix = p[(int)(id % p.Length)];
 
 			var name = prefix + clip + suffix;
 			var actorId = voicedActor != null && voicedActor.World.Selection.Contains(voicedActor) ? 0 : id;

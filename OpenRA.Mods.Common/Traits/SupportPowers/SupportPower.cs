@@ -148,6 +148,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public readonly bool DisplayRadarPing = false;
 
+		[Desc("Show a radar ping to non-allied players when this support power building is first detected.")]
+		public readonly bool DisplayDetectedRadarPing = false;
+
 		[Desc("Measured in ticks.")]
 		public readonly int RadarPingDuration = 125;
 
@@ -182,6 +185,26 @@ namespace OpenRA.Mods.Common.Traits
 				Game.Sound.Play(SoundType.UI, Info.DetectedSound);
 				Game.Sound.PlayNotification(self.World.Map.Rules, player, "Speech", info.DetectedSpeechNotification, player.Faction.InternalName);
 				TextNotificationsManager.AddTransientLine(player, info.DetectedTextNotification);
+			}
+
+			if (Info.DisplayDetectedRadarPing)
+			{
+				self.World.AddFrameEndTask(w =>
+				{
+					if (w.Disposing || self.Disposed || !self.IsInWorld)
+						return;
+
+					var radarPings = w.WorldActor.TraitOrDefault<RadarPings>();
+					if (radarPings == null)
+						return;
+
+					var owner = self.Owner;
+					radarPings.Add(
+						() => w.RenderPlayer == null || !owner.IsAlliedWith(w.RenderPlayer),
+						self.CenterPosition,
+						owner.Color,
+						Info.RadarPingDuration);
+				});
 			}
 		}
 

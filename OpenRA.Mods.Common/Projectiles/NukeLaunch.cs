@@ -40,6 +40,11 @@ namespace OpenRA.Mods.Common.Effects
 		readonly string trailPalette;
 		readonly int trailInterval;
 		readonly int trailDelay;
+		readonly bool trailOnDescent;
+		readonly bool skipAscent;
+		readonly string takeoffImage;
+		readonly string takeoffSequence;
+		readonly string takeoffPalette;
 
 		WPos pos;
 		int ticks, trailTicks;
@@ -50,7 +55,8 @@ namespace OpenRA.Mods.Common.Effects
 		public NukeLaunch(Player firedBy, string image, WeaponInfo weapon, string weaponPalette, string upSequence, string downSequence,
 			WPos launchPos, WPos targetPos, WDist detonationAltitude, bool removeOnDetonation, WDist velocity, int launchDelay, int impactDelay,
 			bool skipAscent,
-			string trailImage, ImmutableArray<string> trailSequences, string trailPalette, bool trailUsePlayerPalette, int trailDelay, int trailInterval)
+			string trailImage, ImmutableArray<string> trailSequences, string trailPalette, bool trailUsePlayerPalette, int trailDelay, int trailInterval,
+			bool trailOnDescent = true, string takeoffImage = null, string takeoffSequence = null, string takeoffPalette = "effect")
 		{
 			this.firedBy = firedBy;
 			this.weapon = weapon;
@@ -59,6 +65,7 @@ namespace OpenRA.Mods.Common.Effects
 			this.downSequence = downSequence;
 			this.launchDelay = launchDelay;
 			this.impactDelay = System.Math.Max(1, impactDelay);
+			this.skipAscent = skipAscent;
 			turn = skipAscent ? 0 : this.impactDelay / 2;
 			this.trailImage = trailImage;
 			this.trailSequences = trailSequences;
@@ -68,6 +75,10 @@ namespace OpenRA.Mods.Common.Effects
 
 			this.trailInterval = trailInterval;
 			this.trailDelay = trailDelay;
+			this.trailOnDescent = trailOnDescent;
+			this.takeoffImage = takeoffImage;
+			this.takeoffSequence = takeoffSequence;
+			this.takeoffPalette = takeoffPalette;
 			trailTicks = trailDelay;
 
 			var offset = new WVec(WDist.Zero, WDist.Zero, velocity * (impactDelay - turn));
@@ -94,6 +105,20 @@ namespace OpenRA.Mods.Common.Effects
 				if (weapon.Report != null && weapon.Report.Length > 0)
 					Game.Sound.Play(SoundType.World, weapon.Report, world, pos);
 
+				if (!skipAscent && Game.Renderer != null
+					&& !string.IsNullOrEmpty(takeoffImage)
+					&& !string.IsNullOrEmpty(takeoffSequence)
+					&& world.Map.Sequences.HasImage(takeoffImage)
+					&& world.Map.Sequences.HasSequence(takeoffImage, takeoffSequence))
+				{
+					var plumePos = ascendSource;
+					world.AddFrameEndTask(w =>
+					{
+						if (!w.Disposing)
+							w.Add(new SpriteEffect(plumePos, w, takeoffImage, takeoffSequence, takeoffPalette));
+					});
+				}
+
 				if (anim != null)
 				{
 					anim.PlayRepeating(upSequence);
@@ -118,7 +143,7 @@ namespace OpenRA.Mods.Common.Effects
 			else
 				pos = WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn, descendTicks);
 
-			if (!string.IsNullOrEmpty(trailImage) && --trailTicks < 0)
+			if (!string.IsNullOrEmpty(trailImage) && (!isDescending || trailOnDescent) && --trailTicks < 0)
 			{
 				var trailPos = !isDescending ? WPos.LerpQuadratic(ascendSource, ascendTarget, WAngle.Zero, ticks - trailDelay, System.Math.Max(1, turn))
 					: WPos.LerpQuadratic(descendSource, descendTarget, WAngle.Zero, ticks - turn - trailDelay, descendTicks);

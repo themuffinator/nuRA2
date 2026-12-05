@@ -12,7 +12,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using OpenRA.Effects;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Primitives;
@@ -39,8 +41,24 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Target types eligible to receive Force Shield protection.")]
 		public readonly BitSet<TargetableType> ValidTargetTypes = new("Structure");
 
-		[Desc("Sound played when the Force Shield activates.")]
-		public readonly string OnFireSound = "sforon.wav";
+		[Desc("Sound played when the Force Shield activates (retail ForceShieldStarting = sforceon.wav).")]
+		public readonly string OnFireSound = "sforceon.wav";
+
+		[Desc("Sound played shortly before the Force Shield expires (retail ForceShieldFading = sforceof.wav).")]
+		public readonly string FadeSound = "sforceof.wav";
+
+		[Desc("Ticks before Force Shield expiry to play FadeSound (retail ForceShieldPlayFadeSoundTime = 75).")]
+		public readonly int FadeSoundAdvance = 75;
+
+		[Desc("Sprite image for the Force Shield invoke animation (retail ForceShieldInvokeAnim = FORCSHLD).")]
+		public readonly string EffectImage = "explosion";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Sequence played at target center when the Force Shield activates.")]
+		public readonly string EffectSequence = "force_shield";
+
+		[PaletteReference]
+		public readonly string EffectPalette = "effect75";
 
 		public readonly string FootprintImage = "overlay";
 
@@ -97,6 +115,30 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			if (!string.IsNullOrEmpty(info.OnFireSound))
 				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
+
+			if (Game.Renderer != null
+				&& !string.IsNullOrEmpty(info.EffectImage)
+				&& !string.IsNullOrEmpty(info.EffectSequence)
+				&& self.World.Map.Sequences.Images.Contains(info.EffectImage)
+				&& self.World.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
+			{
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette));
+				});
+			}
+
+			if (!string.IsNullOrEmpty(info.FadeSound) && info.Duration > 0)
+			{
+				var fadeDelay = System.Math.Max(1, info.Duration - info.FadeSoundAdvance);
+				var fadeSound = info.FadeSound;
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new DelayedAction(fadeDelay, () => Game.Sound.Play(SoundType.World, fadeSound, targetPos)));
+				});
+			}
 
 			if (info.PowerOutageDuration > 0)
 			{

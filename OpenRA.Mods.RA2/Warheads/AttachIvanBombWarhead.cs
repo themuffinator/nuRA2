@@ -10,6 +10,7 @@
 #endregion
 
 using OpenRA.GameRules;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Traits;
@@ -56,6 +57,8 @@ namespace OpenRA.Mods.RA2.Warheads
 					return;
 		}
 
+		static readonly Damage AttachProbeDamage = new(1);
+
 		bool TryAttach(Actor victim, Actor firedBy)
 		{
 			if (victim == null || victim == firedBy || victim.IsDead || victim.Disposed || !victim.IsInWorld)
@@ -63,6 +66,14 @@ namespace OpenRA.Mods.RA2.Warheads
 
 			if (!IsValidAgainst(victim, firedBy))
 				return false;
+
+			var temporal = victim.TraitOrDefault<TemporalErasable>();
+			if (temporal != null && temporal.IsFrozen)
+				return false;
+
+			foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(firedBy, AttachProbeDamage) <= 0)
+					return false;
 
 			var bombable = victim.TraitsImplementing<IvanBombable>()
 				.FirstEnabledConditionalTraitOrDefault();

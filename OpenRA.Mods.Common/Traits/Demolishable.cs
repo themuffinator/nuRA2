@@ -38,6 +38,8 @@ namespace OpenRA.Mods.Common.Traits
 			public readonly BitSet<DamageType> DamageTypes = damageTypes;
 		}
 
+		static readonly Damage DemolishProbeDamage = new(1);
+
 		readonly List<DemolishAction> actions = [];
 		readonly List<DemolishAction> removeActions = [];
 		IDamageModifier[] damageModifiers;
@@ -57,14 +59,22 @@ namespace OpenRA.Mods.Common.Traits
 				.Concat(newOwner.PlayerActor.TraitsImplementing<IDamageModifier>()).ToArray();
 		}
 
+		bool IsInvulnerable(Actor self, Actor saboteur)
+		{
+			if (damageModifiers == null || damageModifiers.Length == 0)
+				return false;
+
+			return Util.ApplyPercentageModifiers(100, damageModifiers.Select(t => t.GetDamageModifier(saboteur ?? self, DemolishProbeDamage))) <= 0;
+		}
+
 		bool IDemolishable.IsValidTarget(Actor self, Actor saboteur)
 		{
-			return !IsTraitDisabled;
+			return !IsTraitDisabled && !IsInvulnerable(self, saboteur);
 		}
 
 		void IDemolishable.Demolish(Actor self, Actor saboteur, int delay, BitSet<DamageType> damageTypes)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || IsInvulnerable(self, saboteur))
 				return;
 
 			var token = self.GrantCondition(Info.Condition);
@@ -80,11 +90,13 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				if (a.Delay-- <= 0)
 				{
-					if (Util.ApplyPercentageModifiers(100, damageModifiers.Select(t => t.GetDamageModifier(self, null))) > 0)
+					if (!IsInvulnerable(self, a.Saboteur))
 						self.Kill(a.Saboteur, a.DamageTypes);
-					else if (a.Token != Actor.InvalidConditionToken)
+					else
 					{
-						self.RevokeCondition(a.Token);
+						if (a.Token != Actor.InvalidConditionToken)
+							self.RevokeCondition(a.Token);
+
 						removeActions.Add(a);
 					}
 				}

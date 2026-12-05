@@ -884,6 +884,10 @@ nairon:
 		Type: Concrete
 	RevealsShroud:
 		Range: 4c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
 	IronCurtainPower@IRONCURTAIN:
@@ -900,8 +904,10 @@ nairon:
 		LaunchSpeechNotification: IronCurtainActivated
 		IncomingSpeechNotification: IronCurtainActivated
 		OnFireSound: siroon.wav
+		ExpireSound: siroof.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
+		DisplayDetectedRadarPing: True
 		Condition: invulnerability
 		PauseOnCondition: lowpower || temporal-frozen
 		Dimensions: 3, 3
@@ -920,6 +926,15 @@ nairon:
 		ValidPowerStates: Low, Critical
 	WithSpriteBody:
 		PauseOnCondition: lowpower
+	WithSuperweaponChargeOverlay:
+		OrderName: IronCurtainPowerInfoOrder
+		ChargedAnimTicks: 1500
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		OpenSound: siroread.wav
+		PauseOnCondition: lowpower || temporal-frozen
+		RequiresCondition: !build-incomplete
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e2, e2, e2, e2, e2, e2, e2
@@ -950,6 +965,10 @@ namisl:
 		Type: Concrete
 	RevealsShroud:
 		Range: 4c0
+	RevealsShroud@RevealToAll:
+		Range: 4c0
+		ValidRelationships: Enemy, Neutral
+		RevealGeneratedShroud: false
 	Power:
 		Amount: -200
 	GrantConditionOnPowerState@LOWPOWER:
@@ -975,6 +994,7 @@ namisl:
 		LaunchSpeechNotification: AtomBombLaunchDetected
 		IncomingSound: snuklaun.wav
 		IncomingSpeechNotification: AtomBombLaunchDetected
+		SirenSound: snuksire.wav
 		DetectedSpeechNotification: AtomBombDetected
 		MissileWeapon: atomic
 		MissilePalette: player
@@ -984,6 +1004,7 @@ namisl:
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
 		DisplayRadarPing: true
+		DisplayDetectedRadarPing: true
 		CameraRemoveDelay: 70
 		ArrowSequence: arrow
 		CameraRange: 10c0
@@ -992,12 +1013,25 @@ namisl:
 		TrailSequences: idle
 		TrailDelay: 0
 		TrailInterval: 2
+		TrailOnDescent: false
+		TakeoffEffectImage: explosion
+		TakeoffEffectSequence: nuke_takeoff
+		TakeoffEffectPalette: effect50alpha
 		FlightDelay: 200
 		PauseOnCondition: lowpower || temporal-frozen
 		SelectTargetSpeechNotification: SelectTarget
 		MissileImage: atomic
 		CircleRanges: 9c0, 8c0, 7c0, 6c0, 5c0, 4c0, 3c0, 2c0, 1c0
-	WithSupportPowerActivationAnimation:
+	WithSuperweaponChargeOverlay:
+		OrderName: NukePowerInfoOrder
+		ChargedAnimTicks: 1500
+		OpenSequence: super-open
+		ReadySequence: super-ready
+		FireSequence: super-fire
+		FireDelay: 35
+		OpenSound: snukread.wav
+		PauseOnCondition: lowpower || temporal-frozen
+		RequiresCondition: !build-incomplete
 	SpawnSurvivors:
 		DeathTypes: ExplosionDeath, BulletDeath
 		Actors: e2, e2, e2, e2, e2, e2, e2
