@@ -177,6 +177,7 @@ namespace OpenRA.Mods.Common.Effects
 			{
 				Weapon = weapon,
 				Source = target.CenterPosition,
+				ImpactPosition = target.CenterPosition,
 				SourceActor = firedBy.PlayerActor,
 				WeaponTarget = target
 			};

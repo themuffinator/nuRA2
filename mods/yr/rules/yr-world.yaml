@@ -64,41 +64,14 @@
 
 World:
 	StartingUnits@pcv:
-		Class: none
-		ClassName: options-starting-units.mcv-only
+		Class: 0
+		ClassName: options-starting-units.count-0
 		Factions: yuri
 		BaseActor: pcv
 		BaseActorFacing: 896
-	StartingUnits@lightyuri:
-		Class: light
-		ClassName: options-starting-units.light
-		Factions: yuri
-		BaseActor: pcv
-		BaseActorFacing: 896
-		SupportActors: init,init,init
 		SupportActorsFacing: 896
 		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@mediumyuri:
-		Class: medium
-		ClassName: options-starting-units.medium
-		Factions: yuri
-		BaseActor: pcv
-		BaseActorFacing: 896
-		SupportActors: init,init,init,ltnk,yengineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@heavyyuri:
-		Class: heavy
-		ClassName: options-starting-units.heavy
-		Factions: yuri
-		BaseActor: pcv
-		BaseActorFacing: 896
-		SupportActors: init,init,init,init,ltnk,ltnk,ytnk,yengineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
+		OuterSupportRadius: 6
 	TintedCellsLayer@virus:
 		Name: virus
 		Color: 33FF55

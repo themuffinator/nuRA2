@@ -2519,7 +2519,7 @@ namespace OpenRA.Test
 				sim.Tick(1);
 
 				sim.Spawn("nanrct", botPlayer, sim.Cell(4, 9));
-				var nearRef = sim.Spawn("narefn", botPlayer, sim.Cell(18, 17));
+				var nearRef = sim.Spawn("narefn", botPlayer, sim.Cell(14, 22));
 				var safeRef = sim.Spawn("narefn", botPlayer, sim.Cell(4, 15));
 
 				// Ground zero at (17, 13): one doomed harvester at ground zero, one surviving empty harvester,

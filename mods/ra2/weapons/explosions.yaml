@@ -269,6 +269,7 @@ CRNuke:
 		Range: 0, 5c0, 5c1
 		Falloff: 100, 25, 0
 		Damage: 600
+		DamagePerOccupiedCell: true
 		Versus:
 			Light: 90
 			Medium: 50
@@ -324,6 +325,7 @@ NukePayload:
 		Range: 0, 10c0, 10c1
 		Damage: 600
 		Falloff: 100, 2, 0
+		DamagePerOccupiedCell: true
 		ValidTargets: Ground, Water, Air
 		Versus:
 			None: 100

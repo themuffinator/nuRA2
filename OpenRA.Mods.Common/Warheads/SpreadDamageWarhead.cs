@@ -33,6 +33,9 @@ namespace OpenRA.Mods.Common.Warheads
 		[Desc("Controls the way damage is calculated. Possible values are 'HitShape', 'ClosestTargetablePosition' and 'CenterPosition'.")]
 		public readonly DamageCalculationType DamageCalculationType = DamageCalculationType.HitShape;
 
+		[Desc("Apply spread damage once per occupied foundation cell of multi-cell buildings (matching retail RA2/YR MapClass::DamageArea).")]
+		public readonly bool DamagePerOccupiedCell = false;
+
 		ImmutableArray<WDist> effectiveRange;
 
 		void IRulesetLoaded<WeaponInfo>.RulesetLoaded(Ruleset rules, WeaponInfo info)
@@ -85,31 +88,68 @@ namespace OpenRA.Mods.Common.Warheads
 					continue;
 
 				var falloffDistance = 0;
-				switch (DamageCalculationType)
-				{
-					case DamageCalculationType.HitShape:
-						falloffDistance = closestDistance;
-						break;
-					case DamageCalculationType.ClosestTargetablePosition:
-						falloffDistance = int.MaxValue;
-						foreach (var targetPos in victim.GetTargetablePositions())
-						{
-							var dist = (targetPos - pos).Length;
-							if (dist < falloffDistance)
-								falloffDistance = dist;
-						}
+				var falloff = 0;
+				var appliedPerCell = false;
 
-						break;
-					case DamageCalculationType.CenterPosition:
-						falloffDistance = (victim.CenterPosition - pos).Length;
-						break;
+				if (DamagePerOccupiedCell && victim.OccupiesSpace is Building building)
+				{
+					var tileCount = 0;
+					var totalFalloff = 0;
+					var closestCellDistance = int.MaxValue;
+					var maxRange = effectiveRange[^1].Length;
+					foreach (var cell in building.Info.Tiles(building.TopLeft))
+					{
+						tileCount++;
+						var cellDist = (firedBy.World.Map.CenterOfCell(cell) - pos).HorizontalLength;
+						if (cellDist > maxRange)
+							continue;
+
+						if (cellDist < closestCellDistance)
+							closestCellDistance = cellDist;
+
+						totalFalloff += GetDamageFalloff(cellDist);
+					}
+
+					if (tileCount > 1)
+					{
+						if (totalFalloff <= 0)
+							continue;
+
+						falloff = totalFalloff;
+						falloffDistance = closestCellDistance == int.MaxValue ? 0 : closestCellDistance;
+						appliedPerCell = true;
+					}
 				}
 
-				// The range to target is more than the range the warhead covers, so GetDamageFalloff() is going to give us 0 and we're going to do 0 damage anyway, so bail early.
-				if (falloffDistance > effectiveRange[^1].Length)
-					continue;
+				if (!appliedPerCell)
+				{
+					switch (DamageCalculationType)
+					{
+						case DamageCalculationType.HitShape:
+							falloffDistance = closestDistance;
+							break;
+						case DamageCalculationType.ClosestTargetablePosition:
+							falloffDistance = int.MaxValue;
+							foreach (var targetPos in victim.GetTargetablePositions())
+							{
+								var dist = (targetPos - pos).Length;
+								if (dist < falloffDistance)
+									falloffDistance = dist;
+							}
 
-				var falloff = GetDamageFalloff(falloffDistance);
+							break;
+						case DamageCalculationType.CenterPosition:
+							falloffDistance = (victim.CenterPosition - pos).Length;
+							break;
+					}
+
+					// The range to target is more than the range the warhead covers, so GetDamageFalloff() is going to give us 0 and we're going to do 0 damage anyway, so bail early.
+					if (falloffDistance > effectiveRange[^1].Length)
+						continue;
+
+					falloff = GetDamageFalloff(falloffDistance);
+				}
+
 				var origModifiers = args.DamageModifiers;
 				int[] localModifiers;
 				if (origModifiers == null || origModifiers.Length == 0)

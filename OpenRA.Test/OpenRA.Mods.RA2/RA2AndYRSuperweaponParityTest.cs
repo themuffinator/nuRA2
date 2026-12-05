@@ -254,8 +254,12 @@ namespace OpenRA.Test
 			Assert.That(nukeDam.Damage, Is.EqualTo(600));
 			Assert.That(nukeDam.Range, Is.EqualTo(new[] { WDist.Zero, WDist.FromCells(10), new WDist(10241) }));
 			Assert.That(nukeDam.Falloff, Is.EqualTo(new[] { 100, 2, 0 }));
+			Assert.That(nukeDam.DamagePerOccupiedCell, Is.True, "NukePayload must apply retail per-cell foundation damage to multi-cell buildings.");
 			Assert.That(nukeDam.Versus["Concrete"], Is.EqualTo(8));
 			Assert.That(nukeDam.Versus["Light"], Is.EqualTo(200));
+
+			var atomicDam = ra2Rules.Weapons["atomic"].Warheads.OfType<SpreadDamageWarhead>().First(w => !w.ValidTargets.Contains("Wall"));
+			Assert.That(atomicDam.DamagePerOccupiedCell, Is.True, "Atomic missile must inherit retail per-cell foundation damage.");
 
 			var nukeWall = ra2Rules.Weapons["nukepayload"].Warheads.OfType<SpreadDamageWarhead>().Single(w => w.ValidTargets.Contains("Wall"));
 			Assert.That(nukeWall.Damage, Is.GreaterThanOrEqualTo(1000));
@@ -335,7 +339,7 @@ namespace OpenRA.Test
 			Assert.That(yrSpeech.NotificationsPools.Value["PsychicRevealReady"].GetNext("yuri"), Is.EqualTo("spsyread"));
 		}
 
-		[TestCase(TestName = "Superweapon Sim: Nuclear Missile applies retail linear falloff, destroys walls, and leaves lethal radiation")]
+		[TestCase(TestName = "Superweapon Sim: Nuclear Missile applies retail per-cell building damage, linear falloff, wall destruction, and radiation")]
 		public void Sim_NukeLinearFalloffWallDestructionAndRadiation()
 		{
 			using var sim = new SuperweaponSim(ra2ModData, ra2MapTemplateDir);
@@ -344,8 +348,10 @@ namespace OpenRA.Test
 			var nearWall = sim.Spawn("gawall", sim.Allies, groundZero + new CVec(2, 0));
 			var farWall = sim.Spawn("gawall", sim.Allies, groundZero + new CVec(8, 0));
 			var outsideWall = sim.Spawn("gawall", sim.Allies, groundZero + new CVec(11, 0));
-			var steelAt3Cells = sim.Spawn("gaairc", sim.Allies, groundZero + new CVec(0, 3)); // 600 HP, Steel 100%
-			var steelHpBefore = steelAt3Cells.Trait<IHealth>().HP;
+			var powerPlant = sim.Spawn("gapowr", sim.Allies, groundZero + new CVec(-2, -2)); // 2x2 Wood (750 HP)
+			var battleLab = sim.Spawn("natech", sim.Allies, groundZero + new CVec(-5, 1)); // 3x3 Wood (500 HP)
+			var steelAt3Cells = sim.Spawn("gaairc", sim.Allies, groundZero + new CVec(0, 3)); // 3x2 Steel (600 HP)
+			var tank = sim.Spawn("mtnk", sim.Allies, groundZero + new CVec(3, 0)); // 1-cell Heavy (300 HP)
 
 			var nukeWeapon = sim.World.Map.Rules.Weapons["atomic"];
 			nukeWeapon.Impact(Target.FromCell(sim.World, groundZero), sim.Soviets.PlayerActor);
@@ -354,13 +360,39 @@ namespace OpenRA.Test
 			Assert.That(nearWall.IsDead || nearWall.Disposed, Is.True, "Wall 2 cells from Nuke must be obliterated (WallAbsoluteDestroyer=yes).");
 			Assert.That(farWall.IsDead || farWall.Disposed, Is.True, "Wall 8 cells from Nuke must be obliterated within 10-cell blast radius.");
 			Assert.That(outsideWall.IsDead || outsideWall.Disposed, Is.False, "Wall 11 cells from Nuke must survive outside the 10-cell blast radius.");
-
-			var damageDealtAt3Cells = steelAt3Cells.IsDead ? steelHpBefore : steelHpBefore - steelAt3Cells.Trait<IHealth>().HP;
-			Assert.That(damageDealtAt3Cells, Is.GreaterThanOrEqualTo(350),
-				"Steel building ~3 cells from Nuke must take retail linear falloff damage (~420+, not old exponential ~78).");
+			Assert.That(powerPlant.IsDead || powerPlant.Disposed, Is.True,
+				"2x2 Wood Power Plant (750 HP) near Nuke ground zero must be obliterated (retail per-cell damage).");
+			Assert.That(battleLab.IsDead || battleLab.Disposed, Is.True,
+				"3x3 Wood Battle Lab (500 HP) near Nuke ground zero must be obliterated (retail per-cell damage).");
+			Assert.That(steelAt3Cells.IsDead || steelAt3Cells.Disposed, Is.True, "3x2 Steel Airforce HQ (600 HP) 3 cells from Nuke must be obliterated.");
+			Assert.That(tank.IsDead || tank.Disposed, Is.True, "Grizzly Tank 3 cells from Nuke must be destroyed (linear falloff ~420 > 300 HP).");
 
 			var radLayer = sim.World.WorldActor.Trait<TintedCellsLayer>();
 			Assert.That(radLayer.GetLevel(groundZero), Is.GreaterThan(0), "Nuke detonation must leave radioactive fallout cells.");
+
+			// Concrete superstructures (4x4 ConYard 1000 HP, 3x3 Silo 1000 HP) take retail multi-cell Concrete (8%) damage:
+			// ConYard drops into red/yellow (~650 dmg, surviving 1 Nuke) and Silo drops to ~60% HP (~385 dmg), NOT 48 dmg!
+			using var simConcrete = new SuperweaponSim(ra2ModData, ra2MapTemplateDir);
+			var conyard = simConcrete.Spawn("gacnst", simConcrete.Allies, simConcrete.Cell(10, 10)); // 4x4 covering (10..13, 10..13)
+			var conyardHpBefore = conyard.Trait<IHealth>().HP;
+			var cyNuke = simConcrete.World.Map.Rules.Weapons["atomic"];
+			cyNuke.Impact(Target.FromPos(conyard.CenterPosition), simConcrete.Soviets.PlayerActor);
+			simConcrete.Tick(30);
+
+			Assert.That(conyard.IsDead, Is.False, "Full-HP 4x4 Concrete Construction Yard (1000 HP) must survive 1 direct Nuke in retail.");
+			var conyardDmg = conyardHpBefore - conyard.Trait<IHealth>().HP;
+			Assert.That(conyardDmg, Is.InRange(550, 750), $"Direct Nuke on 4x4 ConYard must deal retail ~650 damage (not single-hit 48), got {conyardDmg}.");
+
+			using var simSilo = new SuperweaponSim(ra2ModData, ra2MapTemplateDir);
+			var silo = simSilo.Spawn("namisl", simSilo.Allies, simSilo.Cell(11, 11)); // 3x3 covering (11..13, 11..13)
+			var siloHpBefore = silo.Trait<IHealth>().HP;
+			var siloNuke = simSilo.World.Map.Rules.Weapons["atomic"];
+			siloNuke.Impact(Target.FromPos(silo.CenterPosition), simSilo.Soviets.PlayerActor);
+			simSilo.Tick(30);
+
+			Assert.That(silo.IsDead, Is.False, "Full-HP 3x3 Concrete Nuclear Silo (1000 HP) must survive 1 direct Nuke in retail.");
+			var siloDmg = siloHpBefore - silo.Trait<IHealth>().HP;
+			Assert.That(siloDmg, Is.InRange(340, 440), $"Direct Nuke on 3x3 Concrete Silo must deal retail ~385 damage (not single-hit 48), got {siloDmg}.");
 		}
 
 		[TestCase(TestName = "Superweapon Sim: Lightning Storm queues overlapping storms, darkens palette, and applies IonWH damage")]
@@ -553,13 +585,18 @@ namespace OpenRA.Test
 			sim.Tick(5);
 			Assert.That(domPalette.IsActive, Is.True, "Psychic Dominator activation must enable purple global storm lighting.");
 
-			// 2. Genetic Mutator mutates human heroes (Yuri Prime) but leaves wild animals (cow, polarb), dogs, and Brutes untouched
+			// 2. Genetic Mutator mutates human heroes (Yuri Prime) AND existing Brutes (enemy & friendly), while animals/dogs do not mutate
 			var mut = sim.Spawn("yagntc", sim.Yuri, sim.Cell(4, 10));
 			var target = sim.Cell(18, 12);
 			var yuriPrime = sim.Spawn("yuripr", sim.Allies, target);
 			var dog = sim.Spawn("dog", sim.Allies, target + new CVec(3, 0));
 			var cow = sim.Spawn("cow", sim.Neutral, target + new CVec(0, 3));
-			var existingBrute = sim.Spawn("brute", sim.Allies, target + new CVec(-3, 0));
+			var enemyBruteCell = target + new CVec(-3, 0);
+			var enemyBrute = sim.Spawn("brute", sim.Allies, enemyBruteCell);
+			var friendlyBruteCell = target + new CVec(0, -3);
+			var friendlyBrute = sim.Spawn("brute", sim.Yuri, friendlyBruteCell);
+			friendlyBrute.InflictDamage(sim.Allies.PlayerActor, new Damage(120));
+			Assert.That(friendlyBrute.Trait<IHealth>().HP, Is.LessThan(friendlyBrute.Trait<IHealth>().MaxHP));
 
 			mut.Trait<GeneticMutatorPower>().Activate(mut,
 				new Order("GeneticMutator", mut, Target.FromCell(sim.World, target), false), null);
@@ -568,7 +605,21 @@ namespace OpenRA.Test
 			Assert.That(yuriPrime.IsDead || yuriPrime.Disposed, Is.True, "Genetic Mutator must mutate Yuri Prime.");
 			Assert.That(dog.IsDead || dog.Disposed, Is.False, "Genetic Mutator must not mutate Attack Dogs.");
 			Assert.That(cow.IsDead || cow.Disposed, Is.False, "Genetic Mutator must not mutate wild animals.");
-			Assert.That(existingBrute.IsDead || existingBrute.Disposed, Is.False, "Genetic Mutator must not mutate existing Brutes.");
+			Assert.That(enemyBrute.IsDead || enemyBrute.Disposed, Is.True,
+				"Genetic Mutator must mutate existing enemy Brutes into firing player's Brutes (retail YR parity).");
+			Assert.That(friendlyBrute.IsDead || friendlyBrute.Disposed, Is.True,
+				"Genetic Mutator must mutate existing friendly Brutes into fresh full-HP Brutes (retail YR parity).");
+
+			// After MutationDelayTicks (60), fresh full-HP Brutes owned by Yuri emerge at Yuri Prime, enemy Brute, and friendly Brute cells.
+			sim.Tick(65);
+			var mutatedEnemyBrute = sim.World.Actors.FirstOrDefault(
+				a => a.Info.Name == "brute" && !a.Disposed && a.Owner == sim.Yuri && a.Location == enemyBruteCell);
+			var mutatedFriendlyBrute = sim.World.Actors.FirstOrDefault(
+				a => a.Info.Name == "brute" && !a.Disposed && a.Owner == sim.Yuri && a.Location == friendlyBruteCell);
+			Assert.That(mutatedEnemyBrute, Is.Not.Null, "Mutated enemy Brute must respawn under Yuri's control.");
+			Assert.That(mutatedFriendlyBrute, Is.Not.Null, "Mutated friendly Brute must respawn under Yuri's control.");
+			Assert.That(mutatedFriendlyBrute.Trait<IHealth>().HP, Is.EqualTo(mutatedFriendlyBrute.Trait<IHealth>().MaxHP),
+				"Mutated friendly Brute must emerge at full HP.");
 
 			// 3. Chronosphere: Iron-Curtained tank warps onto valid land cleanly; Chrono Legionnaire survives while GI dies
 			var chrono = sim.Spawn("gacsph", sim.Allies, sim.Cell(4, 18));
@@ -756,7 +807,7 @@ Actor2: mpspawn
 				var actorsToStrip = new[]
 				{
 					"mpspawn",
-					"gapowr", "gaairc", "gatech", "gaweat", "gacsph", "gawall",
+					"gacnst", "gapowr", "gaairc", "gatech", "gaweat", "gacsph", "gawall",
 					"nanrct", "natech", "namisl", "nairon", "naradr",
 					"yapowr", "yatech", "yagntc", "yappet", "napsis", "caairp",
 					"e1", "e2", "engineer", "tany", "ivan", "cleg", "dog", "cow",

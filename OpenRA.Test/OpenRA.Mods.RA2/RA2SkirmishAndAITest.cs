@@ -163,6 +163,9 @@ namespace OpenRA.Test
 				(string[])["battle", "freeforall", "meatgrinder", "navalwar", "megawealth", "unholy", "landrush"]));
 			Assert.That(allOptions.Keys, Does.Contain("startingcash"));
 			Assert.That(allOptions.Keys, Does.Contain("startingunits"));
+			Assert.That(allOptions["startingunits"].Values.Keys, Is.EqualTo(
+				(string[])["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]));
+			Assert.That(allOptions["startingunits"].DefaultValue, Is.EqualTo("10"));
 			Assert.That(allOptions.Keys, Does.Contain("techlevel"));
 			Assert.That(allOptions.Keys, Does.Contain("gamespeed"));
 			Assert.That(allOptions.Keys, Does.Contain("shortgame"));
@@ -396,7 +399,7 @@ namespace OpenRA.Test
 		public void LandRushSpawnsMcvAndScoutingDogs()
 		{
 			using var sim = new SkirmishSim(modData, mapTemplateDir,
-				options: new Dictionary<string, string> { { "gamemode", "landrush" }, { "startingunits", "medium" } },
+				options: new Dictionary<string, string> { { "gamemode", "landrush" }, { "startingunits", "4" } },
 				factions: ["america", "russia"]);
 
 			var alliedUnits = sim.World.Actors.Where(a => a.Owner == sim.Players[0] && !a.IsDead).Select(a => a.Info.Name).ToList();
@@ -404,6 +407,65 @@ namespace OpenRA.Test
 			Assert.That(alliedUnits.Count(n => n == "dog"), Is.EqualTo(4));
 			Assert.That(alliedUnits, Does.Not.Contain("e1"));
 			Assert.That(alliedUnits, Does.Not.Contain("mtnk"));
+		}
+
+		[TestCase(TestName = "Starting Units option matches retail 0-10 Unit Count budget algorithm and AllowedToStartInMultiplayer pool")]
+		public void RetailStartingUnitsOptionMatchesRetailBudgetAndPool()
+		{
+			// Unit Count 0 -> MCV Only
+			using (var sim0 = new SkirmishSim(modData, mapTemplateDir,
+				options: new Dictionary<string, string> { { "gamemode", "battle" }, { "startingunits", "0" } },
+				factions: ["america", "russia"]))
+			{
+				var allied = sim0.World.Actors
+					.Where(a => a.Owner == sim0.Players[0] && a != sim0.Players[0].PlayerActor && !a.IsDead)
+					.Select(a => a.Info.Name)
+					.ToList();
+				var soviet = sim0.World.Actors
+					.Where(a => a.Owner == sim0.Players[1] && a != sim0.Players[1].PlayerActor && !a.IsDead)
+					.Select(a => a.Info.Name)
+					.ToList();
+				Assert.That(allied, Is.EqualTo((string[])["amcv"]));
+				Assert.That(soviet, Is.EqualTo((string[])["smcv"]));
+			}
+
+			// Unit Count 10 (retail default) -> avgCost = (700+900+200+100)/4 = 475, budget = 4750:
+			// Allies: 5 MTNK (3500 >= 2/3*4750) + 7 E1 (1400 -> 4900 >= 4750)
+			// Soviets: 4 HTNK (3600 >= 2/3*4750) + 12 E2 (1200 -> 4800 >= 4750)
+			using (var sim10 = new SkirmishSim(modData, mapTemplateDir,
+				options: new Dictionary<string, string> { { "gamemode", "battle" }, { "startingunits", "10" } },
+				factions: ["america", "russia"]))
+			{
+				var allied = sim10.World.Actors.Where(a => a.Owner == sim10.Players[0] && !a.IsDead).Select(a => a.Info.Name).ToList();
+				var soviet = sim10.World.Actors.Where(a => a.Owner == sim10.Players[1] && !a.IsDead).Select(a => a.Info.Name).ToList();
+
+				Assert.That(allied.Count(n => n == "amcv"), Is.EqualTo(1));
+				Assert.That(allied.Count(n => n == "mtnk"), Is.EqualTo(5));
+				Assert.That(allied.Count(n => n == "e1"), Is.EqualTo(7));
+				Assert.That(allied, Does.Not.Contain("dog"));
+				Assert.That(allied, Does.Not.Contain("engineer"));
+				Assert.That(allied, Does.Not.Contain("fv"));
+
+				Assert.That(soviet.Count(n => n == "smcv"), Is.EqualTo(1));
+				Assert.That(soviet.Count(n => n == "htnk"), Is.EqualTo(4));
+				Assert.That(soviet.Count(n => n == "e2"), Is.EqualTo(12));
+				Assert.That(soviet, Does.Not.Contain("dog"));
+				Assert.That(soviet, Does.Not.Contain("engineer"));
+				Assert.That(soviet, Does.Not.Contain("htk"));
+			}
+
+			// Tech Level 1 with Unit Count 5 -> no TL-2 tanks, pure basic infantry (e1/e2)
+			using (var simTl1 = new SkirmishSim(modData, mapTemplateDir,
+				options: new Dictionary<string, string> { { "gamemode", "battle" }, { "startingunits", "5" }, { "techlevel", "1" } },
+				factions: ["america", "russia"]))
+			{
+				var allied = simTl1.World.Actors.Where(a => a.Owner == simTl1.Players[0] && !a.IsDead).Select(a => a.Info.Name).ToList();
+				var soviet = simTl1.World.Actors.Where(a => a.Owner == simTl1.Players[1] && !a.IsDead).Select(a => a.Info.Name).ToList();
+				Assert.That(allied, Does.Not.Contain("mtnk"));
+				Assert.That(allied.Count(n => n == "e1"), Is.EqualTo(12)); // ceil(2375/200)
+				Assert.That(soviet, Does.Not.Contain("htnk"));
+				Assert.That(soviet.Count(n => n == "e2"), Is.EqualTo(24)); // ceil(2375/100)
+			}
 		}
 
 		[TestCase(TestName = "Superweapons, MCV Repacks, Tech Level, and Build Off Ally ConYard lobby options enforce rules")]
@@ -479,7 +541,7 @@ namespace OpenRA.Test
 		public void MultiEngineerLobbyOptionEnforcesSabotageAndCapture()
 		{
 			using var sim = new SkirmishSim(modData, mapTemplateDir,
-				options: new Dictionary<string, string> { { "multiengineer", "True" } },
+				options: new Dictionary<string, string> { { "multiengineer", "True" }, { "startingunits", "0" } },
 				factions: ["america", "russia"]);
 
 			var allied = sim.Players[0];

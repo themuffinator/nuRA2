@@ -301,77 +301,23 @@ World:
 		GameSpeedDropdownDisplayOrder: 4
 	RA2CreateMapPlayers:
 	StartingUnits@amcv:
-		Class: none
-		ClassName: options-starting-units.mcv-only
+		Class: 0
+		ClassName: options-starting-units.count-0
 		Factions: allies, america, germany, england, france, korea
 		BaseActor: amcv
 		BaseActorFacing: 896
-	StartingUnits@lightallies:
-		Class: light
-		ClassName: options-starting-units.light
-		Factions: allies, america, germany, england, france, korea
-		BaseActor: amcv
-		BaseActorFacing: 896
-		SupportActors: dog,e1,e1
 		SupportActorsFacing: 896
 		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@mediumallies:
-		Class: medium
-		ClassName: options-starting-units.medium
-		Factions: allies, america, germany, england, france, korea
-		BaseActor: amcv
-		BaseActorFacing: 896
-		SupportActors: dog,e1,e1,e1,mtnk,engineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@heavyallies:
-		Class: heavy
-		ClassName: options-starting-units.heavy
-		Factions: allies, america, germany, england, france, korea
-		BaseActor: amcv
-		BaseActorFacing: 896
-		SupportActors: dog,e1,e1,e1,e1,mtnk,mtnk,fv,engineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
+		OuterSupportRadius: 6
 	StartingUnits@smcv:
-		Class: none
-		ClassName: options-starting-units.mcv-only
+		Class: 0
+		ClassName: options-starting-units.count-0
 		Factions: soviets, cuba, libya, iraq, russia
 		BaseActor: smcv
 		BaseActorFacing: 896
-	StartingUnits@lightsoviets:
-		Class: light
-		ClassName: options-starting-units.light
-		Factions: soviets, cuba, libya, iraq, russia
-		BaseActor: smcv
-		BaseActorFacing: 896
-		SupportActors: dog,e2,e2,e2
 		SupportActorsFacing: 896
 		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@mediumsoviets:
-		Class: medium
-		ClassName: options-starting-units.medium
-		Factions: soviets, cuba, libya, iraq, russia
-		BaseActor: smcv
-		BaseActorFacing: 896
-		SupportActors: dog,e2,e2,e2,e2,htnk,engineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
-	StartingUnits@heavysoviets:
-		Class: heavy
-		ClassName: options-starting-units.heavy
-		Factions: soviets, cuba, libya, iraq, russia
-		BaseActor: smcv
-		BaseActorFacing: 896
-		SupportActors: dog,e2,e2,e2,e2,e2,htnk,htnk,htk,engineer
-		SupportActorsFacing: 896
-		InnerSupportRadius: 3
-		OuterSupportRadius: 5
+		OuterSupportRadius: 6
 	CrateSpawner:
 		Minimum: 1
 		Maximum: 3
@@ -385,6 +331,7 @@ World:
 		SeparateTeamSpawnsCheckboxDisplayOrder: 10
 	RA2SpawnStartingUnits:
 		DropdownDisplayOrder: 2
+		StartingUnitsClass: 10
 	PathFinder:
 	ValidateOrder:
 	DebugPauseState:

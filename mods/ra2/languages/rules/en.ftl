@@ -60,10 +60,17 @@ checkbox-destroyable-bridges =
     .description = Allow low and elevated bridges to be damaged, demolished, and repaired
 
 options-starting-units =
-    .mcv-only = MCV Only
-    .light = Light
-    .medium = Medium
-    .heavy = Heavy
+    .count-0 = 0 (MCV Only)
+    .count-1 = 1
+    .count-2 = 2
+    .count-3 = 3
+    .count-4 = 4
+    .count-5 = 5
+    .count-6 = 6
+    .count-7 = 7
+    .count-8 = 8
+    .count-9 = 9
+    .count-10 = 10
 
 ## Actors
 actor-v3-name = V3 Launcher
