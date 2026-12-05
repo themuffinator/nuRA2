@@ -62,8 +62,15 @@ namespace OpenRA.Mods.Common.Graphics
 
 	public readonly record struct SpriteSequenceField<T>(string Key, T DefaultValue);
 
+	public interface ISmudgeSpawningSequence
+	{
+		bool Scorch { get; }
+		bool Crater { get; }
+		bool ForceBigCraters { get; }
+	}
+
 	[Desc("Generic sprite sequence implementation, mostly unencumbered with game- or artwork-specific logic.")]
-	public class DefaultSpriteSequence : ISpriteSequence
+	public class DefaultSpriteSequence : ISpriteSequence, ISmudgeSpawningSequence
 	{
 		protected class SpriteReservation
 		{
@@ -178,6 +185,15 @@ namespace OpenRA.Mods.Common.Graphics
 		[Desc("X, Y offset to apply to the depth sprite.")]
 		protected static readonly SpriteSequenceField<Vector2> DepthSpriteOffset = new(nameof(DepthSpriteOffset), Vector2.Zero);
 
+		[Desc("Whether this animation spawns a scorch mark at its middle frame.")]
+		protected static readonly SpriteSequenceField<bool> Scorch = new(nameof(Scorch), false);
+
+		[Desc("Whether this animation spawns a crater at its middle frame.")]
+		protected static readonly SpriteSequenceField<bool> Crater = new(nameof(Crater), false);
+
+		[Desc("Whether this animation forces a large crater when spawning a crater.")]
+		protected static readonly SpriteSequenceField<bool> ForceBigCraters = new(nameof(ForceBigCraters), false);
+
 		protected static readonly MiniYaml NoData = new(null);
 		protected static readonly ImmutableArray<int> FirstFrame = [0];
 
@@ -209,6 +225,9 @@ namespace OpenRA.Mods.Common.Graphics
 
 		protected int? depthSpriteReservation;
 		protected Vector2 depthSpriteOffset;
+		protected bool scorch;
+		protected bool crater;
+		protected bool forceBigCraters;
 
 		protected void ThrowIfUnresolved()
 		{
@@ -231,6 +250,9 @@ namespace OpenRA.Mods.Common.Graphics
 		int ISpriteSequence.ShadowZOffset => shadowZOffset;
 		bool ISpriteSequence.IgnoreWorldTint => ignoreWorldTint;
 		float ISpriteSequence.Scale => GetScale();
+		bool ISmudgeSpawningSequence.Scorch => scorch;
+		bool ISmudgeSpawningSequence.Crater => crater;
+		bool ISmudgeSpawningSequence.ForceBigCraters => forceBigCraters;
 		Rectangle ISpriteSequence.Bounds
 		{
 			get
@@ -379,6 +401,9 @@ namespace OpenRA.Mods.Common.Graphics
 				depthSpriteReservation = cache.ReserveSprites(depthSprite, [LoadField(DepthSpriteFrame, data, defaults)], depthSpriteLocation);
 
 			depthSpriteOffset = LoadField(DepthSpriteOffset, data, defaults);
+			scorch = LoadField(Scorch, data, defaults);
+			crater = LoadField(Crater, data, defaults);
+			forceBigCraters = LoadField(ForceBigCraters, data, defaults);
 
 			if (facings < 0)
 			{

@@ -27,6 +27,8 @@ cabhut:
 ^LowBridgeRamp:
 	RenderSprites:
 		Palette: terrain
+	RA2SmudgeBlocker:
+		Type: Overlay
 	WithSpriteBody:
 	AppearsOnRadar:
 	RadarColorFromTerrain:
@@ -366,6 +368,8 @@ lobrdg_r_sw:
 
 ^ElevatedBridge:
 	Inherits: ^ElevatedBridgePlaceholder
+	RA2SmudgeBlocker:
+		Type: Overlay
 	BridgeDestructionProtection:
 	Targetable:
 		TargetTypes: Ground, Building, Bridge
@@ -385,6 +389,8 @@ lobrdg_r_sw:
 		Intensity: 6
 
 ^DeadElevatedBridge:
+	RA2SmudgeBlocker:
+		Type: Overlay
 	BodyOrientation:
 		UseClassicPerspectiveFudge: false
 		QuantizedFacings: 1

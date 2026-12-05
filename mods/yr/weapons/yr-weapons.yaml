@@ -550,9 +550,6 @@ FloatingDiscCrash:
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@6Smu: LeaveSmudge
-		SmudgeType: MediumCrater, LargeScorch
-		Size: 1
 	Warhead@7Shake: ShakeScreen
 		Duration: 14
 		Intensity: 3
@@ -704,7 +701,7 @@ GuardianMissile:
 			Rocket: 100
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: small_clsn
+		Explosions: small_explosion
 
 GuardianMissileE:
 	Inherits: GuardianMissile
@@ -911,8 +908,6 @@ SiegeChopper160mm:
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: SmallCrater, SmallScorch
 
 SiegeChopper160mmE:
 	Inherits: SiegeChopper160mm
@@ -936,8 +931,6 @@ SiegeChopperCrash:
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: SmallCrater, SmallScorch
 
 TanyaVehicleC4:
 	ReloadDelay: 40
@@ -996,7 +989,7 @@ LunarLaser:
 			Rocket: 100
 		DamageTypes: ElectroDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: small_clsn
+		Explosions: iron_fx
 
 # -----------------------------------------------------------------------------------
 # Yuri's Revenge IFV Passenger Weapons

@@ -21,6 +21,16 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits
 {
+	public interface ISmudgeLayer
+	{
+		void RemoveSmudge(CPos loc);
+	}
+
+	public interface IAnimSmudgeLayer
+	{
+		void OnAnimationMiddleFrame(WPos pos, ISpriteSequence sequence);
+	}
+
 	public struct MapSmudge
 	{
 		public string Type;
@@ -85,7 +95,7 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new SmudgeLayer(init.Self, this); }
 	}
 
-	public class SmudgeLayer : IRenderOverlay, IWorldLoaded, ITickRender, INotifyActorDisposing
+	public class SmudgeLayer : ISmudgeLayer, IRenderOverlay, IWorldLoaded, ITickRender, INotifyActorDisposing
 	{
 		struct Smudge
 		{

@@ -90,11 +90,135 @@ ucinit:
 		Filename: virusd.shp
 		Length: *
 		Tick: 60
+		Scorch: true
 	die10:
 		Filename: brutdie.shp
 		Length: 30
 		ShadowStart: 30
 		Tick: 60
+		Scorch: true
+
+smudges:
+	burnt01:
+		TilesetFilenames:
+			DESERT: burnt01.des
+			LUNAR: burnt01.lun
+			URBANN: burnt01.ubn
+	burnt02:
+		TilesetFilenames:
+			DESERT: burnt02.des
+			LUNAR: burnt02.lun
+			URBANN: burnt02.ubn
+	burnt03:
+		TilesetFilenames:
+			DESERT: burnt03.des
+			LUNAR: burnt03.lun
+			URBANN: burnt03.ubn
+	burnt04:
+		TilesetFilenames:
+			DESERT: burnt04.des
+			LUNAR: burnt04.lun
+			URBANN: burnt04.ubn
+	burnt05:
+		TilesetFilenames:
+			DESERT: burnt05.des
+			LUNAR: burnt05.lun
+			URBANN: burnt05.ubn
+	burnt06:
+		TilesetFilenames:
+			DESERT: burnt06.des
+			LUNAR: burnt06.lun
+			URBANN: burnt06.ubn
+	burnt07:
+		TilesetFilenames:
+			DESERT: burnt07.des
+			LUNAR: burnt07.lun
+			URBANN: burnt07.ubn
+	burnt08:
+		TilesetFilenames:
+			DESERT: burnt08.des
+			LUNAR: burnt08.lun
+			URBANN: burnt08.ubn
+	burnt09:
+		TilesetFilenames:
+			DESERT: burnt09.des
+			LUNAR: burnt09.lun
+			URBANN: burnt09.ubn
+	burnt10:
+		TilesetFilenames:
+			DESERT: burnt10.des
+			LUNAR: burnt10.lun
+			URBANN: burnt10.ubn
+	burnt11:
+		TilesetFilenames:
+			DESERT: burnt11.des
+			LUNAR: burnt11.lun
+			URBANN: burnt11.ubn
+	burnt12:
+		TilesetFilenames:
+			DESERT: burnt12.des
+			LUNAR: burnt12.lun
+			URBANN: burnt12.ubn
+	crater01:
+		TilesetFilenames:
+			DESERT: crater01.des
+			LUNAR: crater01.lun
+			URBANN: crater01.ubn
+	crater02:
+		TilesetFilenames:
+			DESERT: crater02.des
+			LUNAR: crater02.lun
+			URBANN: crater02.ubn
+	crater03:
+		TilesetFilenames:
+			DESERT: crater03.des
+			LUNAR: crater03.lun
+			URBANN: crater03.ubn
+	crater04:
+		TilesetFilenames:
+			DESERT: crater04.des
+			LUNAR: crater04.lun
+			URBANN: crater04.ubn
+	crater05:
+		TilesetFilenames:
+			DESERT: crater05.des
+			LUNAR: crater05.lun
+			URBANN: crater05.ubn
+	crater06:
+		TilesetFilenames:
+			DESERT: crater06.des
+			LUNAR: crater06.lun
+			URBANN: crater06.ubn
+	crater07:
+		TilesetFilenames:
+			DESERT: crater07.des
+			LUNAR: crater07.lun
+			URBANN: crater07.ubn
+	crater08:
+		TilesetFilenames:
+			DESERT: crater08.des
+			LUNAR: crater08.lun
+			URBANN: crater08.ubn
+	crater09:
+		TilesetFilenames:
+			DESERT: crater09.des
+			LUNAR: crater09.lun
+			URBANN: crater09.ubn
+	crater10:
+		TilesetFilenames:
+			DESERT: crater10.des
+			LUNAR: crater10.lun
+			URBANN: crater10.ubn
+	crater11:
+		TilesetFilenames:
+			DESERT: crater11.des
+			LUNAR: crater11.lun
+			URBANN: crater11.ubn
+	crater12:
+		TilesetFilenames:
+			DESERT: crater12.des
+			LUNAR: crater12.lun
+			URBANN: crater12.ubn
 
 crate:
 	Defaults:

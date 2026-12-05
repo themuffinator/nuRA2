@@ -35,8 +35,6 @@ BlimpBomb:
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 BlimpBombE:
 	Inherits: BlimpBomb

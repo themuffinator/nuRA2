@@ -1185,12 +1185,7 @@ World:
 	-DebugVisualizations:
 	-CustomTerrainDebugOverlay:
 	-WarheadDebugOverlay:
-	-SmudgeLayer@smallscorch:
-	-SmudgeLayer@mediumscorch:
-	-SmudgeLayer@largescorch:
-	-SmudgeLayer@smallcrater:
-	-SmudgeLayer@mediumcrater:
-	-SmudgeLayer@largecrater:
+	-RA2SmudgeLayer:
 	-PathFinderOverlay:
 	-HierarchicalPathFinderOverlay:
 	-MenuPostProcessEffect:
@@ -1762,7 +1757,6 @@ NeutronRifle:
 Comet:
 	-Warhead@2Eff:
 	-Warhead@3EffWater:
-	-Warhead@4Smu:
 IvanBombExplosion:
 	-Warhead@2Eff:
 DroneInfect:
@@ -1776,7 +1770,6 @@ SquidGrab:
 V3Impact:
 	-Warhead@2Eff:
 	-Warhead@3EffWater:
-	-Warhead@4Smu:
 V3EliteImpact:
 	-Warhead@2Eff:
 DredEliteImpact:
@@ -1798,10 +1791,8 @@ LightningStorm:
 	-Warhead@1Eff:
 	-Warhead@3Eff:
 	-Warhead@4Eff:
-	-Warhead@5Smu:
 demobomb:
 	-Warhead@3Eff_impact:
-	-Warhead@5Smu:
 ";
 
 			readonly OrderManager orderManager;

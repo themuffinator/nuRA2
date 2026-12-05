@@ -24,6 +24,7 @@ using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.Terrain;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
 using OpenRA.Support;
 using OpenRA.Traits;
@@ -752,6 +753,7 @@ namespace OpenRA.Mods.RA2.Maps
 				throw new InvalidDataException($"Map `{sourceName}` has only {spawnCount} multiplayer spawn points.");
 
 			ReadLighting(ruleNodes, file, log);
+			ReadSmudges(ruleNodes, tiles, grid.Type, file, fullSize, log);
 			ReadLamps(ruleNodes, file);
 
 			var fallbackName = Path.GetFileNameWithoutExtension(sourceName ?? "map");
@@ -1593,12 +1595,86 @@ namespace OpenRA.Mods.RA2.Maps
 			}
 
 			if (lightingNodes.Count > 0)
+				AddBaseWorldRuleNode(ruleNodes, new MiniYamlNode("TerrainLighting", new MiniYaml("", lightingNodes)));
+		}
+
+		static void ReadSmudges(
+			List<MiniYamlNode> ruleNodes,
+			CellLayer<TerrainTile> tiles,
+			MapGridType gridType,
+			IniFile file,
+			int2 fullSize,
+			Action<string> log)
+		{
+			var smudgeSection = file.GetSection("Smudge", true);
+			if (smudgeSection == null || !smudgeSection.Any())
+				return;
+
+			var smudges = new Dictionary<CPos, string>();
+			foreach (var kv in smudgeSection)
 			{
-				ruleNodes.Add(new MiniYamlNode("^BaseWorld", new MiniYaml("",
-				[
-					new("TerrainLighting", new MiniYaml("", lightingNodes))
-				])));
+				var entries = kv.Value.Split(',');
+				if (entries.Length < 4)
+				{
+					log?.Invoke($"Ignoring malformed Smudge entry `{kv.Key}`: `{kv.Value}`");
+					continue;
+				}
+
+				var typeName = entries[0].Trim().ToLowerInvariant();
+				if (!int.TryParse(entries[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rx)
+					|| !int.TryParse(entries[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ry)
+					|| !int.TryParse(entries[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var data))
+				{
+					log?.Invoke($"Ignoring malformed Smudge entry `{kv.Key}`: `{kv.Value}`");
+					continue;
+				}
+
+				// Retail SmudgeClass::Read_INI only spawns smudges whose Data field is 0 (origin cell).
+				if (data != 0)
+					continue;
+
+				if (!RA2SmudgeLayerInfo.IsKnownSmudgeType(typeName))
+				{
+					log?.Invoke($"Ignoring unknown smudge type `{typeName}`");
+					continue;
+				}
+
+				var cell = ToMPos(rx, ry, fullSize.X).ToCPos(gridType);
+				if (!tiles.Contains(cell))
+				{
+					log?.Invoke($"Ignoring out-of-bounds smudge `{typeName}` at {cell}");
+					continue;
+				}
+
+				smudges[cell] = typeName;
 			}
+
+			if (smudges.Count == 0)
+				return;
+
+			var initialSmudgeNodes = new List<MiniYamlNode>(smudges.Count);
+			foreach (var kv in smudges)
+				initialSmudgeNodes.Add(new MiniYamlNode(FieldSaver.FormatValue(kv.Key), kv.Value));
+
+			AddBaseWorldRuleNode(ruleNodes, new MiniYamlNode("RA2SmudgeLayer", new MiniYaml("",
+			[
+				new("InitialSmudges", new MiniYaml("", initialSmudgeNodes))
+			])));
+		}
+
+		static void AddBaseWorldRuleNode(List<MiniYamlNode> ruleNodes, MiniYamlNode traitNode)
+		{
+			for (var i = 0; i < ruleNodes.Count; i++)
+			{
+				if (ruleNodes[i].Key == "^BaseWorld")
+				{
+					var existing = ruleNodes[i];
+					ruleNodes[i] = existing.WithValue(existing.Value.WithNodes(existing.Value.Nodes.Add(traitNode)));
+					return;
+				}
+			}
+
+			ruleNodes.Add(new MiniYamlNode("^BaseWorld", new MiniYaml("", [traitNode])));
 		}
 
 		static void ReadLamps(List<MiniYamlNode> ruleNodes, IniFile file)

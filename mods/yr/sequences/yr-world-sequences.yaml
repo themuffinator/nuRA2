@@ -1171,14 +1171,17 @@ stln:
 		Filename: nukedie.shp
 		Length: *
 		Tick: 50
+		Scorch: true
 	die5:
 		Filename: yuridie.shp
 		Length: *
 		Tick: 80
+		Scorch: true
 	die6:
 		Filename: electro.shp
 		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 		Tick: 80
+		Scorch: true
 
 arnd:
 	Inherits@MC: ^MindControllable
@@ -1219,14 +1222,17 @@ arnd:
 		Filename: nukedie.shp
 		Length: *
 		Tick: 50
+		Scorch: true
 	die5:
 		Filename: yuridie.shp
 		Length: *
 		Tick: 80
+		Scorch: true
 	die6:
 		Filename: electro.shp
 		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 		Tick: 80
+		Scorch: true
 
 eins:
 	Inherits@MC: ^MindControllable
@@ -1262,14 +1268,17 @@ eins:
 		Filename: nukedie.shp
 		Length: *
 		Tick: 50
+		Scorch: true
 	die5:
 		Filename: yuridie.shp
 		Length: *
 		Tick: 80
+		Scorch: true
 	die6:
 		Filename: electro.shp
 		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 		Tick: 80
+		Scorch: true
 
 rmnv:
 	Inherits@MC: ^MindControllable
@@ -1305,14 +1314,17 @@ rmnv:
 		Filename: nukedie.shp
 		Length: *
 		Tick: 50
+		Scorch: true
 	die5:
 		Filename: yuridie.shp
 		Length: *
 		Tick: 80
+		Scorch: true
 	die6:
 		Filename: electro.shp
 		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 		Tick: 80
+		Scorch: true
 
 mumy:
 	Defaults:
@@ -1352,11 +1364,14 @@ mumy:
 		Filename: nukedie.shp
 		Length: *
 		Tick: 50
+		Scorch: true
 	die5:
 		Filename: yuridie.shp
 		Length: *
 		Tick: 80
+		Scorch: true
 	die6:
 		Filename: electro.shp
 		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 		Tick: 80
+		Scorch: true

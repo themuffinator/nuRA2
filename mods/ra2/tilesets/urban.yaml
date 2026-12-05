@@ -72,6 +72,7 @@ Templates:
 		Id: 0
 		Images: clear01.urb, clear01a.urb, clear01b.urb, clear01c.urb, clear01d.urb, clear01e.urb, clear01f.urb, clear01g.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B8B0A1
@@ -81,6 +82,7 @@ Templates:
 		Id: 1
 		Images: blank01.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: D2D2DC
@@ -90,6 +92,7 @@ Templates:
 		Id: 29
 		Images: slope01.urb, slope01a.urb, slope01b.urb, slope01c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -100,6 +103,7 @@ Templates:
 		Id: 30
 		Images: slope02.urb, slope02a.urb, slope02b.urb, slope02c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -110,6 +114,7 @@ Templates:
 		Id: 31
 		Images: slope03.urb, slope03a.urb, slope03b.urb, slope03c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -120,6 +125,7 @@ Templates:
 		Id: 32
 		Images: slope04.urb, slope04a.urb, slope04b.urb, slope04c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -130,6 +136,7 @@ Templates:
 		Id: 33
 		Images: slope05.urb, slope05a.urb, slope05b.urb, slope05c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -140,6 +147,7 @@ Templates:
 		Id: 34
 		Images: slope06.urb, slope06a.urb, slope06b.urb, slope06c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -150,6 +158,7 @@ Templates:
 		Id: 35
 		Images: slope07.urb, slope07a.urb, slope07b.urb, slope07c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -160,6 +169,7 @@ Templates:
 		Id: 36
 		Images: slope08.urb, slope08a.urb, slope08b.urb, slope08c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -170,6 +180,7 @@ Templates:
 		Id: 37
 		Images: slope09.urb, slope09a.urb, slope09b.urb, slope09c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -180,6 +191,7 @@ Templates:
 		Id: 38
 		Images: slope10.urb, slope10a.urb, slope10b.urb, slope10c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -190,6 +202,7 @@ Templates:
 		Id: 39
 		Images: slope11.urb, slope11a.urb, slope11b.urb, slope11c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -200,6 +213,7 @@ Templates:
 		Id: 40
 		Images: slope12.urb, slope12a.urb, slope12b.urb, slope12c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -210,6 +224,7 @@ Templates:
 		Id: 41
 		Images: slope13.urb, slope13a.urb, slope13b.urb, slope13c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 13
@@ -220,6 +235,7 @@ Templates:
 		Id: 42
 		Images: slope14.urb, slope14a.urb, slope14b.urb, slope14c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -230,6 +246,7 @@ Templates:
 		Id: 43
 		Images: slope15.urb, slope15a.urb, slope15b.urb, slope15c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -240,6 +257,7 @@ Templates:
 		Id: 44
 		Images: slope16.urb, slope16a.urb, slope16b.urb, slope16c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -250,6 +268,7 @@ Templates:
 		Id: 45
 		Images: slope17.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -260,6 +279,7 @@ Templates:
 		Id: 46
 		Images: slope18.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 18
@@ -270,6 +290,7 @@ Templates:
 		Id: 47
 		Images: slope19.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 19
@@ -280,6 +301,7 @@ Templates:
 		Id: 48
 		Images: slope20.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -1802,6 +1824,7 @@ Templates:
 		Id: 131
 		Images: ruff01.urb, ruff01a.urb, ruff01b.urb, ruff01c.urb, ruff01d.urb, ruff01e.urb, ruff01f.urb, ruff01g.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 694F2F
@@ -1811,6 +1834,7 @@ Templates:
 		Id: 132
 		Images: clat01.urb, clat01a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 694F2F
@@ -1820,6 +1844,7 @@ Templates:
 		Id: 133
 		Images: clat02.urb, clat02a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 674F32
@@ -1829,6 +1854,7 @@ Templates:
 		Id: 134
 		Images: clat03.urb, clat03a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 634B2E
@@ -1838,6 +1864,7 @@ Templates:
 		Id: 135
 		Images: clat04.urb, clat04a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 654D2E
@@ -1847,6 +1874,7 @@ Templates:
 		Id: 136
 		Images: clat05.urb, clat05a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 664E30
@@ -1856,6 +1884,7 @@ Templates:
 		Id: 137
 		Images: clat06.urb, clat06a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 644B2F
@@ -1865,6 +1894,7 @@ Templates:
 		Id: 138
 		Images: clat07.urb, clat07a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 634C30
@@ -1874,6 +1904,7 @@ Templates:
 		Id: 139
 		Images: clat08.urb, clat08a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 634C30
@@ -1883,6 +1914,7 @@ Templates:
 		Id: 140
 		Images: clat09.urb, clat09a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 644B2F
@@ -1892,6 +1924,7 @@ Templates:
 		Id: 141
 		Images: clat10.urb, clat10a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 664E30
@@ -1901,6 +1934,7 @@ Templates:
 		Id: 142
 		Images: clat11.urb, clat11a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 654D2E
@@ -1910,6 +1944,7 @@ Templates:
 		Id: 143
 		Images: clat12.urb, clat12a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 654D2E
@@ -1919,6 +1954,7 @@ Templates:
 		Id: 144
 		Images: clat13.urb, clat13a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 664E30
@@ -1928,6 +1964,7 @@ Templates:
 		Id: 145
 		Images: clat14.urb, clat14a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 634B2E
@@ -1937,6 +1974,7 @@ Templates:
 		Id: 146
 		Images: clat15.urb, clat15a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 674F32
@@ -1946,6 +1984,7 @@ Templates:
 		Id: 147
 		Images: clat16.urb, clat16a.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Road
 				MinColor: 694F2F
@@ -9054,6 +9093,7 @@ Templates:
 		Id: 510
 		Images: rmpfx01.urb, rmpfx01a.urb, rmpfx01b.urb, rmpfx01c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -9064,6 +9104,7 @@ Templates:
 		Id: 511
 		Images: rmpfx02.urb, rmpfx02a.urb, rmpfx02b.urb, rmpfx02c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -9074,6 +9115,7 @@ Templates:
 		Id: 512
 		Images: rmpfx03.urb, rmpfx03a.urb, rmpfx03b.urb, rmpfx03c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -9084,6 +9126,7 @@ Templates:
 		Id: 513
 		Images: rmpfx04.urb, rmpfx04a.urb, rmpfx04b.urb, rmpfx04c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -9094,6 +9137,7 @@ Templates:
 		Id: 514
 		Images: rmpfx05.urb, rmpfx05a.urb, rmpfx05b.urb, rmpfx05c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -9104,6 +9148,7 @@ Templates:
 		Id: 515
 		Images: rmpfx06.urb, rmpfx06a.urb, rmpfx06b.urb, rmpfx06c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -9114,6 +9159,7 @@ Templates:
 		Id: 516
 		Images: rmpfx07.urb, rmpfx07a.urb, rmpfx07b.urb, rmpfx07c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -9124,6 +9170,7 @@ Templates:
 		Id: 517
 		Images: rmpfx08.urb, rmpfx08a.urb, rmpfx08b.urb, rmpfx08c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -9134,6 +9181,7 @@ Templates:
 		Id: 518
 		Images: rmpfx09.urb, rmpfx09a.urb, rmpfx09b.urb, rmpfx09c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -9144,6 +9192,7 @@ Templates:
 		Id: 519
 		Images: rmpfx10.urb, rmpfx10a.urb, rmpfx10b.urb, rmpfx10c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -9154,6 +9203,7 @@ Templates:
 		Id: 520
 		Images: rmpfx11.urb, rmpfx11a.urb, rmpfx11b.urb, rmpfx11c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -9164,6 +9214,7 @@ Templates:
 		Id: 521
 		Images: rmpfx12.urb, rmpfx12a.urb, rmpfx12b.urb, rmpfx12c.urb
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4

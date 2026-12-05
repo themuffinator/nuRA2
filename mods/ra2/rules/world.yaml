@@ -10,6 +10,7 @@
 	VoxelCache:
 		SheetSize: 4096
 	ModelRenderer:
+	RA2SmudgeLayer:
 	ResourceRenderer:
 		ResourceTypes:
 			Ore:
@@ -218,42 +219,6 @@ World:
 	BuildingInfluence:
 	ProductionQueueFromSelection:
 		ProductionPaletteWidget: PRODUCTION_PALETTE
-	SmudgeLayer@smallscorch:
-		Type: SmallScorch
-		Sequence: smallscorches
-		SmokeImage: smallfire
-		SmokeChance: 50
-		SmokeSequences: idle
-	SmudgeLayer@mediumscorch:
-		Type: MediumScorch
-		Sequence: mediumscorches
-		SmokeImage: mediumfire
-		SmokeChance: 75
-		SmokeSequences: idle
-	SmudgeLayer@largescorch:
-		Type: LargeScorch
-		Sequence: largescorches
-		SmokeImage: largefire
-		SmokeChance: 100
-		SmokeSequences: idle
-	SmudgeLayer@smallcrater:
-		Type: SmallCrater
-		SmokeImage: smallsmoke
-		Sequence: smallcraters
-		SmokeChance: 25
-		SmokeSequences: idle
-	SmudgeLayer@mediumcrater:
-		Type: MediumCrater
-		SmokeImage: smallsmoke
-		Sequence: mediumcraters
-		SmokeChance: 25
-		SmokeSequences: idle
-	SmudgeLayer@largecrater:
-		Type: LargeCrater
-		SmokeImage: largesmoke
-		Sequence: largecraters
-		SmokeChance: 25
-		SmokeSequences: idle
 	ResourceLayer:
 		RecalculateResourceDensity: true
 		ResourceTypes:

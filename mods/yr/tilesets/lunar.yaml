@@ -72,6 +72,7 @@ Templates:
 		Id: 0
 		Images: clear01.lun, clear01a.lun, clear01b.lun, clear01c.lun, clear01d.lun, clear01e.lun, clear01f.lun, clear01g.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A0A4AD
@@ -83,6 +84,7 @@ Templates:
 		Id: 1
 		Images: blank01.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: D2D2DC
@@ -94,6 +96,7 @@ Templates:
 		Id: 2
 		Images: mslop01.lun, mslop01a.lun, mslop01b.lun, mslop01c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -106,6 +109,7 @@ Templates:
 		Id: 3
 		Images: mslop02.lun, mslop02a.lun, mslop02b.lun, mslop02c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -118,6 +122,7 @@ Templates:
 		Id: 4
 		Images: mslop03.lun, mslop03a.lun, mslop03b.lun, mslop03c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -130,6 +135,7 @@ Templates:
 		Id: 5
 		Images: mslop04.lun, mslop04a.lun, mslop04b.lun, mslop04c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -142,6 +148,7 @@ Templates:
 		Id: 6
 		Images: mslop05.lun, mslop05a.lun, mslop05b.lun, mslop05c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -154,6 +161,7 @@ Templates:
 		Id: 7
 		Images: mslop06.lun, mslop06a.lun, mslop06b.lun, mslop06c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -166,6 +174,7 @@ Templates:
 		Id: 8
 		Images: mslop07.lun, mslop07a.lun, mslop07b.lun, mslop07c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -178,6 +187,7 @@ Templates:
 		Id: 9
 		Images: mslop08.lun, mslop08a.lun, mslop08b.lun, mslop08c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -190,6 +200,7 @@ Templates:
 		Id: 10
 		Images: mslop09.lun, mslop09a.lun, mslop09b.lun, mslop09c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -202,6 +213,7 @@ Templates:
 		Id: 11
 		Images: mslop10.lun, mslop10a.lun, mslop10b.lun, mslop10c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -214,6 +226,7 @@ Templates:
 		Id: 12
 		Images: mslop11.lun, mslop11a.lun, mslop11b.lun, mslop11c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -226,6 +239,7 @@ Templates:
 		Id: 13
 		Images: mslop12.lun, mslop12a.lun, mslop12b.lun, mslop12c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -238,6 +252,7 @@ Templates:
 		Id: 15
 		Images: mslop14.lun, mslop14a.lun, mslop14b.lun, mslop14c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -250,6 +265,7 @@ Templates:
 		Id: 16
 		Images: mslop15.lun, mslop15a.lun, mslop15b.lun, mslop15c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -262,6 +278,7 @@ Templates:
 		Id: 17
 		Images: mslop16.lun, mslop16a.lun, mslop16b.lun, mslop16c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -274,6 +291,7 @@ Templates:
 		Id: 18
 		Images: mslop17.lun, mslop17a.lun, mslop17b.lun, mslop17c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -286,6 +304,7 @@ Templates:
 		Id: 19
 		Images: mslop18.lun, mslop18a.lun, mslop18b.lun, mslop18c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 18
@@ -298,6 +317,7 @@ Templates:
 		Id: 20
 		Images: mslop19.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 19
@@ -310,6 +330,7 @@ Templates:
 		Id: 21
 		Images: mslop20.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -322,6 +343,7 @@ Templates:
 		Id: 29
 		Images: slope01.lun, slope01a.lun, slope01b.lun, slope01c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -334,6 +356,7 @@ Templates:
 		Id: 30
 		Images: slope02.lun, slope02a.lun, slope02b.lun, slope02c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -346,6 +369,7 @@ Templates:
 		Id: 31
 		Images: slope03.lun, slope03a.lun, slope03b.lun, slope03c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -358,6 +382,7 @@ Templates:
 		Id: 32
 		Images: slope04.lun, slope04a.lun, slope04b.lun, slope04c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -370,6 +395,7 @@ Templates:
 		Id: 33
 		Images: slope05.lun, slope05a.lun, slope05b.lun, slope05c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -382,6 +408,7 @@ Templates:
 		Id: 34
 		Images: slope06.lun, slope06a.lun, slope06b.lun, slope06c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -394,6 +421,7 @@ Templates:
 		Id: 35
 		Images: slope07.lun, slope07a.lun, slope07b.lun, slope07c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -406,6 +434,7 @@ Templates:
 		Id: 36
 		Images: slope08.lun, slope08a.lun, slope08b.lun, slope08c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -418,6 +447,7 @@ Templates:
 		Id: 37
 		Images: slope09.lun, slope09a.lun, slope09b.lun, slope09c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -430,6 +460,7 @@ Templates:
 		Id: 38
 		Images: slope10.lun, slope10a.lun, slope10b.lun, slope10c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -442,6 +473,7 @@ Templates:
 		Id: 39
 		Images: slope11.lun, slope11a.lun, slope11b.lun, slope11c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -454,6 +486,7 @@ Templates:
 		Id: 40
 		Images: slope12.lun, slope12a.lun, slope12b.lun, slope12c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -466,6 +499,7 @@ Templates:
 		Id: 41
 		Images: slope13.lun, slope13a.lun, slope13b.lun, slope13c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 13
@@ -478,6 +512,7 @@ Templates:
 		Id: 42
 		Images: slope14.lun, slope14a.lun, slope14b.lun, slope14c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -490,6 +525,7 @@ Templates:
 		Id: 43
 		Images: slope15.lun, slope15a.lun, slope15b.lun, slope15c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -502,6 +538,7 @@ Templates:
 		Id: 44
 		Images: slope16.lun, slope16a.lun, slope16b.lun, slope16c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -514,6 +551,7 @@ Templates:
 		Id: 45
 		Images: slope17.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -526,6 +564,7 @@ Templates:
 		Id: 46
 		Images: slope18.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -538,6 +577,7 @@ Templates:
 		Id: 47
 		Images: slope19.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -550,6 +590,7 @@ Templates:
 		Id: 48
 		Images: slope20.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -562,6 +603,7 @@ Templates:
 		Id: 49
 		Images: ruff01.lun, ruff01a.lun, ruff01b.lun, ruff01c.lun, ruff01d.lun, ruff01e.lun, ruff01f.lun, ruff01g.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 777B88
@@ -573,6 +615,7 @@ Templates:
 		Id: 50
 		Images: clat01.lun, clat01a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 878B96
@@ -584,6 +627,7 @@ Templates:
 		Id: 51
 		Images: clat02.lun, clat02a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 838793
@@ -595,6 +639,7 @@ Templates:
 		Id: 52
 		Images: clat03.lun, clat03a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 818591
@@ -606,6 +651,7 @@ Templates:
 		Id: 53
 		Images: clat04.lun, clat04a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8A8E99
@@ -617,6 +663,7 @@ Templates:
 		Id: 54
 		Images: clat05.lun, clat05a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 888C97
@@ -628,6 +675,7 @@ Templates:
 		Id: 55
 		Images: clat06.lun, clat06a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 828792
@@ -639,6 +687,7 @@ Templates:
 		Id: 56
 		Images: clat07.lun, clat07a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 7B808C
@@ -650,6 +699,7 @@ Templates:
 		Id: 57
 		Images: clat08.lun, clat08a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 828692
@@ -661,6 +711,7 @@ Templates:
 		Id: 58
 		Images: clat09.lun, clat09a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9B9FA8
@@ -672,6 +723,7 @@ Templates:
 		Id: 59
 		Images: clat10.lun, clat10a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9DA1AA
@@ -683,6 +735,7 @@ Templates:
 		Id: 60
 		Images: clat11.lun, clat11a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 989CA5
@@ -694,6 +747,7 @@ Templates:
 		Id: 61
 		Images: clat12.lun, clat12a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9296A0
@@ -705,6 +759,7 @@ Templates:
 		Id: 62
 		Images: clat13.lun, clat13a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9EA2AB
@@ -716,6 +771,7 @@ Templates:
 		Id: 63
 		Images: clat14.lun, clat14a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 989CA6
@@ -727,6 +783,7 @@ Templates:
 		Id: 64
 		Images: clat15.lun, clat15a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 989CA6
@@ -738,6 +795,7 @@ Templates:
 		Id: 65
 		Images: clat16.lun, clat16a.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 90949E
@@ -1299,6 +1357,7 @@ Templates:
 		Id: 126
 		Images: rmpfx01.lun, rmpfx01a.lun, rmpfx01b.lun, rmpfx01c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -1311,6 +1370,7 @@ Templates:
 		Id: 127
 		Images: rmpfx02.lun, rmpfx02a.lun, rmpfx02b.lun, rmpfx02c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -1323,6 +1383,7 @@ Templates:
 		Id: 128
 		Images: rmpfx03.lun, rmpfx03a.lun, rmpfx03b.lun, rmpfx03c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -1335,6 +1396,7 @@ Templates:
 		Id: 129
 		Images: rmpfx04.lun, rmpfx04a.lun, rmpfx04b.lun, rmpfx04c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -1347,6 +1409,7 @@ Templates:
 		Id: 130
 		Images: rmpfx05.lun, rmpfx05a.lun, rmpfx05b.lun, rmpfx05c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -1359,6 +1422,7 @@ Templates:
 		Id: 131
 		Images: rmpfx06.lun, rmpfx06a.lun, rmpfx06b.lun, rmpfx06c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -1371,6 +1435,7 @@ Templates:
 		Id: 132
 		Images: rmpfx07.lun, rmpfx07a.lun, rmpfx07b.lun, rmpfx07c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -1383,6 +1448,7 @@ Templates:
 		Id: 133
 		Images: rmpfx08.lun, rmpfx08a.lun, rmpfx08b.lun, rmpfx08c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -1395,6 +1461,7 @@ Templates:
 		Id: 134
 		Images: rmpfx09.lun, rmpfx09a.lun, rmpfx09b.lun, rmpfx09c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -1407,6 +1474,7 @@ Templates:
 		Id: 135
 		Images: rmpfx10.lun, rmpfx10a.lun, rmpfx10b.lun, rmpfx10c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -1419,6 +1487,7 @@ Templates:
 		Id: 136
 		Images: rmpfx11.lun, rmpfx11a.lun, rmpfx11b.lun, rmpfx11c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -1431,6 +1500,7 @@ Templates:
 		Id: 137
 		Images: rmpfx12.lun, rmpfx12a.lun, rmpfx12b.lun, rmpfx12c.lun
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4

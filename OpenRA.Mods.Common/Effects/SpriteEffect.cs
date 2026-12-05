@@ -13,6 +13,8 @@ using System;
 using System.Collections.Generic;
 using OpenRA.Effects;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Graphics;
+using OpenRA.Mods.Common.Traits;
 
 namespace OpenRA.Mods.Common.Effects
 {
@@ -27,6 +29,7 @@ namespace OpenRA.Mods.Common.Effects
 		WPos pos;
 		int delay;
 		bool initialized;
+		bool middleFrameTriggered;
 
 		// Facing is last on these overloads partially for backwards compatibility with previous main ctor revision
 		// and partially because most effects don't need it. The latter is also the reason for placement of 'delay'.
@@ -65,6 +68,7 @@ namespace OpenRA.Mods.Common.Effects
 				anim.PlayThen(sequence, () => world.AddFrameEndTask(w => { w.Remove(this); w.ScreenMap.Remove(this); }));
 				world.ScreenMap.Add(this, pos, anim.Image);
 				initialized = true;
+				TriggerMiddleFrameIfReady();
 			}
 			else
 			{
@@ -72,7 +76,27 @@ namespace OpenRA.Mods.Common.Effects
 
 				pos = posFunc();
 				world.ScreenMap.Update(this, pos, anim.Image);
+				TriggerMiddleFrameIfReady();
 			}
+		}
+
+		void TriggerMiddleFrameIfReady()
+		{
+			if (middleFrameTriggered || anim.CurrentSequence is not ISmudgeSpawningSequence smudgeSequence)
+				return;
+
+			if (!smudgeSequence.Scorch && !smudgeSequence.Crater)
+			{
+				middleFrameTriggered = true;
+				return;
+			}
+
+			var middleFrame = anim.CurrentSequence.Length / 2;
+			if (anim.CurrentFrame < middleFrame)
+				return;
+
+			middleFrameTriggered = true;
+			world.WorldActor.TraitOrDefault<IAnimSmudgeLayer>()?.OnAnimationMiddleFrame(pos, anim.CurrentSequence);
 		}
 
 		public IEnumerable<IRenderable> Render(WorldRenderer wr)

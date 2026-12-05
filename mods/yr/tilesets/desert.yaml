@@ -72,6 +72,7 @@ Templates:
 		Id: 0
 		Images: clear01.des, clear01a.des, clear01b.des, clear01c.des, clear01d.des, clear01e.des, clear01f.des, clear01g.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: D5B36D
@@ -83,6 +84,7 @@ Templates:
 		Id: 1
 		Images: blank01.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: D2D2DC
@@ -94,6 +96,7 @@ Templates:
 		Id: 2
 		Images: mslop01.des, mslop01a.des, mslop01b.des, mslop01c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -106,6 +109,7 @@ Templates:
 		Id: 3
 		Images: mslop02.des, mslop02a.des, mslop02b.des, mslop02c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -118,6 +122,7 @@ Templates:
 		Id: 4
 		Images: mslop03.des, mslop03a.des, mslop03b.des, mslop03c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -130,6 +135,7 @@ Templates:
 		Id: 5
 		Images: mslop04.des, mslop04a.des, mslop04b.des, mslop04c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -142,6 +148,7 @@ Templates:
 		Id: 6
 		Images: mslop05.des, mslop05a.des, mslop05b.des, mslop05c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -154,6 +161,7 @@ Templates:
 		Id: 7
 		Images: mslop06.des, mslop06a.des, mslop06b.des, mslop06c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -166,6 +174,7 @@ Templates:
 		Id: 8
 		Images: mslop07.des, mslop07a.des, mslop07b.des, mslop07c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -178,6 +187,7 @@ Templates:
 		Id: 9
 		Images: mslop08.des, mslop08a.des, mslop08b.des, mslop08c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -190,6 +200,7 @@ Templates:
 		Id: 10
 		Images: mslop09.des, mslop09a.des, mslop09b.des, mslop09c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -202,6 +213,7 @@ Templates:
 		Id: 11
 		Images: mslop10.des, mslop10a.des, mslop10b.des, mslop10c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -214,6 +226,7 @@ Templates:
 		Id: 12
 		Images: mslop11.des, mslop11a.des, mslop11b.des, mslop11c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -226,6 +239,7 @@ Templates:
 		Id: 13
 		Images: mslop12.des, mslop12a.des, mslop12b.des, mslop12c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -238,6 +252,7 @@ Templates:
 		Id: 15
 		Images: mslop14.des, mslop14a.des, mslop14b.des, mslop14c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -250,6 +265,7 @@ Templates:
 		Id: 16
 		Images: mslop15.des, mslop15a.des, mslop15b.des, mslop15c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -262,6 +278,7 @@ Templates:
 		Id: 17
 		Images: mslop16.des, mslop16a.des, mslop16b.des, mslop16c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -274,6 +291,7 @@ Templates:
 		Id: 18
 		Images: mslop17.des, mslop17a.des, mslop17b.des, mslop17c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -286,6 +304,7 @@ Templates:
 		Id: 19
 		Images: mslop18.des, mslop18a.des, mslop18b.des, mslop18c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 18
@@ -298,6 +317,7 @@ Templates:
 		Id: 20
 		Images: mslop19.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 19
@@ -310,6 +330,7 @@ Templates:
 		Id: 21
 		Images: mslop20.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -322,6 +343,7 @@ Templates:
 		Id: 22
 		Images: hyte01.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: A1005E
@@ -333,6 +355,7 @@ Templates:
 		Id: 23
 		Images: hyte02.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 1
@@ -345,6 +368,7 @@ Templates:
 		Id: 24
 		Images: hyte03.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 2
@@ -357,6 +381,7 @@ Templates:
 		Id: 25
 		Images: hyte04.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 3
@@ -369,6 +394,7 @@ Templates:
 		Id: 26
 		Images: hyte05.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 4
@@ -381,6 +407,7 @@ Templates:
 		Id: 27
 		Images: hyte06.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 5
@@ -393,6 +420,7 @@ Templates:
 		Id: 28
 		Images: hyte07.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: DirtRoad
 				Height: 6
@@ -405,6 +433,7 @@ Templates:
 		Id: 29
 		Images: slope01.des, slope01a.des, slope01b.des, slope01c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -417,6 +446,7 @@ Templates:
 		Id: 30
 		Images: slope02.des, slope02a.des, slope02b.des, slope02c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -429,6 +459,7 @@ Templates:
 		Id: 31
 		Images: slope03.des, slope03a.des, slope03b.des, slope03c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -441,6 +472,7 @@ Templates:
 		Id: 32
 		Images: slope04.des, slope04a.des, slope04b.des, slope04c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -453,6 +485,7 @@ Templates:
 		Id: 33
 		Images: slope05.des, slope05a.des, slope05b.des, slope05c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -465,6 +498,7 @@ Templates:
 		Id: 34
 		Images: slope06.des, slope06a.des, slope06b.des, slope06c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -477,6 +511,7 @@ Templates:
 		Id: 35
 		Images: slope07.des, slope07a.des, slope07b.des, slope07c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -489,6 +524,7 @@ Templates:
 		Id: 36
 		Images: slope08.des, slope08a.des, slope08b.des, slope08c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -501,6 +537,7 @@ Templates:
 		Id: 37
 		Images: slope09.des, slope09a.des, slope09b.des, slope09c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -513,6 +550,7 @@ Templates:
 		Id: 38
 		Images: slope10.des, slope10a.des, slope10b.des, slope10c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -525,6 +563,7 @@ Templates:
 		Id: 39
 		Images: slope11.des, slope11a.des, slope11b.des, slope11c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -537,6 +576,7 @@ Templates:
 		Id: 40
 		Images: slope12.des, slope12a.des, slope12b.des, slope12c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -549,6 +589,7 @@ Templates:
 		Id: 41
 		Images: slope13.des, slope13a.des, slope13b.des, slope13c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 13
@@ -561,6 +602,7 @@ Templates:
 		Id: 42
 		Images: slope14.des, slope14a.des, slope14b.des, slope14c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -573,6 +615,7 @@ Templates:
 		Id: 43
 		Images: slope15.des, slope15a.des, slope15b.des, slope15c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -585,6 +628,7 @@ Templates:
 		Id: 44
 		Images: slope16.des, slope16a.des, slope16b.des, slope16c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -597,6 +641,7 @@ Templates:
 		Id: 45
 		Images: slope17.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -609,6 +654,7 @@ Templates:
 		Id: 46
 		Images: slope18.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 18
@@ -621,6 +667,7 @@ Templates:
 		Id: 47
 		Images: slope19.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 19
@@ -633,6 +680,7 @@ Templates:
 		Id: 48
 		Images: slope20.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -2795,6 +2843,7 @@ Templates:
 		Id: 131
 		Images: ruff01.des, ruff01a.des, ruff01b.des, ruff01c.des, ruff01d.des, ruff01e.des, ruff01f.des, ruff01g.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A19551
@@ -2806,6 +2855,7 @@ Templates:
 		Id: 132
 		Images: clat01.des, clat01a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A89758
@@ -2817,6 +2867,7 @@ Templates:
 		Id: 133
 		Images: clat02.des, clat02a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9A8F52
@@ -2828,6 +2879,7 @@ Templates:
 		Id: 134
 		Images: clat03.des, clat03a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9B9052
@@ -2839,6 +2891,7 @@ Templates:
 		Id: 135
 		Images: clat04.des, clat04a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A09155
@@ -2850,6 +2903,7 @@ Templates:
 		Id: 136
 		Images: clat05.des, clat05a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A89659
@@ -2861,6 +2915,7 @@ Templates:
 		Id: 137
 		Images: clat06.des, clat06a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A59456
@@ -2872,6 +2927,7 @@ Templates:
 		Id: 138
 		Images: clat07.des, clat07a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: A69457
@@ -2883,6 +2939,7 @@ Templates:
 		Id: 139
 		Images: clat08.des, clat08a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: AD985B
@@ -2894,6 +2951,7 @@ Templates:
 		Id: 140
 		Images: clat09.des, clat09a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B5A264
@@ -2905,6 +2963,7 @@ Templates:
 		Id: 141
 		Images: clat10.des, clat10a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B7A265
@@ -2916,6 +2975,7 @@ Templates:
 		Id: 142
 		Images: clat11.des, clat11a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B39F63
@@ -2927,6 +2987,7 @@ Templates:
 		Id: 143
 		Images: clat12.des, clat12a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B6A265
@@ -2938,6 +2999,7 @@ Templates:
 		Id: 144
 		Images: clat13.des, clat13a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: BCA565
@@ -2949,6 +3011,7 @@ Templates:
 		Id: 145
 		Images: clat14.des, clat14a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: CEAF6C
@@ -2960,6 +3023,7 @@ Templates:
 		Id: 146
 		Images: clat15.des, clat15a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: C2A867
@@ -2971,6 +3035,7 @@ Templates:
 		Id: 147
 		Images: clat16.des, clat16a.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: BEA566
@@ -11570,6 +11635,7 @@ Templates:
 		Id: 376
 		Images: hyte01.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: A1005E
@@ -11581,6 +11647,7 @@ Templates:
 		Id: 377
 		Images: hyte02.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 1
@@ -11593,6 +11660,7 @@ Templates:
 		Id: 378
 		Images: hyte03.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 2
@@ -11605,6 +11673,7 @@ Templates:
 		Id: 379
 		Images: hyte04.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 3
@@ -11617,6 +11686,7 @@ Templates:
 		Id: 380
 		Images: hyte05.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 4
@@ -11629,6 +11699,7 @@ Templates:
 		Id: 381
 		Images: hyte06.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 5
@@ -11641,6 +11712,7 @@ Templates:
 		Id: 382
 		Images: hyte07.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: DirtRoad
 				Height: 6
@@ -11653,6 +11725,7 @@ Templates:
 		Id: 383
 		Images: hyte08.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 7
@@ -11665,6 +11738,7 @@ Templates:
 		Id: 384
 		Images: hyte09.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 8
@@ -11677,6 +11751,7 @@ Templates:
 		Id: 385
 		Images: hyte10.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 9
@@ -14261,6 +14336,7 @@ Templates:
 		Id: 478
 		Images: rmpfx01.des, rmpfx01a.des, rmpfx01b.des, rmpfx01c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14273,6 +14349,7 @@ Templates:
 		Id: 479
 		Images: rmpfx02.des, rmpfx02a.des, rmpfx02b.des, rmpfx02c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14285,6 +14362,7 @@ Templates:
 		Id: 480
 		Images: rmpfx03.des, rmpfx03a.des, rmpfx03b.des, rmpfx03c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14297,6 +14375,7 @@ Templates:
 		Id: 481
 		Images: rmpfx04.des, rmpfx04a.des, rmpfx04b.des, rmpfx04c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14309,6 +14388,7 @@ Templates:
 		Id: 482
 		Images: rmpfx05.des, rmpfx05a.des, rmpfx05b.des, rmpfx05c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14321,6 +14401,7 @@ Templates:
 		Id: 483
 		Images: rmpfx06.des, rmpfx06a.des, rmpfx06b.des, rmpfx06c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14333,6 +14414,7 @@ Templates:
 		Id: 484
 		Images: rmpfx07.des, rmpfx07a.des, rmpfx07b.des, rmpfx07c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14345,6 +14427,7 @@ Templates:
 		Id: 485
 		Images: rmpfx08.des, rmpfx08a.des, rmpfx08b.des, rmpfx08c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14357,6 +14440,7 @@ Templates:
 		Id: 486
 		Images: rmpfx09.des, rmpfx09a.des, rmpfx09b.des, rmpfx09c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14369,6 +14453,7 @@ Templates:
 		Id: 487
 		Images: rmpfx10.des, rmpfx10a.des, rmpfx10b.des, rmpfx10c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14381,6 +14466,7 @@ Templates:
 		Id: 488
 		Images: rmpfx11.des, rmpfx11a.des, rmpfx11b.des, rmpfx11c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14393,6 +14479,7 @@ Templates:
 		Id: 489
 		Images: rmpfx12.des, rmpfx12a.des, rmpfx12b.des, rmpfx12c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14405,6 +14492,7 @@ Templates:
 		Id: 490
 		Images: mrmfx01.des, mrmfx01a.des, mrmfx01b.des, mrmfx01c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14417,6 +14505,7 @@ Templates:
 		Id: 491
 		Images: mrmfx02.des, mrmfx02a.des, mrmfx02b.des, mrmfx02c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14429,6 +14518,7 @@ Templates:
 		Id: 492
 		Images: mrmfx03.des, mrmfx03a.des, mrmfx03b.des, mrmfx03c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -14441,6 +14531,7 @@ Templates:
 		Id: 493
 		Images: mrmfx04.des, mrmfx04a.des, mrmfx04b.des, mrmfx04c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14453,6 +14544,7 @@ Templates:
 		Id: 494
 		Images: mrmfx05.des, mrmfx05a.des, mrmfx05b.des, mrmfx05c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14465,6 +14557,7 @@ Templates:
 		Id: 495
 		Images: mrmfx06.des, mrmfx06a.des, mrmfx06b.des, mrmfx06c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -14477,6 +14570,7 @@ Templates:
 		Id: 496
 		Images: mrmfx07.des, mrmfx07a.des, mrmfx07b.des, mrmfx07c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14489,6 +14583,7 @@ Templates:
 		Id: 497
 		Images: mrmfx08.des, mrmfx08a.des, mrmfx08b.des, mrmfx08c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14501,6 +14596,7 @@ Templates:
 		Id: 498
 		Images: mrmfx09.des, mrmfx09a.des, mrmfx09b.des, mrmfx09c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -14513,6 +14609,7 @@ Templates:
 		Id: 499
 		Images: mrmfx10.des, mrmfx10a.des, mrmfx10b.des, mrmfx10c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14525,6 +14622,7 @@ Templates:
 		Id: 500
 		Images: mrmfx11.des, mrmfx11a.des, mrmfx11b.des, mrmfx11c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14537,6 +14635,7 @@ Templates:
 		Id: 501
 		Images: mrmfx12.des, mrmfx12a.des, mrmfx12b.des, mrmfx12c.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -14656,6 +14755,7 @@ Templates:
 		Id: 507
 		Images: hyte01.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: A1005E
@@ -14667,6 +14767,7 @@ Templates:
 		Id: 508
 		Images: hyte02.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 1
@@ -14679,6 +14780,7 @@ Templates:
 		Id: 509
 		Images: hyte03.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 2
@@ -14691,6 +14793,7 @@ Templates:
 		Id: 510
 		Images: hyte04.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 3
@@ -14703,6 +14806,7 @@ Templates:
 		Id: 511
 		Images: hyte05.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 4
@@ -14715,6 +14819,7 @@ Templates:
 		Id: 512
 		Images: hyte06.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 5
@@ -14727,6 +14832,7 @@ Templates:
 		Id: 513
 		Images: hyte07.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: DirtRoad
 				Height: 6
@@ -14739,6 +14845,7 @@ Templates:
 		Id: 514
 		Images: hyte08.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 7
@@ -14751,6 +14858,7 @@ Templates:
 		Id: 515
 		Images: hyte09.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 8
@@ -14763,6 +14871,7 @@ Templates:
 		Id: 516
 		Images: hyte10.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 9
@@ -14775,6 +14884,7 @@ Templates:
 		Id: 517
 		Images: hyte11.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 10
@@ -14787,6 +14897,7 @@ Templates:
 		Id: 518
 		Images: hyte12.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 11
@@ -14799,6 +14910,7 @@ Templates:
 		Id: 519
 		Images: hyte13.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 12
@@ -14811,6 +14923,7 @@ Templates:
 		Id: 520
 		Images: hyte14.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 13
@@ -14823,6 +14936,7 @@ Templates:
 		Id: 521
 		Images: hyte15.des
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				Height: 14

@@ -34,6 +34,7 @@ namespace OpenRA.Mods.Common.Terrain
 		public readonly ushort Id;
 		public readonly int2 Size;
 		public readonly bool PickAny;
+		public readonly bool Morphable;
 		public readonly ImmutableArray<string> Categories;
 
 		readonly TerrainTileInfo[] tileInfo;

@@ -216,12 +216,12 @@ namespace OpenRA.Graphics
 			dirtyRows.Add(uv.V);
 		}
 
-		public void Draw(Viewport viewport)
+		public void Draw(Viewport viewport, int extraTopRows = 0)
 		{
 			var cells = restrictToBounds ? viewport.VisibleCellsInsideBounds : viewport.AllVisibleCells;
 
 			// Only draw the rows that are visible.
-			var firstRow = cells.CandidateMapCoords.TopLeft.V.Clamp(0, map.MapSize.Height);
+			var firstRow = (cells.CandidateMapCoords.TopLeft.V - extraTopRows).Clamp(0, map.MapSize.Height);
 			var lastRow = (cells.CandidateMapCoords.BottomRight.V + 1).Clamp(firstRow, map.MapSize.Height);
 			if (firstRow >= lastRow)
 				return;

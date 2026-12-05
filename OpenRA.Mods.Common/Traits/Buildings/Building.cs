@@ -397,7 +397,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void RemoveSmudges()
 		{
-			var smudgeLayers = self.World.WorldActor.TraitsImplementing<SmudgeLayer>();
+			var smudgeLayers = self.World.WorldActor.TraitsImplementing<ISmudgeLayer>();
 
 			foreach (var smudgeLayer in smudgeLayers)
 				foreach (var footprintTile in Info.Tiles(self.Location))

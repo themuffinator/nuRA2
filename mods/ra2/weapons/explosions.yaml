@@ -26,15 +26,11 @@ LargeBarrelExplode:
 	Warhead@2Ring: CreateEffect
 		Explosions: psi_wave
 		ValidTargets: Ground, Water, Air
-	Warhead@3Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 SmallBarrelExplode:
 	Inherits: LargeBarrelExplode
 	Warhead@2Eff: CreateEffect
 		Explosions: small_barrel_explosion
-	Warhead@3Smu: LeaveSmudge
-		SmudgeType: SmallCrater
 
 DerrickExplode:
 	Inherits: LargeBarrelExplode
@@ -42,8 +38,6 @@ DerrickExplode:
 		Damage: 600
 	Warhead@2Eff: CreateEffect
 		Explosions: large_twlt, large_bang, large_brnl, verylarge_clsn, large_tumu
-	Warhead@3Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 UnitExplode:
 	Warhead@1Eff: CreateEffect
@@ -138,9 +132,6 @@ KirovExplode:
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@7Smu: LeaveSmudge
-		SmudgeType: MediumCrater, LargeScorch
-		Size: 1
 	Warhead@8Shake: ShakeScreen
 		Duration: 18
 		Intensity: 4
@@ -192,8 +183,6 @@ PlaneExplode:
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@5Smu: LeaveSmudge
-		SmudgeType: SmallCrater, SmallScorch
 
 RocketeerCrash:
 	Warhead@1Eff: CreateEffect
@@ -378,14 +367,6 @@ atomic:
 	Warhead@3Eff_impact: CreateEffect
 		Delay: 25
 		ValidTargets: Ground, Water, Air
-	Warhead@4Smu_areanuke: LeaveSmudge
-		SmudgeType: LargeScorch
-		Size: 5
-		Delay: 25
-	Warhead@4Smu_crater: LeaveSmudge
-		SmudgeType: LargeCrater
-		Size: 2
-		Delay: 25
 	Warhead@4Radiation: CreateTintedCells
 		Delay: 25
 	Warhead@21Shake: ShakeScreen
@@ -422,9 +403,6 @@ demobomb:
 		Spread: 2c0
 		Level: 100
 		MaxLevel: 100
-	Warhead@5Smu: LeaveSmudge
-		SmudgeType: LargeScorch
-		Size: 2
 
 Demolish:
 	Warhead@1Dam: SpreadDamage
@@ -461,8 +439,6 @@ V3Impact:
 		Explosions: huge_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 V3EliteImpact:
 	Inherits: V3Impact
@@ -562,5 +538,3 @@ CrateExplosion:
 		Explosions: huge_watersplash
 		ImpactSounds: gexpwala.wav, gexpwalb.wav
 		ValidTargets: Water
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch

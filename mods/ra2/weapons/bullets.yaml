@@ -270,8 +270,6 @@ MirageGunE:
 	Warhead@3EffWater: CreateEffect
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 155mm:
 	Inherits: ^LargeBullet
@@ -299,6 +297,8 @@ MirageGunE:
 			Concrete: 60
 			Drone: 100
 			Rocket: 100
+	Warhead@2Eff: CreateEffect
+		Explosions: medium_explosion
 	Warhead@3EffWater: CreateEffect
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav

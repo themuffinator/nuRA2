@@ -182,8 +182,6 @@ HoverMissile:
 		Explosions: small_watersplash
 		ImpactSounds: gexpwasa.wav
 		ValidTargets: Water
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: SmallCrater
 
 HoverMissileAA:
 	Inherits: HoverMissile
@@ -206,7 +204,7 @@ HoverMissileE:
 	Warhead@1Dam: SpreadDamage
 		Damage: 80
 	Warhead@2Eff: CreateEffect
-		Explosions: medium_grey_explosion
+		Explosions: medium_explosion, large_explosion
 		ImpactSounds: gexp15a.wav
 		ValidTargets: Ground, Air
 
@@ -315,8 +313,6 @@ HornetBomb:
 		ImpactSounds: gexpwasa.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: SmallCrater
 
 HornetBombE:
 	Inherits: HornetBomb
@@ -343,8 +339,6 @@ HornetBombE:
 		ImpactSounds: gexpapoa.wav
 		ValidTargets: Ground, Air
 		ImpactActors: false
-	Warhead@4Smu: LeaveSmudge
-		SmudgeType: MediumCrater, MediumScorch
 
 ASWBomb:
 	Inherits: HornetBomb
@@ -375,7 +369,6 @@ ASWBomb:
 		ValidTargets: Water, Submergeable
 		ExplosionPalette: effect
 		ImpactActors: false
-	-Warhead@4Smu:
 
 ASWBombE:
 	Inherits: ASWBomb

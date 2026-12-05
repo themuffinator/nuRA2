@@ -72,6 +72,7 @@ Templates:
 		Id: 0
 		Images: clear01.ubn, clear01a.ubn, clear01b.ubn, clear01c.ubn, clear01d.ubn, clear01e.ubn, clear01f.ubn, clear01g.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9FA74F
@@ -83,6 +84,7 @@ Templates:
 		Id: 1
 		Images: blank01.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				MinColor: D2D2DC
@@ -94,6 +96,7 @@ Templates:
 		Id: 29
 		Images: slope01.ubn, slope01a.ubn, slope01b.ubn, slope01c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -106,6 +109,7 @@ Templates:
 		Id: 30
 		Images: slope02.ubn, slope02a.ubn, slope02b.ubn, slope02c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -118,6 +122,7 @@ Templates:
 		Id: 31
 		Images: slope03.ubn, slope03a.ubn, slope03b.ubn, slope03c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -130,6 +135,7 @@ Templates:
 		Id: 32
 		Images: slope04.ubn, slope04a.ubn, slope04b.ubn, slope04c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -142,6 +148,7 @@ Templates:
 		Id: 33
 		Images: slope05.ubn, slope05a.ubn, slope05b.ubn, slope05c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 5
@@ -154,6 +161,7 @@ Templates:
 		Id: 34
 		Images: slope06.ubn, slope06a.ubn, slope06b.ubn, slope06c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 6
@@ -166,6 +174,7 @@ Templates:
 		Id: 35
 		Images: slope07.ubn, slope07a.ubn, slope07b.ubn, slope07c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 7
@@ -178,6 +187,7 @@ Templates:
 		Id: 36
 		Images: slope08.ubn, slope08a.ubn, slope08b.ubn, slope08c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 8
@@ -190,6 +200,7 @@ Templates:
 		Id: 37
 		Images: slope09.ubn, slope09a.ubn, slope09b.ubn, slope09c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 9
@@ -202,6 +213,7 @@ Templates:
 		Id: 38
 		Images: slope10.ubn, slope10a.ubn, slope10b.ubn, slope10c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 10
@@ -214,6 +226,7 @@ Templates:
 		Id: 39
 		Images: slope11.ubn, slope11a.ubn, slope11b.ubn, slope11c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 11
@@ -226,6 +239,7 @@ Templates:
 		Id: 40
 		Images: slope12.ubn, slope12a.ubn, slope12b.ubn, slope12c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 12
@@ -238,6 +252,7 @@ Templates:
 		Id: 41
 		Images: slope13.ubn, slope13a.ubn, slope13b.ubn, slope13c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 13
@@ -250,6 +265,7 @@ Templates:
 		Id: 42
 		Images: slope14.ubn, slope14a.ubn, slope14b.ubn, slope14c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 14
@@ -262,6 +278,7 @@ Templates:
 		Id: 43
 		Images: slope15.ubn, slope15a.ubn, slope15b.ubn, slope15c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 15
@@ -274,6 +291,7 @@ Templates:
 		Id: 44
 		Images: slope16.ubn, slope16a.ubn, slope16b.ubn, slope16c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 16
@@ -286,6 +304,7 @@ Templates:
 		Id: 45
 		Images: slope17.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 17
@@ -298,6 +317,7 @@ Templates:
 		Id: 46
 		Images: slope18.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 18
@@ -310,6 +330,7 @@ Templates:
 		Id: 47
 		Images: slope19.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 19
@@ -322,6 +343,7 @@ Templates:
 		Id: 48
 		Images: slope20.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Rough
 				RampType: 20
@@ -2484,6 +2506,7 @@ Templates:
 		Id: 131
 		Images: ruff01.ubn, ruff01a.ubn, ruff01b.ubn, ruff01c.ubn, ruff01d.ubn, ruff01e.ubn, ruff01f.ubn, ruff01g.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 828833
@@ -2495,6 +2518,7 @@ Templates:
 		Id: 132
 		Images: clat01.ubn, clat01a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 929641
@@ -2506,6 +2530,7 @@ Templates:
 		Id: 133
 		Images: clat02.ubn, clat02a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 848B36
@@ -2517,6 +2542,7 @@ Templates:
 		Id: 134
 		Images: clat03.ubn, clat03a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 808633
@@ -2528,6 +2554,7 @@ Templates:
 		Id: 135
 		Images: clat04.ubn, clat04a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8C903B
@@ -2539,6 +2566,7 @@ Templates:
 		Id: 136
 		Images: clat05.ubn, clat05a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 909641
@@ -2550,6 +2578,7 @@ Templates:
 		Id: 137
 		Images: clat06.ubn, clat06a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8D9541
@@ -2561,6 +2590,7 @@ Templates:
 		Id: 138
 		Images: clat07.ubn, clat07a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8F963F
@@ -2572,6 +2602,7 @@ Templates:
 		Id: 139
 		Images: clat08.ubn, clat08a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8E983F
@@ -2583,6 +2614,7 @@ Templates:
 		Id: 140
 		Images: clat09.ubn, clat09a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 959B46
@@ -2594,6 +2626,7 @@ Templates:
 		Id: 141
 		Images: clat10.ubn, clat10a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 919745
@@ -2605,6 +2638,7 @@ Templates:
 		Id: 142
 		Images: clat11.ubn, clat11a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8C943F
@@ -2616,6 +2650,7 @@ Templates:
 		Id: 143
 		Images: clat12.ubn, clat12a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 8E9640
@@ -2627,6 +2662,7 @@ Templates:
 		Id: 144
 		Images: clat13.ubn, clat13a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9EA44E
@@ -2638,6 +2674,7 @@ Templates:
 		Id: 145
 		Images: clat14.ubn, clat14a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9EA452
@@ -2649,6 +2686,7 @@ Templates:
 		Id: 146
 		Images: clat15.ubn, clat15a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9DA351
@@ -2660,6 +2698,7 @@ Templates:
 		Id: 147
 		Images: clat16.ubn, clat16a.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: 9BA04A
@@ -12940,6 +12979,7 @@ Templates:
 		Id: 510
 		Images: rmpfx01.ubn, rmpfx01a.ubn, rmpfx01b.ubn, rmpfx01c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -12952,6 +12992,7 @@ Templates:
 		Id: 511
 		Images: rmpfx02.ubn, rmpfx02a.ubn, rmpfx02b.ubn, rmpfx02c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -12964,6 +13005,7 @@ Templates:
 		Id: 512
 		Images: rmpfx03.ubn, rmpfx03a.ubn, rmpfx03b.ubn, rmpfx03c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 1
@@ -12976,6 +13018,7 @@ Templates:
 		Id: 513
 		Images: rmpfx04.ubn, rmpfx04a.ubn, rmpfx04b.ubn, rmpfx04c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -12988,6 +13031,7 @@ Templates:
 		Id: 514
 		Images: rmpfx05.ubn, rmpfx05a.ubn, rmpfx05b.ubn, rmpfx05c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -13000,6 +13044,7 @@ Templates:
 		Id: 515
 		Images: rmpfx06.ubn, rmpfx06a.ubn, rmpfx06b.ubn, rmpfx06c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 2
@@ -13012,6 +13057,7 @@ Templates:
 		Id: 516
 		Images: rmpfx07.ubn, rmpfx07a.ubn, rmpfx07b.ubn, rmpfx07c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -13024,6 +13070,7 @@ Templates:
 		Id: 517
 		Images: rmpfx08.ubn, rmpfx08a.ubn, rmpfx08b.ubn, rmpfx08c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -13036,6 +13083,7 @@ Templates:
 		Id: 518
 		Images: rmpfx09.ubn, rmpfx09a.ubn, rmpfx09b.ubn, rmpfx09c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 3
@@ -13048,6 +13096,7 @@ Templates:
 		Id: 519
 		Images: rmpfx10.ubn, rmpfx10a.ubn, rmpfx10b.ubn, rmpfx10c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -13060,6 +13109,7 @@ Templates:
 		Id: 520
 		Images: rmpfx11.ubn, rmpfx11a.ubn, rmpfx11b.ubn, rmpfx11c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -13072,6 +13122,7 @@ Templates:
 		Id: 521
 		Images: rmpfx12.ubn, rmpfx12a.ubn, rmpfx12b.ubn, rmpfx12c.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				RampType: 4
@@ -21168,6 +21219,7 @@ Templates:
 		Id: 1105
 		Images: clerx01.ubn, clerx01a.ubn, clerx01b.ubn, clerx01c.ubn, clerx01d.ubn, clerx01e.ubn, clerx01f.ubn, clerx01g.ubn
 		Size: 1, 1
+		Morphable: true
 		Tiles:
 			0: Clear
 				MinColor: B8B0A1

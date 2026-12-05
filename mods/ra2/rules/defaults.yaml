@@ -393,6 +393,7 @@
 	FireWarheadsOnDeath:
 		Type: Footprint
 		Weapon: BuildingExplode
+	RA2BuildingDestroySmudge:
 	RepairableBuilding:
 		RepairPercent: 15
 		RepairStep: 8
@@ -542,6 +543,8 @@
 	Building:
 		Dimensions: 1,1
 		Footprint: x
+	RA2SmudgeBlocker:
+		Type: Overlay
 	RenderSprites:
 		Palette: terrain
 	WithSpriteBody:
@@ -620,6 +623,8 @@
 		Footprint: x
 		BuildSounds: uplace.wav
 		TerrainTypes: Clear, Rough, Road, DirtRoad
+	RA2SmudgeBlocker:
+		Type: Overlay
 	ActorPreviewPlaceBuildingPreview:
 		Palette: effect75alpha
 		PreviewAlpha: 0.75
@@ -1319,6 +1324,9 @@
 	Building:
 		Footprint: x
 		Dimensions: 1,1
+		RemoveSmudgesOnBuild: false
+	RA2SmudgeBlocker:
+		Type: None
 	AppearsOnRadar:
 	RadarColorFromTerrain:
 		Terrain: Ore
@@ -1351,6 +1359,9 @@
 	Building:
 		Footprint: x
 		Dimensions: 1, 1
+		RemoveSmudgesOnBuild: false
+	RA2SmudgeBlocker:
+		Type: None
 	AppearsOnRadar:
 	BodyOrientation:
 	Tooltip:
@@ -1418,6 +1429,8 @@
 	Building:
 		Footprint: x
 		Dimensions: 1, 1
+	RA2SmudgeBlocker:
+		Type: Overlay
 	AppearsOnRadar:
 	BodyOrientation:
 	Tooltip:
@@ -1434,6 +1447,8 @@
 ^Crate:
 	Inherits@1: ^SpriteActor
 	HiddenUnderFog:
+	RA2SmudgeBlocker:
+		Type: Overlay
 	Tooltip:
 		Name: generic-crate
 		GenericName: generic-crate
