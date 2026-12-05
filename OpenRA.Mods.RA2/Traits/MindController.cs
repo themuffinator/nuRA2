@@ -253,6 +253,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 			mindControllable.LinkMaster(target.Actor, self);
 
+			// Retail MindControlAttackLineFrames=20 visual capture pulse
+			foreach (var arc in self.TraitsImplementing<WithMindControlArc>())
+				arc.FlashCaptureArc(self, target.Actor);
+
 			if (Info.Sounds.Length != 0)
 				Game.Sound.Play(SoundType.World, Info.Sounds.Random(Game.CosmeticRandom), worldAnchor.CenterPosition);
 

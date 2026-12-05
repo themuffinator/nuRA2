@@ -59,6 +59,10 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Condition granted while at least one missile slot is ready to launch.")]
 		public readonly string LoadedCondition = "loaded";
 
+		[GrantedConditionReference]
+		[Desc("Optional condition granted while any spawned missile is preparing/tilting on the launcher before liftoff.")]
+		public readonly string PreparingCondition = null;
+
 		public WeaponInfo ImpactWeaponInfo { get; private set; }
 		public WeaponInfo EliteImpactWeaponInfo { get; private set; }
 
@@ -112,6 +116,7 @@ namespace OpenRA.Mods.RA2.Traits
 		IReloadModifier[] reloadModifiers;
 		IFirepowerModifier[] firepowerModifiers;
 		int loadedToken = Actor.InvalidConditionToken;
+		int preparingToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
 		int nextOffsetIndex;
@@ -126,6 +131,25 @@ namespace OpenRA.Mods.RA2.Traits
 		public int SlotSyncHash { get; private set; }
 
 		public int MaxMissiles => Info.MaxMissiles;
+
+		public bool HasPreparingMissiles
+		{
+			get
+			{
+				for (var i = 0; i < slots.Length; i++)
+				{
+					var slot = slots[i];
+					if (slot.State == SlotState.PendingLaunch)
+						return true;
+
+					if (slot.State == SlotState.Active && slot.Missile != null && !slot.Missile.IsDead && !slot.Missile.Disposed
+						&& slot.Ballistic != null && slot.Ballistic.IsPreparingLaunch)
+						return true;
+				}
+
+				return false;
+			}
+		}
 
 		public MissileSpawnerParent(Actor self, MissileSpawnerParentInfo info)
 			: base(info)
@@ -161,6 +185,21 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			if (loadedToken != Actor.InvalidConditionToken)
 				loadedToken = self.RevokeCondition(loadedToken);
+
+			if (preparingToken != Actor.InvalidConditionToken)
+				preparingToken = self.RevokeCondition(preparingToken);
+		}
+
+		void UpdatePreparingCondition(Actor self)
+		{
+			if (string.IsNullOrEmpty(Info.PreparingCondition))
+				return;
+
+			var preparing = !IsTraitDisabled && !self.IsDead && !self.Disposed && HasPreparingMissiles;
+			if (preparing && preparingToken == Actor.InvalidConditionToken)
+				preparingToken = self.GrantCondition(Info.PreparingCondition);
+			else if (!preparing && preparingToken != Actor.InvalidConditionToken)
+				preparingToken = self.RevokeCondition(preparingToken);
 		}
 
 		int ComputeRegenDuration()
@@ -241,6 +280,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var missileActorName = Info.MissileActor.ToLowerInvariant();
 			var launchSound = Info.LaunchSound;
+			UpdatePreparingCondition(self);
 			UpdateSyncHash();
 
 			self.World.AddFrameEndTask(w =>
@@ -314,6 +354,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (changed)
 				UpdateSyncHash();
+
+			UpdatePreparingCondition(self);
 		}
 
 		void AbortUnlaunchedMissiles()

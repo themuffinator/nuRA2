@@ -44,12 +44,16 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Equivalent to sequence ZOffset. Controls Z sorting.")]
 		public readonly int ZOffset = 0;
 
+		[Desc("Ticks to display the psychic capture wave arc unconditionally after capturing a target (retail MindControlAttackLineFrames = 20).")]
+		public readonly int CaptureFlashTicks = 20;
+
 		public override object Create(ActorInitializer init) { return new WithMindControlArc(this); }
 	}
 
-	public class WithMindControlArc : IRenderAboveShroudWhenSelected, INotifySelected, INotifyCreated
+	public class WithMindControlArc : IRenderAboveShroudWhenSelected, IRenderAboveShroud, INotifySelected, INotifyCreated
 	{
 		readonly WithMindControlArcInfo info;
+		readonly List<(Actor Target, int ExpireTick)> captureFlashes = [];
 		MindController mindController;
 		MindControllable mindControllable;
 		Cargo cargo;
@@ -64,6 +68,24 @@ namespace OpenRA.Mods.RA2.Traits
 			mindController = self.TraitOrDefault<MindController>();
 			mindControllable = self.TraitOrDefault<MindControllable>();
 			cargo = self.TraitOrDefault<Cargo>();
+		}
+
+		public void FlashCaptureArc(Actor self, Actor target)
+		{
+			if (info.CaptureFlashTicks <= 0 || target == null || target.IsDead || target.Disposed)
+				return;
+
+			var expireTick = self.World.WorldTick + info.CaptureFlashTicks;
+			for (var i = 0; i < captureFlashes.Count; i++)
+			{
+				if (captureFlashes[i].Target == target)
+				{
+					captureFlashes[i] = (target, expireTick);
+					return;
+				}
+			}
+
+			captureFlashes.Add((target, expireTick));
 		}
 
 		void INotifySelected.Selected(Actor a) { }
@@ -81,6 +103,35 @@ namespace OpenRA.Mods.RA2.Traits
 				return transport;
 
 			return null;
+		}
+
+		IEnumerable<IRenderable> IRenderAboveShroud.RenderAboveShroud(Actor self, WorldRenderer wr)
+		{
+			if (captureFlashes.Count == 0)
+				yield break;
+
+			var worldTick = self.World.WorldTick;
+			var origin = ResolveVisibleAnchor(self);
+			for (var i = captureFlashes.Count - 1; i >= 0; i--)
+			{
+				var (target, expireTick) = captureFlashes[i];
+				if (worldTick >= expireTick || target == null || target.IsDead || target.Disposed || !target.IsInWorld)
+				{
+					captureFlashes.RemoveAt(i);
+					continue;
+				}
+
+				if (origin == null || (wr.World.FogObscures(origin) && wr.World.FogObscures(target)))
+					continue;
+
+				var remaining = expireTick - worldTick;
+				var alpha = System.Math.Clamp(info.Transparency * remaining / info.CaptureFlashTicks, 0, 255);
+				var color = Color.FromArgb(alpha, info.UsePlayerColor ? self.Owner.Color : info.Color);
+				yield return new ArcRenderable(
+					origin.CenterPosition + info.Offset,
+					target.CenterPosition + info.Offset,
+					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+			}
 		}
 
 		IEnumerable<IRenderable> IRenderAboveShroudWhenSelected.RenderAboveShroud(Actor self, WorldRenderer wr)
@@ -133,6 +184,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		bool IRenderAboveShroud.SpatiallyPartitionable => false;
 		bool IRenderAboveShroudWhenSelected.SpatiallyPartitionable => false;
 	}
 }

@@ -138,7 +138,7 @@ SonicZap:
 	ValidTargets: Water, Underwater
 	Projectile: AreaBeam
 		Speed: 0c256
-		Duration: 5
+		Duration: 8
 		DamageInterval: 1
 		Width: 0c512
 		Shape: Flat
@@ -149,7 +149,7 @@ SonicZap:
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 32
 		Falloff: 100, 100
-		Damage: 4
+		Damage: 14
 		AffectsParent: false
 		ValidRelationships: Neutral, Enemy
 		Versus:
@@ -162,7 +162,7 @@ SonicZap:
 	Warhead@2Dam: SpreadDamage
 		Range: 0, 32
 		Falloff: 50, 50
-		Damage: 4
+		Damage: 14
 		AffectsParent: false
 		ValidRelationships: Ally
 		Versus:
@@ -186,9 +186,9 @@ SonicZapE:
 	ReloadDelay: 80
 	Burst: 2
 	Warhead@1Dam: SpreadDamage
-		Damage: 8
+		Damage: 23
 	Warhead@2Dam: SpreadDamage
-		Damage: 8
+		Damage: 23
 
 SonicZapDetach:
 	Inherits: SonicZap

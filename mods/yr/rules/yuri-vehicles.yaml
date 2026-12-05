@@ -548,6 +548,14 @@ disk:
 		Name: secondary
 		Weapon: DiskDrain
 		LocalOffset: 0,0,-128
+	FloatingDiscDrain:
+		ArmamentNames: secondary
+		BeamImage: diskray
+		BeamSequence: idle
+		BeamPalette: effect
+		BeamOffset: 0,0,-256
+		BeamZOffset: -64
+		DrainVoice: Action
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
 	RenderSprites:

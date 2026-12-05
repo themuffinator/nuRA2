@@ -180,6 +180,7 @@ SlaveShovel:
 SuperMindControl:
 	Inherits: MindControl
 	Range: 7c0
+	InvalidTargets: Air
 
 SuperPsiWave:
 	ReloadDelay: 50
@@ -453,6 +454,9 @@ DiskLaser:
 		Width: 0c085
 		Duration: 15
 		Color: D800B8
+		SecondaryBeam: true
+		SecondaryBeamWidth: 0c170
+		SecondaryBeamColor: 500058
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
 		Spread: 128
@@ -486,26 +490,23 @@ DiskLaserE:
 	Inherits: DiskLaser
 
 DiskDrain:
-	ReloadDelay: 50
-	Range: 1c768
-	Report: vflolo4a.wav
+	ReloadDelay: 30
+	Range: 0c640
 	ValidTargets: Drainable, DrainDisable, DrainCash
-	Projectile: LaserZap
-		Width: 0c120
-		Duration: 25
-		Color: 60FF80
-		ZOffset: 2047
+	Projectile: InstantHit
+		Blockable: false
 	Warhead@1Drain: DrainTarget
 		CashDrainAmount: 30
-		PowerOutageDuration: 120
+		PowerOutageDuration: 35
 		DefenseDisableCondition: disk-disabled
-		DefenseDisableDuration: 80
+		DefenseDisableDuration: 40
 		ValidTargets: Drainable, DrainDisable, DrainCash
 	Warhead@2Eff: CreateEffect
 		Image: diskray
 		Explosions: idle
 		ExplosionPalette: effect
-		ValidTargets: Ground, Water, Air
+		ValidTargets: HeadlessSkip
+		ValidRelationships: None
 		ImpactActors: false
 
 FloatingDiscCrash:
@@ -566,7 +567,7 @@ BoomerTorpedo:
 	ValidTargets: Water, Underwater
 	Projectile: VoxelTorpedo
 		Image: subt
-		Speed: 213
+		Speed: 160
 		HorizontalRateOfTurn: 48
 		Arm: 2
 		RangeLimit: 8c512
@@ -605,7 +606,7 @@ BoomerTorpedoE:
 	Burst: 4
 	BurstDelays: 8
 	Projectile: VoxelTorpedo
-		Speed: 154
+		Speed: 120
 
 CruiseLauncher:
 	ReloadDelay: 50

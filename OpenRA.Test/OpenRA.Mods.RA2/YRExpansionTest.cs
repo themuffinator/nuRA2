@@ -403,9 +403,10 @@ namespace OpenRA.Test
 			var mutateOrder = new Order("GeneticMutator", mutatorBldg, Target.FromCell(sim.World, sim.Cell(11, 14)), false);
 			mutatorBldg.Trait<GeneticMutatorPower>().Activate(mutatorBldg, mutateOrder, null);
 			sim.Tick(3);
-			Assert.That(victimInf.IsDead || victimInf.Disposed, Is.True, "Genetic Mutator should remove mutated infantry.");
+			Assert.That(victimInf.IsDead || victimInf.Disposed, Is.True, "Genetic Mutator should immediately dissolve mutated infantry into GENDEATH.");
+			sim.Tick(65);
 			Assert.That(sim.World.Actors.Any(a => a.Info.Name == "brute" && a.Owner == sim.Yuri && !a.Disposed), Is.True,
-				"Genetic Mutator should spawn a Yuri-owned Brute.");
+				"Genetic Mutator should spawn a Yuri-owned Brute once GENDEATH completes.");
 
 			var dominator = sim.Spawn("yappet", sim.Yuri, sim.Cell(4, 18));
 			var enemyUnit = sim.Spawn("htnk", sim.Soviets, sim.Cell(11, 18));
@@ -550,6 +551,7 @@ namespace OpenRA.Test
 			Assert.That(protectedInf.IsDead || protectedInf.Disposed, Is.False, "Temporally frozen infantry must not be mutated.");
 			Assert.That(protectedInf.Owner, Is.EqualTo(sim.Allies));
 
+			sim.Tick(58);
 			var brutesAtCell = sim.World.Actors
 				.Where(a => a.Info.Name == "brute" && !a.Disposed && a.Owner == sim.Yuri && a.Location == sharedCell)
 				.ToArray();

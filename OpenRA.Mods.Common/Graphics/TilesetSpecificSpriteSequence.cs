@@ -60,6 +60,8 @@ namespace OpenRA.Mods.Common.Graphics
 				var tilesetNode = node.Value.NodeWithKeyOrDefault(tileset);
 				if (tilesetNode != null)
 				{
+					start = LoadField(Start.Key, start, tilesetNode.Value);
+					shadowStart = LoadField(ShadowStart.Key, shadowStart, tilesetNode.Value);
 					var loadFrames = CalculateFrameIndices(start, length, stride ?? length ?? 0, facings, frames, transpose, reverseFacings, shadowStart);
 					return [new ReservationInfo(tilesetNode.Value.Value, loadFrames, frames, tilesetNode.Location)];
 				}

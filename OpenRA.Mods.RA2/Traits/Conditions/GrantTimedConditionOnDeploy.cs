@@ -180,6 +180,11 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!string.IsNullOrEmpty(Info.DeploySound))
 				Game.Sound.Play(SoundType.World, Info.DeploySound, self.CenterPosition);
 
+			// Grant DeployingCondition before selecting the enabled sprite body so actors that swap from
+			// WithInfantryBody to WithSpriteBody@DEPLOYED during deployment play DeployAnimation on the visible body.
+			if (!string.IsNullOrEmpty(Info.DeployingCondition) && deployingToken == Actor.InvalidConditionToken)
+				deployingToken = self.GrantCondition(Info.DeployingCondition);
+
 			var wsb = wsbs.FirstEnabledTraitOrDefault();
 
 			// If there is no animation to play just grant the upgrades that are used while deployed.
@@ -187,11 +192,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (string.IsNullOrEmpty(Info.DeployAnimation) || wsb == null)
 				OnDeployCompleted();
 			else
-			{
-				if (!string.IsNullOrEmpty(Info.DeployingCondition) && deployingToken == Actor.InvalidConditionToken)
-					deployingToken = self.GrantCondition(Info.DeployingCondition);
 				wsb.PlayCustomAnimation(self, Info.DeployAnimation, OnDeployCompleted);
-			}
 		}
 
 		void OnDeployCompleted()
@@ -215,16 +216,15 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!string.IsNullOrEmpty(Info.UndeploySound))
 				Game.Sound.Play(SoundType.World, Info.UndeploySound, self.CenterPosition);
 
+			if (!string.IsNullOrEmpty(Info.DeployingCondition) && deployingToken == Actor.InvalidConditionToken)
+				deployingToken = self.GrantCondition(Info.DeployingCondition);
+
 			var wsb = wsbs.FirstEnabledTraitOrDefault();
 
 			if (string.IsNullOrEmpty(Info.UndeployAnimation) || wsb == null)
 				OnUndeployCompleted();
 			else
-			{
-				if (!string.IsNullOrEmpty(Info.DeployingCondition) && deployingToken == Actor.InvalidConditionToken)
-					deployingToken = self.GrantCondition(Info.DeployingCondition);
 				wsb.PlayCustomAnimation(self, Info.UndeployAnimation, OnUndeployCompleted);
-			}
 		}
 
 		void OnUndeployCompleted()

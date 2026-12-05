@@ -29,9 +29,10 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new DecloakOnAttack(this); }
 	}
 
-	public class DecloakOnAttack : ConditionalTrait<DecloakOnAttackInfo>, INotifyAttack
+	public class DecloakOnAttack : ConditionalTrait<DecloakOnAttackInfo>, INotifyAttack, ITick
 	{
 		Cloak[] cloaks = [];
+		MissileSpawnerParent[] missileSpawners = [];
 
 		public DecloakOnAttack(DecloakOnAttackInfo info)
 			: base(info)
@@ -41,6 +42,20 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			base.Created(self);
 			cloaks = self.TraitsImplementing<Cloak>().ToArray();
+			missileSpawners = self.TraitsImplementing<MissileSpawnerParent>()
+				.Where(s => s.Info.ArmamentNames.Overlaps(Info.Armaments))
+				.ToArray();
+		}
+
+		void UncloakAll()
+		{
+			for (var i = 0; i < cloaks.Length; i++)
+			{
+				if (Info.UncloakTicks > 0)
+					cloaks[i].Uncloak(Info.UncloakTicks);
+				else
+					cloaks[i].Uncloak();
+			}
 		}
 
 		void TriggerDecloak(Armament a)
@@ -48,12 +63,21 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled || a == null || !Info.Armaments.Contains(a.Info.Name))
 				return;
 
-			for (var i = 0; i < cloaks.Length; i++)
+			UncloakAll();
+		}
+
+		void ITick.Tick(Actor self)
+		{
+			if (IsTraitDisabled || self.IsDead || self.Disposed || missileSpawners.Length == 0)
+				return;
+
+			for (var i = 0; i < missileSpawners.Length; i++)
 			{
-				if (Info.UncloakTicks > 0)
-					cloaks[i].Uncloak(Info.UncloakTicks);
-				else
-					cloaks[i].Uncloak();
+				if (missileSpawners[i].HasPreparingMissiles)
+				{
+					UncloakAll();
+					return;
+				}
 			}
 		}
 

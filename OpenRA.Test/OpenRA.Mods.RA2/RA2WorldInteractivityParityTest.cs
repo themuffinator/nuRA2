@@ -468,11 +468,14 @@ namespace OpenRA.Test
 			mutatorPower.Activate(mutator, new Order(mutatorPower.Info.OrderName, sim.Yuri.PlayerActor, Target.FromCell(sim.World, mutCell), false), spm);
 			sim.Tick(5);
 
-			Assert.That(civ.IsDead, Is.True, "Genetic Mutator must mutate human civilian into a Brute.");
-			Assert.That(sim.World.Actors.Any(a => !a.IsDead && a.Info.Name == "brute" && a.Owner == sim.Yuri), Is.True);
+			Assert.That(civ.IsDead || civ.Disposed, Is.True, "Genetic Mutator must dissolve human civilian immediately into GENDEATH.");
 			Assert.That(cow.IsDead, Is.False, "Genetic Mutator must not mutate non-human Cow.");
 			Assert.That(camel.IsDead, Is.False, "Genetic Mutator must not mutate non-human Camel.");
 			Assert.That(trex.IsDead, Is.False, "Genetic Mutator must not mutate non-human T-Rex.");
+
+			sim.Tick(60);
+			Assert.That(sim.World.Actors.Any(a => !a.IsDead && a.Info.Name == "brute" && a.Owner == sim.Yuri), Is.True,
+				"Genetic Mutator must spawn Yuri Brute once the 60-tick GENDEATH sequence finishes.");
 
 			// Live simulation: Mind Control works on Cow and fails on MindControl-immune T-Rex
 			var yuri = sim.Spawn("yuri", sim.Yuri, mutCell + new CVec(2, 0));

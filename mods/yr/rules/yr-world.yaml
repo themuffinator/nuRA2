@@ -117,3 +117,12 @@ World:
 		FadeOutTicks: 40
 		FlashColor: E088FF
 		FlashRatio: 0.30
+	WeatherPaletteEffect@GENETICMUTATOR:
+		Type: GeneticMutator
+		Color: 124C18
+		Ratio: 0.35
+		Length: 55
+		FadeInTicks: 6
+		FadeOutTicks: 30
+		FlashColor: 78FF88
+		FlashRatio: 0.32

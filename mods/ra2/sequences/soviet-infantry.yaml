@@ -178,7 +178,8 @@ yuri:
 		Start: 308
 	muzzle:
 		Filename: yuricntl.shp
-		Length: *
+		Length: 16
+		Tick: 30
 	icon:
 		Filename: yuriicon.shp
 

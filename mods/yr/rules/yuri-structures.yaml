@@ -35,6 +35,21 @@ yacnst:
 		Facing: 384
 		DeployCursor: undeploy
 		RequiresCondition: factundeploy && !build-incomplete
+	TransformsIntoMobile:
+		RequiresCondition: factundeploy
+		Locomotor: heavytracked
+		Voice: Move
+		RequiresForceMove: true
+	TransformsIntoRepairable:
+		RequiresCondition: factundeploy
+		RepairActors: nadept, gadept, caoutp
+		Voice: Move
+		RequiresForceMove: true
+	TransformsIntoPassenger:
+		RequiresCondition: factundeploy
+		CargoType: Vehicle
+		Voice: Move
+		RequiresForceMove: true
 	GrantConditionOnPrerequisite@GLOBALFACTUNDEPLOY:
 		Condition: factundeploy
 		Prerequisites: global-factundeploy
@@ -42,6 +57,12 @@ yacnst:
 		ProductionType: Building
 	ProductionBar@Support:
 		ProductionType: Support
+	WithIdleOverlay@top:
+		Sequence: idle-top
+		RequiresCondition: !build-incomplete
+	WithIdleOverlay@normal:
+		Sequence: idle-normal
+		RequiresCondition: !build-incomplete
 	WithBuildingPlacedAnimation:
 	SpawnActorsOnSell@yuri:
 		ActorTypes: init, init, init, yengineer
@@ -85,6 +106,18 @@ yapowr:
 		Position: BottomLeft
 		Margin: 4, 3
 		Palette: pips
+	WithIdleOverlay@normal:
+		Sequence: idle-normal
+		RequiresCondition: !build-incomplete && !bio-infantry
+		PauseOnCondition: power-outage || temporal-frozen
+	WithIdleOverlay@loaded:
+		Sequence: idle-loaded
+		RequiresCondition: !build-incomplete && bio-infantry
+		PauseOnCondition: power-outage || temporal-frozen
+	WithIdleOverlay@lights:
+		Sequence: idle-lights
+		RequiresCondition: !build-incomplete
+		PauseOnCondition: power-outage || temporal-frozen
 	Power@base:
 		Amount: 150
 		RequiresCondition: !power-outage && !temporal-frozen
@@ -152,6 +185,9 @@ yabrck:
 		Range: 5c0
 	Power:
 		Amount: -10
+	WithIdleOverlay@lights:
+		Sequence: idle-lights
+		RequiresCondition: !build-incomplete
 	Production:
 		Produces: Infantry
 		PauseOnCondition: temporal-frozen
@@ -339,6 +375,29 @@ yaweap:
 	RallyPoint:
 		Path: 6,1
 		Notification: NewRallyPointEstablished
+	GrantConditionOnProduction@disk:
+		Actors: disk
+		Condition: roof-open
+		Duration: 60
+		ShowSelectionBar: false
+	WithExitOverlay@door:
+		Sequence: build-door
+		RequiresCondition: !roof-open && !build-incomplete
+	WithExitOverlay@top-vehicles:
+		Sequence: build-top
+		RequiresCondition: !roof-open && !build-incomplete
+	WithIdleOverlay@lights:
+		Sequence: idle-lights
+		RequiresCondition: !build-incomplete
+	WithIdleOverlay@bib:
+		Sequence: bib
+		RequiresCondition: !build-incomplete
+	WithIdleOverlay@air-open:
+		Sequence: build-air-open
+		RequiresCondition: roof-open && !build-incomplete
+	WithIdleOverlay@air-inside:
+		Sequence: build-air-inside
+		RequiresCondition: roof-open && !build-incomplete
 	InfiltrateForSupportPower:
 		Types: SpyInfiltrate
 		Proxy: warfactory.infiltrated
@@ -528,8 +587,21 @@ yagrnd:
 		Range: 6c0
 	Power:
 		Amount: -50
+	GrantConditionOnPowerState@LOWPOWER:
+		Condition: lowpower
+		ValidPowerStates: Low, Critical
+	WithIdleOverlay@gears:
+		Sequence: idle-gears
+		RequiresCondition: !build-incomplete && !grinding
+		PauseOnCondition: lowpower || temporal-frozen
+	WithIdleOverlay@arms:
+		Sequence: idle-arms
+		RequiresCondition: !build-incomplete && !grinding
 	Grinder:
 		RefundPercentage: 100
+		GrindSound: bgrinda.wav
+		ActiveSequence: active
+		GrindingCondition: grinding
 		RequiresCondition: !temporal-frozen
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure
@@ -634,6 +706,10 @@ yatech:
 	GrantConditionOnPowerState@LOWPOWER:
 		Condition: lowpower
 		ValidPowerStates: Low, Critical
+	WithIdleOverlay@spire:
+		Sequence: idle-spire
+		RequiresCondition: !build-incomplete
+		PauseOnCondition: lowpower || temporal-frozen
 	ForceShieldPower@ForceShield:
 		OrderName: ForceShield
 		Icon: forcicon
@@ -781,6 +857,7 @@ yaggun:
 	Turreted:
 		TurnSpeed: 40
 		InitialFacing: 896
+		Offset: 480,0,0
 	AttackTurreted:
 		Voice: Attack
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
@@ -879,6 +956,10 @@ yapsyt:
 		ValidPowerStates: Low, Critical
 	Targetable:
 		TargetTypes: Ground, C4, DetonateAttack, Structure, Defense, Drainable
+	WithIdleOverlay@tower:
+		Sequence: idle-tower
+		RequiresCondition: !build-incomplete
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	AttackOmni:
 		Voice: Attack
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
@@ -971,6 +1052,10 @@ yagntc:
 		MutatedActor: brute
 		EffectImage: gendeath
 		EffectSequence: idle
+		EffectPalette: player
+		EffectIsPlayerPalette: true
+		MutationDelayTicks: 60
+		PaletteEffectType: GeneticMutator
 		Name: support-power-genetic-mutator.name
 		Description: support-power-genetic-mutator.description
 		DisplayTimerRelationships: Ally, Neutral, Enemy

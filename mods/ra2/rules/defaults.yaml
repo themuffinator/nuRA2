@@ -309,6 +309,7 @@
 ^MindControllable:
 	MindControllable:
 		Condition: controlled
+		RevokeControlSounds: gmindcle.wav
 	WithMindControlArc:
 		UsePlayerColor: true
 		Offset: 0,0,960

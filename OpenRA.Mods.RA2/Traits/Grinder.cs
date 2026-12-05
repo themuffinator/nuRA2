@@ -21,18 +21,24 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Percentage of the unit's Valued.Cost refunded when ground.")]
 		public readonly int RefundPercentage = 100;
 
-		[Desc("Sound played when a unit enters the Grinder.")]
-		public readonly string GrindSound = "bgrnd.wav";
+		[Desc("Sound played when a unit enters the Grinder (retail GrinderGrinding = bgrinda.wav).")]
+		public readonly string GrindSound = "bgrinda.wav";
 
 		[SequenceReference]
 		[Desc("Optional custom building sequence played while grinding a unit.")]
 		public readonly string ActiveSequence = "active";
+
+		[GrantedConditionReference]
+		[Desc("Optional condition granted while the grinding animation is playing so idle overlays can hide cleanly.")]
+		public readonly string GrindingCondition = "grinding";
 
 		public override object Create(ActorInitializer init) { return new Grinder(this); }
 	}
 
 	public sealed class Grinder : ConditionalTrait<GrinderInfo>
 	{
+		int grindingToken = Actor.InvalidConditionToken;
+
 		public Grinder(GrinderInfo info)
 			: base(info) { }
 
@@ -102,7 +108,16 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var wsb = self.TraitOrDefault<WithSpriteBody>();
 			if (wsb != null && !string.IsNullOrEmpty(Info.ActiveSequence) && wsb.DefaultAnimation.HasSequence(Info.ActiveSequence))
-				wsb.PlayCustomAnimation(self, Info.ActiveSequence);
+			{
+				if (!string.IsNullOrEmpty(Info.GrindingCondition) && grindingToken == Actor.InvalidConditionToken)
+					grindingToken = self.GrantCondition(Info.GrindingCondition);
+
+				wsb.PlayCustomAnimation(self, Info.ActiveSequence, () =>
+				{
+					if (!self.Disposed && grindingToken != Actor.InvalidConditionToken)
+						grindingToken = self.RevokeCondition(grindingToken);
+				});
+			}
 
 			// Unlink any mind-control master cleanly so the unit is recycled without reverting to its original owner.
 			var mc = unit.TraitOrDefault<MindControllable>();
@@ -111,6 +126,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 			unit.Dispose();
 			return refund;
+		}
+
+		protected override void TraitDisabled(Actor self)
+		{
+			if (!self.Disposed && grindingToken != Actor.InvalidConditionToken)
+				grindingToken = self.RevokeCondition(grindingToken);
 		}
 	}
 }

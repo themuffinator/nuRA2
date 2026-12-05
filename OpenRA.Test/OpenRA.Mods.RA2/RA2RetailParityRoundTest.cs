@@ -535,6 +535,7 @@ namespace OpenRA.Test
 			sim.Tick(3);
 			Assert.That(tanya.IsDead || tanya.Disposed, Is.True, "Genetic Mutator must mutate Tanya.");
 			Assert.That(boris.IsDead || boris.Disposed, Is.True, "Genetic Mutator must mutate Boris.");
+			sim.Tick(60);
 			var brutesAfter = sim.World.Actors.Count(a => a.Info.Name == "brute" && a.Owner == sim.Yuri && !a.Disposed);
 			Assert.That(brutesAfter, Is.EqualTo(brutesBefore + 2));
 

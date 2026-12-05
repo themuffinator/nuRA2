@@ -69,6 +69,15 @@ namespace OpenRA.Mods.RA2.Warheads
 				if (mod.GetDamageModifier(firedBy, probe) <= 0)
 					return;
 
+			// Delegate to continuous FloatingDiscDrain link when present so the Disc maintains a persistent beam,
+			// instant blackout/disable revocation on departure, and exact 30-tick cash drain without double-stealing.
+			var discDrain = firedBy.TraitOrDefault<FloatingDiscDrain>();
+			if (discDrain != null && !discDrain.IsTraitDisabled)
+			{
+				discDrain.BeginOrRefreshDrain(firedBy, victim);
+				return;
+			}
+
 			var targetTypes = victim.GetEnabledTargetTypes();
 
 			// 1. Drain power plant -> sustain blackout on victim's power grid (even when Power trait is already disabled by outage)

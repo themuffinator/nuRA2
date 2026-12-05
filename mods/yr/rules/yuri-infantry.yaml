@@ -215,7 +215,9 @@ yuri:
 	RevealsShroud:
 		Range: 12c0
 	GrantTimedConditionOnDeploy:
+		DeployedTicks: 15
 		CooldownTicks: 150
+		StartsFullyCharged: true
 	Voiced:
 		VoiceSet: YuriCloneVoice
 
@@ -241,18 +243,21 @@ yuripr:
 	Crushable@HEAVYINF:
 		CrushClasses: heavyinfantry
 		CrushSound: igensqua.wav
+	-TakeCover:
 	RevealsShroud:
 		Range: 9c0
 	AutoTarget:
 		InitialStance: Defend
 	GrantTimedConditionOnDeploy:
-		DeployedTicks: 25
+		DeployedTicks: 15
 		CooldownTicks: 75
+		StartsFullyCharged: true
 	PeriodicExplosion:
 		Weapon: SuperPsiWave
 	Armament:
 		Weapon: SuperMindControl
-		-MuzzleSequence:
+		MuzzleSequence: muzzle
+		LocalOffset: 0,0,1088
 		RequiresCondition: !in-open-topped
 	Armament@open-topped:
 		Name: secondary
@@ -261,6 +266,7 @@ yuripr:
 	MindController:
 		InvalidTargetTypes: Air
 	-IgnoresDisguise:
+	-RevealsDisguise:
 	AmbientSound@HOVER:
 		SoundFiles: iyuplo1a.wav, iyuplo2a.wav, iyuplo2b.wav, iyuplo3a.wav
 		Interval: 0

@@ -54,10 +54,13 @@ bsub:
 		DetectionTypes: Underwater
 		Range: 8c0
 	RenderDetectionCircle:
+	AutoTarget:
+		ScanRadius: 8
 	AttackFrontal@torpedo:
 		Voice: AttackWater
 		Armaments: primary
 		FacingTolerance: 256
+		PauseOnCondition: launching-missiles
 	AttackFrontal@cruise:
 		Voice: AttackLand
 		Armaments: secondary
@@ -87,6 +90,7 @@ bsub:
 		LaunchOffsets: 128,128,640, 128,-128,640
 		LaunchSound: vbooat1a.wav
 		LoadedCondition: loaded
+		PreparingCondition: launching-missiles
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
 		EmptyWeapon: ShipExplode

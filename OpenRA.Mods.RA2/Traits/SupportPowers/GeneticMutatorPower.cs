@@ -9,21 +9,24 @@
  */
 #endregion
 
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using OpenRA.Effects;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Effects;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits.SupportPowers
 {
-	[Desc("Yuri Genetic Mutator superweapon: transforms all eligible infantry in a 3x3 area into Brutes controlled by the firing player.")]
+	[Desc("Yuri Genetic Mutator superweapon: transforms all eligible infantry in a circular area into Brutes controlled by the firing player.")]
 	public sealed class GeneticMutatorPowerInfo : SupportPowerInfo
 	{
 		[ActorReference]
@@ -48,11 +51,11 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			"brute", "dog", "adog", "cow", "all", "polarb", "josh", "caml", "dnoa", "dnob"
 		}.ToFrozenSet();
 
-		[Desc("Sound played when the Genetic Mutator strikes.")]
+		[Desc("Sound played when the Genetic Mutator strikes (retail GeneticMutatorActivate = sgenon.wav).")]
 		public readonly string OnFireSound = "sgenon.wav";
 
-		[Desc("Sound played when infantry melt/mutate into Brutes (retail GENDEATH InfantryMelt).")]
-		public readonly string VictimMutateSound = "igenmela.wav";
+		[Desc("Sounds played when infantry melt/mutate into Brutes (retail GENDEATH InfantryMelt).")]
+		public readonly string[] VictimMutateSounds = ["igenmela.wav", "igenmelb.wav", "igenmelc.wav"];
 
 		[Desc("Visual effect sprite image played on each mutated victim (retail InfantryMutate = GENDEATH).")]
 		public readonly string EffectImage = "gendeath";
@@ -60,8 +63,30 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
 		public readonly string EffectSequence = "idle";
 
-		[PaletteReference]
-		public readonly string EffectPalette = "effect";
+		[PaletteReference(nameof(EffectIsPlayerPalette))]
+		[Desc("Palette used for GENDEATH (retail unit palette remapped to the firing player's house color).")]
+		public readonly string EffectPalette = "player";
+
+		[Desc("Use firing player's color palette for GENDEATH so the emerging Brute matches team color.")]
+		public readonly bool EffectIsPlayerPalette = true;
+
+		[Desc("Delay in ticks between infantry dissolution and spawning the mutated Brute (retail GENDEATH MakeInfantry=0 completes after 60 frames).")]
+		public readonly int MutationDelayTicks = 60;
+
+		[Desc("Duration in ticks of the expanding green genetic shockwave ring at the target zone.")]
+		public readonly int WaveDuration = 32;
+
+		[Desc("Corresponds to Type from WeatherPaletteEffect on the world actor for brief green atmospheric tinting.")]
+		public readonly string PaletteEffectType = "GeneticMutator";
+
+		[Desc("Duration in ticks of the green atmospheric tint when Genetic Mutator strikes.")]
+		public readonly int PaletteEffectDuration = 55;
+
+		[Desc("Screen shake duration in ticks on Genetic Mutator impact.")]
+		public readonly int ShakeDuration = 10;
+
+		[Desc("Screen shake intensity on Genetic Mutator impact.")]
+		public readonly int ShakeIntensity = 2;
 
 		public readonly string FootprintImage = "overlay";
 
@@ -104,24 +129,48 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (!string.IsNullOrEmpty(info.OnFireSound))
 				Game.Sound.Play(SoundType.World, info.OnFireSound, targetPos);
 
+			if (!string.IsNullOrEmpty(info.PaletteEffectType))
+			{
+				foreach (var paletteEffect in world.WorldActor.TraitsImplementing<WeatherPaletteEffect>())
+				{
+					if (paletteEffect.Info.Type == info.PaletteEffectType)
+					{
+						paletteEffect.Enable(info.PaletteEffectDuration);
+						paletteEffect.Flash(6);
+					}
+				}
+			}
+
+			if (info.ShakeDuration > 0 && info.ShakeIntensity > 0)
+				world.WorldActor.TraitOrDefault<ScreenShaker>()?.AddEffect(info.ShakeDuration, targetPos, info.ShakeIntensity);
+
+			if (Game.Renderer != null && info.WaveDuration > 0)
+			{
+				var waveRadius = info.Radius > WDist.Zero ? info.Radius : WDist.FromCells(Math.Max(info.Dimensions.X, info.Dimensions.Y));
+				world.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new GeneticMutatorWaveEffect(targetPos, waveRadius, info.WaveDuration));
+				});
+			}
+
 			var canPlayEffect = Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
 				&& world.Map.Sequences.Images.Contains(info.EffectImage)
 				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence);
 
+			var effectPalette = info.EffectIsPlayerPalette && !string.IsNullOrEmpty(info.EffectPalette)
+				? info.EffectPalette + firingOwner.InternalName
+				: info.EffectPalette;
+
 			var victims = CollectEligibleInfantry(centerCell, targetPos, self).OrderBy(a => a.ActorID).ToArray();
 			var mutatedType = info.MutatedActor.ToLowerInvariant();
 			if (victims.Length == 0 || !world.Map.Rules.Actors.TryGetValue(mutatedType, out var mutatedActorInfo))
-			{
-				if (canPlayEffect)
-					world.AddFrameEndTask(w => w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette)));
-
 				return;
-			}
 
-			if (!string.IsNullOrEmpty(info.VictimMutateSound))
-				Game.Sound.Play(SoundType.World, info.VictimMutateSound, targetPos);
+			if (info.VictimMutateSounds.Length > 0)
+				Game.Sound.Play(SoundType.World, info.VictimMutateSounds.Random(Game.CosmeticRandom), targetPos);
 
 			var mutatedMobileInfo = mutatedActorInfo.TraitInfoOrDefault<MobileInfo>();
 
@@ -143,6 +192,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					}
 				}
 
+				var pendingSpawns = new List<(CPos Cell, SubCell SubCell, WAngle Facing)>();
 				foreach (var victim in victims)
 				{
 					if (victim.IsDead || victim.Disposed || !victim.IsInWorld)
@@ -154,7 +204,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var subCell = victim.TraitOrDefault<Mobile>()?.FromSubCell ?? SubCell.Any;
 
 					if (canPlayEffect)
-						w.Add(new SpriteEffect(victimPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette));
+						w.Add(new SpriteEffect(victimPos, w, info.EffectImage, info.EffectSequence, effectPalette));
 
 					// Do not strand mutated Brutes on impassable terrain (e.g. swimming Navy SEALs over Water)
 					if (mutatedLocomotor != null && (!w.Map.Contains(cell) || mutatedLocomotor.MovementCostForCell(cell) == short.MaxValue))
@@ -168,24 +218,49 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					if (mc != null && mc.Master != null)
 						mc.UnlinkMaster(victim, mc.Master);
 
-					// Remove from World/ActorMap immediately so FreeSubCell sees the vacated subcell before spawning the Brute.
+					// Remove from World/ActorMap immediately so the infantry vanishes into the GENDEATH animation.
 					w.Remove(victim);
 					victim.Dispose();
 
-					var freeSubCell = w.ActorMap.FreeSubCell(cell, subCell);
-					if (freeSubCell == SubCell.Invalid)
-						freeSubCell = w.ActorMap.FreeSubCell(cell);
-					if (freeSubCell == SubCell.Invalid)
-						freeSubCell = SubCell.First;
-
-					w.CreateActor(mutatedType,
-					[
-						new OwnerInit(firingOwner),
-						new LocationInit(cell),
-						new SubCellInit(freeSubCell),
-						new FacingInit(facing),
-					]);
+					pendingSpawns.Add((cell, subCell, facing));
 				}
+
+				if (pendingSpawns.Count == 0)
+					return;
+
+				void SpawnMutatedBrutes()
+				{
+					if (w.Disposing)
+						return;
+
+					foreach (var (cell, preferredSubCell, facing) in pendingSpawns)
+					{
+						if (!w.Map.Contains(cell))
+							continue;
+
+						if (mutatedLocomotor != null && mutatedLocomotor.MovementCostForCell(cell) == short.MaxValue)
+							continue;
+
+						var freeSubCell = w.ActorMap.FreeSubCell(cell, preferredSubCell);
+						if (freeSubCell == SubCell.Invalid)
+							freeSubCell = w.ActorMap.FreeSubCell(cell);
+						if (freeSubCell == SubCell.Invalid)
+							freeSubCell = SubCell.First;
+
+						w.CreateActor(mutatedType,
+						[
+							new OwnerInit(firingOwner),
+							new LocationInit(cell),
+							new SubCellInit(freeSubCell),
+							new FacingInit(facing),
+						]);
+					}
+				}
+
+				if (info.MutationDelayTicks <= 0)
+					SpawnMutatedBrutes();
+				else
+					w.Add(new DelayedAction(info.MutationDelayTicks, SpawnMutatedBrutes));
 			});
 		}
 

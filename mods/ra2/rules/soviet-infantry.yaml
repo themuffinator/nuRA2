@@ -471,8 +471,9 @@ yuri:
 		LocalOffset: 0,0,128
 		RequiresCondition: deployed
 	GrantTimedConditionOnDeploy:
-		DeployedTicks: 50
-		CooldownTicks: 0
+		DeployedTicks: 15
+		CooldownTicks: 50
+		StartsFullyCharged: true
 		Facing: 384
 		DeployedCondition: deployed
 		DeployingCondition: deploying
@@ -514,6 +515,8 @@ yuri:
 		ValidTargets: MindControl
 		RequiresCondition: !controlling
 	IgnoresDisguise:
+	RevealsDisguise:
+		Range: 12c0
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
 

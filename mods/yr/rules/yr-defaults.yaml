@@ -36,6 +36,7 @@
 		Factions: yuri
 	MindControllable:
 		Condition: controlled
+		RevokeControlSounds: gmindcle.wav
 	WithMindControlArc:
 		UsePlayerColor: true
 		Offset: 0,0,1280
@@ -57,6 +58,7 @@
 	-SpawnActorsOnSell@yuri:
 	MindControllable:
 		Condition: controlled
+		RevokeControlSounds: gmindcle.wav
 	WithMindControlArc:
 		UsePlayerColor: true
 		Offset: 0,0,1024
