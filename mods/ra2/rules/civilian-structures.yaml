@@ -870,6 +870,8 @@ canewy05:
 		Type: Concrete
 	RevealsShroud:
 		Range: 4c0
+	ProvidesRadar:
+		RequiresCondition: garrisoned
 	Health:
 		HP: 1000
 	Building:
@@ -877,6 +879,9 @@ canewy05:
 		Footprint: xx xx
 	IsometricSelectable:
 		Height: 120
+	RenderSprites:
+		PlayerPalette:
+		Palette: city
 	MapEditorData:
 		ExcludeTilesets: SNOW
 
@@ -1748,6 +1753,12 @@ galite:
 	MapEditorData:
 		Categories: Decoration
 
+tstlamp:
+	Inherits: galite
+	Tooltip:
+		Name: actor-tstlamp.name
+	-TerrainLightSource:
+
 redlamp:
 	Inherits: galite
 	Tooltip:
@@ -2196,6 +2207,7 @@ catexs08.rubble:
 
 capars01:
 	Inherits: ^CivBuilding
+	Inherits@AUTOTARGET: ^AutoTargetGround
 	Inherits@shape: ^4x4Shape
 	Tooltip:
 		Name: actor-capars01.name
@@ -2205,6 +2217,32 @@ capars01:
 		HP: 3000
 	Power:
 		Amount: -100
+	RevealsShroud:
+		Range: 12c0
+	Targetable:
+		TargetTypes: Ground, C4, DetonateAttack, Structure, TeslaBoost
+	Armament:
+		Weapon: EiffelBolt
+		LocalOffset: 0,0,5120
+		RequiresCondition: tesla-powered
+	AttackTesla:
+		Voice: Attack
+		MaxCharges: 1
+		ReloadDelay: 20
+		ChargeAudio: btespow.wav
+		RequiresCondition: tesla-powered
+		PauseOnCondition: temporal-frozen
+	AutoTarget:
+		RequiresCondition: tesla-powered
+	TeslaChargeable:
+		ChargersToPower: 3
+		ChargersToOverchargeOnline: 3
+		ChargersToOverchargeOffline: 3
+		AllowNeutralCharging: true
+		CaptureNeutralWhenPowered: true
+		PoweredCondition: tesla-powered
+		OverchargedCondition: tesla-overcharged
+		PauseOnCondition: temporal-frozen
 	Building:
 		Dimensions: 4,4
 		Footprint: xxxx xxxx xxxx xxxx
@@ -2677,7 +2715,7 @@ carus02a:
 	Tooltip:
 		Name: actor-carus02a.name
 	Armor:
-		Type: Concrete
+		Type: Steel
 	Health:
 		HP: 800
 	IsometricSelectable:
@@ -2702,7 +2740,7 @@ carus02b:
 	Tooltip:
 		Name: actor-carus02b.name
 	Armor:
-		Type: Concrete
+		Type: Steel
 	Health:
 		HP: 500
 	IsometricSelectable:
@@ -3404,6 +3442,7 @@ canwy26.rubble:
 
 camex01:
 	Inherits: ^CivBuilding
+	Inherits@AUTOTARGET: ^AutoTargetGround
 	Inherits@shape: ^3x2Shape
 	Tooltip:
 		Name: actor-camex01.name
@@ -3413,6 +3452,13 @@ camex01:
 		Range: 12c0
 	Health:
 		HP: 2000
+	Armament:
+		Weapon: MayanPrism
+		LocalOffset: 0,0,2048
+	AttackOmni:
+		Voice: Attack
+		PauseOnCondition: temporal-frozen
+	AutoTarget:
 	Building:
 		Dimensions: 3,2
 		Footprint: xxx xxx
@@ -3422,6 +3468,13 @@ camex01:
 		Actor: camex01.rubble
 	MapEditorData:
 		ExcludeTilesets: SNOW
+
+mayan:
+	Inherits: camex01
+	RenderSprites:
+		Image: camex01
+	RevealsShroud:
+		Range: 6c0
 
 camex01.rubble:
 	Inherits: ^Rubble
@@ -3763,6 +3816,8 @@ cachig05:
 		Type: Concrete
 	RevealsShroud:
 		Range: 6c0
+	ProvidesRadar:
+		RequiresCondition: garrisoned
 	Health:
 		HP: 1000
 	Building:

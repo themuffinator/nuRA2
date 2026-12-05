@@ -251,14 +251,13 @@ canewy04:
 		ShadowStart: -1
 
 canewy05:
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		TilesetFilenames:
 			TEMPERATE: ctnewy05.shp
 			SNOW: canewy05.shp
 			URBAN: cunewy05.shp
 		Offset: 0, -30, 30
-	idle:
-		ShadowStart: 3
 
 canewy06:
 	Inherits: ^CivStructure
@@ -1712,32 +1711,28 @@ galite:
 		Filename: liteicon.shp
 
 cacity01:
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		Filename: cacity01.shp
 		Offset: 0, -60, 60
-	idle:
-		ShadowStart: 3
 
 cacity02:
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		Filename: cacity02.shp
 		Offset: -15, -67, 67
-	idle:
-		ShadowStart: 3
 
 cacity03:
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		Filename: cacity03.shp
 		Offset: 0, -45, 45
-	idle:
-		ShadowStart: 3
 
 cacity04:
+	Inherits: ^CivStructureNoRubble
 	Defaults:
 		Filename: cacity04.shp
 		Offset: 0, -60, 60
-	idle:
-		ShadowStart: 3
 
 city01:
 	Defaults:

@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -87,19 +88,34 @@ namespace OpenRA.Mods.Common.Traits
 				//
 				// Bridge segment footprints and neighbour offsets are assumed to remain
 				// the same when a segment is destroyed or repaired.
-				var seed = Info.NeighbourOffsets.Select(v => self.Location + v);
+				// Prefer nearby offsets (<= 3 cells) first so outer fallback tiers (e.g. distance 4 on retail maps)
+				// never accidentally merge an unrelated parallel bridge.
 				var processed = new HashSet<CPos>();
-				while (true)
+				var innerOffsets = Info.NeighbourOffsets.Where(v => Math.Max(Math.Abs(v.X), Math.Abs(v.Y)) <= 3);
+				var step = NextNeighbourStep(innerOffsets.Select(v => self.Location + v), processed).ToList();
+				if (step.Count == 0)
 				{
-					var step = NextNeighbourStep(seed, processed).ToList();
-					if (step.Count == 0)
-						break;
+					var outerTiers = Info.NeighbourOffsets
+						.Where(v => Math.Max(Math.Abs(v.X), Math.Abs(v.Y)) > 3)
+						.GroupBy(v => Math.Max(Math.Abs(v.X), Math.Abs(v.Y)))
+						.OrderBy(g => g.Key);
 
+					foreach (var tier in outerTiers)
+					{
+						step = NextNeighbourStep(tier.Select(v => self.Location + v), processed).ToList();
+						if (step.Count > 0)
+							break;
+					}
+				}
+
+				while (step.Count > 0)
+				{
 					foreach (var s in step)
 						segments[s.Location] = s;
 
 					segmentLocations.Add(step.Select(s => s.Location).ToArray());
-					seed = step.SelectMany(s => s.NeighbourOffsets.Select(n => s.Location + n)).ToList();
+					var seed = step.SelectMany(s => s.NeighbourOffsets.Select(n => s.Location + n)).ToList();
+					step = NextNeighbourStep(seed, processed).ToList();
 				}
 
 				repairStep = demolishStep = segmentLocations.Count;
@@ -186,7 +202,14 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool IDemolishable.IsValidTarget(Actor self, Actor saboteur)
 		{
-			return true;
+			if (segments.Count == 0 || !segments.Values.Any(s => s != null && s.Valid && s.DamageState < DamageState.Dead))
+				return false;
+
+			var modifiers = self.TraitsImplementing<IDamageModifier>()
+				.Concat(self.Owner.PlayerActor.TraitsImplementing<IDamageModifier>())
+				.Select(t => t.GetDamageModifier(self, DemolishProbeDamage));
+
+			return Util.ApplyPercentageModifiers(100, modifiers) > 0;
 		}
 
 		void IDemolishable.Demolish(Actor self, Actor saboteur, int delay, BitSet<DamageType> damageTypes)

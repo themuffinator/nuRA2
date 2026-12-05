@@ -372,3 +372,337 @@ support-power-spy-plane =
 support-power-yuri-paratroopers =
     .name = Yuri Paratroopers
     .description = Drops a squad of Yuri Initiates onto the target location.
+
+## Yuri's Revenge World Actors, Landmarks, Vehicles & Wildlife
+actor-lunrk1 =
+    .name = Lunar Rock
+
+actor-lunrk2 =
+    .name = Lunar Rock
+
+actor-lunrk3 =
+    .name = Lunar Rock
+
+actor-lunrk4 =
+    .name = Lunar Rock
+
+actor-lunrk5 =
+    .name = Lunar Rock
+
+actor-lunrk6 =
+    .name = Lunar Rock
+
+actor-cabarr01 =
+    .name = Concrete Barricade
+
+actor-cabarr02 =
+    .name = Concrete Barricade
+
+actor-cabunk03 =
+    .name = Concrete Bunker
+
+actor-cabunk04 =
+    .name = Concrete Bunker
+
+actor-camorr01 =
+    .name = Casablanca Building
+
+actor-camorr02 =
+    .name = Casablanca Building
+
+actor-camorr03 =
+    .name = Casablanca Building
+
+actor-camorr04 =
+    .name = Casablanca Tower
+
+actor-camorr05 =
+    .name = Rick's Cafe
+
+actor-camorr06 =
+    .name = Casablanca Cafe
+
+actor-camorr07 =
+    .name = Casablanca Building
+
+actor-camorr08 =
+    .name = Casablanca Building
+
+actor-camorr09 =
+    .name = Casablanca Building
+
+actor-camorr10 =
+    .name = Casablanca Minaret
+
+actor-cala01 =
+    .name = Produce Market
+
+actor-cala02 =
+    .name = Los Angeles Building
+
+actor-cala03 =
+    .name = Hollywood Sign
+
+actor-cala04 =
+    .name = Hollywood Bowl
+
+actor-cala05 =
+    .name = LAX Theme Building
+
+actor-cala06 =
+    .name = Airport Control Tower
+
+actor-cala07 =
+    .name = Movie Theater
+
+actor-cala08 =
+    .name = Car Dealership
+
+actor-cala09 =
+    .name = Drive-In Diner
+
+actor-cala10 =
+    .name = Hollywood Billboard
+
+actor-cala11 =
+    .name = Hollywood Bowl Seating
+
+actor-cala12 =
+    .name = Hollywood Bowl Seating
+
+actor-cala13 =
+    .name = Hollywood Sign
+
+actor-cala14 =
+    .name = Strip Mall
+
+actor-cala15 =
+    .name = Strip Mall
+
+actor-calond01 =
+    .name = Victorian Townhouse
+
+actor-calond02 =
+    .name = Victorian Townhouse
+
+actor-calond03 =
+    .name = London Pub
+
+actor-calond04 =
+    .name = Houses of Parliament
+
+actor-calond05 =
+    .name = Big Ben
+
+actor-calond06 =
+    .name = Tower of London
+
+actor-caegyp01 =
+    .name = Great Pyramid
+
+actor-caegyp02 =
+    .name = Small Pyramid
+
+actor-caegyp03 =
+    .name = Great Sphinx
+
+actor-caegyp04 =
+    .name = Great Pyramid
+
+actor-caegyp05 =
+    .name = Great Pyramid
+
+actor-caegyp06 =
+    .name = Pyramid Mound
+
+actor-casanf01 =
+    .name = Victorian House
+
+actor-casanf02 =
+    .name = Victorian House
+
+actor-casanf03 =
+    .name = Victorian House
+
+actor-casanf04 =
+    .name = Golden Gate Bridge
+
+actor-casanf05 =
+    .name = Alcatraz Prison
+
+actor-casanf06 =
+    .name = Victorian House
+
+actor-casanf07 =
+    .name = Victorian House
+
+actor-casanf08 =
+    .name = Victorian House
+
+actor-casanf09 =
+    .name = Golden Gate Bridge
+
+actor-casanf10 =
+    .name = Golden Gate Bridge
+
+actor-casanf11 =
+    .name = Golden Gate Bridge
+
+actor-casanf12 =
+    .name = Golden Gate Bridge
+
+actor-casanf13 =
+    .name = Golden Gate Bridge
+
+actor-casanf14 =
+    .name = Golden Gate Bridge
+
+actor-casanf15 =
+    .name = Alcatraz Water Tower
+
+actor-casanf16 =
+    .name = Alcatraz Lighthouse
+
+actor-casanf17 =
+    .name = San Francisco Building
+
+actor-casanf18 =
+    .name = San Francisco Building
+
+actor-caseat01 =
+    .name = Space Needle
+
+actor-caseat02 =
+    .name = Software Campus
+
+actor-casydn01 =
+    .name = Sydney Building
+
+actor-casydn02 =
+    .name = Kangaroo Burger
+
+actor-casydn03 =
+    .name = Sydney Opera House
+
+actor-caurb01 =
+    .name = Telephone Booth
+
+actor-caurb02 =
+    .name = Fire Hydrant
+
+actor-caurb03 =
+    .name = Hollywood Spotlight
+
+actor-capark04 =
+    .name = Park Bench
+
+actor-capark05 =
+    .name = Park Bench
+
+actor-capark06 =
+    .name = Park Bench
+
+actor-casin03e =
+    .name = Roadblock Sign
+
+actor-casin03s =
+    .name = Roadblock Sign
+
+actor-camsc12a =
+    .name = Target Bullseye
+
+actor-caeast01 =
+    .name = Easter Island Statue
+
+actor-caeast02 =
+    .name = Yuri Bust
+
+actor-napsyb =
+    .name = Psychic Beacon
+
+actor-napsya =
+    .name = Psychic Amplifier
+
+actor-catran01 =
+    .name = Transylvania Crypt
+
+actor-catran02 =
+    .name = Transylvania Crypt
+
+actor-catran03 =
+    .name = Transylvania Fortress
+
+actor-camoon01 =
+    .name = Lunar Launch Pad
+
+actor-catime01 =
+    .name = Time Machine
+
+actor-catime02 =
+    .name = Time Machine
+
+actor-yapppt =
+    .name = Incomplete Psychic Dominator
+
+actor-yacomd =
+    .name = Yuri Command Center
+
+actor-yarock =
+    .name = Rocket Launch Pad
+
+actor-jeep =
+    .name = Civilian Jeep
+
+actor-bcab =
+    .name = London Black Cab
+
+actor-ycab =
+    .name = Yellow Cab
+
+actor-ddbx =
+    .name = Double-Decker Bus
+
+actor-ambu =
+    .name = Ambulance
+
+actor-ftrk =
+    .name = Fire Truck
+
+actor-civp =
+    .name = Civilian Plane
+
+actor-doly =
+    .name = Camera Dolly
+
+actor-cblc =
+    .name = Cable Car
+
+actor-caml =
+    .name = Camel
+
+actor-dnoa =
+    .name = Tyrannosaurus Rex
+
+actor-dnob =
+    .name = Brontosaurus
+
+actor-stln =
+    .name = Sammy Stallion
+
+actor-clnt =
+    .name = Flint Westwood
+
+actor-arnd =
+    .name = Arnie Frankenfurter
+
+actor-eins =
+    .name = Professor Einstein
+
+actor-rmnv =
+    .name = Premier Romanov
+
+actor-mumy =
+    .name = Mummy
+
+actor-wwlf =
+    .name = Werewolf

@@ -1,4 +1,5 @@
 ^Animal:
+	Inherits@MC: ^MindControllable
 	Defaults:
 		Offset: 0, 0, 16
 	stand:

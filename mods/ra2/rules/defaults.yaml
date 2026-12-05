@@ -30,6 +30,14 @@
 			TopLeft: -512, -1024
 			BottomRight: 512, 1024
 
+^1x3Shape:
+	HitShape:
+		UseTargetableCellsOffsets: true
+		Type: Rectangle
+			LocalYaw: -128
+			TopLeft: -512, -1536
+			BottomRight: 512, 1536
+
 ^1x4Shape:
 	HitShape:
 		UseTargetableCellsOffsets: true
@@ -924,6 +932,7 @@
 
 ^Animal:
 	Inherits: ^Infantry
+	Inherits@MC: ^MindControllable
 	Valued:
 		Cost: 10
 	DeliversCash:
@@ -1068,13 +1077,14 @@
 ^CivVehicle:
 	Inherits: ^Vehicle
 	Inherits@MC: ^MindControllable
+	-MustBeDestroyed:
 	OwnerLostAction:
 		Action: ChangeOwner
 	RenderSprites:
 	Tooltip:
 		GenericName: generic-civilian-vehicle
 	Valued:
-		Cost: 800
+		Cost: 0
 	Mobile:
 		Speed: 113
 	Health:
@@ -1322,6 +1332,12 @@
 		Palette: player
 	HitShape:
 		UseTargetableCellsOffsets: true
+	TerrainLightSource:
+		Range: 3c512
+		Intensity: 0.02
+		RedTint: 0.0
+		GreenTint: 0.15
+		BlueTint: 0.0
 	MapEditorData:
 		Categories: Resource spawn
 	Interactable:
@@ -1342,7 +1358,8 @@
 	RenderSprites:
 		Palette: terrain
 	Targetable:
-		TargetTypes: Ground, Wall, DetonateAttack
+		TargetTypes: Ground, Wall, DetonateAttack, NoAutoTarget
+		RequiresForceFire: true
 	Health:
 		HP: 200
 	HitShape:

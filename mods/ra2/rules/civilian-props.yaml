@@ -1,5 +1,8 @@
 camisc01:
 	Inherits: ^CivBuilding
+	-Demolishable:
+	Targetable:
+		TargetTypes: Ground, DetonateAttack, Structure
 	Tooltip:
 		Name: actor-camisc01.name
 	Health:
@@ -15,6 +18,9 @@ camisc01:
 
 camisc02:
 	Inherits: ^CivBuilding
+	-Demolishable:
+	Targetable:
+		TargetTypes: Ground, DetonateAttack, Structure
 	Tooltip:
 		Name: actor-camisc02.name
 	Health:
@@ -77,6 +83,9 @@ camisc05:
 camisc06:
 	Inherits: ^CivBuilding
 	Inherits@shape: ^2x1Shape
+	-Demolishable:
+	Targetable:
+		TargetTypes: Ground, DetonateAttack, Structure
 	Building:
 		Footprint: xx
 		Dimensions: 2, 1
@@ -112,9 +121,9 @@ camsc12:
 	Tooltip:
 		Name: actor-camsc12.name
 	Health:
-		HP: 10
+		HP: 100
 	Armor:
-		Type: Concrete
+		Type: Wood
 	MapEditorData:
 		Categories: Decoration
 
@@ -135,12 +144,17 @@ camsc13:
 
 ammocrat:
 	Inherits: ^CivBuilding
+	-Demolishable:
+	Targetable:
+		TargetTypes: Ground, DetonateAttack, Structure
 	Tooltip:
 		Name: actor-ammocrat.name
 	Health:
 		HP: 1
 	RenderSprites:
 		Image: ammo01
+	FireWarheadsOnDeath:
+		Weapon: LargeBarrelExplode
 	MapEditorData:
 		Categories: Decoration
 

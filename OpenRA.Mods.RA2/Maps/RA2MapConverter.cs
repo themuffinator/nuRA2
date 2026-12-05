@@ -331,8 +331,8 @@ namespace OpenRA.Mods.RA2.Maps
 	{
 		static readonly Dictionary<byte, string> OverlayToActor = new()
 		{
-			{ 0x01, "gasand" },
-			{ 0x03, "gawall" },
+			{ 0x00, "gasand" },
+			{ 0x02, "gawall" },
 			{ 0x18, "bridge1" },
 			{ 0x19, "bridge2" },
 			{ 0x1A, "nawall" },
@@ -448,11 +448,22 @@ namespace OpenRA.Mods.RA2.Maps
 			{ 0xEB, "lobrdb_r_ne" }, // lobrdb3
 			{ 0xEC, "lobrdb_r_sw" }, // lobrdb4
 
+			// Wooden Elevated Bridges
+			{ 0xED, "bridgb1" },
+			{ 0xEE, "bridgb2" },
+			{ 0xEF, null }, // RUBBLE_OVERLAY
+
 			// Others
 			{ 0xF0, "cakrmw" }, // Kremlin walls
 			{ 0xF1, "cafncp" }, // prison camp fence
 			{ 0xF2, "crate" }, // wcrate (water crate)
 			{ 0xF3, "gafwll" }, // Yuri's Revenge Citadel Wall
+			{ 0xF4, "lunrk1" },
+			{ 0xF5, "lunrk2" },
+			{ 0xF6, "lunrk3" },
+			{ 0xF7, "lunrk4" },
+			{ 0xF8, "lunrk5" },
+			{ 0xF9, "lunrk6" },
 		};
 
 		static readonly Dictionary<byte, Size> OverlayShapes = new()
@@ -733,13 +744,13 @@ namespace OpenRA.Mods.RA2.Maps
 			ReadActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, "Units", fullSize, log);
 			ReadActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, "Infantry", fullSize, log);
 			ReadTerrainActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, fullSize, log);
+			var ruleNodes = new List<MiniYamlNode>();
 			var spawnCount = ReadWaypoints(actorNodes, tiles, grid.Type, file, fullSize, log);
-			ReadOverlay(actorNodes, previewActors, tiles, resources, validActors, grid.Type, file, fullSize, log);
+			ReadOverlay(actorNodes, previewActors, ruleNodes, tiles, height, resources, validActors, grid.Type, file, fullSize, log);
 
 			if (options.RequireMultiplayerSpawns && spawnCount < 2)
 				throw new InvalidDataException($"Map `{sourceName}` has only {spawnCount} multiplayer spawn points.");
 
-			var ruleNodes = new List<MiniYamlNode>();
 			ReadLighting(ruleNodes, file, log);
 			ReadLamps(ruleNodes, file);
 
@@ -988,7 +999,9 @@ namespace OpenRA.Mods.RA2.Maps
 		static void ReadOverlay(
 			List<MiniYamlNode> actorNodes,
 			List<(CPos Location, string ActorType)> previewActors,
+			List<MiniYamlNode> ruleNodes,
 			CellLayer<TerrainTile> tiles,
+			CellLayer<byte> height,
 			CellLayer<ResourceTile> resources,
 			IReadOnlyDictionary<string, ActorInfo> validActors,
 			MapGridType gridType,
@@ -1034,6 +1047,7 @@ namespace OpenRA.Mods.RA2.Maps
 			var tl = new MPos(0, 0).ToCPos(gridType);
 			var br = new MPos(tiles.Size.Width - 1, tiles.Size.Height - 1).ToCPos(gridType);
 			var allCells = new CellRegion(gridType, tl, br);
+			var elevatedBridgeCells = new List<(CPos Cell, byte OverlayType, byte OverlayData)>();
 
 			foreach (var cell in allCells)
 			{
@@ -1096,6 +1110,10 @@ namespace OpenRA.Mods.RA2.Maps
 
 					actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
 					previewActors.Add((cell, actorType));
+
+					if (overlayType is 0x18 or 0x19 or 0xED or 0xEE)
+						elevatedBridgeCells.Add((cell, overlayType, overlayDataPack[idx]));
+
 					continue;
 				}
 
@@ -1108,6 +1126,236 @@ namespace OpenRA.Mods.RA2.Maps
 
 				log?.Invoke($"{cell} unknown overlay {overlayType}");
 			}
+
+			if (elevatedBridgeCells.Count > 0)
+				BuildElevatedBridgePlaceholders(actorNodes, ruleNodes, tiles, height, validActors, elevatedBridgeCells);
+		}
+
+		static void BuildElevatedBridgePlaceholders(
+			List<MiniYamlNode> actorNodes,
+			List<MiniYamlNode> ruleNodes,
+			CellLayer<TerrainTile> tiles,
+			CellLayer<byte> height,
+			IReadOnlyDictionary<string, ActorInfo> validActors,
+			List<(CPos Cell, byte OverlayType, byte OverlayData)> elevatedCells)
+		{
+			var worldBridgeNodes = new List<MiniYamlNode>();
+			var bridgeIndex = 0;
+
+			var groups = elevatedCells
+				.GroupBy(e => (e.OverlayType, Line: e.OverlayType is 0x18 or 0xED ? e.Cell.Y : e.Cell.X));
+
+			foreach (var group in groups)
+			{
+				var overlayType = group.Key.OverlayType;
+				var lineCoord = group.Key.Line;
+				var isX = overlayType is 0x18 or 0xED;
+				var brokenMinusData = isX ? (byte)0x07 : (byte)0x10;
+				var brokenPlusData = isX ? (byte)0x08 : (byte)0x11;
+				var deadActor = overlayType switch
+				{
+					0x18 => "bridge1_d",
+					0x19 => "bridge2_d",
+					0xED => "bridgb1_d",
+					0xEE => "bridgb2_d",
+					_ => null
+				};
+
+				var sorted = group
+					.Select(e => (Axis: isX ? e.Cell.X : e.Cell.Y, e.OverlayData))
+					.OrderBy(e => e.Axis)
+					.ToList();
+
+				var runs = new List<(int MinAxis, int MaxAxis, byte MinData, byte MaxData)>();
+				var runMin = sorted[0].Axis;
+				var runMax = sorted[0].Axis;
+				var runMinData = sorted[0].OverlayData;
+				var runMaxData = sorted[0].OverlayData;
+
+				for (var i = 1; i < sorted.Count; i++)
+				{
+					var (axis, data) = sorted[i];
+					if (axis == runMax + 1)
+					{
+						runMax = axis;
+						runMaxData = data;
+					}
+					else if (axis > runMax)
+					{
+						runs.Add((runMin, runMax, runMinData, runMaxData));
+						runMin = axis;
+						runMax = axis;
+						runMinData = data;
+						runMaxData = data;
+					}
+				}
+
+				runs.Add((runMin, runMax, runMinData, runMaxData));
+
+				// Merge adjacent runs separated by a pre-destroyed bridge gap (e.g., 0x08 -> gap -> 0x07 on X, or 0x11 -> gap -> 0x10 on Y)
+				// and populate dead bridge placeholders in the gap so engineers can repair the bridge.
+				var spans = new List<(int MinAxis, int MaxAxis, byte MinData, byte MaxData)>();
+				var current = runs[0];
+				for (var i = 1; i < runs.Count; i++)
+				{
+					var next = runs[i];
+					var gapLength = next.MinAxis - current.MaxAxis - 1;
+					if (gapLength > 0 && gapLength <= 32 && current.MaxData == brokenPlusData && next.MinData == brokenMinusData)
+					{
+						if (deadActor != null && validActors.ContainsKey(deadActor))
+						{
+							for (var g = current.MaxAxis + 1; g < next.MinAxis; g++)
+							{
+								var gapCell = isX ? new CPos(g, lineCoord) : new CPos(lineCoord, g);
+								var ar = new ActorReference(deadActor)
+								{
+									new LocationInit(gapCell),
+									new OwnerInit("Neutral")
+								};
+
+								actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+							}
+						}
+
+						current = (current.MinAxis, next.MaxAxis, current.MinData, next.MaxData);
+					}
+					else
+					{
+						spans.Add(current);
+						current = next;
+					}
+				}
+
+				spans.Add(current);
+
+				foreach (var (spanMin, spanMax, spanMinData, spanMaxData) in spans)
+				{
+					var minAxis = spanMin;
+					var maxAxis = spanMax;
+
+					var minGroundZ = byte.MaxValue;
+					for (var a = minAxis; a <= maxAxis; a++)
+					{
+						var c = isX ? new CPos(a, lineCoord) : new CPos(lineCoord, a);
+						if (tiles.Contains(c) && height[c] < minGroundZ)
+							minGroundZ = height[c];
+					}
+
+					if (minGroundZ == byte.MaxValue)
+						minGroundZ = 0;
+
+					var endA = isX ? new CPos(minAxis - 1, lineCoord) : new CPos(lineCoord, minAxis - 1);
+					var endB = isX ? new CPos(maxAxis + 1, lineCoord) : new CPos(lineCoord, maxAxis + 1);
+					var hasEndA = tiles.Contains(endA);
+					var hasEndB = tiles.Contains(endB);
+					var endAZ = hasEndA ? height[endA] : (byte)0;
+					var endBZ = hasEndB ? height[endB] : (byte)0;
+
+					// Handle pre-destroyed gaps that reach all the way to a cliff abutment
+					var expectedDeck = (byte)Math.Clamp(minGroundZ + 4, 4, 16);
+					if (hasEndA && endAZ > minGroundZ)
+						expectedDeck = endAZ;
+					else if (hasEndB && endBZ > minGroundZ)
+						expectedDeck = endBZ;
+
+					if (spanMinData == brokenMinusData && (!hasEndA || endAZ < expectedDeck))
+					{
+						for (var step = 1; step <= 24; step++)
+						{
+							var probe = isX ? new CPos(minAxis - step, lineCoord) : new CPos(lineCoord, minAxis - step);
+							if (!tiles.Contains(probe))
+								break;
+
+							if (height[probe] >= expectedDeck)
+							{
+								if (deadActor != null && validActors.ContainsKey(deadActor))
+								{
+									for (var g = minAxis - step + 1; g < minAxis; g++)
+									{
+										var gapCell = isX ? new CPos(g, lineCoord) : new CPos(lineCoord, g);
+										var ar = new ActorReference(deadActor)
+										{
+											new LocationInit(gapCell),
+											new OwnerInit("Neutral")
+										};
+
+										actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+									}
+								}
+
+								minAxis = minAxis - step + 1;
+								endA = probe;
+								hasEndA = true;
+								endAZ = height[probe];
+								break;
+							}
+						}
+					}
+
+					if (spanMaxData == brokenPlusData && (!hasEndB || endBZ < expectedDeck))
+					{
+						for (var step = 1; step <= 24; step++)
+						{
+							var probe = isX ? new CPos(maxAxis + step, lineCoord) : new CPos(lineCoord, maxAxis + step);
+							if (!tiles.Contains(probe))
+								break;
+
+							if (height[probe] >= expectedDeck)
+							{
+								if (deadActor != null && validActors.ContainsKey(deadActor))
+								{
+									for (var g = maxAxis + 1; g < maxAxis + step; g++)
+									{
+										var gapCell = isX ? new CPos(g, lineCoord) : new CPos(lineCoord, g);
+										var ar = new ActorReference(deadActor)
+										{
+											new LocationInit(gapCell),
+											new OwnerInit("Neutral")
+										};
+
+										actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+									}
+								}
+
+								maxAxis = maxAxis + step - 1;
+								endB = probe;
+								hasEndB = true;
+								endBZ = height[probe];
+								break;
+							}
+						}
+					}
+
+					byte deckHeight;
+					if (hasEndA && hasEndB && endAZ == endBZ && endAZ > minGroundZ)
+						deckHeight = endAZ;
+					else if (hasEndA && endAZ > minGroundZ && (!hasEndB || endBZ <= minGroundZ))
+						deckHeight = endAZ;
+					else if (hasEndB && endBZ > minGroundZ && (!hasEndA || endAZ <= minGroundZ))
+						deckHeight = endBZ;
+					else if (hasEndA && hasEndB && Math.Max(endAZ, endBZ) > minGroundZ)
+						deckHeight = Math.Max(endAZ, endBZ);
+					else
+						deckHeight = (byte)Math.Clamp(minGroundZ + 4, 4, 16);
+
+					var location = isX
+						? new CPos(minAxis - 1, lineCoord - 1)
+						: new CPos(lineCoord - 1, minAxis - 1);
+					var length = maxAxis - minAxis + 2;
+
+					worldBridgeNodes.Add(new MiniYamlNode($"ElevatedBridgePlaceholder@eb{bridgeIndex++}", new MiniYaml("",
+					[
+						new("Location", FieldSaver.FormatValue(location)),
+						new("Orientation", isX ? "X" : "Y"),
+						new("Length", FieldSaver.FormatValue(length)),
+						new("Height", FieldSaver.FormatValue(deckHeight)),
+						new("TerrainType", "Bridge"),
+					])));
+				}
+			}
+
+			if (worldBridgeNodes.Count > 0)
+				ruleNodes.Add(new MiniYamlNode("World", new MiniYaml("", worldBridgeNodes)));
 		}
 
 		static int ReadWaypoints(
@@ -1293,7 +1541,20 @@ namespace OpenRA.Mods.RA2.Maps
 				{ "Blue", "BlueTint" },
 				{ "Ambient", "Intensity" },
 				{ "Level", "HeightStep" },
-				{ "Ground", null }
+				{ "Ground", null },
+				{ "IonAmbient", null },
+				{ "IonRed", null },
+				{ "IonGreen", null },
+				{ "IonBlue", null },
+				{ "IonGround", null },
+				{ "IonLevel", null },
+				{ "DominatorAmbient", null },
+				{ "DominatorRed", null },
+				{ "DominatorGreen", null },
+				{ "DominatorBlue", null },
+				{ "DominatorGround", null },
+				{ "DominatorLevel", null },
+				{ "DominatorAmbientChangeRate", null }
 			};
 
 			var lightingSection = file.GetSection("Lighting", true);

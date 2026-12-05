@@ -15,6 +15,8 @@ civa:
 		Name: actor-civa.name
 	Voiced:
 		VoiceSet: CivilianTexanVoice
+	Armament:
+		Weapon: Pistola
 
 civb:
 	Inherits: ^CivilianInfantry
@@ -22,6 +24,8 @@ civb:
 		Name: actor-civb.name
 	Voiced:
 		VoiceSet: CivilianTexanVoice
+	Armament:
+		Weapon: Pistola
 
 civc:
 	Inherits: ^CivilianInfantry
@@ -29,6 +33,18 @@ civc:
 		Name: actor-civc.name
 	Voiced:
 		VoiceSet: CivilianTexanVoice
+	Armament:
+		Weapon: Pistola
+
+ctech:
+	Inherits: ^CivilianInfantry
+	-ScaredyCat:
+	Tooltip:
+		Name: actor-ctech.name
+	RenderSprites:
+		Image: civ3
+	Armament:
+		Weapon: Pistola
 
 civbbp:
 	Inherits: ^CivilianInfantry
@@ -92,6 +108,8 @@ vladimir:
 		GenericVisibility: None
 	WithInfantryBody:
 		IdleSequences: idle1, idle2
+	Armament:
+		Weapon: Pistola
 
 pentgen:
 	Inherits: ^CivilianInfantry
@@ -100,6 +118,8 @@ pentgen:
 		GenericVisibility: None
 	Voiced:
 		VoiceSet: GIVoice
+	Armament:
+		Weapon: Pistola
 
 ssrv:
 	Inherits: ^CivilianInfantry
@@ -108,6 +128,8 @@ ssrv:
 		GenericVisibility: None
 	Voiced:
 		VoiceSet: SecretServiceVoice
+	Armament:
+		Weapon: Pistola
 
 pres:
 	Inherits: ^CivilianInfantry

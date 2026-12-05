@@ -4,7 +4,7 @@ bus:
 		Name: actor-bus.name
 	Cargo:
 		Types: Infantry
-		MaxWeight: 20
+		MaxWeight: 5
 		UnloadVoice: Move
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -23,7 +23,7 @@ limo:
 		Name: actor-limo.name
 	Cargo:
 		Types: Infantry
-		MaxWeight: 20
+		MaxWeight: 5
 		UnloadVoice: Move
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -57,6 +57,20 @@ propa:
 	Inherits: ^CivVehicle
 	Tooltip:
 		Name: actor-propa.name
+	Cargo:
+		Types: Infantry
+		MaxWeight: 5
+		UnloadVoice: Move
+	WithCargoPipsDecoration:
+		Position: BottomLeft
+		RequiresSelection: true
+		PipCount: 5
+		Palette: pips
+		CustomPipSequences:
+			blue: pip-blue
+			yellow: pip-yellow
+			green: pip-green
+			red: pip-red
 
 cop:
 	Inherits: ^CivVehicle

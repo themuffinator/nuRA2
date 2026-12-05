@@ -11,6 +11,8 @@ cow:
 	AmbientSound:
 		SoundFiles: gcowsela.wav, gcowselb.wav, gcowselc.wav
 		Interval: 200
+	ScaredyCat:
+		PanicSequencePrefix:
 	-Guard:
 	-AttackFrontal:
 	WithInfantryBody:

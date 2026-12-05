@@ -60,3 +60,30 @@ yaggun:
 
 yarefn:
 	turret: smintur
+
+jeep:
+	idle: jeep
+
+bcab:
+	idle: bcab
+
+ycab:
+	idle: ycab
+
+ddbx:
+	idle: ddbx
+
+ambu:
+	idle: ambu
+
+ftrk:
+	idle: ftrk
+
+civp:
+	idle: civp
+
+doly:
+	idle: doly
+
+cblc:
+	idle: cblc

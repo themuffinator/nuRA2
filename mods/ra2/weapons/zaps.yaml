@@ -54,7 +54,7 @@ AssaultBolt:
 		ZOffset: 2047
 	Warhead@charge: ChargeTesla
 		HoldTicks: 60
-		ValidRelationships: Ally
+		ValidRelationships: Ally, Neutral
 		ValidTargets: TeslaBoost
 
 CoilBolt:
@@ -75,6 +75,18 @@ OPCoilBolt:
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
 		Damage: 300
+
+EiffelBolt:
+	Inherits: ^TeslaZap
+	ReloadDelay: 20
+	Range: 20c0
+	Report: bparatta.wav
+	Projectile: ElectricBolt
+		Colors: FFFF54, FFFF54, FFFFFF
+		ZOffset: 2047
+	Warhead@1Dam: SpreadDamage
+		Spread: 42
+		Damage: 2000
 
 TankBolt:
 	Inherits: ^TeslaZap
@@ -212,6 +224,19 @@ PrismShot:
 	Warhead@2Eff: CreateEffect
 		Explosions: small_grey_explosion
 		ValidTargets: Ground, Water, Air
+
+MayanPrism:
+	Inherits: PrismShot
+	ReloadDelay: 20
+	Range: 12c0
+	Report: bpriat1a.wav
+	Projectile: LaserZap
+		Width: 100
+		Duration: 15
+		UsePlayerColor: true
+		ZOffset: 2047
+	Warhead@1Dam: SpreadDamage
+		Damage: 1000
 
 Comet:
 	ValidTargets: Ground, Water

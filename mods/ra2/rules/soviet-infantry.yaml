@@ -163,8 +163,8 @@ shk:
 	Armament@charge:
 		Weapon: AssaultBolt
 		LocalOffset: 320,128,1024
-		TargetRelationships: Ally
-		ForceTargetRelationships: Ally
+		TargetRelationships: Ally, Neutral
+		ForceTargetRelationships: Ally, Neutral
 		Cursor: ability
 		OutsideRangeCursor: ability
 	WithInfantryBody:

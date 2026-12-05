@@ -56,6 +56,18 @@ AlligatorBite:
 	Warhead@1Dam: SpreadDamage
 		Spread: 213
 		Damage: 30
+		Versus:
+			None: 200
+			Flak: 100
+			Plate: 100
+			Light: 1
+			Medium: 1
+			Heavy: 1
+			Wood: 1
+			Steel: 1
+			Concrete: 1
+			Drone: 1
+			Rocket: 100
 		DamageTypes: BulletDeath
 
 BearBite:

@@ -1,0 +1,1362 @@
+# -----------------------------------------------------------------------------------
+# Yuri's Revenge World Actor Sequences (Trees, Rocks, Buildings, Props, Vehicles & Wildlife)
+# -----------------------------------------------------------------------------------
+
+tree29:
+	Inherits: ^Tree
+	idle:
+		Filename: tree29.des
+		TilesetFilenames:
+			DESERT: tree29.des
+			LUNAR: tree29.lun
+			URBANN: tree29.ubn
+
+tree30:
+	Inherits: ^Tree
+	idle:
+		Filename: tree30.des
+		TilesetFilenames:
+			DESERT: tree30.des
+			LUNAR: tree30.lun
+			URBANN: tree30.ubn
+
+tree31:
+	Inherits: ^Tree
+	idle:
+		Filename: tree31.des
+		TilesetFilenames:
+			DESERT: tree31.des
+			LUNAR: tree31.lun
+			URBANN: tree31.ubn
+
+tree32:
+	Inherits: ^Tree
+	idle:
+		Filename: tree32.des
+		TilesetFilenames:
+			DESERT: tree32.des
+			LUNAR: tree32.lun
+			URBANN: tree32.ubn
+
+tree33:
+	Inherits: ^Tree
+	idle:
+		Filename: tree33.des
+		TilesetFilenames:
+			DESERT: tree33.des
+			LUNAR: tree33.lun
+			URBANN: tree33.ubn
+
+tree34:
+	Inherits: ^Tree
+	idle:
+		Filename: tree34.des
+		TilesetFilenames:
+			DESERT: tree34.des
+			LUNAR: tree34.lun
+			URBANN: tree34.ubn
+
+tree35:
+	Inherits: ^Tree
+	idle:
+		Filename: tree35.des
+		TilesetFilenames:
+			DESERT: tree35.des
+			LUNAR: tree35.lun
+			URBANN: tree35.ubn
+
+tree36:
+	Inherits: ^Tree
+	idle:
+		Filename: tree36.des
+		TilesetFilenames:
+			DESERT: tree36.des
+			LUNAR: tree36.lun
+			URBANN: tree36.ubn
+
+lunrk1:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk1.lun
+		TilesetFilenames:
+			DESERT: lunrk1.des
+			LUNAR: lunrk1.lun
+			URBANN: lunrk1.ubn
+
+lunrk2:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk2.lun
+		TilesetFilenames:
+			DESERT: lunrk2.des
+			LUNAR: lunrk2.lun
+			URBANN: lunrk2.ubn
+
+lunrk3:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk3.lun
+		TilesetFilenames:
+			DESERT: lunrk3.des
+			LUNAR: lunrk3.lun
+			URBANN: lunrk3.ubn
+
+lunrk4:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk4.lun
+		TilesetFilenames:
+			DESERT: lunrk4.des
+			LUNAR: lunrk4.lun
+			URBANN: lunrk4.ubn
+
+lunrk5:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk5.lun
+		TilesetFilenames:
+			DESERT: lunrk5.des
+			LUNAR: lunrk5.lun
+			URBANN: lunrk5.ubn
+
+lunrk6:
+	Inherits: ^Rock
+	idle:
+		Filename: lunrk6.lun
+		TilesetFilenames:
+			DESERT: lunrk6.des
+			LUNAR: lunrk6.lun
+			URBANN: lunrk6.ubn
+
+cabarr01:
+	Defaults:
+		Filename: cgbarr01.shp
+		TilesetFilenames:
+			TEMPERATE: ctbarr01.shp
+			SNOW: cabarr01.shp
+			URBAN: cubarr01.shp
+			DESERT: cdbarr01.shp
+			URBANN: cnbarr01.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+cabarr02:
+	Defaults:
+		Filename: cgbarr02.shp
+		TilesetFilenames:
+			TEMPERATE: ctbarr02.shp
+			SNOW: cabarr02.shp
+			URBAN: cubarr02.shp
+			DESERT: cdbarr02.shp
+			URBANN: cnbarr02.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+cabunk03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgbunk03.shp
+		TilesetFilenames:
+			TEMPERATE: ctbunk03.shp
+			SNOW: cabunk03.shp
+			URBAN: cubunk03.shp
+			DESERT: cdbunk03.shp
+			URBANN: cnbunk03.shp
+		Offset: 0, -30, 30
+
+cabunk04:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgbunk04.shp
+		TilesetFilenames:
+			TEMPERATE: ctbunk04.shp
+			SNOW: cabunk04.shp
+			URBAN: cubunk04.shp
+			DESERT: cdbunk04.shp
+			URBANN: cnbunk04.shp
+		Offset: 0, -30, 30
+
+camorr01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr01.shp
+		TilesetFilenames:
+			SNOW: camorr01.shp
+		Offset: 0, -45, 45
+
+camorr02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr02.shp
+		TilesetFilenames:
+			SNOW: camorr02.shp
+		Offset: 0, -45, 45
+
+camorr03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr03.shp
+		TilesetFilenames:
+			SNOW: camorr03.shp
+		Offset: 0, -45, 45
+
+camorr04:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr04.shp
+		Offset: 0, -45, 45
+
+camorr05:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr05.shp
+		TilesetFilenames:
+			SNOW: camorr05.shp
+			URBAN: cumorr05.shp
+		Offset: 0, -45, 45
+
+camorr06:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr06.shp
+		TilesetFilenames:
+			SNOW: camorr06.shp
+		Offset: 0, -45, 45
+
+camorr07:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr07.shp
+		Offset: 0, -45, 45
+
+camorr08:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr08.shp
+		Offset: 0, -45, 45
+
+camorr09:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr09.shp
+		Offset: 0, -45, 45
+
+camorr10:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgmorr10.shp
+		Offset: 0, -30, 30
+
+cala01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla01.shp
+		TilesetFilenames:
+			SNOW: cala01.shp
+			URBAN: cula01.shp
+			URBANN: cnla01.shp
+			LUNAR: clla01.shp
+		Offset: 0, -45, 45
+
+cala02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla02.shp
+		TilesetFilenames:
+			SNOW: cala02.shp
+			URBAN: cula02.shp
+			URBANN: cnla02.shp
+			LUNAR: clla02.shp
+		Offset: 0, -45, 45
+
+cala03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla03.shp
+		TilesetFilenames:
+			SNOW: cala03.shp
+			URBAN: cula03.shp
+			URBANN: cnla03.shp
+		Offset: -30, -30, 30
+
+cala04:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla04.shp
+		TilesetFilenames:
+			SNOW: cala04.shp
+			URBAN: cula04.shp
+			URBANN: cnla04.shp
+		Offset: 0, -60, 60
+
+cala05:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla05.shp
+		TilesetFilenames:
+			SNOW: cala05.shp
+			URBAN: cula05.shp
+			URBANN: cnla05.shp
+		Offset: 0, -60, 60
+
+cala06:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla06.shp
+		Offset: 15, -37, 37
+
+cala07:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla07.shp
+		TilesetFilenames:
+			SNOW: cala07.shp
+			URBAN: cula07.shp
+		Offset: 0, -45, 45
+
+cala08:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla08.shp
+		TilesetFilenames:
+			SNOW: cala08.shp
+		Offset: -30, -45, 45
+
+cala09:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla09.shp
+		TilesetFilenames:
+			SNOW: cala09.shp
+			URBAN: cula09.shp
+			URBANN: cnla09.shp
+		Offset: 0, -45, 45
+
+cala10:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla10.shp
+		TilesetFilenames:
+			SNOW: cala10.shp
+			URBANN: cnla10.shp
+		Offset: 30, -30, 30
+
+cala11:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla11.shp
+		TilesetFilenames:
+			URBAN: cula11.shp
+			URBANN: cnla11.shp
+		Offset: 15, -52, 52
+
+cala12:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla12.shp
+		TilesetFilenames:
+			URBAN: cula12.shp
+			URBANN: cnla12.shp
+		Offset: 15, -52, 52
+
+cala13:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgla13.shp
+		TilesetFilenames:
+			URBAN: cula13.shp
+			URBANN: cnla13.shp
+		Offset: -30, -30, 30
+
+cala14:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctla14.shp
+		TilesetFilenames:
+			SNOW: cala14.shp
+			URBAN: cula14.shp
+			URBANN: cnla14.shp
+		Offset: 0, -45, 45
+
+cala15:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctla15.shp
+		TilesetFilenames:
+			SNOW: cala15.shp
+			URBAN: cula15.shp
+			URBANN: cnla15.shp
+		Offset: 0, -45, 45
+
+calond01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cglond01.shp
+		TilesetFilenames:
+			SNOW: calond01.shp
+			URBANN: cnlond01.shp
+		Offset: 15, -37, 37
+
+calond02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctlond02.shp
+		TilesetFilenames:
+			SNOW: calond02.shp
+			DESERT: cdlond02.shp
+			URBANN: cnlond02.shp
+			LUNAR: cllond02.shp
+		Offset: 15, -37, 37
+
+calond03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cglond03.shp
+		TilesetFilenames:
+			SNOW: calond03.shp
+		Offset: 15, -37, 37
+
+calond04:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cglond04.shp
+		TilesetFilenames:
+			SNOW: calond04.shp
+			URBANN: cnlond04.shp
+		Offset: -30, -75, 75
+
+calond05:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cnlond05.shp
+		Offset: 0, -15, 15
+
+calond06:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cglond06.shp
+		TilesetFilenames:
+			TEMPERATE: ctlond06.shp
+			SNOW: calond06.shp
+		Offset: 0, -60, 60
+
+caegyp01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp01.shp
+		TilesetFilenames:
+			SNOW: caegyp01.shp
+		Offset: 0, -60, 60
+
+caegyp02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp02.shp
+		TilesetFilenames:
+			SNOW: caegyp02.shp
+		Offset: 0, -60, 60
+
+caegyp03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp03.shp
+		TilesetFilenames:
+			SNOW: caegyp03.shp
+		Offset: -30, -45, 45
+
+caegyp04:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp04.shp
+		Offset: 0, -60, 60
+
+caegyp05:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp05.shp
+		Offset: 0, -60, 60
+
+caegyp06:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgegyp06.shp
+		Offset: 0, -60, 60
+
+casanf01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf01.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf01.shp
+			SNOW: casanf01.shp
+			URBAN: cusanf01.shp
+			URBANN: cnsanf01.shp
+			LUNAR: clsanf01.shp
+		Offset: 15, -37, 37
+
+casanf02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf02.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf02.shp
+			SNOW: casanf02.shp
+			URBAN: cusanf02.shp
+			URBANN: cnsanf02.shp
+			LUNAR: clsanf02.shp
+		Offset: 0, -45, 45
+
+casanf03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf03.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf03.shp
+			SNOW: casanf03.shp
+			URBAN: cusanf03.shp
+			URBANN: cnsanf03.shp
+			LUNAR: clsanf03.shp
+		Offset: 15, -37, 37
+
+casanf04:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf04.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf04.shp
+			SNOW: casanf04.shp
+			URBAN: cusanf04.shp
+			LUNAR: clsanf04.shp
+		Offset: 30, -60, 60
+
+casanf05:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsanf05.shp
+		TilesetFilenames:
+			SNOW: casanf05.shp
+			URBAN: cusanf05.shp
+			URBANN: cnsanf05.shp
+		Offset: -30, -75, 75
+
+casanf06:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf06.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf06.shp
+			SNOW: casanf06.shp
+			URBAN: cusanf06.shp
+			URBANN: cnsanf06.shp
+			LUNAR: clsanf06.shp
+		Offset: -15, -37, 37
+
+casanf07:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf07.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf07.shp
+			SNOW: casanf07.shp
+			URBAN: cusanf07.shp
+			URBANN: cnsanf07.shp
+			LUNAR: clsanf07.shp
+		Offset: -15, -37, 37
+
+casanf08:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsanf08.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf08.shp
+			SNOW: casanf08.shp
+			URBAN: cusanf08.shp
+			URBANN: cnsanf08.shp
+			LUNAR: clsanf08.shp
+		Offset: 0, -45, 45
+
+casanf09:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf09.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf09.shp
+			SNOW: casanf09.shp
+			URBAN: cusanf09.shp
+			URBANN: cnsanf09.shp
+			LUNAR: clsanf09.shp
+		Offset: 30, -60, 60
+
+casanf10:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf10.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf10.shp
+			SNOW: casanf10.shp
+			URBAN: cusanf10.shp
+			LUNAR: clsanf10.shp
+		Offset: 30, -60, 60
+
+casanf11:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf11.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf11.shp
+			SNOW: casanf11.shp
+			URBAN: cusanf11.shp
+			LUNAR: clsanf11.shp
+		Offset: 30, -60, 60
+
+casanf12:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf12.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf12.shp
+			SNOW: casanf12.shp
+			URBAN: cusanf12.shp
+			LUNAR: clsanf12.shp
+		Offset: 30, -60, 60
+
+casanf13:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf13.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf13.shp
+			SNOW: casanf13.shp
+			URBAN: cusanf13.shp
+			LUNAR: clsanf13.shp
+		Offset: 30, -60, 60
+
+casanf14:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: cgsanf14.shp
+		TilesetFilenames:
+			TEMPERATE: ctsanf14.shp
+			SNOW: casanf14.shp
+			URBAN: cusanf14.shp
+			LUNAR: clsanf14.shp
+		Offset: 30, -60, 60
+
+casanf15:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsanf15.shp
+		TilesetFilenames:
+			SNOW: casanf15.shp
+			URBAN: cusanf15.shp
+			URBANN: cnsanf15.shp
+		Offset: 0, -15, 15
+
+casanf16:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsanf16.shp
+		TilesetFilenames:
+			SNOW: casanf16.shp
+			URBAN: cusanf16.shp
+			URBANN: cnsanf16.shp
+		Offset: 0, -15, 15
+
+casanf17:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsanf17.shp
+		TilesetFilenames:
+			SNOW: casanf17.shp
+			URBAN: cusanf17.shp
+			URBANN: cnsanf17.shp
+		Offset: 0, -45, 45
+
+casanf18:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsanf18.shp
+		TilesetFilenames:
+			SNOW: casanf18.shp
+			URBAN: cusanf18.shp
+			URBANN: cnsanf18.shp
+		Offset: 45, -52, 52
+
+caseat01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctseat01.shp
+		TilesetFilenames:
+			SNOW: caseat01.shp
+			URBAN: cuseat01.shp
+			DESERT: cdseat01.shp
+			URBANN: cnseat01.shp
+			LUNAR: clseat01.shp
+		Offset: 0, -30, 30
+
+caseat02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctseat02.shp
+		TilesetFilenames:
+			SNOW: caseat02.shp
+			URBANN: cnseat02.shp
+		Offset: 0, -60, 60
+
+casydn01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsydn01.shp
+		TilesetFilenames:
+			SNOW: casydn01.shp
+			URBAN: cusydn01.shp
+			DESERT: cdsydn01.shp
+			URBANN: cnsydn01.shp
+			LUNAR: clsydn01.shp
+		Offset: 0, -30, 30
+
+casydn02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgsydn02.shp
+		TilesetFilenames:
+			TEMPERATE: ctsydn02.shp
+			SNOW: casydn02.shp
+			URBAN: cusydn02.shp
+			DESERT: cdsydn02.shp
+			URBANN: cnsydn02.shp
+			LUNAR: clsydn02.shp
+		Offset: 0, -45, 45
+
+casydn03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctsydn03.shp
+		TilesetFilenames:
+			SNOW: casydn03.shp
+			URBAN: cusydn03.shp
+			DESERT: cdsydn03.shp
+			URBANN: cnsydn03.shp
+			LUNAR: clsydn03.shp
+		Offset: -30, -75, 75
+
+caurb01:
+	Defaults:
+		Filename: cgurb01.shp
+		TilesetFilenames:
+			TEMPERATE: cturb01.shp
+			SNOW: caurb01.shp
+			URBAN: cuurb01.shp
+			DESERT: cdurb01.shp
+			URBANN: cnurb01.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+caurb02:
+	Defaults:
+		Filename: cgurb02.shp
+		TilesetFilenames:
+			TEMPERATE: cturb02.shp
+			SNOW: caurb02.shp
+			URBAN: cuurb02.shp
+			DESERT: cdurb02.shp
+			URBANN: cnurb02.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+caurb03:
+	Defaults:
+		Filename: cturb03.shp
+		TilesetFilenames:
+			SNOW: caurb03.shp
+			URBAN: cuurb03.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+capark04:
+	Defaults:
+		Filename: cgpark04.shp
+		TilesetFilenames:
+			SNOW: capark04.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 1
+
+capark05:
+	Defaults:
+		Filename: cgpark05.shp
+		TilesetFilenames:
+			SNOW: capark05.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 1
+
+capark06:
+	Defaults:
+		Filename: cgpark06.shp
+		TilesetFilenames:
+			SNOW: capark06.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 1
+
+casin03e:
+	Defaults:
+		Filename: cgsin03e.shp
+		TilesetFilenames:
+			TEMPERATE: ctsin03e.shp
+			SNOW: casin03e.shp
+			URBAN: cusin03e.shp
+			DESERT: cdsin03e.shp
+			URBANN: cnsin03e.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+casin03s:
+	Defaults:
+		Filename: cgsin03s.shp
+		TilesetFilenames:
+			TEMPERATE: ctsin03s.shp
+			SNOW: casin03s.shp
+			URBAN: cusin03s.shp
+			DESERT: cdsin03s.shp
+			URBANN: cnsin03s.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 2
+	damaged-idle:
+		Start: 1
+		ShadowStart: 3
+
+caeast01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cteast01.shp
+		TilesetFilenames:
+			SNOW: caeast01.shp
+			URBAN: cueast01.shp
+			DESERT: cdeast01.shp
+			URBANN: cneast01.shp
+			LUNAR: cleast01.shp
+		Offset: 0, -30, 30
+
+caeast02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cgeast02.shp
+		TilesetFilenames:
+			SNOW: caeast02.shp
+			URBAN: cueast02.shp
+			URBANN: cneast02.shp
+		Offset: 0, -30, 30
+
+napsyb:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ngpsyb.shp
+		TilesetFilenames:
+			SNOW: napsyb.shp
+		Offset: 0, -30, 30
+
+napsya:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ntpsya.shp
+		TilesetFilenames:
+			SNOW: napsya.shp
+			URBAN: nupsya.shp
+			DESERT: ndpsya.shp
+			URBANN: nnpsya.shp
+			LUNAR: nlpsya.shp
+		Offset: 0, -60, 60
+
+catran01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cttran01.shp
+		TilesetFilenames:
+			SNOW: catran01.shp
+			URBANN: cntran01.shp
+		Offset: 0, -30, 30
+
+catran02:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cttran02.shp
+		TilesetFilenames:
+			SNOW: catran02.shp
+			URBANN: cntran02.shp
+		Offset: 0, -30, 30
+
+catran03:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: cttran03.shp
+		TilesetFilenames:
+			SNOW: catran03.shp
+			DESERT: cdtran03.shp
+			URBANN: cntran03.shp
+			LUNAR: cltran03.shp
+		Offset: 0, -60, 60
+
+camoon01:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ctmoon01.shp
+		TilesetFilenames:
+			SNOW: camoon01.shp
+			URBAN: cumoon01.shp
+			DESERT: cdmoon01.shp
+			URBANN: cnmoon01.shp
+			LUNAR: clmoon01.shp
+		Offset: 15, -52, 52
+
+catime01:
+	Defaults:
+		Filename: cgtime01.shp
+		TilesetFilenames:
+			SNOW: catime01.shp
+		DepthSprite: isodepth.shp
+		Offset: -15, -52, 52
+	idle:
+		ShadowStart: 3
+	damaged-idle:
+		Start: 1
+		ShadowStart: 4
+	rubble:
+		Start: 2
+		ShadowStart: 5
+		ZOffset: -3c0
+
+catime02:
+	Defaults:
+		Filename: cgtime02.shp
+		TilesetFilenames:
+			SNOW: catime02.shp
+		DepthSprite: isodepth.shp
+		Offset: -15, -52, 52
+	idle:
+		ShadowStart: 3
+	damaged-idle:
+		Start: 1
+		ShadowStart: 4
+	rubble:
+		Start: 2
+		ShadowStart: 5
+		ZOffset: -3c0
+
+yapppt:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ytpppt.shp
+		TilesetFilenames:
+			SNOW: yapppt.shp
+			URBAN: yupppt.shp
+			DESERT: ydpppt.shp
+			URBANN: ynpppt.shp
+			LUNAR: ylpppt.shp
+		Offset: 0, -45, 45
+
+yacomd:
+	Inherits: ^CivStructure
+	Defaults:
+		Filename: ygcomd.shp
+		TilesetFilenames:
+			SNOW: yacomd.shp
+			LUNAR: ylcomd.shp
+		Offset: 0, -60, 60
+
+yarock:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ygrock.shp
+		TilesetFilenames:
+			SNOW: yarock.shp
+		Offset: 0, -45, 45
+
+jeep:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+bcab:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+ycab:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+ddbx:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+ambu:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+ftrk:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+civp:
+	icon:
+		Filename: xxicon.shp
+
+doly:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+cblc:
+	Inherits@MC: ^MindControllable
+	icon:
+		Filename: xxicon.shp
+
+caml:
+	Inherits: ^Animal
+	Defaults:
+		Filename: caml.shp
+	stand:
+		ShadowStart: 164
+	run:
+		ShadowStart: 172
+	idle1:
+		ShadowStart: 220
+	idle2:
+		ShadowStart: 235
+	die1:
+		ShadowStart: 250
+	die2:
+		ShadowStart: 265
+	shoot:
+		Start: 116
+		Length: 6
+		Facings: 8
+		ShadowStart: 280
+
+dnoa:
+	Inherits: ^Animal
+	Defaults:
+		Filename: dnoa.shp
+	stand:
+		ShadowStart: 212
+	run:
+		ShadowStart: 220
+	idle1:
+		ShadowStart: 268
+	idle2:
+		ShadowStart: 283
+	die1:
+		ShadowStart: 298
+	die2:
+		ShadowStart: 313
+	shoot:
+		Start: 116
+		Length: 12
+		Facings: 8
+		ShadowStart: 328
+
+dnob:
+	Inherits: ^Animal
+	Defaults:
+		Filename: dnob.shp
+	stand:
+		Start: 0
+		Length: 6
+		Facings: 8
+		ShadowStart: 251
+	run:
+		Start: 48
+		Length: 6
+		Facings: 8
+		ShadowStart: 299
+	idle1:
+		Start: 96
+		Length: 40
+		ShadowStart: 347
+	idle2:
+		Start: 136
+		Length: 40
+		ShadowStart: 387
+	die1:
+		Start: 176
+		Length: 40
+		ShadowStart: 427
+	die2:
+		Start: 216
+		Length: 35
+		ShadowStart: 467
+	shoot:
+		Start: 48
+		Length: 6
+		Facings: 8
+		ShadowStart: 299
+
+stln:
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: stln.shp
+		Offset: 0, 0, 16
+	stand:
+		Facings: 8
+		ShadowStart: 340
+	run:
+		Start: 8
+		Length: 6
+		Facings: 8
+		Tick: 100
+		ShadowStart: 348
+	idle1:
+		Start: 56
+		Length: 15
+		ShadowStart: 396
+	idle2:
+		Start: 71
+		Length: 15
+		ShadowStart: 411
+	die1:
+		Start: 134
+		Length: 15
+		ShadowStart: 474
+	die2:
+		Start: 149
+		Length: 15
+		ShadowStart: 489
+	shoot:
+		Start: 164
+		Length: 6
+		Facings: 8
+		ShadowStart: 504
+	die4:
+		Filename: nukedie.shp
+		Length: *
+		Tick: 50
+	die5:
+		Filename: yuridie.shp
+		Length: *
+		Tick: 80
+	die6:
+		Filename: electro.shp
+		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+		Tick: 80
+
+arnd:
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: arnd.shp
+		Offset: 0, 0, 16
+	stand:
+		Facings: 8
+		ShadowStart: 292
+	run:
+		Start: 8
+		Length: 6
+		Facings: 8
+		Tick: 100
+		ShadowStart: 300
+	idle1:
+		Start: 56
+		Length: 15
+		ShadowStart: 348
+	idle2:
+		Start: 71
+		Length: 15
+		ShadowStart: 363
+	die1:
+		Start: 134
+		Length: 15
+		ShadowStart: 426
+	die2:
+		Start: 149
+		Length: 15
+		ShadowStart: 441
+	shoot:
+		Start: 164
+		Length: 6
+		Facings: 8
+		ShadowStart: 456
+	die4:
+		Filename: nukedie.shp
+		Length: *
+		Tick: 50
+	die5:
+		Filename: yuridie.shp
+		Length: *
+		Tick: 80
+	die6:
+		Filename: electro.shp
+		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+		Tick: 80
+
+eins:
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: eins.shp
+		Offset: 0, 0, 16
+	stand:
+		Facings: 8
+		ShadowStart: 182
+	run:
+		Start: 133
+		Length: 6
+		Facings: 8
+		Tick: 100
+		ShadowStart: 315
+	idle1:
+		Start: 56
+		Length: 15
+		ShadowStart: 238
+	idle2:
+		Start: 71
+		Length: 15
+		ShadowStart: 253
+	die1:
+		Start: 118
+		Length: 15
+		ShadowStart: 300
+	die2:
+		Start: 118
+		Length: 15
+		ShadowStart: 300
+	die4:
+		Filename: nukedie.shp
+		Length: *
+		Tick: 50
+	die5:
+		Filename: yuridie.shp
+		Length: *
+		Tick: 80
+	die6:
+		Filename: electro.shp
+		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+		Tick: 80
+
+rmnv:
+	Inherits@MC: ^MindControllable
+	Defaults:
+		Filename: rmnv.shp
+		Offset: 0, 0, 16
+	stand:
+		Facings: 8
+		ShadowStart: 196
+	run:
+		Start: 8
+		Length: 6
+		Facings: 8
+		Tick: 100
+		ShadowStart: 204
+	idle1:
+		Start: 56
+		Length: 15
+		ShadowStart: 252
+	idle2:
+		Start: 71
+		Length: 15
+		ShadowStart: 267
+	die1:
+		Start: 134
+		Length: 15
+		ShadowStart: 330
+	die2:
+		Start: 149
+		Length: 15
+		ShadowStart: 345
+	die4:
+		Filename: nukedie.shp
+		Length: *
+		Tick: 50
+	die5:
+		Filename: yuridie.shp
+		Length: *
+		Tick: 80
+	die6:
+		Filename: electro.shp
+		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+		Tick: 80
+
+mumy:
+	Defaults:
+		Filename: mumy.shp
+		Offset: 0, 0, 16
+	stand:
+		Facings: 8
+		ShadowStart: 164
+	run:
+		Start: 8
+		Length: 6
+		Facings: 8
+		Tick: 100
+		ShadowStart: 172
+	idle1:
+		Start: 56
+		Length: 15
+		ShadowStart: 220
+	idle2:
+		Start: 71
+		Length: 15
+		ShadowStart: 235
+	die1:
+		Start: 86
+		Length: 15
+		ShadowStart: 250
+	die2:
+		Start: 101
+		Length: 15
+		ShadowStart: 265
+	shoot:
+		Start: 116
+		Length: 6
+		Facings: 8
+		ShadowStart: 280
+	die4:
+		Filename: nukedie.shp
+		Length: *
+		Tick: 50
+	die5:
+		Filename: yuridie.shp
+		Length: *
+		Tick: 80
+	die6:
+		Filename: electro.shp
+		Frames: 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+		Tick: 80

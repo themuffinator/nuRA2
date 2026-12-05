@@ -36,10 +36,16 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Condition granted while enough active chargers are overcharging this coil (switches to OPCoilBolt).")]
 		public readonly string OverchargedCondition = "tesla-overcharged";
 
+		[Desc("Allow combatant Tesla Troopers to charge this structure even while owned by a Neutral non-combatant player (e.g. Eiffel Tower).")]
+		public readonly bool AllowNeutralCharging = false;
+
+		[Desc("Temporarily transfer a Neutral structure to the charging player while powered (and revert to Neutral when charging stops).")]
+		public readonly bool CaptureNeutralWhenPowered = false;
+
 		public override object Create(ActorInitializer init) { return new TeslaChargeable(init.Self, this); }
 	}
 
-	public sealed class TeslaChargeable : PausableConditionalTrait<TeslaChargeableInfo>, ITick, ISync
+	public sealed class TeslaChargeable : PausableConditionalTrait<TeslaChargeableInfo>, ITick, INotifyOwnerChanged, ISync
 	{
 		sealed class ChargerEntry
 		{
@@ -52,6 +58,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 		int poweredToken = Actor.InvalidConditionToken;
 		int overchargedToken = Actor.InvalidConditionToken;
+		Player originalNeutralOwner;
+		Player pendingOwner;
+		bool capturedFromNeutral;
 
 		[VerifySync]
 		public int ActiveChargerCount => activeChargers.Count;
@@ -76,8 +85,12 @@ namespace OpenRA.Mods.RA2.Traits
 			if (charger == null || charger.IsDead || charger.Disposed || !charger.IsInWorld || holdTicks <= 0)
 				return;
 
-			if (!self.Owner.IsAlliedWith(charger.Owner))
+			var canChargeNeutral = Info.AllowNeutralCharging && self.Owner.NonCombatant && !charger.Owner.NonCombatant;
+			if (!canChargeNeutral && !self.Owner.IsAlliedWith(charger.Owner))
 				return;
+
+			if (canChargeNeutral)
+				originalNeutralOwner ??= self.Owner;
 
 			for (var i = 0; i < activeChargers.Count; i++)
 			{
@@ -109,6 +122,7 @@ namespace OpenRA.Mods.RA2.Traits
 					activeChargers.Clear();
 
 				RevokeConditions();
+				RevertNeutralOwnerIfCaptured();
 				return;
 			}
 
@@ -116,8 +130,10 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				var entry = activeChargers[i];
 				var charger = entry.Charger;
+				var relationshipValid = (Info.AllowNeutralCharging && self.Owner.NonCombatant && charger != null && !charger.Owner.NonCombatant)
+					|| (charger != null && self.Owner.IsAlliedWith(charger.Owner));
 				if (charger == null || charger.IsDead || charger.Disposed || !charger.IsInWorld
-					|| !self.Owner.IsAlliedWith(charger.Owner) || --entry.RemainingTicks <= 0)
+					|| !relationshipValid || --entry.RemainingTicks <= 0)
 				{
 					activeChargers.RemoveAt(i);
 				}
@@ -126,11 +142,72 @@ namespace OpenRA.Mods.RA2.Traits
 			UpdateConditions();
 		}
 
+		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)
+		{
+			if (pendingOwner == newOwner)
+				pendingOwner = null;
+		}
+
+		void RevertNeutralOwnerIfCaptured()
+		{
+			if (!capturedFromNeutral)
+				return;
+
+			capturedFromNeutral = false;
+			if (originalNeutralOwner != null && !self.IsDead && !self.Disposed && self.Owner != originalNeutralOwner && pendingOwner != originalNeutralOwner)
+			{
+				pendingOwner = originalNeutralOwner;
+				self.ChangeOwner(originalNeutralOwner);
+			}
+		}
+
 		void UpdateConditions()
 		{
 			var count = activeChargers.Count;
+			var isNeutral = self.Owner.NonCombatant;
+
+			if (Info.AllowNeutralCharging && isNeutral)
+			{
+				Player bestOwner = null;
+				var bestCount = 0;
+				for (var i = 0; i < activeChargers.Count; i++)
+				{
+					var candidate = activeChargers[i].Charger.Owner;
+					var alliedCount = 0;
+					for (var j = 0; j < activeChargers.Count; j++)
+						if (activeChargers[j].Charger.Owner.IsAlliedWith(candidate))
+							alliedCount++;
+
+					if (alliedCount > bestCount)
+					{
+						bestCount = alliedCount;
+						bestOwner = candidate;
+					}
+				}
+
+				count = bestCount;
+				if (Info.CaptureNeutralWhenPowered && bestOwner != null && bestCount >= Info.ChargersToPower)
+				{
+					originalNeutralOwner ??= self.Owner;
+					capturedFromNeutral = true;
+					for (var i = activeChargers.Count - 1; i >= 0; i--)
+						if (!activeChargers[i].Charger.Owner.IsAlliedWith(bestOwner))
+							activeChargers.RemoveAt(i);
+
+					if (pendingOwner != bestOwner)
+					{
+						pendingOwner = bestOwner;
+						self.ChangeOwner(bestOwner);
+					}
+				}
+			}
+			else if (capturedFromNeutral && count < Info.ChargersToPower)
+			{
+				RevertNeutralOwnerIfCaptured();
+			}
+
 			var pm = self.Owner.PlayerActor.TraitOrDefault<PowerManager>();
-			var isLowPower = pm != null && pm.PowerState != PowerState.Normal;
+			var isLowPower = isNeutral || (pm != null && pm.PowerState != PowerState.Normal);
 
 			var wantPowered = count >= Info.ChargersToPower;
 			var wantOvercharged = isLowPower
@@ -167,12 +244,14 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			activeChargers.Clear();
 			RevokeConditions();
+			RevertNeutralOwnerIfCaptured();
 		}
 
 		protected override void TraitDisabled(Actor self)
 		{
 			activeChargers.Clear();
 			RevokeConditions();
+			RevertNeutralOwnerIfCaptured();
 		}
 	}
 }

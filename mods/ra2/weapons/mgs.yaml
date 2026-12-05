@@ -216,3 +216,11 @@ SovietOccupyW:
 	ReloadDelay: 20
 	Warhead@1Dam: SpreadDamage
 		Damage: 20
+
+Pistola:
+	Inherits: ^MG
+	ReloadDelay: 20
+	Range: 3c0
+	Report: icivatta.wav, icivattb.wav
+	Warhead@1Dam: SpreadDamage
+		Damage: 2

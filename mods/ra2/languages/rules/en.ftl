@@ -99,6 +99,12 @@ actor-crate-nuke =
 actor-redlamp =
     .name = Red Light Post
 
+actor-tstlamp =
+    .name = Alpha Light Post
+
+actor-ctech =
+    .name = Technician
+
 actor-negred =
     .name = Negative Red Light
 

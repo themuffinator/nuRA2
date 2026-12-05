@@ -133,6 +133,7 @@ Rules:
 	yr|rules/yr-allies.yaml
 	yr|rules/yr-soviets.yaml
 	yr|rules/yr-tech.yaml
+	yr|rules/yr-world-actors.yaml
 	yr|rules/yr-ai.yaml
 
 Sequences:
@@ -152,6 +153,7 @@ Sequences:
 	ra2|sequences/trees.yaml
 	ra2|sequences/vehicles.yaml
 	yr|sequences/yr-sequences.yaml
+	yr|sequences/yr-world-sequences.yaml
 
 ModelSequences:
 	ra2|sequences/voxels.yaml

@@ -1,25 +1,30 @@
 LargeBarrelExplode:
 	Report: gexpbara.wav, gexpbarb.wav, gexpbarc.wav
 	Warhead@1Dam: SpreadDamage
-		Spread: 0c768
+		Range: 0, 4c0, 4c1
 		Damage: 200
-		Falloff: 100, 73, 47, 20, 0
+		Falloff: 100, 50, 0
+		Delay: 5
+		ValidTargets: Ground, Water, Wall
 		Versus:
 			None: 150
 			Flak: 100
 			Plate: 100
 			Light: 90
-			Medium: 50
+			Medium: 70
 			Heavy: 50
-			Wood: 100
-			Steel: 150
-			Concrete: 30
+			Wood: 200
+			Steel: 90
+			Concrete: 50
 			Drone: 100
 			Rocket: 100
 		AffectsParent: true
 		DamageTypes: Prone70Percent, TriggerProne, FlameDeath, SuppressTerrorDrone
 	Warhead@2Eff: CreateEffect
 		Explosions: large_barrel_explosion
+		ValidTargets: Ground, Water, Air
+	Warhead@2Ring: CreateEffect
+		Explosions: psi_wave
 		ValidTargets: Ground, Water, Air
 	Warhead@3Smu: LeaveSmudge
 		SmudgeType: MediumCrater, MediumScorch
@@ -238,7 +243,7 @@ IvanBomber:
 	ReloadDelay: 50
 	Range: 1c512
 	Report: icraatta.wav
-	ValidTargets: Ground, Water
+	ValidTargets: Ground, Water, BridgeHut
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@Attach: AttachIvanBomb
@@ -246,7 +251,7 @@ IvanBomber:
 		FuseDelay: 450
 		Range: 256
 		ValidRelationships: Ally, Neutral, Enemy
-		ValidTargets: Ground, Water
+		ValidTargets: Ground, Water, BridgeHut
 
 IvanBomberE:
 	Inherits: IvanBomber

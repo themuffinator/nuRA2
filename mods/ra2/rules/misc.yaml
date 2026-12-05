@@ -58,6 +58,7 @@ crate:
 		SelectionShares: 20
 		Levels: 1
 		Range: 3c0
+		MaxExtraCollectors: -1
 		Sequence: levelup
 		Sound: gcraprom.wav
 		Notification: UnitPromoted
@@ -70,6 +71,7 @@ crate:
 		SelectionShares: 10
 		Condition: crate-damage
 		Range: 3c0
+		MaxExtraCollectors: -1
 		Sequence: armor
 		Sound: gcraarmo.wav
 		Notification: UnitArmorUpgraded
@@ -77,6 +79,7 @@ crate:
 		SelectionShares: 10
 		Condition: crate-firepower
 		Range: 3c0
+		MaxExtraCollectors: -1
 		Sequence: fpower
 		Sound: gcrafire.wav
 		Notification: UnitFirepowerUpgraded
@@ -84,6 +87,7 @@ crate:
 		SelectionShares: 10
 		Condition: crate-speed
 		Range: 3c0
+		MaxExtraCollectors: -1
 		Sequence: speed
 		Sound: gcraspee.wav
 		Notification: UnitSpeedUpgraded

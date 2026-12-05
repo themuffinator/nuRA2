@@ -32,6 +32,19 @@ caslab:
 			vehicles.russia: russia
 			vehicles.libya: libya
 			structures.france: france
+	WithIdleOverlay@flag:
+		Sequence: flag
+	SpawnActorOnDeath:
+		Actor: caslab.rubble
+
+caslab.rubble:
+	Inherits: ^Rubble
+	Inherits@shape: ^3x3Shape
+	Building:
+		Dimensions: 3,3
+		Footprint: === === ===
+	RenderSprites:
+		Image: caslab
 
 camach:
 	Inherits: ^TechBuilding
@@ -55,6 +68,19 @@ camach:
 	ProvidesPrerequisite@machineshop:
 		Prerequisite: machineshop
 		ResetOnOwnerChange: true
+	WithIdleOverlay@flag:
+		Sequence: flag
+	SpawnActorOnDeath:
+		Actor: camach.rubble
+
+camach.rubble:
+	Inherits: ^Rubble
+	Inherits@shape: ^3x3Shape
+	Building:
+		Dimensions: 3,3
+		Footprint: === === ===
+	RenderSprites:
+		Image: camach
 
 capowr:
 	Inherits: ^TechBuilding
@@ -79,6 +105,19 @@ capowr:
 		Amount: 200
 		RequiresCondition: !power-outage && !temporal-frozen
 	PowerTooltip:
+	WithIdleOverlay@active:
+		Sequence: active
+	SpawnActorOnDeath:
+		Actor: capowr.rubble
+
+capowr.rubble:
+	Inherits: ^Rubble
+	Inherits@shape: ^2x2Shape
+	Building:
+		Dimensions: 2,2
+		Footprint: == ==
+	RenderSprites:
+		Image: capowr
 
 # Tech Airport gains Yuri Paratroopers (6 Initiates) and retail YR EVA speech in Yuri's Revenge
 caairp:

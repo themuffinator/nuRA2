@@ -92,6 +92,9 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled || HasBomb || self.IsDead || self.Disposed || !self.IsInWorld || explosionWeapon == null || delay <= 0)
 				return false;
 
+			if (self.TraitOrDefault<BridgeHut>() is IDemolishable bridgeHutDemolishable && !bridgeHutDemolishable.IsValidTarget(self, attacker))
+				return false;
+
 			Bomber = attacker;
 			bomberOwner = attacker?.Owner;
 			bomberDamageModifiers = attacker != null && !attacker.Disposed
@@ -162,6 +165,9 @@ namespace OpenRA.Mods.RA2.Traits
 			};
 
 			weapon.Impact(target, args);
+
+			if (self.TraitOrDefault<BridgeHut>() is IDemolishable bridgeHutDemolishable && bridgeHutDemolishable.IsValidTarget(self, sourceActor))
+				bridgeHutDemolishable.Demolish(self, sourceActor, 0, default);
 		}
 
 		void ITick.Tick(Actor self)
