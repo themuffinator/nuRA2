@@ -318,7 +318,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (activeAttackBasesBuffer.Count == 0)
 				return false;
 
-			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var isAircraft = AIUtils.GetActorMetadata(sourceActor.Info).IsAircraft;
 			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
 			if (!isAircraft && sourceMobile == null)
 				return false;
@@ -333,7 +333,7 @@ namespace OpenRA.Mods.Common.Traits
 			World world, Actor sourceActor, Mobile sourceMobile, PathFinder pathFinder,
 			Actor targetActor, WDist maxRange, out WVec reachableOffset)
 		{
-			if (sourceActor.Info.HasTraitInfo<AircraftInfo>())
+			if (AIUtils.GetActorMetadata(sourceActor.Info).IsAircraft)
 			{
 				reachableOffset = WVec.Zero;
 				return true;
@@ -366,8 +366,12 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// Check perimeter offsets around weapon range (e.g. naval ships bombarding coastal structures).
-			// For long-range units (>= 4 cells), also sample half-range offsets in case max-range lands inland.
+			// For long-range units (Dreadnoughts, Carriers, Boomers, V3s), also sample 3/4 and 1/2 rings in case
+			// max-range lands across a narrow sea or inland.
 			if (TryFindPerimeterOffset(map, pathFinder, locomotor, sourceCell, targetPos, range, out reachableOffset))
+				return true;
+
+			if (range >= 8192 && TryFindPerimeterOffset(map, pathFinder, locomotor, sourceCell, targetPos, range * 3 / 4, out reachableOffset))
 				return true;
 
 			if (range >= 4096 && TryFindPerimeterOffset(map, pathFinder, locomotor, sourceCell, targetPos, range / 2, out reachableOffset))
@@ -408,22 +412,21 @@ namespace OpenRA.Mods.Common.Traits
 			return false;
 		}
 
-		internal IEnumerable<(Actor Actor, WVec Offset)> FindEnemies(IEnumerable<Actor> actors, Actor sourceActor)
+		internal void PopulateEnemiesWithOffsets(IEnumerable<Actor> actors, Actor sourceActor, List<(Actor Actor, WVec Offset)> destination)
 		{
-			// Check units are in fact enemies and not hidden.
-			// Then check which are in weapons range and reachable from the source.
-			var activeAttackBases = new List<AttackBase>();
+			destination.Clear();
+			activeAttackBasesBuffer.Clear();
 			foreach (var ab in sourceActor.TraitsImplementing<AttackBase>())
 				if (ab.IsTraitEnabled())
-					activeAttackBases.Add(ab);
+					activeAttackBasesBuffer.Add(ab);
 
-			if (activeAttackBases.Count == 0)
-				yield break;
+			if (activeAttackBasesBuffer.Count == 0)
+				return;
 
-			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var isAircraft = AIUtils.GetActorMetadata(sourceActor.Info).IsAircraft;
 			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
 			if (!isAircraft && sourceMobile == null)
-				yield break;
+				return;
 
 			var pf = isAircraft ? null : pathFinder;
 
@@ -432,11 +435,42 @@ namespace OpenRA.Mods.Common.Traits
 				if (!IsPreferredEnemyUnit(a))
 					continue;
 
-				if (!TryGetMaxWeaponRange(a, activeAttackBases, out var maxRange))
+				if (!TryGetMaxWeaponRange(a, activeAttackBasesBuffer, out var maxRange))
 					continue;
 
 				if (TryFindReachableOffset(World, sourceActor, sourceMobile, pf, a, maxRange, out var offset))
-					yield return (a, offset);
+					destination.Add((a, offset));
+			}
+		}
+
+		internal void PopulateEnemies(IEnumerable<Actor> actors, Actor sourceActor, List<Actor> destination)
+		{
+			destination.Clear();
+			activeAttackBasesBuffer.Clear();
+			foreach (var ab in sourceActor.TraitsImplementing<AttackBase>())
+				if (ab.IsTraitEnabled())
+					activeAttackBasesBuffer.Add(ab);
+
+			if (activeAttackBasesBuffer.Count == 0)
+				return;
+
+			var isAircraft = AIUtils.GetActorMetadata(sourceActor.Info).IsAircraft;
+			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
+			if (!isAircraft && sourceMobile == null)
+				return;
+
+			var pf = isAircraft ? null : pathFinder;
+
+			foreach (var a in actors)
+			{
+				if (!IsPreferredEnemyUnit(a))
+					continue;
+
+				if (!TryGetMaxWeaponRange(a, activeAttackBasesBuffer, out var maxRange))
+					continue;
+
+				if (TryFindReachableOffset(World, sourceActor, sourceMobile, pf, a, maxRange, out _))
+					destination.Add(a);
 			}
 		}
 
@@ -515,7 +549,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (activeAttackBasesBuffer.Count == 0)
 				return default;
 
-			var isAircraft = sourceActor.Info.HasTraitInfo<AircraftInfo>();
+			var isAircraft = AIUtils.GetActorMetadata(sourceActor.Info).IsAircraft;
 			var sourceMobile = isAircraft ? null : sourceActor.TraitOrDefault<Mobile>();
 			if (!isAircraft && sourceMobile == null)
 				return default;
@@ -743,8 +777,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (randomAttackableUnit == null)
 				return;
 
-			rushBaseBuildersBuffer.Clear();
-			rushBaseBuildersBuffer.AddRange(FindEnemies(constructionYardBuildings.Actors, randomAttackableUnit));
+			PopulateEnemiesWithOffsets(constructionYardBuildings.Actors, randomAttackableUnit, rushBaseBuildersBuffer);
 
 			if (rushBaseBuildersBuffer.Count == 0)
 				return;

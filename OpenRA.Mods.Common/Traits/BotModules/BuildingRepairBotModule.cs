@@ -42,6 +42,8 @@ namespace OpenRA.Mods.Common.Traits
 		PlayerResources playerResources;
 		int prevTicks = 0;
 		int scanTicks;
+		int pendingRespondRepairsTick = -1;
+		int pendingRespondRepairsCount;
 
 		public BuildingRepairBotModule(Actor self, BuildingRepairBotModuleInfo info)
 			: base(info)
@@ -101,7 +103,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (actor.Owner != bot.Player || actor.IsDead || !actor.IsInWorld || tp.Trait.IsTraitDisabled)
 					continue;
 
-				if (tp.Trait.RepairActive)
+				if (tp.Trait.RepairActive || tp.Trait.Repairers.Contains(bot.Player))
 				{
 					activeRepairs++;
 					continue;
@@ -111,11 +113,19 @@ namespace OpenRA.Mods.Common.Traits
 				if (health == null || health.DamageState <= DamageState.Undamaged || health.DamageState == DamageState.Dead)
 					continue;
 
-				var value = actor.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-				if (actor.Info.HasTraitInfo<BaseBuildingInfo>() || actor.Info.HasTraitInfo<SupportPowerInfo>())
+				var meta = AIUtils.GetActorMetadata(actor.Info);
+				var value = meta.Cost;
+				if (meta.IsCoreStructure)
 					value += 5000;
-				else if (actor.Info.HasTraitInfo<ProductionInfo>() || actor.Info.HasTraitInfo<RefineryInfo>())
+				else if (meta.IsEconOrProd)
 					value += 2000;
+				else if (meta.HasWeapon)
+					value += 1000;
+
+				if (health.DamageState == DamageState.Critical)
+					value += 3000;
+				else if (health.DamageState == DamageState.Heavy)
+					value += 1500;
 
 				damagedBuildings.Add((actor, value));
 			}
@@ -156,15 +166,42 @@ namespace OpenRA.Mods.Common.Traits
 			if (self.IsDead || !self.IsInWorld || (e.Attacker != null && self.Owner.RelationshipWith(e.Attacker.Owner) == PlayerRelationship.Neutral))
 				return;
 
-			if (playerResources != null && playerResources.GetCashAndResources() <= Info.MinimumCashToRepair)
+			var cash = playerResources?.GetCashAndResources() ?? int.MaxValue;
+			if (cash <= Info.MinimumCashToRepair)
 				return;
 
 			var rb = self.TraitOrDefault<RepairableBuilding>();
-			if (rb != null && !rb.IsTraitDisabled && e.DamageState > DamageState.Light && e.PreviousDamageState <= DamageState.Light && !rb.RepairActive)
+			if (rb != null && !rb.IsTraitDisabled && e.DamageState > DamageState.Light && e.PreviousDamageState <= DamageState.Light
+				&& !rb.RepairActive && !rb.Repairers.Contains(self.Owner))
 			{
+				// Enforce concurrent repair cap when low on cash unless a core structure (ConYard / Superweapon) is hit,
+				// preventing splash raids from draining the entire treasury on simultaneous low-priority repairs.
+				var worldTick = self.World.WorldTick;
+				if (pendingRespondRepairsTick != worldTick)
+				{
+					pendingRespondRepairsTick = worldTick;
+					pendingRespondRepairsCount = 0;
+				}
+
+				if (cash < Info.LowCashThreshold && Info.LowCashMaxConcurrentRepairs > 0
+					&& !AIUtils.GetActorMetadata(self.Info).IsCoreStructure)
+				{
+					var activeRepairs = pendingRespondRepairsCount;
+					foreach (var tp in self.World.ActorsWithTrait<RepairableBuilding>())
+					{
+						if (tp.Actor.Owner == self.Owner && !tp.Actor.IsDead && tp.Actor.IsInWorld
+							&& (tp.Trait.RepairActive || tp.Trait.Repairers.Contains(self.Owner)))
+							activeRepairs++;
+					}
+
+					if (activeRepairs >= Info.LowCashMaxConcurrentRepairs)
+						return;
+				}
+
 				AIUtils.BotDebug("{0} noticed damage {1} {2}->{3}, repairing.",
 					self.Owner, self, e.PreviousDamageState, e.DamageState);
 				bot.QueueOrder(new Order("RepairBuilding", self.Owner.PlayerActor, Target.FromActor(self), false));
+				pendingRespondRepairsCount++;
 			}
 		}
 	}

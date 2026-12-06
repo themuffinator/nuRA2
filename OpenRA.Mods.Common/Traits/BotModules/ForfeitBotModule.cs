@@ -176,12 +176,12 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				var owner = a.Owner;
+				var meta = AIUtils.GetActorMetadata(a.Info);
 				if (owner == player)
 				{
 					var name = a.Info.Name;
-					var isBuilding = a.Info.HasTraitInfo<BuildingInfo>();
 
-					if (isBuilding)
+					if (meta.IsBuilding)
 					{
 						if (Info.ConstructionYardTypes.Contains(name))
 							conYardCount++;
@@ -213,11 +213,11 @@ namespace OpenRA.Mods.Common.Traits
 							harvesterCount++;
 
 						if (!Info.ExcludedCombatTypes.Contains(name)
-							&& a.Info.HasTraitInfo<AttackBaseInfo>()
+							&& meta.HasWeapon
 							&& (a.AcceptsOrder("AttackMove") || a.AcceptsOrder("Attack")))
 						{
 							ownCombatUnits.Add(a);
-							ownCombatValue += a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
+							ownCombatValue += meta.Cost > 0 ? meta.Cost : 200;
 							if (StateBase.CanAttackStructures(a))
 								structureAttackerCount++;
 						}
@@ -231,9 +231,8 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (player.IsAlliedWith(owner))
 				{
-					var val = a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-					if (val > 0 && (a.Info.HasTraitInfo<BuildingInfo>() || a.Info.HasTraitInfo<AttackBaseInfo>()))
-						allyStrengthByPlayer[owner] = allyStrengthByPlayer.GetValueOrDefault(owner) + val;
+					if (meta.Cost > 0 && (meta.IsBuilding || meta.HasWeapon))
+						allyStrengthByPlayer[owner] = allyStrengthByPlayer.GetValueOrDefault(owner) + meta.Cost;
 
 					continue;
 				}
@@ -241,14 +240,14 @@ namespace OpenRA.Mods.Common.Traits
 				if (player.RelationshipWith(owner) != PlayerRelationship.Enemy)
 					continue;
 
-				if (a.Info.HasTraitInfo<BuildingInfo>())
+				if (meta.IsBuilding)
 				{
 					enemyBuildingCountByPlayer[owner] = enemyBuildingCountByPlayer.GetValueOrDefault(owner) + 1;
 					enemyBuildingTargets.Add(a);
 				}
-				else if (a.Info.HasTraitInfo<AttackBaseInfo>() && !a.Info.HasTraitInfo<HuskInfo>())
+				else if (meta.HasWeapon && !meta.IsHusk)
 				{
-					var cost = a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
+					var cost = meta.Cost > 0 ? meta.Cost : 200;
 					enemyCombatValueByPlayer[owner] = enemyCombatValueByPlayer.GetValueOrDefault(owner) + cost;
 					enemyUnitTargets.Add(a);
 				}

@@ -31,12 +31,15 @@ Player:
 	CaptureManagerBotModule@easy:
 		CapturingActorTypes: engineer, yengineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+		PriorityCapturableActorTypes: caoild, camach, capowr
 	CaptureManagerBotModule@medium:
 		CapturingActorTypes: engineer, yengineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+		PriorityCapturableActorTypes: caoild, camach, capowr
 	CaptureManagerBotModule@brutal:
 		CapturingActorTypes: engineer, yengineer
 		CapturableActorTypes: caoild, caairp, cahosp, cathosp, caoutp, caslab, camach, capowr
+		PriorityCapturableActorTypes: caoild, camach, capowr
 	GarrisonBotModule@easy:
 		GarrisonerTypes: e1, e2, init
 	GarrisonBotModule@medium:

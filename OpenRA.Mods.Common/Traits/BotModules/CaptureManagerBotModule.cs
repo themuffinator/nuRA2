@@ -66,6 +66,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly List<TraitPair<CaptureManager>> capturersBuffer = [];
 		readonly List<TraitPair<CaptureManager>> neutralTargetsBuffer = [];
 		readonly List<TraitPair<CaptureManager>> enemyTargetsBuffer = [];
+		readonly List<(TraitPair<CaptureManager> Entry, int SellValue)> scoredEnemyTargetsBuffer = [];
 
 		readonly ActorIndex.OwnerAndNamesAndTrait<CapturesInfo> capturingActors;
 		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
@@ -198,8 +199,14 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (enemyTargetsBuffer.Count > maximumCaptureTargetOptions)
 			{
-				enemyTargetsBuffer.Sort((a, b) => b.Actor.GetSellValue().CompareTo(a.Actor.GetSellValue()));
-				enemyTargetsBuffer.RemoveRange(maximumCaptureTargetOptions, enemyTargetsBuffer.Count - maximumCaptureTargetOptions);
+				scoredEnemyTargetsBuffer.Clear();
+				for (var i = 0; i < enemyTargetsBuffer.Count; i++)
+					scoredEnemyTargetsBuffer.Add((enemyTargetsBuffer[i], enemyTargetsBuffer[i].Actor.GetSellValue()));
+
+				scoredEnemyTargetsBuffer.Sort((a, b) => b.SellValue.CompareTo(a.SellValue));
+				enemyTargetsBuffer.Clear();
+				for (var i = 0; i < maximumCaptureTargetOptions; i++)
+					enemyTargetsBuffer.Add(scoredEnemyTargetsBuffer[i].Entry);
 			}
 
 			var primaryPool = neutralTargetsBuffer.Count > 0 ? neutralTargetsBuffer : enemyTargetsBuffer;
@@ -289,10 +296,14 @@ namespace OpenRA.Mods.Common.Traits
 					foreach (var nearby in world.FindActorsInCircle(target.CenterPosition, threatRadius))
 					{
 						if (nearby.IsDead || !nearby.IsInWorld || !nearby.AppearsHostileTo(capturer.Actor)
-							|| !nearby.Info.HasTraitInfo<AttackBaseInfo>() || !nearby.CanBeViewedByPlayer(player))
+							|| !nearby.CanBeViewedByPlayer(player))
 							continue;
 
-						if (nearby.Info.HasTraitInfo<BuildingInfo>())
+						var nearbyMeta = AIUtils.GetActorMetadata(nearby.Info);
+						if (!nearbyMeta.HasWeapon)
+							continue;
+
+						if (nearbyMeta.IsBuilding)
 							defenseCount++;
 						else
 							combatUnitCount++;

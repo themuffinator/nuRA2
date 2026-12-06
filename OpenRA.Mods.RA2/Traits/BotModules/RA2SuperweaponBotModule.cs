@@ -475,9 +475,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (IsActorProtectedFromSuperweapon(nearby, supportPowerManager.Self))
 						continue;
 
-					var val = nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
+					var meta = AIUtils.GetActorMetadata(nearby.Info);
+					var val = meta.Cost > 0 ? meta.Cost : 200;
 					if (nearby.AppearsHostileTo(player.PlayerActor))
-						score += val;
+					{
+						// Every mutated enemy infantry not only dies but also spawns a friendly Brute ($500) for Yuri.
+						score += val + 350;
+					}
 					else if (nearby.AppearsFriendlyTo(player.PlayerActor))
 						score -= val * 3;
 				}
@@ -530,17 +534,22 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 					if (nearby.AppearsHostileTo(player.PlayerActor))
 					{
-						if (inCaptureCore && !nearby.Info.HasTraitInfo<BuildingInfo>() && !nearby.Info.HasTraitInfo<AircraftInfo>()
-							&& nearby.Info.HasTraitInfo<MindControllableInfo>() && !IsActorProtectedFromSuperweapon(nearby, supportPowerManager.Self))
+						if (IsActorProtectedFromSuperweapon(nearby, supportPowerManager.Self))
+							continue;
+
+						var meta = AIUtils.GetActorMetadata(nearby.Info);
+						if (inCaptureCore && !meta.IsBuilding && !meta.IsAircraft
+							&& nearby.Info.HasTraitInfo<MindControllableInfo>())
 						{
-							score += (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 400) * 2;
+							score += (meta.Cost > 0 ? meta.Cost : 400) * 2;
 						}
 						else
 							score += GetTargetPriorityValue(nearby);
 					}
 					else if (nearby.AppearsFriendlyTo(player.PlayerActor))
 					{
-						score -= (nearby.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500) * 4;
+						var friendlyCost = AIUtils.GetActorMetadata(nearby.Info).Cost;
+						score -= (friendlyCost > 0 ? friendlyCost : 500) * 4;
 					}
 				}
 
@@ -616,21 +625,43 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				}
 
 				var evaluated = 0;
+				var airTargetType = new BitSet<TargetableType>("Air");
 				for (var c = 0; c < annulusCellsBuffer.Count; c++)
 				{
 					var cell = annulusCellsBuffer[c];
-					if (!world.Map.Contains(cell))
+					if (!world.Map.Contains(cell) || world.ActorMap.AnyActorsAt(cell))
 						continue;
 
 					var terrain = world.Map.GetTerrainInfo(cell).Type;
-					if (terrain == "Water" || terrain == "Cliff" || terrain == "Impassable")
+					if (terrain is "Water" or "Cliff" or "Impassable" or "Rock")
 						continue;
 
 					var threat = 0;
-					foreach (var nearby in world.FindActorsInCircle(world.Map.CenterOfCell(cell), WDist.FromCells(7)))
+					foreach (var nearby in world.FindActorsInCircle(world.Map.CenterOfCell(cell), WDist.FromCells(8)))
 					{
-						if (!nearby.IsDead && nearby.AppearsHostileTo(player.PlayerActor)
-							&& nearby.Info.HasTraitInfo<BuildingInfo>() && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+						if (nearby.IsDead || !nearby.AppearsHostileTo(player.PlayerActor))
+							continue;
+
+						var nearbyMeta = AIUtils.GetActorMetadata(nearby.Info);
+						if (!nearbyMeta.HasWeapon)
+							continue;
+
+						// Heavily penalize enemy Anti-Air near the drop zone so the Cargo Plane is not shot down before dropping.
+						var isAntiAir = false;
+						foreach (var arm in nearby.TraitsImplementing<Armament>())
+						{
+							if (!arm.IsTraitDisabled && arm.Weapon.IsValidTarget(airTargetType))
+							{
+								isAntiAir = true;
+								break;
+							}
+						}
+
+						if (isAntiAir)
+							threat += 3;
+						else if (nearbyMeta.IsBuilding)
+							threat += 2;
+						else
 							threat++;
 					}
 
@@ -684,85 +715,47 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			var bestScore = 0;
 			evaluatedCells.Clear();
 
-			for (var i = 0; i < candidateActorsBuffer.Count; i++)
-			{
-				var unit = candidateActorsBuffer[i];
-				var cell = unit.Location;
-				if (!evaluatedCells.Add(cell))
-					continue;
+			// If an enemy offensive superweapon (Nuke / Lightning Storm / Psychic Dominator) is about to strike,
+			// prioritize shielding endangered core structures before spending Iron Curtain on a routine skirmish.
+			var superweaponImminent = IsEnemyOffensiveSuperweaponImminent();
+			if (superweaponImminent)
+				TryFindIronCurtainBuildingCell(superweaponImminent: true, ref bestCell, ref bestScore);
 
-				// Prefer armored squads actively engaged or close to enemy threats
-				var nearbyEnemy = false;
-				foreach (var a in world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12)))
-				{
-					if (!a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<ITargetableInfo>())
-					{
-						nearbyEnemy = true;
-						break;
-					}
-				}
-
-				if (!nearbyEnemy)
-					continue;
-
-				var score = EvaluateIronCurtainFootprint(cell);
-				if (score >= Info.MinimumIronCurtainValue && score > bestScore)
-				{
-					bestScore = score;
-					bestCell = cell;
-				}
-			}
-
-			// Fallback: defensively Iron Curtain a critically endangered high-value base structure (ConYard / Superweapon),
-			// or protect key structures when an enemy offensive superweapon is imminent (<= 150 ticks).
 			if (bestCell == null)
 			{
-				var superweaponImminent = IsEnemyOffensiveSuperweaponImminent();
-				foreach (var b in world.ActorsHavingTrait<Building>())
+				for (var i = 0; i < candidateActorsBuffer.Count; i++)
 				{
-					if (b.Owner != player || b.IsDead || !b.IsInWorld)
+					var unit = candidateActorsBuffer[i];
+					var cell = unit.Location;
+					if (!evaluatedCells.Add(cell))
 						continue;
 
-					var centerCell = world.Map.CellContaining(b.CenterPosition);
-					if (!evaluatedCells.Add(centerCell))
-						continue;
-
-					var isCoreStructure = b.Info.HasTraitInfo<BaseBuildingInfo>() || b.Info.HasTraitInfo<SupportPowerInfo>();
-					var h = b.TraitOrDefault<IHealth>();
-					if (h == null || h.MaxHP <= 0)
-						continue;
-
-					var protectFromImminentSuperweapon = superweaponImminent && isCoreStructure;
-					if (!protectFromImminentSuperweapon && h.HP * 100 >= h.MaxHP * 55)
-						continue;
-
-					if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
-						continue;
-
-					var enemyNearby = protectFromImminentSuperweapon;
-					if (!enemyNearby)
+					// Prefer armored squads actively engaged or close to enemy threats
+					var nearbyEnemy = false;
+					foreach (var a in world.FindActorsInCircle(unit.CenterPosition, WDist.FromCells(12)))
 					{
-						foreach (var a in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(14)))
+						if (!a.IsDead && a.AppearsHostileTo(unit) && a.Info.HasTraitInfo<ITargetableInfo>())
 						{
-							if (!a.IsDead && a.AppearsHostileTo(player.PlayerActor) && a.Info.HasTraitInfo<AttackBaseInfo>())
-							{
-								enemyNearby = true;
-								break;
-							}
+							nearbyEnemy = true;
+							break;
 						}
 					}
 
-					if (!enemyNearby)
+					if (!nearbyEnemy)
 						continue;
 
-					var score = EvaluateIronCurtainFootprint(centerCell);
+					var score = EvaluateIronCurtainFootprint(cell);
 					if (score >= Info.MinimumIronCurtainValue && score > bestScore)
 					{
 						bestScore = score;
-						bestCell = centerCell;
+						bestCell = cell;
 					}
 				}
 			}
+
+			// Fallback: defensively Iron Curtain a critically endangered high-value base structure (ConYard / Superweapon).
+			if (bestCell == null && !superweaponImminent)
+				TryFindIronCurtainBuildingCell(superweaponImminent: false, ref bestCell, ref bestScore);
 
 			if (bestCell == null)
 				return false;
@@ -774,6 +767,54 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			});
 
 			return true;
+		}
+
+		void TryFindIronCurtainBuildingCell(bool superweaponImminent, ref CPos? bestCell, ref int bestScore)
+		{
+			foreach (var b in world.ActorsHavingTrait<Building>())
+			{
+				if (b.Owner != player || b.IsDead || !b.IsInWorld)
+					continue;
+
+				var centerCell = world.Map.CellContaining(b.CenterPosition);
+				if (!evaluatedCells.Add(centerCell))
+					continue;
+
+				var isCoreStructure = AIUtils.GetActorMetadata(b.Info).IsCoreStructure;
+				var h = b.TraitOrDefault<IHealth>();
+				if (h == null || h.MaxHP <= 0)
+					continue;
+
+				var protectFromImminentSuperweapon = superweaponImminent && isCoreStructure;
+				if (!protectFromImminentSuperweapon && h.HP * 100 >= h.MaxHP * 55)
+					continue;
+
+				if (IsActorProtectedFromSuperweapon(b, supportPowerManager.Self))
+					continue;
+
+				var enemyNearby = protectFromImminentSuperweapon;
+				if (!enemyNearby)
+				{
+					foreach (var a in world.FindActorsInCircle(b.CenterPosition, WDist.FromCells(14)))
+					{
+						if (!a.IsDead && a.AppearsHostileTo(player.PlayerActor) && AIUtils.GetActorMetadata(a.Info).HasWeapon)
+						{
+							enemyNearby = true;
+							break;
+						}
+					}
+				}
+
+				if (!enemyNearby)
+					continue;
+
+				var score = EvaluateIronCurtainFootprint(centerCell);
+				if (score >= Info.MinimumIronCurtainValue && score > bestScore)
+				{
+					bestScore = score;
+					bestCell = centerCell;
+				}
+			}
 		}
 
 		int EvaluateIronCurtainFootprint(CPos cell)

@@ -53,11 +53,13 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			public int ExpectedPowerChanging;
 			public Actor Actor;
+			public bool HasWeapon;
 
-			public ToggledPowerWrapper(Actor a, int p)
+			public ToggledPowerWrapper(Actor a, int p, bool hasWeapon)
 			{
 				Actor = a;
 				ExpectedPowerChanging = p;
+				HasWeapon = hasWeapon;
 			}
 		}
 
@@ -121,10 +123,15 @@ namespace OpenRA.Mods.Common.Traits
 				// The bot will try to toggle off more buildings next bot tick.
 				var powerChanging = GetTogglePowerChanging(a);
 				if (powerChanging > 0)
-					onlineBuildingsBuffer.Add(new ToggledPowerWrapper(a, powerChanging));
+					onlineBuildingsBuffer.Add(new ToggledPowerWrapper(a, powerChanging, AIUtils.GetActorMetadata(a.Info).HasWeapon));
 			}
 
-			onlineBuildingsBuffer.Sort((a, b) => a.ExpectedPowerChanging.CompareTo(b.ExpectedPowerChanging));
+			// Power down non-weapon support structures before active armed base defenses.
+			onlineBuildingsBuffer.Sort((a, b) =>
+			{
+				var weaponCmp = a.HasWeapon.CompareTo(b.HasWeapon);
+				return weaponCmp != 0 ? weaponCmp : a.ExpectedPowerChanging.CompareTo(b.ExpectedPowerChanging);
+			});
 		}
 
 		void IBotTick.BotTick(IBot bot)
@@ -135,15 +142,27 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 			}
 
+			// Never toggle buildings offline during a temporary blackout (Spy infiltration, Floating Disc drain,
+			// or own Force Shield): powering down buildings cannot end the outage and leaves them disabled afterward.
+			if (playerPower.PowerOutageRemainingTicks > 0)
+			{
+				toggleTick = Info.Interval;
+				return;
+			}
+
 			var power = playerPower.ExcessPower;
 			togglingBuildingsBuffer.Clear();
 
-			// When there is extra power, check if AI can toggle on
+			// When there is extra power, check if AI can toggle on (re-enable armed base defenses first).
 			// TODO: captured disabled actors will never be toggled on
 			if (power > 0 && toggled.Count > 0)
 			{
 				toggled.RemoveAll(bpw => !isTogglableValid(bpw.Actor));
-				toggled.Sort((bpw1, bpw2) => bpw2.ExpectedPowerChanging.CompareTo(bpw1.ExpectedPowerChanging));
+				toggled.Sort((bpw1, bpw2) =>
+				{
+					var weaponCmp = bpw2.HasWeapon.CompareTo(bpw1.HasWeapon);
+					return weaponCmp != 0 ? weaponCmp : bpw2.ExpectedPowerChanging.CompareTo(bpw1.ExpectedPowerChanging);
+				});
 				for (var i = 0; i < toggled.Count; i++)
 				{
 					var bpw = toggled[i];
@@ -168,7 +187,7 @@ namespace OpenRA.Mods.Common.Traits
 
 					var bpw = onlineBuildingsBuffer[i];
 					togglingBuildingsBuffer.Add(bpw.Actor);
-					toggled.Add(new ToggledPowerWrapper(bpw.Actor, -bpw.ExpectedPowerChanging));
+					toggled.Add(new ToggledPowerWrapper(bpw.Actor, -bpw.ExpectedPowerChanging, bpw.HasWeapon));
 					power += bpw.ExpectedPowerChanging;
 				}
 			}
@@ -208,7 +227,7 @@ namespace OpenRA.Mods.Common.Traits
 					var a = self.World.GetActorById(FieldLoader.GetValue<uint>(n.Key, n.Key));
 
 					if (isTogglableValid(a))
-						toggled.Add(new ToggledPowerWrapper(a, FieldLoader.GetValue<int>(n.Key, n.Value.Value)));
+						toggled.Add(new ToggledPowerWrapper(a, FieldLoader.GetValue<int>(n.Key, n.Value.Value), AIUtils.GetActorMetadata(a.Info).HasWeapon));
 				}
 			}
 		}

@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -93,8 +94,13 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IBotTick.BotTick(IBot bot)
 		{
-			// PERF: We shouldn't be queueing new units when we're low on cash
-			if (playerResources.GetCashAndResources() < Info.ProductionMinCashRequirement)
+			var cash = playerResources.GetCashAndResources();
+			var hasUrgentRequests = queuedBuildRequests.Count > 0;
+			var minUrgentCash = Math.Min(Info.ProductionMinCashRequirement, 200);
+
+			// PERF: We shouldn't be queueing new units when we're low on cash,
+			// but allow urgent external requests (harvesters, engineers, AA counters) above minUrgentCash.
+			if (cash < (hasUrgentRequests ? minUrgentCash : Info.ProductionMinCashRequirement))
 				return;
 
 			for (var i = 0; i < requestPause.Length; i++)
@@ -122,7 +128,8 @@ namespace OpenRA.Mods.Common.Traits
 					}
 				}
 
-				if (Info.UnitQueues.Length > 0 && (Info.IdleBaseUnitsMaximum <= 0 || Info.IdleBaseUnitsMaximum > idleUnitCount))
+				if (cash >= Info.ProductionMinCashRequirement && Info.UnitQueues.Length > 0
+					&& (Info.IdleBaseUnitsMaximum <= 0 || Info.IdleBaseUnitsMaximum > idleUnitCount))
 				{
 					if (!queuesPopulated)
 						AIUtils.PopulateQueuesByCategory(player, queuesByCategoryBuffer);
@@ -354,8 +361,7 @@ namespace OpenRA.Mods.Common.Traits
 		// For mods like RA/RA2 (number of RearmActors or their Reservable pads must accommodate produced aircraft)
 		bool HasAdequateAirUnitReloadBuildings(ActorInfo actorInfo, Dictionary<string, List<ProductionQueue>> queuesByCategory)
 		{
-			var aircraftInfo = actorInfo.TraitInfoOrDefault<AircraftInfo>();
-			if (aircraftInfo == null)
+			if (!AIUtils.GetActorMetadata(actorInfo).IsAircraft)
 				return true;
 
 			// If actor isn't Rearmable, it doesn't need a RearmActor to reload

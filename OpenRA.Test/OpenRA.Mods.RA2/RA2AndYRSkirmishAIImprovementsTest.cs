@@ -3093,6 +3093,418 @@ namespace OpenRA.Test
 				"GarrisonBotModule must proactively evacuate a friendly garrisoned building planted with a Crazy Ivan bomb.");
 		}
 
+		[Test]
+		public void BattleBunkerRetention_StaysOccupiedAtHeavyDamageAndEvacuatesAtCritical()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["russia", "america"], ["medium", null], options);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			sim.Spawn("nacnst", soviets, sim.Cell(6, 6));
+			sim.Spawn("gacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv" or "pcv").ToList())
+				a.Dispose();
+
+			var bunker = sim.Spawn("nabnkr", soviets, sim.Cell(12, 12));
+			var garrison = bunker.Trait<Garrisonable>();
+			var conscript = sim.Spawn("e2", soviets, sim.Cell(11, 12));
+			Assert.That(garrison.Enter(conscript), Is.True);
+
+			// Spawn a distant threatening enemy tank within the 12-cell evacuation threat scan (but out of immediate kill range).
+			var enemyTank = sim.Spawn("mtnk", enemy, sim.Cell(20, 12));
+			var health = bunker.Trait<IHealth>();
+
+			// Damage Battle Bunker to ~45% HP (DamageState.Heavy): repairable player bunker must STAY occupied.
+			bunker.InflictDamage(enemyTank, new Damage(health.MaxHP * 55 / 100));
+			Assert.That(health.DamageState, Is.EqualTo(DamageState.Heavy));
+			sim.Tick(65);
+			Assert.That(garrison.IsEmpty, Is.False,
+				"Repairable Soviet Battle Bunker at Heavy damage (>25% HP) must stay occupied instead of abandoning its post.");
+
+			// Push Battle Bunker into Critical HP (<25% HP): GarrisonBotModule must now evacuate survivors.
+			bunker.InflictDamage(enemyTank, new Damage(health.HP - health.MaxHP / 6));
+			Assert.That(health.DamageState, Is.EqualTo(DamageState.Critical));
+
+			var evacuated = false;
+			for (var step = 0; step < 15; step++)
+			{
+				sim.Tick(5);
+				if (garrison.IsEmpty)
+				{
+					evacuated = true;
+					break;
+				}
+			}
+
+			Assert.That(evacuated, Is.True,
+				"Soviet Battle Bunker must evacuate survivors once pushed into Critical damage under threat.");
+		}
+
+		[Test]
+		public void PsychicDominatorAndGeneticMutator_SkipInvulnerableStructuresAndMutateInfantrySwarms()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "russia"], ["brutal", null], options, connection: recorder);
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			yuri.Shroud.ExploreAll();
+
+			sim.Spawn("yacnst", yuri, sim.Cell(4, 4));
+			sim.Spawn("yapowr", yuri, sim.Cell(4, 9));
+			sim.Spawn("yapowr", yuri, sim.Cell(7, 9));
+			sim.Spawn("yapowr", yuri, sim.Cell(10, 9));
+			sim.Spawn("yapowr", yuri, sim.Cell(13, 9));
+			sim.Spawn("yagntc", yuri, sim.Cell(9, 4));
+			sim.Spawn("yappet", yuri, sim.Cell(13, 4));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv" or "pcv").ToList())
+				a.Dispose();
+
+			// High-value Iron Curtained enemy cluster vs. vulnerable enemy cluster.
+			var shieldedYard = sim.Spawn("nacnst", enemy, sim.Cell(22, 6));
+			var shieldedTech = sim.Spawn("natech", enemy, sim.Cell(22, 10));
+			foreach (var a in new[] { shieldedYard, shieldedTech })
+			{
+				var ext = a.TraitsImplementing<ExternalCondition>().First(c => c.Info.Condition == "invulnerability");
+				ext.GrantCondition(a, enemy.PlayerActor, 1000);
+			}
+
+			var vulnerableFactory = sim.Spawn("naweap", enemy, sim.Cell(22, 22));
+			sim.Spawn("narefn", enemy, sim.Cell(18, 22));
+
+			// Cluster of 4 cheap enemy Conscripts ($400 total cost, but yields 4 friendly Brutes = $2000 swing!).
+			var conscriptAnchor = sim.Spawn("e2", enemy, sim.Cell(10, 22));
+			sim.Spawn("e2", enemy, sim.Cell(11, 22));
+			sim.Spawn("e2", enemy, sim.Cell(10, 23));
+			sim.Spawn("e2", enemy, sim.Cell(11, 23));
+			sim.Tick(2);
+
+			var spm = yuri.PlayerActor.Trait<SupportPowerManager>();
+			var domPower = spm.Powers.Values.First(p => p.Info.OrderName == "PsychicDominator");
+			var mutPower = spm.Powers.Values.First(p => p.Info.OrderName == "GeneticMutator");
+			ReadyPower(domPower);
+			sim.Tick(55);
+
+			Order domOrder = null;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == domPower.Key)
+						domOrder = order;
+				}
+			}
+
+			Assert.That(domOrder, Is.Not.Null, "Yuri Brutal AI must fire ready Psychic Dominator.");
+			var domImpact = sim.World.Map.CellContaining(domOrder.Target.CenterPosition);
+			Assert.That((domImpact - vulnerableFactory.Location).LengthSquared,
+				Is.LessThan((domImpact - shieldedYard.Location).LengthSquared),
+				"Psychic Dominator must target the vulnerable enemy base cluster instead of wasting its blast on Iron Curtained structures.");
+
+			ReadyPower(mutPower);
+			sim.Tick(55);
+
+			Order mutOrder = null;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == mutPower.Key)
+						mutOrder = order;
+				}
+			}
+
+			Assert.That(mutOrder, Is.Not.Null,
+				"Yuri Brutal AI must fire Genetic Mutator on a 4-Conscript swarm to convert them into friendly Brutes.");
+			var mutImpact = sim.World.Map.CellContaining(mutOrder.Target.CenterPosition);
+			Assert.That((mutImpact - conscriptAnchor.Location).LengthSquared, Is.LessThanOrEqualTo(9),
+				"Genetic Mutator must target the enemy Conscript cluster.");
+		}
+
+		[Test]
+		public void IronCurtainSuperweaponRescue_PrioritizesCoreStructureWhenNukeImminent()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "russia"], ["brutal", null], options, connection: recorder);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			var ownYard = sim.Spawn("nacnst", soviets, sim.Cell(6, 6));
+			sim.Spawn("nanrct", soviets, sim.Cell(6, 12));
+			var ownCurtain = sim.Spawn("nairon", soviets, sim.Cell(11, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			sim.Spawn("nanrct", enemy, sim.Cell(24, 19));
+			sim.Spawn("namisl", enemy, sim.Cell(19, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			// Two friendly Rhino Tanks skirmishing far from base so normal vehicle Iron Curtain would target them.
+			var tank1 = sim.Spawn("htnk", soviets, sim.Cell(18, 14));
+			sim.Spawn("htnk", soviets, sim.Cell(18, 15));
+			sim.Spawn("htnk", enemy, sim.Cell(21, 14));
+			sim.Tick(2);
+
+			// Set enemy Nuclear Missile to 50 ticks from ready (imminent <= 150 ticks).
+			var enemySpm = enemy.PlayerActor.Trait<SupportPowerManager>();
+			var enemyNuke = enemySpm.Powers.Values.First(p => p.Info.OrderName == "NukePowerInfoOrder");
+			typeof(SupportPowerInstance)
+				.GetField("remainingSubTicks", BindingFlags.Instance | BindingFlags.NonPublic)
+				.SetValue(enemyNuke, 50 * 100);
+
+			var spm = soviets.PlayerActor.Trait<SupportPowerManager>();
+			var icPower = spm.Powers.Values.First(p => p.Info.OrderName == "IronCurtainPowerInfoOrder");
+			ReadyPower(icPower);
+			sim.Tick(55);
+
+			Order icOrder = null;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == icPower.Key)
+						icOrder = order;
+				}
+			}
+
+			Assert.That(icOrder, Is.Not.Null, "Soviet Brutal AI must fire ready Iron Curtain when an enemy Nuke is imminent.");
+			var icCell = sim.World.Map.CellContaining(icOrder.Target.CenterPosition);
+			var distToCoreSq = Math.Min(
+				(icCell - sim.World.Map.CellContaining(ownYard.CenterPosition)).LengthSquared,
+				(icCell - sim.World.Map.CellContaining(ownCurtain.CenterPosition)).LengthSquared);
+			var distToTankSq = (icCell - tank1.Location).LengthSquared;
+			Assert.That(distToCoreSq, Is.LessThan(distToTankSq),
+				"Iron Curtain must shield an endangered core structure when an enemy Nuke is imminent instead of a distant tank skirmish.");
+		}
+
+		[Test]
+		public void BattleFortressAndBioReactorTactics_LoadsEmptyFortressAndPrefersRookieInitiates()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			// Part A: Empty Allied Battle Fortress with only 2 GGIs must still be loaded immediately.
+			using (var sim = new AIHeadlessSim(yrModData, yrMapDir, ["america", "russia"], ["brutal", null], options))
+			{
+				var allies = sim.Players[0];
+				var enemy = sim.Players[1];
+				sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+				sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+				foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv" or "pcv").ToList())
+					a.Dispose();
+
+				var bfrt = sim.Spawn("bfrt", allies, sim.Cell(11, 10));
+				sim.Spawn("ggi", allies, sim.Cell(12, 10));
+				sim.Spawn("ggi", allies, sim.Cell(12, 11));
+				var cargo = bfrt.Trait<Cargo>();
+
+				var loaded = false;
+				for (var step = 0; step < 15; step++)
+				{
+					sim.Tick(15);
+					if (cargo.PassengerCount > 0)
+					{
+						loaded = true;
+						break;
+					}
+				}
+
+				Assert.That(loaded, Is.True,
+					"Allied Brutal AI must load an empty Battle Fortress even when only 2 GGIs are available.");
+			}
+
+			// Part B: Yuri Bio Reactor must prefer a rookie Initiate over a Veteran/Elite Initiate when power is tight.
+			using (var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "america"], ["brutal", null], options))
+			{
+				var yuri = sim.Players[0];
+				var enemy = sim.Players[1];
+				sim.Spawn("yacnst", yuri, sim.Cell(6, 6));
+				sim.Spawn("gacnst", enemy, sim.Cell(24, 24));
+				foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv" or "pcv").ToList())
+					a.Dispose();
+
+				// Bio Reactor (+150) + Psychic Radar (-50) + Battle Lab (-100) => 0 ExcessPower (< 200), triggers garrisoning.
+				var reactor = sim.Spawn("yapowr", yuri, sim.Cell(11, 10));
+				sim.Spawn("napsis", yuri, sim.Cell(6, 12));
+				sim.Spawn("yatech", yuri, sim.Cell(6, 16));
+				var cargo = reactor.Trait<Cargo>();
+
+				// Place 2 promoted Initiates closer to the reactor and 1 rookie Initiate slightly further away.
+				var vet1 = sim.Spawn("init", yuri, sim.Cell(13, 10));
+				var vet2 = sim.Spawn("init", yuri, sim.Cell(13, 11));
+				vet1.Trait<GainsExperience>().GiveLevels(1, true);
+				vet2.Trait<GainsExperience>().GiveLevels(1, true);
+				var rookie = sim.Spawn("init", yuri, sim.Cell(15, 10));
+
+				var loaded = false;
+				for (var step = 0; step < 18; step++)
+				{
+					sim.Tick(15);
+					if (cargo.PassengerCount > 0)
+					{
+						loaded = true;
+						break;
+					}
+				}
+
+				Assert.That(loaded, Is.True, "Yuri Brutal AI must garrison a Bio Reactor when power is tight.");
+				Assert.That(cargo.Passengers.Contains(rookie), Is.True,
+					"Bio Reactor garrisoning must select the rookie Initiate over closer promoted Veteran Initiates.");
+			}
+		}
+
+		[Test]
+		public void MidCombatInvulnerabilityPivot_SquadSwitchesOffIronCurtainedTarget()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(5, 5));
+			sim.Spawn("nacnst", enemy, sim.Cell(26, 26));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			var enemyFactory = sim.Spawn("naweap", enemy, sim.Cell(18, 12));
+			var enemyPower = sim.Spawn("napowr", enemy, sim.Cell(22, 12));
+			var tanks = new List<Actor>();
+			for (var i = 0; i < 6; i++)
+				tanks.Add(sim.Spawn("mtnk", allies, sim.Cell(12 + i % 2, 11 + i / 2)));
+
+			// Tick until the squad forms and targets enemyFactory, then cast Iron Curtain on enemyFactory mid-fight.
+			var squadMgr = allies.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(t => t.IsTraitEnabled());
+			sim.Tick(20);
+			var squad = squadMgr.Squads.FirstOrDefault(s => s.Type is SquadType.Assault or SquadType.Rush);
+			if (squad == null)
+			{
+				// Force an assault squad onto enemyFactory directly to test mid-combat GroundUnitsAttackState pivot.
+				var bot = allies.PlayerActor.TraitsImplementing<IBot>().First(b => b.Info.Type == allies.BotType);
+				squad = new Squad(bot, squadMgr, SquadType.Assault, (enemyFactory, WVec.Zero));
+				squad.Units.UnionWith(tanks);
+				squadMgr.Squads.Add(squad);
+			}
+			else
+				squad.SetActorToTarget((enemyFactory, WVec.Zero));
+
+			sim.Tick(60);
+
+			// Grant Iron Curtain invulnerability to enemyFactory mid-combat.
+			var ext = enemyFactory.TraitsImplementing<ExternalCondition>().First(c => c.Info.Condition == "invulnerability");
+			ext.GrantCondition(enemyFactory, enemy.PlayerActor, 500);
+
+			var pivotedToVulnerable = false;
+			for (var step = 0; step < 12; step++)
+			{
+				sim.Tick(15);
+				if (squad.TargetActor != null && squad.TargetActor != enemyFactory
+					&& !AIUtils.IsInvulnerableToDamage(squad.TargetActor, allies.PlayerActor))
+				{
+					pivotedToVulnerable = true;
+					break;
+				}
+			}
+
+			Assert.That(pivotedToVulnerable || enemyPower.IsDead, Is.True,
+				"GroundUnitsAttackState must immediately pivot off a target that becomes Iron Curtained mid-fight onto a vulnerable nearby target.");
+		}
+
+		[Test]
+		public void LowCashBuildingRepairCap_EnforcesConcurrentLimitOnSplashRaid()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "600",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			// Four non-core buildings taking simultaneous splash damage while cash ($600) is below LowCashThreshold ($1500).
+			var buildings = new[]
+			{
+				sim.Spawn("gapowr", allies, sim.Cell(11, 6)),
+				sim.Spawn("gapowr", allies, sim.Cell(14, 6)),
+				sim.Spawn("gapile", allies, sim.Cell(11, 10)),
+				sim.Spawn("gaweap", allies, sim.Cell(14, 10))
+			};
+			var raider = sim.Spawn("v3", enemy, sim.Cell(22, 22));
+			sim.Tick(2);
+
+			// Inflict simultaneous heavy damage (45% HP, crossing DamageState.Light) across all 4 buildings on the same tick.
+			foreach (var b in buildings)
+			{
+				var h = b.Trait<IHealth>();
+				b.InflictDamage(raider, new Damage(h.MaxHP * 55 / 100));
+			}
+
+			sim.Tick(30);
+
+			var activeRepairs = buildings.Count(b =>
+			{
+				var rb = b.Trait<RepairableBuilding>();
+				return rb.RepairActive || rb.Repairers.Contains(allies);
+			});
+			Assert.That(activeRepairs, Is.GreaterThan(0),
+				"BuildingRepairBotModule must still start repairing damaged buildings under LowCashThreshold.");
+			Assert.That(activeRepairs, Is.LessThanOrEqualTo(2),
+				"BuildingRepairBotModule.RespondToAttack must enforce LowCashMaxConcurrentRepairs (2) on splash damage so low cash is not drained to $0.");
+		}
+
 		sealed class AIHeadlessSim : IDisposable
 		{
 			const string PlayersYaml = @"
@@ -3278,7 +3690,7 @@ PlayerReference@Multi2:
 					var stubTraits = new List<MiniYamlNode>
 					{
 						new("Inherits", "ccomand"),
-						new("WithIdleOverlay@mindcontrol", "")
+						new("WithMindControlOverlay", "")
 					};
 					if (modData.Manifest.Id == "yr")
 						stubTraits.Add(new MiniYamlNode("WithColoredOverlay@BERSERK", ""));

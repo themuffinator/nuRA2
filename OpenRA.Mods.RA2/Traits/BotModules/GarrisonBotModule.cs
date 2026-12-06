@@ -168,7 +168,32 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (a.IsDead || !a.AppearsHostileTo(player.PlayerActor))
 					continue;
 
-				if (a.Info.Name is "deso" or "dtruck" or "terror")
+				if (a.Info.Name is "deso" or "dtruck" or "terror" or "civan")
+					return true;
+
+				if (a.Info.Name == "ivan" && (a.CenterPosition - building.CenterPosition).HorizontalLengthSquared <= WDist.FromCells(4).LengthSquared)
+					return true;
+			}
+
+			return false;
+		}
+
+		bool HasHeavyEnemyCampersNearby(Actor building)
+		{
+			var hostileCombatants = 0;
+			foreach (var a in world.FindActorsInCircle(building.CenterPosition, WDist.FromCells(6)))
+			{
+				if (a.IsDead || !a.IsInWorld || !a.AppearsHostileTo(player.PlayerActor) || !a.CanBeViewedByPlayer(player))
+					continue;
+
+				var meta = AIUtils.GetActorMetadata(a.Info);
+				if (!meta.HasWeapon)
+					continue;
+
+				if (meta.IsBuilding)
+					return true;
+
+				if (++hostileCombatants >= 2)
 					return true;
 			}
 
@@ -187,12 +212,19 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				return true;
 
 			var health = building.TraitOrDefault<IHealth>();
-			if (health != null && health.DamageState >= DamageState.Heavy)
+			if (health != null)
 			{
-				foreach (var a in world.FindActorsInCircle(building.CenterPosition, WDist.FromCells(12)))
+				// Repairable player-owned Battle Bunkers stay fighting until Critical HP while being repaired;
+				// non-repairable civilian buildings evacuate earlier at Heavy damage under attack.
+				var isRepairableBunker = building.Info.HasTraitInfo<RepairableBuildingInfo>();
+				var minDamageState = isRepairableBunker ? DamageState.Critical : DamageState.Heavy;
+				if (health.DamageState >= minDamageState)
 				{
-					if (!a.IsDead && a.AppearsHostileTo(building) && a.Info.HasTraitInfo<AttackBaseInfo>())
-						return true;
+					foreach (var a in world.FindActorsInCircle(building.CenterPosition, WDist.FromCells(12)))
+					{
+						if (!a.IsDead && a.AppearsHostileTo(building) && AIUtils.GetActorMetadata(a.Info).HasWeapon)
+							return true;
+					}
 				}
 			}
 
@@ -267,7 +299,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					else
 						currentlyOwnedGarrisons.Add(entry);
 				}
-				else if (entry.Garrison.IsEmpty && entry.Actor.Owner.NonCombatant && !HasGarrisonClearThreatNearby(entry.Actor))
+				else if (entry.Garrison.IsEmpty && entry.Actor.Owner.NonCombatant
+					&& !HasGarrisonClearThreatNearby(entry.Actor) && !HasHeavyEnemyCampersNearby(entry.Actor))
 					neutralGarrisons.Add(entry);
 			}
 

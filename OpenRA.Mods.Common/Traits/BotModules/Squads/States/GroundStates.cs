@@ -48,19 +48,19 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// fail to follow it because they can't go over water.
 			foreach (var a in owner.Units)
 			{
-				var speedCount = a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count;
-				if (speedCount < leastCommonDenominator)
-					leastCommonDenominator = speedCount.Value;
-			}
+				var mobile = a.TraitOrDefault<Mobile>();
+				if (mobile == null)
+					continue;
 
-			if (leastCommonDenominator != int.MaxValue)
-			{
-				foreach (var a in owner.Units)
+				var speedCount = mobile.Locomotor.Info.TerrainSpeeds.Count;
+				if (speedCount < leastCommonDenominator)
 				{
-					var speedCount = a.TraitOrDefault<Mobile>()?.Locomotor.Info.TerrainSpeeds.Count;
-					if (speedCount == leastCommonDenominator)
-						leaderCandidatesBuffer.Add(a);
+					leastCommonDenominator = speedCount;
+					leaderCandidatesBuffer.Clear();
+					leaderCandidatesBuffer.Add(a);
 				}
+				else if (speedCount == leastCommonDenominator)
+					leaderCandidatesBuffer.Add(a);
 			}
 
 			if (leaderCandidatesBuffer.Count == 0)
@@ -175,11 +175,9 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			return false;
 		}
 
-		protected IEnumerable<(Actor Actor, WVec Offset)> FindEnemies(Squad owner, IEnumerable<Actor> actors)
+		protected void PopulateEnemies(Squad owner, IEnumerable<Actor> actors, List<Actor> destination)
 		{
-			return owner.SquadManager.FindEnemies(
-				actors,
-				Leader(owner));
+			owner.SquadManager.PopulateEnemies(actors, Leader(owner), destination);
 		}
 
 		protected static Actor ClosestToEnemy(Squad owner)
@@ -208,9 +206,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// Scan around TargetActor.CenterPosition (not owner.Target.CenterPosition, which can be offset
 			// by max weapon range for long-range naval/artillery squads beyond IdleScanRadius).
 			var scanPos = owner.TargetActor?.CenterPosition ?? owner.Target.CenterPosition;
-			EnemyScanBuffer.Clear();
-			foreach (var entry in FindEnemies(owner, owner.World.FindActorsInCircle(scanPos, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius))))
-				EnemyScanBuffer.Add(entry.Actor);
+			PopulateEnemies(owner, owner.World.FindActorsInCircle(scanPos, WDist.FromCells(owner.SquadManager.Info.IdleScanRadius)), EnemyScanBuffer);
 
 			if (EnemyScanBuffer.Count == 0 && owner.TargetActor != null && owner.SquadManager.IsPreferredEnemyUnit(owner.TargetActor))
 				EnemyScanBuffer.Add(owner.TargetActor);
@@ -379,25 +375,42 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			}
 
 			var scanRadius = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius);
+			var focusRadius = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius + 4);
 			var scanRadiusSq = scanRadius.LengthSquared;
+			var playerActor = owner.Bot.Player.PlayerActor;
 
-			// If we are still marching toward a distant unarmed structure and an enemy combat threat intercepts
-			// our leader inside AttackScanRadius, pivot onto the interceptor instead of driving past enemy armor.
-			if (owner.TargetActor != null
-				&& !AIUtils.GetActorMetadata(owner.TargetActor.Info).HasWeapon
-				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared > scanRadiusSq)
+			// If our current target became invulnerable mid-fight (Iron Curtain, Force Shield, Temporal Freeze),
+			// immediately pivot onto a vulnerable nearby target instead of wasting fire until invulnerability wears off.
+			if (owner.TargetActor != null && AIUtils.IsInvulnerableToDamage(owner.TargetActor, playerActor))
 			{
-				var interceptor = owner.SquadManager.FindClosestEnemy(leader, scanRadius);
-				if (interceptor.Actor != null && AIUtils.GetActorMetadata(interceptor.Actor.Info).HasWeapon
-					&& !AIUtils.IsInvulnerableToDamage(interceptor.Actor, owner.Bot.Player.PlayerActor))
-					owner.SetActorToTarget(interceptor);
+				var vulnerableAlt = owner.SquadManager.FindClosestEnemy(leader, focusRadius);
+				if (vulnerableAlt.Actor != null && !AIUtils.IsInvulnerableToDamage(vulnerableAlt.Actor, playerActor))
+					owner.SetActorToTarget(vulnerableAlt);
 			}
 
-			var focusRangeSq = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius + 4).LengthSquared;
+			// If we are attacking a non-core unarmed structure (or marching toward a distant unarmed structure)
+			// and an enemy combat threat engages inside AttackScanRadius, pivot onto the combat threat.
+			var currentMeta = owner.TargetActor != null ? AIUtils.GetActorMetadata(owner.TargetActor.Info) : null;
+			if (owner.TargetActor != null && !currentMeta.HasWeapon)
+			{
+				var distantTarget = (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared > scanRadiusSq;
+				if (distantTarget || !currentMeta.IsCoreStructure)
+				{
+					var interceptor = owner.SquadManager.FindClosestEnemy(leader, scanRadius);
+					if (interceptor.Actor != null && !AIUtils.IsInvulnerableToDamage(interceptor.Actor, playerActor))
+					{
+						var interceptorMeta = AIUtils.GetActorMetadata(interceptor.Actor.Info);
+						if (interceptorMeta.HasWeapon && (distantTarget || !interceptorMeta.IsBuilding))
+							owner.SetActorToTarget(interceptor);
+					}
+				}
+			}
+
+			var focusRangeSq = focusRadius.LengthSquared;
 			var targetMeta = owner.TargetActor != null ? AIUtils.GetActorMetadata(owner.TargetActor.Info) : null;
 			var focusMainTarget = owner.TargetActor != null
 				&& owner.Target.Type == TargetType.Actor
-				&& !AIUtils.IsInvulnerableToDamage(owner.TargetActor, owner.Bot.Player.PlayerActor)
+				&& !AIUtils.IsInvulnerableToDamage(owner.TargetActor, playerActor)
 				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared <= focusRangeSq
 				&& (targetMeta.HasWeapon || targetMeta.IsCoreStructure || targetMeta.IsEconOrProd);
 

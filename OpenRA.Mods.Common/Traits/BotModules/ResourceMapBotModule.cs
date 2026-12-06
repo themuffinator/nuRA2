@@ -74,6 +74,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly List<CPos> resTilesBuffer = [];
 		readonly List<CPos> creatorLocsBuffer = [];
 		IResourceLayer resourceLayer;
+		PlayerResources playerResources;
 		public readonly ResourceMapBotModuleInfo Info;
 
 		ResourceIndice[] resourceMapIndices = null;
@@ -103,6 +104,7 @@ namespace OpenRA.Mods.Common.Traits
 			if (firstTick)
 			{
 				resourceLayer = world.WorldActor.TraitOrDefault<IResourceLayer>();
+				playerResources = player.PlayerActor.TraitOrDefault<PlayerResources>();
 				updateResourceMapInterval = world.LocalRandom.Next(Info.UpdateResourceMapInverval, Info.UpdateResourceMapInverval << 1);
 
 				if (resourceMapIndices == null && resourceLayer != null)
@@ -152,8 +154,10 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			var indice = resourceMapIndices[index];
-			var sumCellsX = 0;
-			var sumCellsY = 0;
+			var sumCellsX = 0L;
+			var sumCellsY = 0L;
+			var weightedResourceScore = 0;
+			var resourceValues = playerResources?.Info.ResourceValues;
 
 			resTilesBuffer.Clear();
 			foreach (var c in world.Map.FindTilesInAnnulus(indice.IndiceCenter, 0, indiceResourceScanRadius))
@@ -162,8 +166,15 @@ namespace OpenRA.Mods.Common.Traits
 				if (resType == null || !Info.ValuableResourceTypes.Contains(resType))
 					continue;
 
-				sumCellsX += c.X;
-				sumCellsY += c.Y;
+				// Weight high-value resources (e.g. Gems = 50 vs Ore = 25) so MCV expansions and mobile miners
+				// naturally prefer richer fields and bias their resource center toward Gems.
+				var weight = 1;
+				if (resourceValues != null && resourceValues.TryGetValue(resType, out var val) && val >= 40)
+					weight = Math.Min(4, val / 25);
+
+				sumCellsX += (long)c.X * weight;
+				sumCellsY += (long)c.Y * weight;
+				weightedResourceScore += weight;
 				resTilesBuffer.Add(c);
 			}
 
@@ -171,7 +182,7 @@ namespace OpenRA.Mods.Common.Traits
 			var bestCell = CPos.Zero;
 			if (resTilesCount != 0)
 			{
-				var resAvgCell = new CPos(sumCellsX / resTilesCount, sumCellsY / resTilesCount);
+				var resAvgCell = new CPos((int)(sumCellsX / weightedResourceScore), (int)(sumCellsY / weightedResourceScore));
 				bestCell = resTilesBuffer[0];
 				var bestDist = (bestCell - resAvgCell).LengthSquared;
 				for (var i = 1; i < resTilesCount; i++)
@@ -201,14 +212,14 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (a.AppearsHostileTo(player.PlayerActor))
 				{
-					if (a.Info.HasTraitInfo<BuildingInfo>() && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+					if (AIUtils.GetActorMetadata(a.Info).IsBuilding && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
 						highThreatEnemyCount++;
 					else
 						normalEnemyCount++;
 				}
 				else if (a.Owner.RelationshipWith(player) == PlayerRelationship.Ally)
 				{
-					if (a.Info.HasTraitInfo<BuildingInfo>() && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
+					if (AIUtils.GetActorMetadata(a.Info).IsBuilding && Info.EnemyBaseBuildingTypes.Contains(a.Info.Name))
 						friendlyBaseCount++;
 					else
 						friendlyUnitCount++;
@@ -227,7 +238,7 @@ namespace OpenRA.Mods.Common.Traits
 					creatorLocsBuffer.Add(a.Location);
 			}
 
-			indice.ResourceCellsCount = resTilesCount;
+			indice.ResourceCellsCount = weightedResourceScore;
 			indice.ResourceCellsCenter = bestCell;
 			if (!AreCreatorLocsEqual(indice.ResourceCreatorLocs, creatorLocsBuffer))
 				indice.ResourceCreatorLocs = creatorLocsBuffer.Count > 0 ? creatorLocsBuffer.ToArray() : [];
