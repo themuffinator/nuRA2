@@ -181,7 +181,7 @@ namespace OpenRA.Mods.Common.Traits
 					continue;
 
 				if (p == world.LocalPlayer)
-					wr.Viewport.Center(world.Map.CenterOfCell(p.HomeLocation));
+					wr?.Viewport.Center(world.Map.CenterOfCell(p.HomeLocation));
 
 				var cells = Shroud.ProjectedCellsInRange(world.Map, p.HomeLocation, info.InitialExploreRange)
 					.ToList();

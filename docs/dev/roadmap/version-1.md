@@ -15,7 +15,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md). It defines what **nuRA2 
 
 ## The 1.0 gate
 
-**10 / 28 gate tasks closed.** A gate task closes 1.0 to the scope stated below; broader polish continues after 1.0.
+**11 / 28 gate tasks closed.** A gate task closes 1.0 to the scope stated below; broader polish continues after 1.0.
 
 | Task | Area | Scope for 1.0 |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Part of the [nuRA2 development roadmap](../roadmap.md). It defines what **nuRA2 
 
 ## Open decisions before the 1.0 gate is final
 
-- **D1. Campaign mission authoring path (`CAMP-01`):** Execute retail `.map` triggers directly via a native Westwood trigger interpreter, or compile retail triggers into verified Lua scripts at load/import time (or hybrid)?
+- **D1. Campaign mission authoring path (`CAMP-01`) — Settled (6 December 2026):** Execute retail `.map` triggers directly via a deterministic native C# Westwood mission runtime (`RA2CampaignRuntime` + `RA2CampaignTeamManager`) loading official `.map` missions straight from the player's legally owned `.mix` archives (`maps01.mix`, `maps02.mix`, `mapsmd03.mix`, `multimd.mix`), keeping zero copyrighted retail assets in Git while supporting custom Westwood `.map` campaigns automatically.
 - **D2. macOS and Windows code signing:** Whether 1.0 ships signed/notarized installers or unsigned GitHub release archives with documented approval steps.
 
 ## After 1.0

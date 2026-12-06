@@ -201,6 +201,7 @@ namespace OpenRA.Mods.Common.Lint
 
 			var getModule = modData.GetType().GetMethod(nameof(ModData.GetOrNull), []);
 			var globalModData = modData.ObjectCreator.GetTypesImplementing<IGlobalModData>()
+				.Where(t => !t.IsInterface && !t.IsAbstract)
 				.Select(t => getModule?.MakeGenericMethod(t).Invoke(modData, []))
 				.Where(x => x != null);
 

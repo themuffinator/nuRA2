@@ -18,6 +18,78 @@ Container@PLAYER_WIDGETS:
 			Width: WINDOW_WIDTH - 254
 			Order: Descending
 			TooltipContainer: TOOLTIP_CONTAINER
+		Container@CAMPAIGN_HUD:
+			Logic: RA2CampaignHudLogic
+			Width: WINDOW_WIDTH
+			Height: WINDOW_HEIGHT
+			Children:
+				LogicTicker@CAMPAIGN_HUD_TICKER:
+				LogicKeyListener@CAMPAIGN_KEYHANDLER:
+				ColorBlock@CAMPAIGN_SCREEN_FLASH:
+					Width: WINDOW_WIDTH
+					Height: WINDOW_HEIGHT
+					Visible: false
+				Background@CAMPAIGN_BANNER:
+					X: (WINDOW_WIDTH - 234 - WIDTH) / 2
+					Y: 16
+					Width: 580
+					Height: 44
+					Background: dialog3
+					ClickThrough: true
+					Visible: false
+					Children:
+						Label@CAMPAIGN_BANNER_TEXT:
+							X: 12
+							Y: 6
+							Width: PARENT_WIDTH - 24
+							Height: PARENT_HEIGHT - 12
+							Align: Center
+							VAlign: Middle
+							Font: Bold
+							Contrast: true
+				Background@CAMPAIGN_TIMER_BOX:
+					X: WINDOW_WIDTH - 234 - WIDTH - 14
+					Y: 16
+					Width: 220
+					Height: 48
+					Background: dialog3
+					ClickThrough: true
+					Visible: false
+					Children:
+						Label@CAMPAIGN_TIMER_LABEL:
+							X: 8
+							Y: 4
+							Width: PARENT_WIDTH - 16
+							Height: 16
+							Align: Center
+							Font: Small
+							Contrast: true
+						Label@CAMPAIGN_TIMER_VALUE:
+							X: 8
+							Y: 20
+							Width: PARENT_WIDTH - 16
+							Height: 24
+							Align: Center
+							Font: MediumBold
+							Contrast: true
+				Background@CAMPAIGN_SUBTITLE_BOX:
+					X: (WINDOW_WIDTH - 234 - WIDTH) / 2
+					Y: 68
+					Width: 620
+					Height: 36
+					Background: dialog4
+					ClickThrough: true
+					Visible: false
+					Children:
+						Label@CAMPAIGN_SUBTITLE_TEXT:
+							X: 12
+							Y: 5
+							Width: PARENT_WIDTH - 24
+							Height: PARENT_HEIGHT - 10
+							Align: Center
+							VAlign: Middle
+							Font: Regular
+							Contrast: true
 		Image@COMMAND_BAR_BACKGROUND:
 			Logic: AddFactionSuffixLogic
 			X: 5

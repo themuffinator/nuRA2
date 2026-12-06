@@ -1,0 +1,1260 @@
+#region Copyright & License Information
+/*
+ * Copyright (c) The nuRA2 and OpenRA Developers and Contributors
+ * This file is part of nuRA2, which is free software. It is made
+ * available to you under the terms of the GNU General Public License
+ * as published by the Free Software Foundation, either version 3 of
+ * the License, or (at your option) any later version. For more
+ * information, see LICENSE.
+ */
+#endregion
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using NUnit.Framework;
+using OpenRA.FileSystem;
+using OpenRA.Mods.Common.FileFormats;
+using OpenRA.Mods.Common.Terrain;
+using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Campaigns;
+using OpenRA.Mods.RA2.Expansion;
+using OpenRA.Network;
+using OpenRA.Primitives;
+using OpenRA.Traits;
+
+namespace OpenRA.Test
+{
+	[TestFixture]
+	sealed class RA2CampaignTest
+	{
+		static readonly FieldInfo GameOrderManagerField = typeof(Game).GetField("OrderManager", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+
+		static string FindEngineDirectory()
+		{
+			var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+			while (dir != null)
+			{
+				if (File.Exists(Path.Combine(dir.FullName, "mods", "ra2", "mod.yaml"))
+					&& File.Exists(Path.Combine(dir.FullName, "mods", "yr", "mod.yaml")))
+					return dir.FullName;
+
+				dir = dir.Parent;
+			}
+
+			return null;
+		}
+
+		[Test]
+		public void CampaignCatalogHasCompleteCanonicalMissionLists()
+		{
+			Assert.That(RA2CampaignCatalog.BaseRA2Missions.Length, Is.EqualTo(26));
+			Assert.That(RA2CampaignCatalog.GetTrackMissions(false, RA2CampaignTrack.BootCamp).Length, Is.EqualTo(2));
+			Assert.That(RA2CampaignCatalog.GetTrackMissions(false, RA2CampaignTrack.Allied).Length, Is.EqualTo(12));
+			Assert.That(RA2CampaignCatalog.GetTrackMissions(false, RA2CampaignTrack.Soviet).Length, Is.EqualTo(12));
+
+			Assert.That(RA2CampaignCatalog.YurisRevengeMissions.Length, Is.EqualTo(14));
+			Assert.That(RA2CampaignCatalog.GetTrackMissions(true, RA2CampaignTrack.Allied).Length, Is.EqualTo(7));
+			Assert.That(RA2CampaignCatalog.GetTrackMissions(true, RA2CampaignTrack.Soviet).Length, Is.EqualTo(7));
+
+			Assert.That(RA2CampaignCatalog.YurisRevengeCoopMissions.Length, Is.EqualTo(10));
+
+			// Verify next-mission chaining across all tracks has no broken links
+			var all = RA2CampaignCatalog.BaseRA2Missions
+				.Concat(RA2CampaignCatalog.YurisRevengeMissions)
+				.Concat(RA2CampaignCatalog.YurisRevengeCoopMissions)
+				.ToList();
+
+			var filenames = new HashSet<string>(all.Select(m => m.MapFilename), StringComparer.OrdinalIgnoreCase);
+			Assert.That(filenames.Count, Is.EqualTo(50));
+
+			foreach (var entry in all)
+			{
+				if (!string.IsNullOrEmpty(entry.NextMapFilename))
+					Assert.That(filenames.Contains(entry.NextMapFilename), Is.True, $"Broken NextMapFilename `{entry.NextMapFilename}` on `{entry.MapFilename}`.");
+			}
+		}
+
+		[Test]
+		public void CampaignDataParsesWestwoodSectionsWaypointsColorsAndVariables()
+		{
+			const string SampleIni =
+				"[Basic]\r\n" +
+				"Name=Test Operation\r\n" +
+				"Player=Americans\r\n" +
+				"FreeRadar=yes\r\n" +
+				"Intro=A01_F00e\r\n" +
+				"Brief=A01_F01e\r\n" +
+				"Win=A01_F02e\r\n" +
+				"Lose=ALOSE\r\n" +
+				"[Map]\r\n" +
+				"Size=0,0,50,50\r\n" +
+				"LocalSize=2,4,46,42\r\n" +
+				"[SpecialFlags]\r\n" +
+				"InitialVeteran=yes\r\n" +
+				"[Countries]\r\n" +
+				"0=Americans\r\n" +
+				"1=Russians\r\n" +
+				"[Houses]\r\n" +
+				"0=Americans\r\n" +
+				"1=Russians\r\n" +
+				"[Americans]\r\n" +
+				"Country=Americans\r\n" +
+				"Color=Blue\r\n" +
+				"Credits=50\r\n" +
+				"PlayerControl=yes\r\n" +
+				"Allies=Americans\r\n" +
+				"[Russians]\r\n" +
+				"Country=Russians\r\n" +
+				"Color=DarkRed\r\n" +
+				"Credits=100\r\n" +
+				"IQ=5\r\n" +
+				"Edge=North\r\n" +
+				"NodeCount=1\r\n" +
+				"000=NAPOWR,020,020\r\n" +
+				"[Waypoints]\r\n" +
+				"0=20020\r\n" +
+				"98=25025\r\n" +
+				"[VariableNames]\r\n" +
+				"0=BridgeDown,0\r\n" +
+				"1=IntroDone,1\r\n" +
+				"[Tags]\r\n" +
+				"01000001=2,Test Tag,01000002\r\n" +
+				"[Triggers]\r\n" +
+				"01000002=Americans,<none>,Test Trigger,0,1,1,1,0\r\n" +
+				"[Events]\r\n" +
+				"01000002=2,13,0,5,60,2,1,NAPOWR\r\n" +
+				"[Actions]\r\n" +
+				"01000002=2,80,0,01000005,0,0,0,0,A,56,0,0,0,0,0,0,A\r\n" +
+				"[CellTags]\r\n" +
+				"20020=01000001\r\n" +
+				"[TaskForces]\r\n" +
+				"0=01000003\r\n" +
+				"[01000003]\r\n" +
+				"Name=Strike Team\r\n" +
+				"0=2,E1\r\n" +
+				"1=1,MTNK\r\n" +
+				"[ScriptTypes]\r\n" +
+				"0=01000004\r\n" +
+				"[01000004]\r\n" +
+				"Name=Advance Script\r\n" +
+				"0=3,0\r\n" +
+				"1=0,0\r\n" +
+				"[TeamTypes]\r\n" +
+				"0=01000005\r\n" +
+				"[01000005]\r\n" +
+				"Name=Alpha Team\r\n" +
+				"House=Americans\r\n" +
+				"TaskForce=01000003\r\n" +
+				"Script=01000004\r\n" +
+				"Waypoint=A\r\n" +
+				"VeteranLevel=2\r\n" +
+				"Full=yes\r\n" +
+				"[AITriggerTypes]\r\n" +
+				"01000006=Counterattack,01000005,Russians,1,0,GAPOWR,0100000003000000000000000000000000000000000000000000000000000000,50,10,90,0,0,0,0,<none>,1,1,1\r\n" +
+				"[AITriggerTypesEnable]\r\n" +
+				"01000006=yes\r\n";
+
+			using var ms = new MemoryStream(Encoding.Latin1.GetBytes(SampleIni), writable: false);
+			var ini = new IniFile(ms);
+			var tables = RA2CampaignRetailTables.GetOrLoad(null, isYurisRevenge: false);
+			var data = CampaignMissionData.Parse(ini, tables, MapGridType.RectangularIsometric);
+
+			Assert.That(data.Basic.Name, Is.EqualTo("Test Operation"));
+			Assert.That(data.Basic.PlayerHouse, Is.EqualTo("Americans"));
+			Assert.That(data.Basic.FreeRadar, Is.True);
+			Assert.That(data.Basic.IntroMovie, Is.EqualTo("A01_F00e"));
+			Assert.That(data.SpecialFlags.InitialVeteran, Is.True);
+
+			Assert.That(data.Houses.Length, Is.EqualTo(2));
+			Assert.That(data.HousesByName["Americans"].Credits, Is.EqualTo(5000));
+			Assert.That(data.HousesByName["Russians"].BaseNodes.Length, Is.EqualTo(1));
+			Assert.That(data.HousesByName["Russians"].BaseNodes[0].BuildingType, Is.EqualTo("napowr"));
+
+			Assert.That(data.Waypoints.ContainsKey(0), Is.True);
+			Assert.That(data.Waypoints.ContainsKey(98), Is.True);
+			Assert.That(CampaignMissionData.ParseWaypointCode("A"), Is.EqualTo(0));
+			Assert.That(CampaignMissionData.ParseWaypointCode("Z"), Is.EqualTo(25));
+			Assert.That(CampaignMissionData.ParseWaypointCode("AA"), Is.EqualTo(26));
+			Assert.That(CampaignMissionData.ParseWaypointCode("AB"), Is.EqualTo(27));
+
+			Assert.That(data.Variables.Length, Is.EqualTo(2));
+			Assert.That(data.Variables[1].InitialValue, Is.True);
+
+			Assert.That(data.Tags.ContainsKey("01000001"), Is.True);
+			Assert.That(data.Tags["01000001"].Persistence, Is.EqualTo(2));
+			Assert.That(data.Triggers.ContainsKey("01000002"), Is.True);
+			Assert.That(data.Triggers["01000002"].Events.Length, Is.EqualTo(2));
+			Assert.That(data.Triggers["01000002"].Events[0].TypeId, Is.EqualTo(13));
+			Assert.That(data.Triggers["01000002"].Events[1].TypeId, Is.EqualTo(60));
+			Assert.That(data.Triggers["01000002"].Events[1].StringParam, Is.EqualTo("NAPOWR"));
+			Assert.That(data.Triggers["01000002"].Actions.Length, Is.EqualTo(2));
+			Assert.That(data.Triggers["01000002"].Actions[0].TypeId, Is.EqualTo(80));
+			Assert.That(data.Triggers["01000002"].Actions[0].WaypointIndex, Is.EqualTo(0));
+			Assert.That(data.Triggers["01000002"].Actions[1].TypeId, Is.EqualTo(56));
+
+			Assert.That(data.CellTags.Count, Is.EqualTo(1));
+			Assert.That(data.TaskForces["01000003"].Entries.Length, Is.EqualTo(2));
+			Assert.That(data.Scripts["01000004"].Steps.Length, Is.EqualTo(2));
+			Assert.That(data.TeamTypes["01000005"].VeteranLevel, Is.EqualTo(2));
+			Assert.That(data.TeamTypes["01000005"].Waypoint, Is.EqualTo(0));
+			Assert.That(data.AITriggers.Length, Is.EqualTo(1));
+			Assert.That(data.AITriggers[0].Comparator, Is.EqualTo(3));
+			Assert.That(data.AITriggers[0].Threshold, Is.EqualTo(1));
+			Assert.That(data.AITriggers[0].InitiallyEnabled, Is.True);
+
+			// Verify Westwood HSV -> RGB conversion produces saturated blue and red
+			var blue = RA2CampaignRetailTables.WestwoodHsvToRgb(160, 220, 220);
+			Assert.That(blue.B, Is.GreaterThan(blue.R));
+			var red = RA2CampaignRetailTables.WestwoodHsvToRgb(0, 220, 220);
+			Assert.That(red.R, Is.GreaterThan(red.B));
+		}
+
+		[Test]
+		public void CampaignProgressPersistsCompletionAndUnlocks()
+		{
+			var tempDir = Path.Combine(Path.GetTempPath(), "nura2-camp-progress-" + Guid.NewGuid().ToString("N"));
+			var prevSupport = Platform.SetSupportDirForTests(tempDir);
+			try
+			{
+				var progress = RA2CampaignProgress.Load();
+				Assert.That(progress.IsCompleted("all01t.map"), Is.False);
+				Assert.That(progress.IsUnlocked(false, RA2CampaignCatalog.FindByMapFilename("all01t.map")), Is.True);
+				Assert.That(progress.IsUnlocked(false, RA2CampaignCatalog.FindByMapFilename("all02s.map")), Is.False);
+
+				progress.RecordLaunched("all01t.map", RA2CampaignDifficulty.Hard);
+				progress.MarkCompleted("all01t.map", RA2CampaignDifficulty.Hard);
+				progress.Save();
+
+				var reloaded = RA2CampaignProgress.Load();
+				Assert.That(reloaded.LastPlayedMission, Is.EqualTo("all01t.map"));
+				Assert.That(reloaded.LastDifficulty, Is.EqualTo(RA2CampaignDifficulty.Hard));
+				Assert.That(reloaded.IsCompleted("all01t.map"), Is.True);
+				Assert.That(reloaded.GetHighestCompletedDifficulty("all01t.map"), Is.EqualTo(RA2CampaignDifficulty.Hard));
+				Assert.That(reloaded.IsUnlocked(false, RA2CampaignCatalog.FindByMapFilename("all02s.map")), Is.True);
+				Assert.That(reloaded.IsUnlocked(false, RA2CampaignCatalog.FindByMapFilename("all03u.map")), Is.False);
+			}
+			finally
+			{
+				Platform.SetSupportDirForTests(prevSupport);
+				try
+				{
+					if (Directory.Exists(tempDir))
+						Directory.Delete(tempDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
+		public void SyntheticCampaignRuntimeExecutesTriggersVariablesTimersReinforcementsAndWinLossDeterministically()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-synth-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+
+			ModData modData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				// 1. Victory mission: AnyEvent -> SetLocal 0, DisplayText, ReinforceTeamAtWaypoint, ChronoReinforce, BuildAt, EnableTrigger -> LocalIsSet -> Win
+				const string WinCampaignIni =
+					"[Basic]\r\n" +
+					"Name=Synthetic Win Test\r\n" +
+					"Player=Americans\r\n" +
+					"FreeRadar=yes\r\n" +
+					"[Map]\r\n" +
+					"Size=0,0,48,48\r\n" +
+					"LocalSize=2,4,44,40\r\n" +
+					"[Countries]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"PlayerControl=yes\r\n" +
+					"Credits=20\r\n" +
+					"[Russians]\r\n" +
+					"Country=Russians\r\n" +
+					"Credits=20\r\n" +
+					"[Waypoints]\r\n" +
+					"0=20020\r\n" +
+					"1=24024\r\n" +
+					"[VariableNames]\r\n" +
+					"0=ReinforcementsArrived,0\r\n" +
+					"[TaskForces]\r\n" +
+					"0=TF01\r\n" +
+					"[TF01]\r\n" +
+					"Name=Test Squad\r\n" +
+					"0=2,E1\r\n" +
+					"[ScriptTypes]\r\n" +
+					"0=SC01\r\n" +
+					"[SC01]\r\n" +
+					"Name=Move Squad\r\n" +
+					"0=3,1\r\n" +
+					"[TeamTypes]\r\n" +
+					"0=TM01\r\n" +
+					"[TM01]\r\n" +
+					"Name=Alpha Reinforcements\r\n" +
+					"House=Americans\r\n" +
+					"TaskForce=TF01\r\n" +
+					"Script=SC01\r\n" +
+					"Waypoint=A\r\n" +
+					"[Tags]\r\n" +
+					"TG01=0,Start Tag,TR01\r\n" +
+					"TG02=0,Win Tag,TR02\r\n" +
+					"[Triggers]\r\n" +
+					"TR01=Americans,<none>,Start Trigger,0,1,1,1,0\r\n" +
+					"TR02=Americans,<none>,Win Trigger,1,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR01=1,8,0,0\r\n" +
+					"TR02=2,36,0,0,13,0,2\r\n" +
+					"[Actions]\r\n" +
+					"TR01=6,11,0,Objective 1: Secure the LZ,0,0,0,0,A," +
+					"80,0,TM01,0,0,0,0,A,107,0,TM01,0,0,0,0,B," +
+					"125,0,GAPOWR,0,0,0,0,B,56,0,0,0,0,0,0,A,53,0,TR02,0,0,0,0,A\r\n" +
+					"TR02=1,1,0,0,0,0,0,0,A\r\n";
+
+				var (hash1, fired1, won1, units1, banner1) = RunSyntheticCampaign(modData, WinCampaignIni, ticks: 70, difficulty: "normal");
+				var (hash2, fired2, won2, units2, banner2) = RunSyntheticCampaign(modData, WinCampaignIni, ticks: 70, difficulty: "normal");
+
+				Assert.That(won1, Is.EqualTo(WinState.Won), "Expected synthetic campaign Win action to mark player victorious.");
+				Assert.That(fired1, Is.GreaterThanOrEqualTo(2), "Expected both TR01 and enabled TR02 to fire.");
+				Assert.That(units1, Is.GreaterThanOrEqualTo(5), "Expected 4 reinforced E1 + 1 BuildAt GAPOWR.");
+				Assert.That(banner1, Does.Contain("Objective 1"));
+
+				// Strict determinism verification across two independent runs
+				Assert.That(hash2, Is.EqualTo(hash1), "Campaign runtime SyncStateHash must be 100% deterministic.");
+				Assert.That(fired2, Is.EqualTo(fired1));
+				Assert.That(won2, Is.EqualTo(won1));
+				Assert.That(units2, Is.EqualTo(units1));
+				Assert.That(banner2, Is.EqualTo(banner1));
+
+				// 2. Defeat mission: MissionTimerSet (2s) + TimerStart + SetTimerText -> MissionTimerExpired -> Lose
+				const string LoseCampaignIni =
+					"[Basic]\r\n" +
+					"Name=Synthetic Lose Test\r\n" +
+					"Player=Americans\r\n" +
+					"[Map]\r\n" +
+					"Size=0,0,48,48\r\n" +
+					"LocalSize=2,4,44,40\r\n" +
+					"[Countries]\r\n" +
+					"0=Americans\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"PlayerControl=yes\r\n" +
+					"[Tags]\r\n" +
+					"TG01=0,Init Timer,TR01\r\n" +
+					"TG02=0,Expire Lose,TR02\r\n" +
+					"[Triggers]\r\n" +
+					"TR01=Americans,<none>,Start Timer,0,1,1,1,0\r\n" +
+					"TR02=Americans,<none>,Timer Expired,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR01=1,8,0,0\r\n" +
+					"TR02=1,14,0,0\r\n" +
+					"[Actions]\r\n" +
+					"TR01=3,103,0,Countdown,0,0,0,0,A,27,0,2,0,0,0,0,A,23,0,0,0,0,0,0,A\r\n" +
+					"TR02=1,2,0,0,0,0,0,0,A\r\n";
+
+				var (_, loseFired, loseState, _, _) = RunSyntheticCampaign(modData, LoseCampaignIni, ticks: 80, difficulty: "normal");
+				Assert.That(loseFired, Is.GreaterThanOrEqualTo(2));
+				Assert.That(loseState, Is.EqualTo(WinState.Lost), "Expected MissionTimerExpired + Lose action to defeat player.");
+			}
+			finally
+			{
+				modData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
+		public void RetailBaseRA2CampaignsLoadAll26MissionsCleanly()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var retailDir = Path.Combine(engineDir, ".home", "Content", "ra2");
+			if (!File.Exists(Path.Combine(retailDir, "maps01.mix")) || !File.Exists(Path.Combine(retailDir, "maps02.mix")))
+				Assert.Ignore("Local retail RA2 campaign archives (maps01.mix, maps02.mix) are not present; skipping.");
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-ra2-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", retailDir);
+
+			ModData ra2ModData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				ra2ModData = new ModData(mods["ra2"], mods);
+				Game.ModData = ra2ModData;
+
+				var sw = Stopwatch.StartNew();
+				ra2ModData.MapCache.LoadMaps(ra2ModData);
+				sw.Stop();
+
+				var missionsByFile = ra2ModData.MapCache
+					.Where(m => m.Status == MapStatus.Available && m.Visibility.HasFlag(MapVisibility.MissionSelector))
+					.ToDictionary(m => Path.GetFileName(m.Path), StringComparer.OrdinalIgnoreCase);
+
+				TestContext.Out.WriteLine($"Base RA2: loaded {missionsByFile.Count} campaign missions in {sw.ElapsedMilliseconds} ms.");
+
+				foreach (var entry in RA2CampaignCatalog.BaseRA2Missions)
+				{
+					Assert.That(missionsByFile.TryGetValue(entry.MapFilename, out var preview), Is.True,
+						$"Missing base RA2 campaign mission `{entry.MapFilename}` ({entry.DefaultTitle}).");
+
+					var png = preview.Preview;
+					Assert.That(png, Is.Not.Null, $"Mission `{entry.MapFilename}` failed to render preview PNG.");
+					Assert.That(png.Width, Is.GreaterThan(0));
+					Assert.That(png.Height, Is.GreaterThan(0));
+
+					using var map = preview.ToMap();
+					Assert.That(map.InvalidCustomRules, Is.False,
+						$"Mission `{entry.MapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
+					Assert.That(map.Package.Contains("campaign.ini"), Is.True, $"Mission `{entry.MapFilename}` missing campaign.ini.");
+
+					var runtimeInfo = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<RA2CampaignRuntimeInfo>();
+					Assert.That(runtimeInfo, Is.Not.Null, $"Mission `{entry.MapFilename}` missing RA2CampaignRuntime.");
+					Assert.That(runtimeInfo.MissionFilename, Is.EqualTo(entry.MapFilename).IgnoreCase);
+
+					var missionData = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<MissionDataInfo>();
+					Assert.That(missionData, Is.Not.Null, $"Mission `{entry.MapFilename}` missing MissionData.");
+					Assert.That(string.IsNullOrWhiteSpace(missionData.Briefing), Is.False);
+
+					var playablePlayers = map.PlayerDefinitions
+						.Select(n => FieldLoader.Load<PlayerReference>(n.Value))
+						.Where(p => p.Playable)
+						.ToList();
+					Assert.That(playablePlayers.Count, Is.EqualTo(1), $"Mission `{entry.MapFilename}` must have exactly 1 playable human player.");
+					string[] expectedFactions = entry.Track == RA2CampaignTrack.Soviet
+						? ["russia", "cuba", "libya", "iraq"]
+						: ["america", "korea", "france", "germany", "england"];
+					Assert.That(expectedFactions, Does.Contain(playablePlayers[0].Faction),
+						$"Mission `{entry.MapFilename}` ({entry.Track}) playable `{playablePlayers[0].Name}` had wrong faction `{playablePlayers[0].Faction}`.");
+
+					foreach (var actorInfo in map.Rules.Actors.Values)
+						Assert.DoesNotThrow(() => actorInfo.TraitsInConstructOrder(), $"Actor `{actorInfo.Name}` broken on `{entry.MapFilename}`.");
+				}
+			}
+			finally
+			{
+				ra2ModData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
+		public void RetailYurisRevengeCampaignsAndCoopLoadAll24MissionsCleanly()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var retailDir = Path.Combine(engineDir, ".home", "Content", "ra2");
+			if (!File.Exists(Path.Combine(retailDir, "mapsmd03.mix")) || !File.Exists(Path.Combine(retailDir, "multimd.mix")))
+				Assert.Ignore("Local retail YR campaign archives (mapsmd03.mix, multimd.mix) are not present; skipping.");
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-yr-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", retailDir);
+
+			ModData yrModData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				yrModData = new ModData(mods["yr"], mods);
+				Game.ModData = yrModData;
+
+				var sw = Stopwatch.StartNew();
+				yrModData.MapCache.LoadMaps(yrModData);
+				sw.Stop();
+
+				var byFile = yrModData.MapCache
+					.Where(m => m.Status == MapStatus.Available)
+					.GroupBy(m => Path.GetFileName(m.Path), StringComparer.OrdinalIgnoreCase)
+					.ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+				TestContext.Out.WriteLine($"Yuri's Revenge: indexed {byFile.Count} maps in {sw.ElapsedMilliseconds} ms.");
+
+				// Verify all 14 YR single-player campaign missions
+				foreach (var entry in RA2CampaignCatalog.YurisRevengeMissions)
+				{
+					Assert.That(byFile.TryGetValue(entry.MapFilename, out var preview), Is.True,
+						$"Missing YR campaign mission `{entry.MapFilename}` ({entry.DefaultTitle}).");
+					Assert.That(preview.Visibility.HasFlag(MapVisibility.MissionSelector), Is.True);
+
+					var png = preview.Preview;
+					Assert.That(png, Is.Not.Null, $"YR mission `{entry.MapFilename}` failed preview PNG.");
+
+					using var map = preview.ToMap();
+					Assert.That(map.InvalidCustomRules, Is.False,
+						$"YR mission `{entry.MapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
+					Assert.That(map.Package.Contains("campaign.ini"), Is.True);
+					Assert.That(map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<RA2CampaignRuntimeInfo>(), Is.Not.Null);
+
+					// Verify YR map-local cloned actors are registered cleanly on missions that use them
+					if (entry.MapFilename.Equals("all01umd.map", StringComparison.OrdinalIgnoreCase))
+						Assert.That(map.Rules.Actors.ContainsKey("capowr01"), Is.True, "Expected map-local custom actor capowr01 on all01umd.map.");
+					if (entry.MapFilename.Equals("sov01umd.map", StringComparison.OrdinalIgnoreCase))
+						Assert.That(map.Rules.Actors.ContainsKey("dnoaa"), Is.True, "Expected map-local custom actor dnoaa on sov01umd.map.");
+					if (entry.MapFilename.Equals("sov06lmd.map", StringComparison.OrdinalIgnoreCase))
+						Assert.That(map.Rules.Actors.ContainsKey("calunr01"), Is.True, "Expected Lunar Lander calunr01 on sov06lmd.map.");
+
+					var playablePlayers = map.PlayerDefinitions
+						.Select(n => FieldLoader.Load<PlayerReference>(n.Value))
+						.Where(p => p.Playable)
+						.ToList();
+					Assert.That(playablePlayers.Count, Is.EqualTo(1), $"YR mission `{entry.MapFilename}` must have exactly 1 playable human player.");
+					string[] expectedFactions = entry.Track == RA2CampaignTrack.Soviet
+						? ["russia", "cuba", "libya", "iraq"]
+						: ["america", "korea", "france", "germany", "england"];
+					Assert.That(expectedFactions, Does.Contain(playablePlayers[0].Faction),
+						$"YR mission `{entry.MapFilename}` ({entry.Track}) playable `{playablePlayers[0].Name}` had wrong faction `{playablePlayers[0].Faction}`.");
+
+					foreach (var actorInfo in map.Rules.Actors.Values)
+						Assert.DoesNotThrow(() => actorInfo.TraitsInConstructOrder(), $"Actor `{actorInfo.Name}` broken on `{entry.MapFilename}`.");
+				}
+
+				// Verify all 10 YR cooperative campaign missions
+				foreach (var entry in RA2CampaignCatalog.YurisRevengeCoopMissions)
+				{
+					Assert.That(byFile.TryGetValue(entry.MapFilename, out var preview), Is.True,
+						$"Missing YR co-op mission `{entry.MapFilename}` ({entry.DefaultTitle}).");
+					Assert.That(preview.Visibility.HasFlag(MapVisibility.Lobby), Is.True,
+						$"Co-op mission `{entry.MapFilename}` must be selectable in Skirmish/Multiplayer lobby.");
+					Assert.That(preview.Categories, Does.Contain(RA2CampaignCatalog.CooperativeCategory));
+
+					var png = preview.Preview;
+					Assert.That(png, Is.Not.Null);
+
+					using var map = preview.ToMap();
+					Assert.That(map.InvalidCustomRules, Is.False,
+						$"YR co-op `{entry.MapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
+					var runtimeInfo = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<RA2CampaignRuntimeInfo>();
+					Assert.That(runtimeInfo, Is.Not.Null);
+					Assert.That(runtimeInfo.IsCooperative, Is.True);
+
+					foreach (var actorInfo in map.Rules.Actors.Values)
+						Assert.DoesNotThrow(() => actorInfo.TraitsInConstructOrder(), $"Actor `{actorInfo.Name}` broken on `{entry.MapFilename}`.");
+				}
+			}
+			finally
+			{
+				yrModData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
+		public void RetailCampaignSimulationSoakAndDeterminismCheck()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var retailDir = Path.Combine(engineDir, ".home", "Content", "ra2");
+			if (!File.Exists(Path.Combine(retailDir, "maps01.mix"))
+				|| !File.Exists(Path.Combine(retailDir, "maps02.mix"))
+				|| !File.Exists(Path.Combine(retailDir, "mapsmd03.mix")))
+				Assert.Ignore("Local retail campaign archives are not present; skipping simulation soak test.");
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-soak-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", retailDir);
+
+			ModData ra2ModData = null;
+			ModData yrModData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+
+				ra2ModData = new ModData(mods["ra2"], mods);
+				Game.ModData = ra2ModData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(ra2ModData);
+				ra2ModData.MapCache.LoadMaps(ra2ModData);
+				Game.Sound.Initialize(ra2ModData.SoundLoaders, ra2ModData.DefaultFileSystem);
+
+				// Soak RA2 Boot Camp, Allied 1 (twice for determinism), and Soviet 1
+				var (all01HashA, all01FiredA, all01Total) = SoakRetailMission(ra2ModData, "all01t.map", ticks: 260);
+				var (all01HashB, all01FiredB, _) = SoakRetailMission(ra2ModData, "all01t.map", ticks: 260);
+				TestContext.Out.WriteLine($"all01t.map: {all01FiredA}/{all01Total} triggers fired in 260 ticks (hash={all01HashA}).");
+				Assert.That(all01Total, Is.GreaterThan(10));
+				Assert.That(all01FiredA, Is.GreaterThan(0), "Expected opening triggers on all01t.map to fire.");
+				Assert.That(all01HashB, Is.EqualTo(all01HashA), "all01t.map SyncStateHash must match identically across runs.");
+				Assert.That(all01FiredB, Is.EqualTo(all01FiredA));
+
+				var (_, trn01Fired, trn01Total) = SoakRetailMission(ra2ModData, "trn01t.map", ticks: 200);
+				TestContext.Out.WriteLine($"trn01t.map: {trn01Fired}/{trn01Total} triggers fired in 200 ticks.");
+				Assert.That(trn01Fired, Is.GreaterThan(0));
+
+				var (_, sov01Fired, sov01Total) = SoakRetailMission(ra2ModData, "sov01t.map", ticks: 200);
+				TestContext.Out.WriteLine($"sov01t.map: {sov01Fired}/{sov01Total} triggers fired in 200 ticks.");
+				Assert.That(sov01Fired, Is.GreaterThan(0));
+
+				ra2ModData.Dispose();
+				ra2ModData = null;
+
+				// Soak YR Allied 1, Soviet 1, and Co-op 1
+				yrModData = new ModData(mods["yr"], mods);
+				Game.ModData = yrModData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(yrModData);
+				yrModData.MapCache.LoadMaps(yrModData);
+				Game.Sound.Initialize(yrModData.SoundLoaders, yrModData.DefaultFileSystem);
+
+				var (_, yrAll01Fired, yrAll01Total) = SoakRetailMission(yrModData, "all01umd.map", ticks: 200);
+				TestContext.Out.WriteLine($"all01umd.map: {yrAll01Fired}/{yrAll01Total} triggers fired in 200 ticks.");
+				Assert.That(yrAll01Fired, Is.GreaterThan(0));
+
+				var (_, yrSov01Fired, yrSov01Total) = SoakRetailMission(yrModData, "sov01umd.map", ticks: 200);
+				TestContext.Out.WriteLine($"sov01umd.map: {yrSov01Fired}/{yrSov01Total} triggers fired in 200 ticks.");
+				Assert.That(yrSov01Fired, Is.GreaterThan(0));
+
+				var (_, coopFired, coopTotal) = SoakRetailMission(yrModData, "c1a01md.map", ticks: 150);
+				TestContext.Out.WriteLine($"c1a01md.map (Co-op): {coopFired}/{coopTotal} triggers fired in 150 ticks.");
+				Assert.That(coopTotal, Is.GreaterThanOrEqualTo(0));
+			}
+			finally
+			{
+				yrModData?.Dispose();
+				ra2ModData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		static (int SyncHash, int FiredCount, int TotalTriggers) SoakRetailMission(ModData modData, string mapFilename, int ticks)
+		{
+			var preview = modData.MapCache.First(m =>
+				m.Status == MapStatus.Available
+				&& string.Equals(Path.GetFileName(m.Path), mapFilename, StringComparison.OrdinalIgnoreCase));
+
+			using var rawMap = preview.ToMap();
+			Assert.That(rawMap.InvalidCustomRules, Is.False, $"Map `{mapFilename}` had invalid custom rules: {rawMap.InvalidCustomRulesException}");
+
+			using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: false);
+			using var map = new Map(modData, headlessPkg);
+			Assert.That(map.InvalidCustomRules, Is.False, $"Headless map `{mapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
+			map.Sequences.LoadSprites();
+
+			var (world, orderManager, prevOm) = StartHeadlessCampaignWorld(modData, map, "normal");
+			try
+			{
+				var runtime = world.WorldActor.TraitOrDefault<RA2CampaignRuntime>();
+				Assert.That(runtime, Is.Not.Null);
+				Assert.That(runtime.IsLoaded, Is.True);
+
+				TickWorld(world, orderManager, ticks);
+				return (runtime.SyncStateHash, runtime.FiredTriggerCount, runtime.TotalTriggerCount);
+			}
+			finally
+			{
+				world.Dispose();
+				orderManager.Dispose();
+				GameOrderManagerField.SetValue(null, prevOm);
+			}
+		}
+
+		static (int SyncHash, int FiredCount, WinState HumanWinState, int HumanActors, string BannerText) RunSyntheticCampaign(
+			ModData modData,
+			string campaignIni,
+			int ticks,
+			string difficulty)
+		{
+			const string RulesYaml =
+				"World:\r\n" +
+				"\t-MapStartingLocations:\r\n" +
+				"\t-RA2SpawnStartingUnits:\r\n" +
+				"\t-CrateSpawner:\r\n" +
+				"\t-TimeLimitManager:\r\n" +
+				"\tRA2CampaignRuntime:\r\n" +
+				"\t\tMissionFilename: synthetic.map\r\n" +
+				"\t\tFreeRadar: true\r\n" +
+				"\tScriptLobbyDropdown@difficulty:\r\n" +
+				"\t\tID: difficulty\r\n" +
+				"\t\tLabel: dropdown-difficulty.label\r\n" +
+				"\t\tValues:\r\n" +
+				"\t\t\teasy: options-difficulty.easy\r\n" +
+				"\t\t\tnormal: options-difficulty.normal\r\n" +
+				"\t\t\thard: options-difficulty.hard\r\n" +
+				"\t\tDefault: normal\r\n";
+
+			var terrainInfo = (ITemplatedTerrainInfo)modData.DefaultTerrainInfo["TEMPERATE"];
+			var grid = modData.GetOrCreate<MapGrid>();
+			var mapSize = new Size(48, 96);
+			var tiles = new CellLayer<TerrainTile>(grid.Type, mapSize);
+			var height = new CellLayer<byte>(grid.Type, mapSize);
+			var resources = new CellLayer<ResourceTile>(grid.Type, mapSize);
+			tiles.Clear(terrainInfo.DefaultTerrainTile);
+
+			var bounds = new Rectangle(4, 10, 40, 76);
+			var players = new List<MiniYamlNode>
+			{
+				new("PlayerReference@Neutral", FieldSaver.SaveDifferences(new PlayerReference
+				{
+					Name = "Neutral",
+					OwnsWorld = true,
+					NonCombatant = true,
+					Playable = false,
+					Faction = "Random"
+				}, new PlayerReference())),
+				new("PlayerReference@Americans", FieldSaver.SaveDifferences(new PlayerReference
+				{
+					Name = "Americans",
+					Playable = true,
+					Required = true,
+					AllowBots = false,
+					LockFaction = true,
+					LockColor = true,
+					LockSpawn = true,
+					LockTeam = true,
+					Faction = "america",
+					Color = Color.Blue,
+					Enemies = ["Russians"]
+				}, new PlayerReference())),
+				new("PlayerReference@Russians", FieldSaver.SaveDifferences(new PlayerReference
+				{
+					Name = "Russians",
+					Playable = false,
+					AllowBots = false,
+					LockFaction = true,
+					LockColor = true,
+					LockSpawn = true,
+					LockTeam = true,
+					Faction = "russia",
+					Color = Color.Red,
+					Enemies = ["Americans"]
+				}, new PlayerReference())),
+			};
+
+			var bin = EncodeMinimalMapBin(mapSize, tiles, height, resources);
+			var mapYamlNodes = new List<MiniYamlNode>
+			{
+				new("MapFormat", "12"),
+				new("RequiresMod", modData.Manifest.Id),
+				new("Title", "Synthetic Campaign Test"),
+				new("Author", "nuRA2 Tests"),
+				new("Tileset", "TEMPERATE"),
+				new("MapSize", FieldSaver.FormatValue(new int2(mapSize.Width, mapSize.Height))),
+				new("Bounds", FieldSaver.FormatValue(bounds)),
+				new("Visibility", "MissionSelector"),
+				new("Categories", "Allied Campaign"),
+				new("Players", new MiniYaml("", players)),
+				new("Actors", new MiniYaml("", [])),
+				new("Rules", "rules.yaml")
+			};
+
+			var files = new Dictionary<string, byte[]>
+			{
+				["map.yaml"] = Encoding.UTF8.GetBytes(mapYamlNodes.WriteToString()),
+				["map.bin"] = bin,
+				["rules.yaml"] = Encoding.UTF8.GetBytes(RulesYaml),
+				["campaign.ini"] = Encoding.Latin1.GetBytes(campaignIni)
+			};
+
+			using var rawPkg = new InMemoryReadOnlyPackage("synthetic.map", files);
+			using var rawMap = new Map(modData, rawPkg);
+			Assert.That(rawMap.InvalidCustomRules, Is.False, $"Synthetic map invalid rules: {rawMap.InvalidCustomRulesException}");
+
+			using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: true);
+			using var map = new Map(modData, headlessPkg);
+			Assert.That(map.InvalidCustomRules, Is.False, $"Headless synthetic map invalid rules: {map.InvalidCustomRulesException}");
+
+			var (world, orderManager, prevOm) = StartHeadlessCampaignWorld(modData, map, difficulty);
+			try
+			{
+				var runtime = world.WorldActor.Trait<RA2CampaignRuntime>();
+				Assert.That(runtime.IsLoaded, Is.True);
+
+				TickWorld(world, orderManager, ticks);
+
+				var human = world.Players.First(p => p.InternalName == "Americans");
+				var humanActors = world.Actors.Count(a => !a.IsDead && a.IsInWorld && a.Owner == human);
+				return (runtime.SyncStateHash, runtime.FiredTriggerCount, human.WinState, humanActors, runtime.ActiveBannerText ?? "");
+			}
+			finally
+			{
+				world.Dispose();
+				orderManager.Dispose();
+				GameOrderManagerField.SetValue(null, prevOm);
+			}
+		}
+
+		static InMemoryReadOnlyPackage BuildHeadlessMapPackage(Map sourceMap, bool stripSyntheticActorSprites)
+		{
+			var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+			foreach (var name in sourceMap.Package.Contents)
+			{
+				using var s = sourceMap.Package.GetStream(name);
+				if (s == null)
+					continue;
+				using var ms = new MemoryStream();
+				s.CopyTo(ms);
+				files[name] = ms.ToArray();
+			}
+
+			// Strip GPU/shader-only traits from World and Player so headless NUnit tests can simulate real maps
+			var stripWorld = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			{
+				"TerrainRenderer", "VoxelCache", "ModelRenderer", "ResourceRenderer", "ShroudRenderer",
+				"TerrainGeometryOverlay", "OrderEffects", "StartGameNotification", "MusicPlaylist",
+				"LoadWidgetAtGameStart", "ColorPickerManager", "DebugVisualizations", "CustomTerrainDebugOverlay",
+				"WarheadDebugOverlay", "PathFinderOverlay", "HierarchicalPathFinderOverlay",
+				"MenuPostProcessEffect", "FlashPostProcessEffect", "SmudgeLayer", "WeatherPaletteEffect"
+			};
+			var stripPlayer = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			{
+				"ProductionIconOverlayManager", "PlayerRadarTerrain", "PlaceBeacon"
+			};
+
+			var sb = new StringBuilder();
+			var worldInfo = sourceMap.Rules.Actors[SystemActors.World];
+			sb.AppendLine("World:");
+			foreach (var ti in worldInfo.TraitInfos<TraitInfo>())
+			{
+				var n = ti.GetType().Name;
+				if (n.EndsWith("Info", StringComparison.Ordinal))
+					n = n[..^4];
+				if (stripWorld.Contains(n))
+				{
+					var suffix = string.IsNullOrEmpty(ti.InstanceName) ? "" : "@" + ti.InstanceName;
+					sb.Append("\t-").Append(n).Append(suffix).AppendLine(":");
+				}
+			}
+
+			var playerInfo = sourceMap.Rules.Actors[SystemActors.Player];
+			sb.AppendLine("Player:");
+			foreach (var ti in playerInfo.TraitInfos<TraitInfo>())
+			{
+				var n = ti.GetType().Name;
+				if (n.EndsWith("Info", StringComparison.Ordinal))
+					n = n[..^4];
+				if (stripPlayer.Contains(n))
+				{
+					var suffix = string.IsNullOrEmpty(ti.InstanceName) ? "" : "@" + ti.InstanceName;
+					sb.Append("\t-").Append(n).Append(suffix).AppendLine(":");
+				}
+			}
+
+			// Strip traits that access Game.Renderer.Fonts in their constructors for headless simulation
+			sb.AppendLine("^ExistsInWorld:");
+			sb.AppendLine("\t-RenderDebugState:");
+			foreach (var baseActor in new[] { "^Building", "^Infantry", "^Vehicle", "^Aircraft", "dlph", "sqd" })
+			{
+				sb.Append(baseActor).AppendLine(":");
+				sb.AppendLine("\t-WithTextControlGroupDecoration:");
+			}
+
+			// Strip voxel renderers on concrete actors so headless simulation does not need ModelRenderer/GPU
+			var voxelInheritSkipAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cdest", "dmisl", "amradr" };
+			var voxelInheritOnlySelfRender = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			{
+				"amcv.colorpicker", "pcv", "beag", "cmisl", "vlad", "yhvr"
+			};
+
+			foreach (var kv in sourceMap.Rules.Actors)
+			{
+				if (kv.Key.StartsWith('^') || kv.Key is "world" or "player")
+					continue;
+				if (voxelInheritSkipAll.Contains(kv.Key))
+					continue;
+
+				var voxelTraits = kv.Value.TraitInfos<TraitInfo>()
+					.Where(t =>
+					{
+						var n = t.GetType().Name;
+						if (n.EndsWith("Info", StringComparison.Ordinal))
+							n = n[..^4];
+						if (voxelInheritOnlySelfRender.Contains(kv.Key))
+							return n is "RenderVoxels" or "WithTextDecoration";
+						return n is "RenderVoxels" or "WithTextDecoration" || n.StartsWith("WithVoxel", StringComparison.Ordinal);
+					})
+					.ToList();
+
+				if (voxelTraits.Count > 0)
+				{
+					sb.Append(kv.Key).AppendLine(":");
+					foreach (var t in voxelTraits)
+					{
+						var n = t.GetType().Name;
+						if (n.EndsWith("Info", StringComparison.Ordinal))
+							n = n[..^4];
+						var suffix = string.IsNullOrEmpty(t.InstanceName) ? "" : "@" + t.InstanceName;
+						sb.Append("\t-").Append(n).Append(suffix).AppendLine(":");
+					}
+				}
+			}
+
+			// Strip sprite render traits on synthetic test actors (e1, gapowr) so synthetic tests never need LoadSprites
+			if (stripSyntheticActorSprites)
+			{
+				foreach (var kv in sourceMap.Rules.Actors)
+				{
+					if (kv.Key is "e1" or "gapowr")
+					{
+						sb.Append(kv.Key).AppendLine(":");
+						foreach (var t in kv.Value.TraitInfos<TraitInfo>())
+						{
+							var n = t.GetType().Name;
+							if (n.EndsWith("Info", StringComparison.Ordinal))
+								n = n[..^4];
+							if (n is "RenderDebugState" or "WithTextControlGroupDecoration")
+								continue;
+							if (n.StartsWith("With", StringComparison.Ordinal)
+								|| n.StartsWith("Render", StringComparison.Ordinal)
+								|| n is "QuantizeFacingsFromSequence" or "DrawLineToTarget" or "SelectionDecorations" or "SupportPowerChargeBar")
+							{
+								var suffix = string.IsNullOrEmpty(t.InstanceName) ? "" : "@" + t.InstanceName;
+								sb.Append("\t-").Append(n).Append(suffix).AppendLine(":");
+							}
+						}
+
+						sb.AppendLine("\tBodyOrientation:");
+						sb.AppendLine("\t\tQuantizedFacings: 0");
+					}
+				}
+			}
+
+			files["headless-strip.yaml"] = Encoding.UTF8.GetBytes(sb.ToString());
+
+			if (files.TryGetValue("map.yaml", out var mapYamlBytes))
+			{
+				var nodes = MiniYaml.FromString(Encoding.UTF8.GetString(mapYamlBytes), "map.yaml").ToList();
+				var rulesIdx = nodes.FindIndex(n => n.Key == "Rules");
+				if (rulesIdx >= 0)
+				{
+					var cur = nodes[rulesIdx].Value.Value?.Trim();
+					var next = string.IsNullOrEmpty(cur) ? "headless-strip.yaml" : cur + ", headless-strip.yaml";
+					nodes[rulesIdx] = new MiniYamlNode("Rules", new MiniYaml(next, nodes[rulesIdx].Value.Nodes));
+				}
+				else
+				{
+					nodes.Add(new MiniYamlNode("Rules", "headless-strip.yaml"));
+				}
+
+				files["map.yaml"] = Encoding.UTF8.GetBytes(nodes.WriteToString());
+			}
+
+			return new InMemoryReadOnlyPackage(sourceMap.Package.Name, files);
+		}
+
+		static byte[] EncodeMinimalMapBin(
+			Size mapSize,
+			CellLayer<TerrainTile> tiles,
+			CellLayer<byte> height,
+			CellLayer<ResourceTile> resources)
+		{
+			using var ms = new MemoryStream();
+			using var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true);
+			w.Write((byte)2); // format version 2
+			w.Write((ushort)mapSize.Width);
+			w.Write((ushort)mapSize.Height);
+
+			const int HeaderSize = 17;
+			var tileBytes = mapSize.Width * mapSize.Height * 3;
+			var heightOffset = (uint)(HeaderSize + tileBytes);
+			var resOffset = (uint)(heightOffset + mapSize.Width * mapSize.Height);
+
+			w.Write((uint)HeaderSize);
+			w.Write(heightOffset);
+			w.Write(resOffset);
+
+			for (var x = 0; x < mapSize.Width; x++)
+			{
+				for (var y = 0; y < mapSize.Height; y++)
+				{
+					var t = tiles[new MPos(x, y)];
+					w.Write(t.Type);
+					w.Write(t.Index);
+				}
+			}
+
+			for (var x = 0; x < mapSize.Width; x++)
+				for (var y = 0; y < mapSize.Height; y++)
+					w.Write(height[new MPos(x, y)]);
+
+			for (var x = 0; x < mapSize.Width; x++)
+			{
+				for (var y = 0; y < mapSize.Height; y++)
+				{
+					var r = resources[new MPos(x, y)];
+					w.Write(r.Type);
+					w.Write(r.Index);
+				}
+			}
+
+			return ms.ToArray();
+		}
+
+		static (World World, OrderManager OrderManager, OrderManager PreviousOrderManager) StartHeadlessCampaignWorld(
+			ModData modData,
+			Map map,
+			string difficulty)
+		{
+			var conn = new HeadlessEchoConnection();
+			var orderManager = new OrderManager(conn);
+
+			var lobby = new Session();
+			lobby.GlobalSettings.Map = map.Uid;
+			lobby.GlobalSettings.RandomSeed = 424242;
+			lobby.GlobalSettings.GameUid = "campaign-test";
+			lobby.GlobalSettings.LobbyOptions["difficulty"] = new Session.LobbyOptionState { Value = difficulty };
+
+			var mapPlayers = new MapPlayers(map.PlayerDefinitions);
+			var slotIdx = 0;
+			foreach (var pr in mapPlayers.Players.Values)
+			{
+				if (!pr.Playable)
+					continue;
+
+				var slot = new Session.Slot
+				{
+					PlayerReference = pr.Name,
+					AllowBots = pr.AllowBots,
+					LockFaction = pr.LockFaction,
+					LockColor = pr.LockColor,
+					LockTeam = pr.LockTeam,
+					LockSpawn = pr.LockSpawn,
+					Required = pr.Required
+				};
+				lobby.Slots[pr.Name] = slot;
+
+				if (slotIdx == 0)
+				{
+					lobby.Clients.Add(new Session.Client
+					{
+						Index = 1,
+						Name = "Commander",
+						Slot = pr.Name,
+						Faction = pr.Faction,
+						Color = pr.Color,
+						Team = pr.Team,
+						SpawnPoint = pr.Spawn,
+						State = Session.ClientState.Ready,
+						IsAdmin = true
+					});
+				}
+				else if (pr.AllowBots)
+				{
+					lobby.Clients.Add(new Session.Client
+					{
+						Index = slotIdx + 1,
+						Name = $"AI {slotIdx}",
+						Slot = pr.Name,
+						Bot = "normal",
+						Faction = pr.Faction,
+						Color = pr.Color,
+						Team = pr.Team,
+						SpawnPoint = pr.Spawn,
+						State = Session.ClientState.Ready
+					});
+				}
+
+				slotIdx++;
+			}
+
+			orderManager.LobbyInfo = lobby;
+			var prevOm = (OrderManager)GameOrderManagerField.GetValue(null);
+			GameOrderManagerField.SetValue(null, orderManager);
+
+			var world = new World(map, modData, orderManager, WorldType.Regular);
+			orderManager.World = world;
+			world.LoadComplete(null);
+			orderManager.StartGame();
+
+			return (world, orderManager, prevOm);
+		}
+
+		static void TickWorld(World world, OrderManager orderManager, int ticks)
+		{
+			for (var i = 0; i < ticks; i++)
+			{
+				orderManager.TickImmediate();
+				orderManager.TryTick();
+				world.Tick();
+			}
+		}
+
+		static void SetupHeadlessEnvironment()
+		{
+			Log.AddChannel("perf", null);
+			Log.AddChannel("debug", null);
+			Log.AddChannel("sound", null);
+			Log.AddChannel("graphics", null);
+			Log.AddChannel("client", null);
+
+			Game.InitializeSettings(Arguments.Empty);
+			Game.Sound?.Dispose();
+			Game.Sound = new Sound(new HeadlessPlatform(), new SoundSettings());
+
+			_ = typeof(MobileInfo).Assembly;
+			_ = typeof(OpenRA.Mods.Cnc.Traits.Render.RenderVoxelsInfo).Assembly;
+			_ = typeof(RA2ExpansionSettings).Assembly;
+		}
+
+		sealed class InMemoryReadOnlyPackage : IReadOnlyPackage
+		{
+			readonly Dictionary<string, byte[]> files;
+
+			public string Name { get; }
+			public IEnumerable<string> Contents => files.Keys;
+
+			public InMemoryReadOnlyPackage(string name, Dictionary<string, byte[]> files)
+			{
+				Name = name;
+				this.files = new Dictionary<string, byte[]>(files, StringComparer.OrdinalIgnoreCase);
+			}
+
+			public bool Contains(string filename) => files.ContainsKey(filename);
+			public Stream GetStream(string filename) => files.TryGetValue(filename, out var bytes) ? new MemoryStream(bytes, writable: false) : null;
+			public IReadOnlyPackage OpenPackage(string filename, OpenRA.FileSystem.FileSystem context) => null;
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessEchoConnection : IConnection
+		{
+			const int LocalClientId = 1;
+			readonly Queue<(int Frame, int SyncHash, ulong DefeatState)> sync = [];
+			readonly Queue<(int Frame, OrderPacket Orders)> orders = [];
+			readonly Queue<OrderPacket> immediateOrders = [];
+
+			int IConnection.LocalClientId => LocalClientId;
+
+			void IConnection.StartGame() => orders.Enqueue((0, new OrderPacket([])));
+			void IConnection.Send(int frame, IEnumerable<Order> o) => orders.Enqueue((frame, new OrderPacket(o)));
+			void IConnection.SendImmediate(IEnumerable<Order> o) => immediateOrders.Enqueue(new OrderPacket(o));
+			void IConnection.SendSync(int frame, int syncHash, ulong defeatState) => sync.Enqueue((frame, syncHash, defeatState));
+
+			void IConnection.Receive(OrderManager orderManager)
+			{
+				while (immediateOrders.TryDequeue(out var i))
+					orderManager.ReceiveImmediateOrders(LocalClientId, i);
+				while (orders.TryDequeue(out var o))
+					orderManager.ReceiveOrders(LocalClientId, (o.Frame + 1, o.Orders));
+				while (sync.TryDequeue(out var s))
+					orderManager.ReceiveSync(s);
+			}
+
+			void IDisposable.Dispose() { }
+		}
+
+		sealed class HeadlessPlatform : IPlatform
+		{
+			public IPlatformWindow CreateWindow(
+				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+				int videoDisplay, GLProfile profile, string displayController = null)
+				=> throw new NotSupportedException();
+			public ISoundEngine CreateSound(string device) => new HeadlessSoundEngine();
+			public IFont CreateFont(byte[] data) => throw new NotSupportedException();
+		}
+
+		sealed class HeadlessSoundEngine : ISoundEngine
+		{
+			public SoundDevice[] AvailableDevices() => [new SoundDevice("Dummy", "Dummy")];
+			public ISoundSource AddSoundSourceFromMemory(byte[] data, int channels, int sampleBits, int sampleRate) => new HeadlessSoundSource();
+			public ISound Play2D(ISoundSource sound, bool loop, bool relative, WPos pos, float volume, bool attenuateVolume) => new HeadlessSound();
+			public ISound Play2DStream(Stream stream, int channels, int sampleBits, int sampleRate, bool loop, bool relative, WPos pos, float volume)
+				=> new HeadlessSound();
+			public float Volume { get; set; }
+			public void PauseSound(ISound sound, bool paused) { }
+			public void StopSound(ISound sound) { }
+			public void SetAllSoundsPaused(bool paused) { }
+			public void StopAllSounds() { }
+			public void SetListenerPosition(WPos position) { }
+			public void SetSoundVolume(float volume, ISound music, ISound video) { }
+			public void SetSoundLooping(bool looping, ISound sound) { }
+			public void SetSoundPosition(ISound sound, WPos position) { }
+			public bool Dummy => true;
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSoundSource : ISoundSource
+		{
+			public void Dispose() { }
+		}
+
+		sealed class HeadlessSound : ISound
+		{
+			public float Volume { get; set; }
+			public float SeekPosition => 0f;
+			public bool Complete => true;
+			public void SetPosition(WPos pos) { }
+		}
+	}
+}

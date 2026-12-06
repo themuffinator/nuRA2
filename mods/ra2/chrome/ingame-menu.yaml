@@ -46,3 +46,27 @@ Container@INGAME_MENU:
 					Width: 160
 					Height: 30
 					Font: Bold
+		Background@NEXT_MISSION_PANEL:
+			Logic: RA2NextMissionLogic
+			X: (WINDOW_WIDTH - WIDTH) / 2
+			Y: WINDOW_HEIGHT - HEIGHT - 16
+			Width: 580
+			Height: 48
+			Background: dialog3
+			Visible: false
+			Children:
+				Label@NEXT_MISSION_LABEL:
+					X: 14
+					Y: 0
+					Width: PARENT_WIDTH - 210
+					Height: PARENT_HEIGHT
+					Align: Left
+					Font: Bold
+					Contrast: true
+				Button@NEXT_MISSION_BUTTON:
+					X: PARENT_WIDTH - WIDTH - 12
+					Y: 9
+					Width: 180
+					Height: 30
+					Font: Bold
+					Text: button-ra2-next-mission-continue

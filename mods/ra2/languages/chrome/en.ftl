@@ -143,6 +143,10 @@ button-ra2-difficulty-normal = Normal
 button-ra2-difficulty-hard = Hard
 button-ra2-campaign-mission-browser = Mission Browser
 button-ra2-campaign-start = Start Campaign
+button-ra2-campaign-continue = Continue Campaign
+label-ra2-campaign-timer-default = Time Remaining
+label-ra2-next-mission = Next Mission: { $title }
+button-ra2-next-mission-continue = Continue to Next Mission
 
 label-ra2-campaign-allied-subtitle = 12 Missions — Operation: Lone Guardian to Chrono Storm
 label-ra2-campaign-allied-briefing = Soviet forces have launched a full-scale surprise invasion of the United States. Take command of Allied forces under General Carville and President Dugan, repel the Red Army, secure Albert Einstein's Chronosphere technology, and strike Moscow to end the war.
@@ -158,10 +162,14 @@ label-ra2-campaign-bootcamp-subtitle = Tactical Training — Basic & Advanced Op
 label-ra2-campaign-bootcamp-briefing = Complete tactical exercises covering base construction, ore harvesting, power management, infantry garrisoning, combined-arms assaults, and battlefield command before entering active combat.
 
 label-ra2-campaign-status-ready = { $count ->
-        [one] 1 mission available. Difficulty: { $difficulty }.
-       *[other] { $count } missions available. Difficulty: { $difficulty }.
+        [one] 1 mission available — Next: { $next }. Difficulty: { $difficulty }.
+       *[other] { $count } missions available — Next: { $next }. Difficulty: { $difficulty }.
     }
-label-ra2-campaign-status-in-development = Selected difficulty: { $difficulty }. Retail campaign mission triggers are in development; custom missions placed in your maps folder can be played via Mission Browser.
+label-ra2-campaign-status-progress = { $count ->
+        [one] { $completed } of 1 mission completed — Next: { $next }. Difficulty: { $difficulty }.
+       *[other] { $completed } of { $count } missions completed — Next: { $next }. Difficulty: { $difficulty }.
+    }
+label-ra2-campaign-status-in-development = Selected difficulty: { $difficulty }. Retail campaign archives (maps01.mix, maps02.mix, mapsmd03.mix) were not found; use Extras > Manage Content or play custom missions via Mission Browser.
 tooltip-ra2-campaign-start-disabled = No playable missions are currently installed for this campaign.
 tooltip-ra2-campaign-mission-browser-disabled = No campaign or custom mission maps are currently installed.
 

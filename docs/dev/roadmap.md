@@ -14,12 +14,12 @@ Status initialized on 1 December 2026 against the unified `.NET 10` bootstrap bu
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **11 / 34** (23 open) |
-| Categories | 11: 2 complete, 6 partial, 3 not started; the 4 OPT decisions are not scored |
-| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `RA2` + `YR` suites passing (`136 / 136`, including `YRExpansionTest` 12/12 with 3-way Allies/Soviets/Yuri AI lockstep soak, `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest`, `RA2Wave4RegressionTest`, `RA2EngineAndFormatRegressionTest`, and `BinkVideoTest`) |
-| `ra2` & `yr --check-yaml` baseline | `0` errors, `0` warnings across `ra2` (28 maps, 3 tilesets), `yr` (31 maps, 6 tilesets, 0 missing sprites across all 6 tilesets), and `ra2-content` |
+| Roadmap tasks closed | **12 / 34** (22 open) |
+| Categories | 11: 2 complete, 7 partial, 2 not started; the 4 OPT decisions are not scored |
+| `.NET 10` build & unit tests | Passing on Windows x64: `0` errors / `0` warnings (`Debug -warnaserror` & `Release`); `RA2` + `YR` suites passing (including `RA2CampaignTest` 7/7 covering all 50 retail campaign/co-op missions & lockstep runtime soaks, `YRExpansionTest` 12/12, `RA2ChromeTest`, `RA2ParityRulesTest`, `RA2EnvironmentParityTest`, `RA2MechanicsTest`, `RA2SkirmishAndAITest`, `RA2Wave4RegressionTest`, `RA2EngineAndFormatRegressionTest`, and `BinkVideoTest`) |
+| `ra2` & `yr --check-yaml` baseline | `0` errors across `ra2` (28 maps, 3 tilesets), `yr` (31 maps, 6 tilesets), and `ra2-content` |
 | Release acceptance | 0 / 2 REL tasks closed; `0.1.0-dev` pre-release |
-| [1.0 gate](roadmap/version-1.md#the-10-gate) | 10 / 28 gate tasks closed (proposed, awaiting owner review) |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 11 / 28 gate tasks closed (proposed, awaiting owner review) |
 
 Completion estimates are engineering judgments, accurate to roughly ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -29,7 +29,7 @@ Completion estimates are engineering judgments, accurate to roughly ±10 points,
 | [Engine (ENG)](#engine-modernization-and-performance) | 30% | 1 / 4 | High-refresh interpolation, modern GPU pipeline, save reliability |
 | [Classic RA2 parity (RA2)](#classic-red-alert-2-parity) | 100% | 4 / 4 | Complete; all classic RA2 parity tasks closed |
 | [Yuri's Revenge (YR)](#yuris-revenge-expansion) | 100% | 4 / 4 | Complete; unified mode toggle, Yuri faction, Allied/Soviet/Tech YR additions, and Desert/Lunar/New Urban theaters closed |
-| [Campaigns (CAMP)](#campaigns-and-missions) | 0% | 0 / 5 | Retail trigger/script pipeline, RA2 Allied & Soviet campaigns, YR campaigns, co-op missions |
+| [Campaigns (CAMP)](#campaigns-and-missions) | 65% | 1 / 5 | Full human mission-by-mission playthrough qualification across RA2 Allied/Soviet, YR Allied/Soviet, and YR co-op campaigns (`CAMP-01` native runtime closed) |
 | [UI and QoL (UI)](#user-interface-and-quality-of-life) | 50% | 0 / 3 | Authentic RA2/YR in-game sidebars & HUDs, full modern RTS QoL suite, accessibility controls (retail menu tree & Fluent migration done) |
 | [Audio and video (AV)](#audio-and-fmv-playback) | 65% | 1 / 2 | Yuri's Revenge `audiomd.bag`/EVA/music pipeline (`AV-01`); native Bink `.bik` FMV playback closed (`AV-02`) |
 | [Multiplayer and replays (MP)](#multiplayer-and-replays) | 5% | 0 / 3 | Cross-platform lockstep verification, replay & observer tools, dedicated server & discovery |
@@ -51,7 +51,7 @@ Full dependencies between workstreams live in [baseline and dependencies](roadma
 
 ## The road to 1.0
 
-Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (10 closed, 18 open); 5 open tasks continue after 1.0.
+Proposed 1 December 2026, awaiting project owner review. **nuRA2 1.0** is a complete, faithful, modern open-source replacement for both *Command & Conquer: Red Alert 2* and *Yuri's Revenge* on Windows x64, Linux x64, and macOS, preserving authentic classic 2D/isometric and voxel presentation over one deterministic simulation, with all original campaigns, skirmish, multiplayer, audio, FMVs, and modern QoL intact. 28 of the 34 roadmap tasks form the proposed 1.0 gate (11 closed, 17 open); 5 open tasks continue after 1.0.
 
 Gate, decisions, and version-number policy: [roadmap/version-1.md](roadmap/version-1.md).
 
@@ -96,13 +96,14 @@ Checkpoints, acceptance, and evidence: [roadmap/yuris-revenge.md](roadmap/yuris-
 
 ## Campaigns and missions
 
-Not started. All original *Red Alert 2* (12 Allied, 12 Soviet) and *Yuri's Revenge* (7 Allied, 7 Soviet) campaign missions — plus optional 2-player co-op missions — must ultimately be playable from retail assets with briefings, objectives, triggers, difficulty scaling, and saves.
+The native deterministic Westwood campaign runtime (`CAMP-01`) is closed, mounting and executing all 50 official retail missions directly from the player's `.mix` archives (*Red Alert 2* Boot Camp + 12 Allied + 12 Soviet, *Yuri's Revenge* 7 Allied + 7 Soviet, and 10 *Yuri's Revenge* 2-player cooperative missions) with native triggers, teams, scripts, AI triggers, EVA/sound/music/radar `.bik` feeds, mission timers, objective banners, Select Campaign & Mission Browser UI, persistent progression, and Continue to Next Mission chaining. Open: full mission-by-mission human playthrough qualification across all tracks and difficulty levels.
 
-- **CAMP-01** Retail Westwood mission trigger, team, and script pipeline. *P1, not started.*
-- **CAMP-02** Red Alert 2 Allied campaign (all 12 missions). *P1, not started.*
-- **CAMP-03** Red Alert 2 Soviet campaign (all 12 missions). *P1, not started.*
-- **CAMP-04** Yuri's Revenge Allied and Soviet campaigns (all 14 missions). *P1, not started.*
-- **CAMP-05** Yuri's Revenge 2-player cooperative campaign missions. *P2, not started.*
+- **CAMP-02** Red Alert 2 Allied campaign (all 12 missions). *P1, partial.*
+- **CAMP-03** Red Alert 2 Soviet campaign (all 12 missions). *P1, partial.*
+- **CAMP-04** Yuri's Revenge Allied and Soviet campaigns (all 14 missions). *P1, partial.*
+- **CAMP-05** Yuri's Revenge 2-player cooperative campaign missions. *P2, partial.*
+
+Closed: CAMP-01.
 
 Checkpoints, acceptance, and evidence: [roadmap/campaigns-and-missions.md](roadmap/campaigns-and-missions.md).
 

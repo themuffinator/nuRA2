@@ -11,10 +11,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Widgets;
+using OpenRA.Mods.RA2.Campaigns;
 using OpenRA.Mods.RA2.Expansion;
+using OpenRA.Network;
 using OpenRA.Primitives;
 using OpenRA.Widgets;
 
@@ -24,7 +29,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 	public class RA2CampaignLogic : ChromeLogic
 	{
 		enum CampaignKind { Allied, Soviet, BootCamp }
-		enum CampaignDifficulty { Easy, Normal, Hard }
 
 		[FluentReference]
 		const string AlliedName = "button-ra2-campaign-allied";
@@ -65,11 +69,20 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		[FluentReference]
 		const string BootCampBriefing = "label-ra2-campaign-bootcamp-briefing";
 
-		[FluentReference("count", "difficulty")]
+		[FluentReference("count", "next", "difficulty")]
 		const string CampaignReadyStatus = "label-ra2-campaign-status-ready";
+
+		[FluentReference("count", "completed", "next", "difficulty")]
+		const string CampaignProgressStatus = "label-ra2-campaign-status-progress";
 
 		[FluentReference("difficulty")]
 		const string CampaignInDevelopmentStatus = "label-ra2-campaign-status-in-development";
+
+		[FluentReference]
+		const string StartCampaignLabel = "button-ra2-campaign-start";
+
+		[FluentReference]
+		const string ContinueCampaignLabel = "button-ra2-campaign-continue";
 
 		[FluentReference]
 		const string StartDisabledTooltip = "tooltip-ra2-campaign-start-disabled";
@@ -87,9 +100,12 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		const string DifficultyHard = "button-ra2-difficulty-hard";
 
 		static CampaignKind selectedCampaign = CampaignKind.Allied;
-		static CampaignDifficulty selectedDifficulty = CampaignDifficulty.Normal;
+		static RA2CampaignDifficulty? selectedDifficulty;
 
+		readonly ModData modData;
+		readonly Action onStart;
 		readonly bool isYurisRevenge;
+		readonly RA2CampaignProgress progress;
 		readonly ImageWidget flagWidget;
 		readonly LabelWidget nameLabel;
 		readonly LabelWidget subtitleLabel;
@@ -102,35 +118,50 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		readonly bool hasAnyMissions;
 		readonly ButtonWidget startButton;
 		readonly string startDisabledTooltip;
+		readonly BackgroundWidget fullscreenVideoPlayer;
+
+		float cachedSoundVolume;
+		float cachedMusicVolume;
+		bool playingIntroVideo;
+		bool disposed;
 
 		[ObjectCreator.UseCtor]
-		public RA2CampaignLogic(Widget widget, ModData modData, Action onExit, Action<string> openMissionBrowser)
+		public RA2CampaignLogic(Widget widget, ModData modData, World world, Action onExit, Action onStart, Action<string> openMissionBrowser)
 		{
+			this.modData = modData;
+			this.onStart = onStart;
 			isYurisRevenge = RA2ExpansionManager.IsYurisRevenge(modData);
 			if (isYurisRevenge && selectedCampaign == CampaignKind.BootCamp)
 				selectedCampaign = CampaignKind.Allied;
+
+			progress = RA2CampaignProgress.Load();
+			selectedDifficulty ??= progress.LastDifficulty;
+
+			Game.BeforeGameStart += OnGameStart;
+
+			fullscreenVideoPlayer = Ui.LoadWidget<BackgroundWidget>("FULLSCREEN_PLAYER", Ui.Root, new WidgetArgs { { "world", world } });
 
 			RA2ExpansionToggleHelper.BindToggle(
 				widget.GetOrNull("EXPANSION_TOGGLE"),
 				modData,
 				onBeforeSwitch: () =>
 				{
+					StopIntroVideo();
 					Ui.CloseWindow();
 					RA2MainMenuLogic.RequestResumeCampaignOnNextLoad();
 				});
 
 			var missionMaps = modData.MapCache
 				.Where(p => p.Status == MapStatus.Available && p.Visibility.HasFlag(MapVisibility.MissionSelector))
-				.OrderBy(p => p.Title, StringComparer.OrdinalIgnoreCase)
 				.ToList();
 
 			hasAnyMissions = modData.Manifest.Missions.Length > 0 || missionMaps.Count > 0;
 
 			campaignMissions = new Dictionary<CampaignKind, List<MapPreview>>
 			{
-				{ CampaignKind.Allied, FilterCampaignMaps(missionMaps, ["allied", "allies", "all"]) },
-				{ CampaignKind.Soviet, FilterCampaignMaps(missionMaps, ["soviet", "sov"]) },
-				{ CampaignKind.BootCamp, FilterCampaignMaps(missionMaps, ["bootcamp", "boot-camp", "tutorial", "trn"]) },
+				{ CampaignKind.Allied, OrderCampaignMaps(missionMaps, RA2CampaignTrack.Allied, ["allied", "allies", "all"]) },
+				{ CampaignKind.Soviet, OrderCampaignMaps(missionMaps, RA2CampaignTrack.Soviet, ["soviet", "sov"]) },
+				{ CampaignKind.BootCamp, OrderCampaignMaps(missionMaps, RA2CampaignTrack.BootCamp, ["bootcamp", "boot-camp", "tutorial", "trn"]) },
 			};
 
 			flagWidget = widget.Get<ImageWidget>("CAMPAIGN_FLAG");
@@ -161,19 +192,19 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			bootCampButton.OnClick = () => SelectCampaign(CampaignKind.BootCamp);
 
 			var easyButton = widget.Get<ButtonWidget>("DIFFICULTY_EASY");
-			easyButton.IsHighlighted = () => selectedDifficulty == CampaignDifficulty.Easy;
-			easyButton.GetColor = () => selectedDifficulty == CampaignDifficulty.Easy ? selectedColor : Color.White;
-			easyButton.OnClick = () => SelectDifficulty(CampaignDifficulty.Easy);
+			easyButton.IsHighlighted = () => selectedDifficulty == RA2CampaignDifficulty.Easy;
+			easyButton.GetColor = () => selectedDifficulty == RA2CampaignDifficulty.Easy ? selectedColor : Color.White;
+			easyButton.OnClick = () => SelectDifficulty(RA2CampaignDifficulty.Easy);
 
 			var normalButton = widget.Get<ButtonWidget>("DIFFICULTY_NORMAL");
-			normalButton.IsHighlighted = () => selectedDifficulty == CampaignDifficulty.Normal;
-			normalButton.GetColor = () => selectedDifficulty == CampaignDifficulty.Normal ? selectedColor : Color.White;
-			normalButton.OnClick = () => SelectDifficulty(CampaignDifficulty.Normal);
+			normalButton.IsHighlighted = () => selectedDifficulty == RA2CampaignDifficulty.Normal;
+			normalButton.GetColor = () => selectedDifficulty == RA2CampaignDifficulty.Normal ? selectedColor : Color.White;
+			normalButton.OnClick = () => SelectDifficulty(RA2CampaignDifficulty.Normal);
 
 			var hardButton = widget.Get<ButtonWidget>("DIFFICULTY_HARD");
-			hardButton.IsHighlighted = () => selectedDifficulty == CampaignDifficulty.Hard;
-			hardButton.GetColor = () => selectedDifficulty == CampaignDifficulty.Hard ? selectedColor : Color.White;
-			hardButton.OnClick = () => SelectDifficulty(CampaignDifficulty.Hard);
+			hardButton.IsHighlighted = () => selectedDifficulty == RA2CampaignDifficulty.Hard;
+			hardButton.GetColor = () => selectedDifficulty == RA2CampaignDifficulty.Hard ? selectedColor : Color.White;
+			hardButton.OnClick = () => SelectDifficulty(RA2CampaignDifficulty.Hard);
 
 			var missionBrowserDisabledTooltip = FluentProvider.GetMessage(MissionBrowserDisabledTooltip);
 			var missionBrowserButton = widget.Get<ButtonWidget>("MISSION_BROWSER_BUTTON");
@@ -181,30 +212,82 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			missionBrowserButton.GetTooltipText = hasAnyMissions ? null : () => missionBrowserDisabledTooltip;
 			missionBrowserButton.OnClick = () =>
 			{
+				StopIntroVideo();
+				var nextMission = GetNextMissionToPlay();
 				Ui.CloseWindow();
-				openMissionBrowser(null);
+				openMissionBrowser(nextMission?.Uid);
 			};
 
 			startDisabledTooltip = FluentProvider.GetMessage(StartDisabledTooltip);
 			startButton = widget.Get<ButtonWidget>("START_CAMPAIGN_BUTTON");
-			startButton.IsDisabled = () => !HasSelectedCampaignMissions();
-			startButton.OnClick = () =>
-			{
-				var firstMission = GetSelectedCampaignFirstMission();
-				if (firstMission == null)
-					return;
-
-				Ui.CloseWindow();
-				openMissionBrowser(firstMission.Uid);
-			};
+			startButton.IsDisabled = () => !HasSelectedCampaignMissions() || playingIntroVideo;
+			startButton.OnClick = StartSelectedCampaign;
 
 			widget.Get<ButtonWidget>("BACK_BUTTON").OnClick = () =>
 			{
+				StopIntroVideo();
 				Ui.CloseWindow();
 				onExit();
 			};
 
 			RefreshDetails();
+		}
+
+		void OnGameStart()
+		{
+			StopIntroVideo();
+			Ui.CloseWindow();
+			DiscordService.UpdateStatus(DiscordState.PlayingCampaign);
+			onStart?.Invoke();
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && !disposed)
+			{
+				disposed = true;
+				StopIntroVideo();
+				Game.BeforeGameStart -= OnGameStart;
+				if (fullscreenVideoPlayer != null)
+					Ui.Root.RemoveChild(fullscreenVideoPlayer);
+			}
+
+			base.Dispose(disposing);
+		}
+
+		List<MapPreview> OrderCampaignMaps(List<MapPreview> allMissionMaps, RA2CampaignTrack track, string[] fallbackTokens)
+		{
+			var ordered = new List<MapPreview>();
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+			var byFilename = new Dictionary<string, MapPreview>(StringComparer.OrdinalIgnoreCase);
+			foreach (var p in allMissionMaps)
+			{
+				var fn = Path.GetFileName(p.Path);
+				if (!string.IsNullOrEmpty(fn))
+					byFilename.TryAdd(fn, p);
+			}
+
+			foreach (var entry in RA2CampaignCatalog.GetTrackMissions(isYurisRevenge, track))
+			{
+				if (byFilename.TryGetValue(entry.MapFilename, out var preview) && seen.Add(preview.Uid))
+					ordered.Add(preview);
+			}
+
+			// Append any custom/loose missions belonging to this track
+			foreach (var p in allMissionMaps.OrderBy(m => m.Title, StringComparer.OrdinalIgnoreCase))
+			{
+				if (seen.Contains(p.Uid))
+					continue;
+
+				if (ContainsWholeToken(p.Title, fallbackTokens) || p.Categories.Any(c => ContainsWholeToken(c, fallbackTokens)))
+				{
+					seen.Add(p.Uid);
+					ordered.Add(p);
+				}
+			}
+
+			return ordered;
 		}
 
 		static bool ContainsWholeToken(string text, string[] tokens)
@@ -236,22 +319,116 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			return false;
 		}
 
-		static List<MapPreview> FilterCampaignMaps(IEnumerable<MapPreview> maps, string[] tokens)
-		{
-			return maps.Where(m =>
-				ContainsWholeToken(m.Title, tokens) ||
-				m.Categories.Any(c => ContainsWholeToken(c, tokens))).ToList();
-		}
-
 		bool HasSelectedCampaignMissions()
 		{
 			return campaignMissions[selectedCampaign].Count > 0;
 		}
 
-		MapPreview GetSelectedCampaignFirstMission()
+		int GetCompletedCount(CampaignKind kind)
 		{
-			var matching = campaignMissions[selectedCampaign];
-			return matching.Count > 0 ? matching[0] : null;
+			var count = 0;
+			foreach (var m in campaignMissions[kind])
+			{
+				if (progress.IsCompleted(Path.GetFileName(m.Path)))
+					count++;
+			}
+
+			return count;
+		}
+
+		MapPreview GetNextMissionToPlay()
+		{
+			var missions = campaignMissions[selectedCampaign];
+			if (missions.Count == 0)
+				return null;
+
+			foreach (var m in missions)
+			{
+				if (!progress.IsCompleted(Path.GetFileName(m.Path)))
+					return m;
+			}
+
+			return missions[0];
+		}
+
+		void StartSelectedCampaign()
+		{
+			var target = GetNextMissionToPlay();
+			if (target == null)
+				return;
+
+			var updatedUid = modData.MapCache.GetUpdatedMap(target.Uid);
+			if (updatedUid == null)
+				return;
+
+			target = modData.MapCache[updatedUid];
+			var difficulty = selectedDifficulty ?? RA2CampaignDifficulty.Normal;
+			var diffKey = RA2CampaignCatalog.FormatDifficultyKey(difficulty);
+
+			progress.RecordLaunched(Path.GetFileName(target.Path), difficulty);
+			progress.Save();
+
+			var orders = new List<Order>
+			{
+				Order.Command($"option difficulty {diffKey}"),
+				Order.Command($"state {Session.ClientState.Ready}")
+			};
+
+			var missionData = target.WorldActorInfo?.TraitInfoOrDefault<MissionDataInfo>();
+			if (missionData != null && !string.IsNullOrEmpty(missionData.StartVideo)
+				&& modData.DefaultFileSystem.Exists(missionData.StartVideo))
+			{
+				PlayIntroThenLaunch(missionData.StartVideo, () => Game.CreateAndStartLocalServer(target.Uid, orders));
+			}
+			else
+			{
+				Game.CreateAndStartLocalServer(target.Uid, orders);
+			}
+		}
+
+		void PlayIntroThenLaunch(string videoPath, Action onComplete)
+		{
+			var fsPlayer = fullscreenVideoPlayer.Get<VideoPlayerWidget>("PLAYER");
+			StopIntroVideo();
+
+			playingIntroVideo = true;
+			fullscreenVideoPlayer.Visible = true;
+			fsPlayer.LoadAndPlay(videoPath);
+
+			if (fsPlayer.Video == null)
+			{
+				StopIntroVideo();
+				onComplete();
+				return;
+			}
+
+			cachedSoundVolume = Game.Sound.SoundVolume;
+			cachedMusicVolume = Game.Sound.MusicVolume;
+			Game.Sound.SoundVolume = 0;
+			Game.Sound.MusicVolume = 0;
+
+			fsPlayer.PlayThen(() =>
+			{
+				StopIntroVideo();
+				onComplete();
+			});
+		}
+
+		void StopIntroVideo()
+		{
+			if (!playingIntroVideo)
+				return;
+
+			playingIntroVideo = false;
+			if (cachedSoundVolume > 0)
+				Game.Sound.SoundVolume = cachedSoundVolume;
+			if (cachedMusicVolume > 0)
+				Game.Sound.MusicVolume = cachedMusicVolume;
+
+			var fsPlayer = fullscreenVideoPlayer?.GetOrNull<VideoPlayerWidget>("PLAYER");
+			fsPlayer?.Stop();
+			if (fullscreenVideoPlayer != null)
+				fullscreenVideoPlayer.Visible = false;
 		}
 
 		void SelectCampaign(CampaignKind campaign)
@@ -260,18 +437,18 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			RefreshDetails();
 		}
 
-		void SelectDifficulty(CampaignDifficulty difficulty)
+		void SelectDifficulty(RA2CampaignDifficulty difficulty)
 		{
 			selectedDifficulty = difficulty;
 			RefreshDetails();
 		}
 
-		static string GetDifficultyLabel(CampaignDifficulty difficulty)
+		static string GetDifficultyLabel(RA2CampaignDifficulty difficulty)
 		{
 			return difficulty switch
 			{
-				CampaignDifficulty.Easy => FluentProvider.GetMessage(DifficultyEasy),
-				CampaignDifficulty.Hard => FluentProvider.GetMessage(DifficultyHard),
+				RA2CampaignDifficulty.Easy => FluentProvider.GetMessage(DifficultyEasy),
+				RA2CampaignDifficulty.Hard => FluentProvider.GetMessage(DifficultyHard),
 				_ => FluentProvider.GetMessage(DifficultyNormal),
 			};
 		}
@@ -321,14 +498,41 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			briefingScroll.Layout.AdjustChildren();
 			briefingScroll.ScrollToTop();
 
-			var difficultyLabel = GetDifficultyLabel(selectedDifficulty);
-			var missionCount = campaignMissions[selectedCampaign].Count;
-			var statusRaw = missionCount > 0
-				? FluentProvider.GetMessage(CampaignReadyStatus, "count", missionCount, "difficulty", difficultyLabel)
-				: FluentProvider.GetMessage(CampaignInDevelopmentStatus, "difficulty", difficultyLabel);
+			var diff = selectedDifficulty ?? RA2CampaignDifficulty.Normal;
+			var difficultyLabel = GetDifficultyLabel(diff);
+			var missions = campaignMissions[selectedCampaign];
+			var missionCount = missions.Count;
+			var completedCount = GetCompletedCount(selectedCampaign);
+			var nextMission = GetNextMissionToPlay();
+
+			string statusRaw;
+			if (missionCount == 0)
+			{
+				statusRaw = FluentProvider.GetMessage(CampaignInDevelopmentStatus, "difficulty", difficultyLabel);
+			}
+			else if (completedCount > 0)
+			{
+				statusRaw = FluentProvider.GetMessage(
+					CampaignProgressStatus,
+					"count", missionCount,
+					"completed", completedCount,
+					"next", nextMission?.Title ?? "",
+					"difficulty", difficultyLabel);
+			}
+			else
+			{
+				statusRaw = FluentProvider.GetMessage(
+					CampaignReadyStatus,
+					"count", missionCount,
+					"next", nextMission?.Title ?? "",
+					"difficulty", difficultyLabel);
+			}
 
 			var status = WidgetUtils.WrapText(statusRaw, statusLabel.Bounds.Width, statusFont);
 			statusLabel.GetText = () => status;
+
+			var startText = FluentProvider.GetMessage(completedCount > 0 && completedCount < missionCount ? ContinueCampaignLabel : StartCampaignLabel);
+			startButton.GetText = () => startText;
 			startButton.GetTooltipText = HasSelectedCampaignMissions() ? null : () => startDisabledTooltip;
 		}
 	}

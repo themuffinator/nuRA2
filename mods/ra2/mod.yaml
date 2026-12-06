@@ -29,6 +29,8 @@ FileSystem: RA2FileSystem
 		~isourb.mix
 		~load.mix
 		~local.mix
+		~maps01.mix
+		~maps02.mix
 		~multi.mix
 		~movmd03.mix: movmd03
 		~movies02.mix: movies02
@@ -59,6 +61,15 @@ RA2RetailMapProvider:
 	PktFile: missions.pkt
 	CsfFiles: ra2.csf
 	Classification: System
+
+RA2CampaignMapProvider:
+	IsYurisRevenge: false
+	MissionIni: mission.ini
+	CsfFiles: ra2.csf
+	Classification: System
+
+Missions:
+	ra2|missions.yaml
 
 Rules:
 	ra2|rules/proxy-actors.yaml

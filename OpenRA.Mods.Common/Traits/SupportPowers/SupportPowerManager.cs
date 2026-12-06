@@ -184,6 +184,12 @@ namespace OpenRA.Mods.Common.Traits
 			notifiedReady = false;
 		}
 
+		public void SetRemainingTicks(int ticks)
+		{
+			remainingSubTicks = Math.Clamp(ticks, 0, Math.Max(TotalTicks, ticks)) * 100;
+			notifiedReady = remainingSubTicks == 0;
+		}
+
 		public SupportPowerInstance(string key, SupportPowerInfo info, SupportPowerManager manager)
 		{
 			Key = key;

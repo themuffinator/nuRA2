@@ -443,6 +443,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			Game.OpenWindow("CAMPAIGN_PANEL", new WidgetArgs
 			{
 				{ "onExit", () => SwitchMenu(MenuType.Singleplayer) },
+				{ "onStart", () => { RemoveShellmapUI(); lastGameState = MenuPanel.Campaign; } },
 				{ "openMissionBrowser", (Action<string>)OpenMissionBrowserPanel },
 			});
 		}

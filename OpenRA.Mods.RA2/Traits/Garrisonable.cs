@@ -224,7 +224,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool CanTargetForGarrison(Actor unit)
 		{
-			if (IsTraitDisabled || isSelling || IsTemporallyFrozen() || self.IsDead || self.Disposed || unit == null || unit.IsDead || unit.Disposed)
+			if (IsTraitDisabled || Info.MaxOccupants <= 0 || isSelling || IsTemporallyFrozen()
+				|| self.IsDead || self.Disposed || unit == null || unit.IsDead || unit.Disposed)
 				return false;
 
 			// Retail BuildingClass::CanBeOccupiedBy rejects mind-controlled infantry.

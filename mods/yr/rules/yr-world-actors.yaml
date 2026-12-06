@@ -2047,47 +2047,6 @@ caeast02.rubble:
 	RenderSprites:
 		Image: caeast02
 
-napsyb:
-	Inherits: ^CivBuilding
-	Inherits@shape: ^2x2Shape
-	Tooltip:
-		Name: actor-napsyb.name
-	Armor:
-		Type: Wood
-	Health:
-		HP: 750
-	RevealsShroud:
-		Range: 10c0
-	Building:
-		Dimensions: 2,2
-		Footprint: xx xx
-	IsometricSelectable:
-		Height: 120
-	Capturable:
-		Types: building
-	CaptureNotification:
-		Notification: TechBuildingCaptured
-		LoseNotification: TechBuildingLost
-	Power:
-		Amount: -100
-
-napsya:
-	Inherits: ^CivBuilding
-	Inherits@shape: ^4x4Shape
-	Tooltip:
-		Name: actor-napsya.name
-	Armor:
-		Type: Concrete
-	Health:
-		HP: 1000
-	RevealsShroud:
-		Range: 6c0
-	Building:
-		Dimensions: 4,4
-		Footprint: xxxx xxxx xxxx xxxx
-	IsometricSelectable:
-		Height: 150
-
 catran01:
 	Inherits: ^GarrisonableCivBuilding
 	Inherits@shape: ^2x2Shape
@@ -2542,3 +2501,37 @@ wwlf:
 		GenericVisibility: None
 	WithInfantryBody:
 		-DefaultAttackSequence:
+
+calunr01:
+	Inherits: ^CivBuilding
+	Inherits@shape: ^2x2Shape
+	Tooltip:
+		Name: actor-calunr01.name
+	Building:
+		Dimensions: 2, 2
+		Footprint: xx xx
+	Health:
+		HP: 100
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 6c0
+	IsometricSelectable:
+		Height: 45
+	MapEditorData:
+		Categories: Decoration
+
+calunr02:
+	Inherits: ^CivBuilding
+	Tooltip:
+		Name: actor-calunr02.name
+	Health:
+		HP: 100
+	Armor:
+		Type: Wood
+	RevealsShroud:
+		Range: 6c0
+	IsometricSelectable:
+		Height: 30
+	MapEditorData:
+		Categories: Decoration

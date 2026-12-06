@@ -1151,6 +1151,15 @@ actor-napsis =
     .description = Detects enemy units and strikepoints
     .name = Psychic Sensor
 
+actor-napsyb =
+    .name = Psychic Beacon
+
+actor-napsya =
+    .name = Psychic Amplifier
+
+actor-sengineer =
+    .name = Soviet Engineer
+
 actor-nairon =
     .description =
         Grants invulnerability to armored units.

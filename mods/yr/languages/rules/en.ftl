@@ -617,12 +617,6 @@ actor-caeast01 =
 actor-caeast02 =
     .name = Yuri Bust
 
-actor-napsyb =
-    .name = Psychic Beacon
-
-actor-napsya =
-    .name = Psychic Amplifier
-
 actor-catran01 =
     .name = Transylvania Crypt
 
@@ -706,3 +700,9 @@ actor-mumy =
 
 actor-wwlf =
     .name = Werewolf
+
+actor-calunr01 =
+    .name = Lunar Lander
+
+actor-calunr02 =
+    .name = Lunar Flag

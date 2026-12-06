@@ -128,6 +128,34 @@ lunrk6:
 			LUNAR: lunrk6.lun
 			URBANN: lunrk6.ubn
 
+calunr01:
+	Defaults:
+		Filename: cllunr01.shp
+		TilesetFilenames:
+			SNOW: calunr01.shp
+			LUNAR: cllunr01.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -30, 30
+	idle:
+		ShadowStart: 3
+	damaged-idle:
+		Start: 1
+		ShadowStart: 4
+
+calunr02:
+	Defaults:
+		Filename: cllunr02.shp
+		TilesetFilenames:
+			SNOW: calunr02.shp
+			LUNAR: cllunr02.shp
+		DepthSprite: isodepth.shp
+		Offset: 0, -15, 15
+	idle:
+		ShadowStart: 3
+	damaged-idle:
+		Start: 1
+		ShadowStart: 4
+
 cabarr01:
 	Defaults:
 		Filename: cgbarr01.shp
@@ -910,25 +938,12 @@ caeast02:
 			URBANN: cneast02.shp
 		Offset: 0, -30, 30
 
-napsyb:
-	Inherits: ^CivStructureNoRubble
-	Defaults:
-		Filename: ngpsyb.shp
-		TilesetFilenames:
-			SNOW: napsyb.shp
-		Offset: 0, -30, 30
-
 napsya:
-	Inherits: ^CivStructureNoRubble
 	Defaults:
-		Filename: ntpsya.shp
 		TilesetFilenames:
-			SNOW: napsya.shp
-			URBAN: nupsya.shp
 			DESERT: ndpsya.shp
 			URBANN: nnpsya.shp
 			LUNAR: nlpsya.shp
-		Offset: 0, -60, 60
 
 catran01:
 	Inherits: ^CivStructure

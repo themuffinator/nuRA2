@@ -558,3 +558,11 @@ yuripr:
 		InitialStance: ReturnFire
 	Armament:
 		Weapon: SuperMindControl
+
+sengineer:
+	Inherits: engineer
+	-Buildable:
+	RenderSprites:
+		Image: engineer
+	Tooltip:
+		Name: actor-sengineer.name

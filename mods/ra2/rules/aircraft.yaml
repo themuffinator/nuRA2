@@ -71,6 +71,7 @@ shad:
 		Offsets: 0,0,384
 		RequiresCondition: damaged-heavy
 	RenderSprites:
+	RenderVoxels:
 	WithVoxelHelicopterBody:
 		TickRate: 1
 	Hovers@CRUISING:

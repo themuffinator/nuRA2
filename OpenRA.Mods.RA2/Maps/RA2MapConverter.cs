@@ -25,6 +25,7 @@ using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.Terrain;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Campaigns;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
 using OpenRA.Support;
@@ -38,7 +39,16 @@ namespace OpenRA.Mods.RA2.Maps
 		ImmutableArray<string> Categories = default,
 		MapVisibility Visibility = MapVisibility.Lobby,
 		bool RequireMultiplayerSpawns = false,
-		Action<string> LogDiagnostic = null);
+		Action<string> LogDiagnostic = null,
+		bool IsCampaign = false,
+		bool IsCooperative = false,
+		bool IsYurisRevenge = false,
+		string MissionFilename = null,
+		string NextMissionFilename = null,
+		string PreferredMoviePrefix = null,
+		string BriefingOverride = null,
+		string CoopSide = null,
+		RA2CampaignTrack? CampaignTrack = null);
 
 	public sealed class ConvertedRA2Map
 	{
@@ -59,6 +69,9 @@ namespace OpenRA.Mods.RA2.Maps
 		public int SpawnCount { get; }
 		public byte[] MapYamlBytes { get; }
 		public byte[] MapBinBytes { get; }
+		public byte[] CampaignIniBytes { get; }
+		public byte[] CampaignBindingsBytes { get; }
+		public byte[] MapFtlBytes { get; }
 
 		internal ConvertedRA2Map(
 			ModData modData,
@@ -74,7 +87,10 @@ namespace OpenRA.Mods.RA2.Maps
 			CellLayer<ResourceTile> resources,
 			List<(CPos Location, string ActorType)> previewActors,
 			byte[] mapYamlBytes,
-			byte[] mapBinBytes)
+			byte[] mapBinBytes,
+			byte[] campaignIniBytes = null,
+			byte[] campaignBindingsBytes = null,
+			byte[] mapFtlBytes = null)
 		{
 			this.modData = modData;
 			this.terrainInfo = terrainInfo;
@@ -90,6 +106,9 @@ namespace OpenRA.Mods.RA2.Maps
 			this.previewActors = previewActors;
 			MapYamlBytes = mapYamlBytes;
 			MapBinBytes = mapBinBytes;
+			CampaignIniBytes = campaignIniBytes;
+			CampaignBindingsBytes = campaignBindingsBytes;
+			MapFtlBytes = mapFtlBytes;
 		}
 
 		/// <summary>
@@ -633,9 +652,15 @@ namespace OpenRA.Mods.RA2.Maps
 			"SNOMORLAMP", "SNODAYLAMP", "SNODUSLAMP", "SNONITLAMP"
 		];
 
-		static readonly Dictionary<string, string> ReplaceActors = new(StringComparer.OrdinalIgnoreCase)
+		internal static readonly Dictionary<string, string> ReplaceActors = new(StringComparer.OrdinalIgnoreCase)
 		{
-			{ "adog", "dog" }
+			{ "adog", "dog" },
+			{ "horv", "harv" },
+			{ "cargoplane", "pdplane" },
+			{ "garadr", "gaairc" },
+			{ "casin01w", "sign01" },
+			{ "casin01s", "sign01" },
+			{ "casin01e", "sign01" }
 		};
 
 		static readonly (int Left, int Top, int Right, int Bottom) Cordon = (1, 16, 1, 4);
@@ -741,14 +766,46 @@ namespace OpenRA.Mods.RA2.Maps
 			var actorNodes = new List<MiniYamlNode>();
 			var previewActors = new List<(CPos Location, string ActorType)>();
 			var validActors = modData.DefaultRules.Actors;
-
-			ReadActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, "Structures", fullSize, log);
-			ReadActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, "Units", fullSize, log);
-			ReadActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, "Infantry", fullSize, log);
-			ReadTerrainActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, fullSize, log);
 			var ruleNodes = new List<MiniYamlNode>();
-			var spawnCount = ReadWaypoints(actorNodes, tiles, grid.Type, file, fullSize, log);
-			ReadOverlay(actorNodes, previewActors, ruleNodes, tiles, height, resources, terrainInfo, validActors, grid.Type, file, fullSize, log);
+
+			var isCampaignMode = options.IsCampaign || options.IsCooperative;
+			CampaignMissionData campaignData = null;
+			RA2CampaignRetailTables retailTables = null;
+			HashSet<string> validPlayerNames = null;
+			List<MiniYamlNode> playerNodes = null;
+			Dictionary<string, ActorInfo> customActorBaseMap = null;
+			List<CampaignActorBinding> actorBindings = null;
+
+			if (isCampaignMode)
+			{
+				retailTables = RA2CampaignRetailTables.GetOrLoad(modData, options.IsYurisRevenge);
+				campaignData = CampaignMissionData.Parse(file, retailTables, grid.Type);
+				customActorBaseMap = BuildMapLocalCustomActors(file, validActors, ruleNodes);
+				actorBindings = [];
+			}
+
+			var effectiveActors = customActorBaseMap != null && customActorBaseMap.Count > 0
+				? (IReadOnlyDictionary<string, ActorInfo>)MergeValidActors(validActors, customActorBaseMap)
+				: validActors;
+
+			var spawnCount = ReadWaypoints(actorNodes, tiles, grid.Type, file, fullSize, log, isCampaignMode && !options.IsCooperative);
+
+			if (options.IsCampaign && !options.IsCooperative)
+			{
+				(playerNodes, validPlayerNames) = BuildCampaignPlayers(campaignData, options.CampaignTrack);
+			}
+			else if (options.IsCooperative)
+			{
+				(playerNodes, validPlayerNames) = BuildCooperativePlayers(modData, campaignData, Math.Max(4, spawnCount), options.CoopSide);
+			}
+
+			ReadActors(actorNodes, previewActors, tiles, effectiveActors, grid.Type, file, "Structures", fullSize, log, isCampaignMode, validPlayerNames, actorBindings);
+			ReadActors(actorNodes, previewActors, tiles, effectiveActors, grid.Type, file, "Units", fullSize, log, isCampaignMode, validPlayerNames, actorBindings);
+			ReadActors(actorNodes, previewActors, tiles, effectiveActors, grid.Type, file, "Infantry", fullSize, log, isCampaignMode, validPlayerNames, actorBindings);
+			if (isCampaignMode)
+				ReadActors(actorNodes, previewActors, tiles, effectiveActors, grid.Type, file, "Aircraft", fullSize, log, true, validPlayerNames, actorBindings);
+			ReadTerrainActors(actorNodes, previewActors, tiles, effectiveActors, grid.Type, file, fullSize, log);
+			ReadOverlay(actorNodes, previewActors, ruleNodes, tiles, height, resources, terrainInfo, effectiveActors, grid.Type, file, fullSize, log);
 
 			if (options.RequireMultiplayerSpawns && spawnCount < 2)
 				throw new InvalidDataException($"Map `{sourceName}` has only {spawnCount} multiplayer spawn points.");
@@ -769,8 +826,21 @@ namespace OpenRA.Mods.RA2.Maps
 				? ["Conquest"]
 				: options.Categories;
 
-			var mapPlayers = new MapPlayers(modData.DefaultRules, spawnCount);
-			var playerNodes = mapPlayers.ToMiniYaml();
+			byte[] campaignIniBytes = null;
+			byte[] campaignBindingsBytes = null;
+			byte[] mapFtlBytes = null;
+
+			if (isCampaignMode)
+			{
+				mapFtlBytes = EmitCampaignRules(modData, file, campaignData, retailTables, validActors, ruleNodes, options);
+				campaignIniBytes = SerializeStrippedCampaignIni(file);
+				campaignBindingsBytes = SerializeCampaignBindings(actorBindings);
+			}
+			else
+			{
+				var mapPlayers = new MapPlayers(modData.DefaultRules, spawnCount);
+				playerNodes = mapPlayers.ToMiniYaml();
+			}
 
 			var mapYamlBytes = SerializeMapYaml(
 				modData.Manifest.Id,
@@ -783,7 +853,8 @@ namespace OpenRA.Mods.RA2.Maps
 				categories,
 				playerNodes,
 				actorNodes,
-				ruleNodes);
+				ruleNodes,
+				hasFluentFile: mapFtlBytes != null);
 
 			var mapBinBytes = SerializeMapBin(size, grid, tiles, height, resources);
 
@@ -801,7 +872,10 @@ namespace OpenRA.Mods.RA2.Maps
 				resources,
 				previewActors,
 				mapYamlBytes,
-				mapBinBytes);
+				mapBinBytes,
+				campaignIniBytes,
+				campaignBindingsBytes,
+				mapFtlBytes);
 		}
 
 		static int[] ParseIntArray(string value)
@@ -831,7 +905,8 @@ namespace OpenRA.Mods.RA2.Maps
 			ImmutableArray<string> categories,
 			List<MiniYamlNode> playerNodes,
 			List<MiniYamlNode> actorNodes,
-			List<MiniYamlNode> ruleNodes)
+			List<MiniYamlNode> ruleNodes,
+			bool hasFluentFile = false)
 		{
 			var root = new List<MiniYamlNode>
 			{
@@ -850,6 +925,9 @@ namespace OpenRA.Mods.RA2.Maps
 
 			if (ruleNodes.Count > 0)
 				root.Add(new MiniYamlNode("Rules", new MiniYaml("", ruleNodes)));
+
+			if (hasFluentFile)
+				root.Add(new MiniYamlNode("FluentMessages", "map.ftl"));
 
 			for (var i = root.Count - 1; i > 0; i--)
 				root.Insert(i, new MiniYamlNode("", ""));
@@ -1627,7 +1705,8 @@ namespace OpenRA.Mods.RA2.Maps
 			MapGridType gridType,
 			IniFile file,
 			int2 fullSize,
-			Action<string> log)
+			Action<string> log,
+			bool singlePlayerCampaign = false)
 		{
 			var spawnCount = 0;
 			var waypointsSection = file.GetSection("Waypoints", true);
@@ -1645,7 +1724,8 @@ namespace OpenRA.Mods.RA2.Maps
 					continue;
 				}
 
-				var isSpawn = int.TryParse(kv.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var wpindex)
+				var isSpawn = !singlePlayerCampaign
+					&& int.TryParse(kv.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var wpindex)
 					&& wpindex >= 0 && wpindex <= 7;
 
 				if (isSpawn)
@@ -1719,7 +1799,10 @@ namespace OpenRA.Mods.RA2.Maps
 			IniFile file,
 			string type,
 			int2 fullSize,
-			Action<string> log)
+			Action<string> log,
+			bool isCampaign = false,
+			HashSet<string> validPlayerNames = null,
+			List<CampaignActorBinding> actorBindings = null)
 		{
 			var section = file.GetSection(type, true);
 			var minFields = type == "Infantry" ? 8 : 6;
@@ -1732,6 +1815,7 @@ namespace OpenRA.Mods.RA2.Maps
 					continue;
 				}
 
+				var rawOwner = entries[0].Trim();
 				var name = entries[1].Trim().ToLowerInvariant();
 				if (ReplaceActors.TryGetValue(name, out var replacedName))
 					name = replacedName;
@@ -1762,10 +1846,14 @@ namespace OpenRA.Mods.RA2.Maps
 					continue;
 				}
 
+				var owner = "Neutral";
+				if (isCampaign && validPlayerNames != null && validPlayerNames.Contains(rawOwner))
+					owner = rawOwner;
+
 				var ar = new ActorReference(name)
 				{
 					new LocationInit(cell),
-					new OwnerInit("Neutral")
+					new OwnerInit(owner)
 				};
 
 				if (type == "Infantry")
@@ -1790,9 +1878,651 @@ namespace OpenRA.Mods.RA2.Maps
 
 				ar.Add(new FacingInit(WAngle.FromFacing(facing)));
 
-				actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+				var actorKey = "Actor" + actorNodes.Count;
+				actorNodes.Add(new MiniYamlNode(actorKey, ar.Save()));
 				previewActors.Add((cell, name));
+
+				if (isCampaign && actorBindings != null)
+				{
+					string tagId;
+					var mission = "Guard";
+					var veterancy = 0;
+					var group = -1;
+					var sellable = true;
+					var rebuild = false;
+					var powered = true;
+
+					if (type == "Structures")
+					{
+						tagId = entries.Length > 6 ? NormalizeTagId(entries[6]) : null;
+						sellable = entries.Length <= 7 || entries[7].Trim() != "0";
+						rebuild = entries.Length > 8 && entries[8].Trim() != "0";
+						powered = entries.Length <= 9 || entries[9].Trim() != "0";
+					}
+					else if (type == "Infantry")
+					{
+						mission = entries.Length > 6 ? entries[6].Trim() : "Guard";
+						tagId = entries.Length > 8 ? NormalizeTagId(entries[8]) : null;
+						if (entries.Length > 9)
+							int.TryParse(entries[9].Trim(), IntStyle, CultureInfo.InvariantCulture, out veterancy);
+						if (entries.Length > 10)
+							int.TryParse(entries[10].Trim(), IntStyle, CultureInfo.InvariantCulture, out group);
+					}
+					else
+					{
+						mission = entries.Length > 6 ? entries[6].Trim() : "Guard";
+						tagId = entries.Length > 7 ? NormalizeTagId(entries[7]) : null;
+						if (entries.Length > 8)
+							int.TryParse(entries[8].Trim(), IntStyle, CultureInfo.InvariantCulture, out veterancy);
+						if (entries.Length > 9)
+							int.TryParse(entries[9].Trim(), IntStyle, CultureInfo.InvariantCulture, out group);
+					}
+
+					if (tagId != null || veterancy > 0 || !mission.Equals("Guard", StringComparison.OrdinalIgnoreCase)
+						|| group >= 0 || !sellable || rebuild || !powered)
+					{
+						actorBindings.Add(new CampaignActorBinding(
+							actorKey, type, owner, name, cell, tagId, mission, veterancy, group, sellable, rebuild, powered));
+					}
+				}
 			}
+		}
+
+		static string NormalizeTagId(string raw)
+		{
+			var t = raw?.Trim();
+			if (string.IsNullOrEmpty(t)
+				|| t.Equals("None", StringComparison.OrdinalIgnoreCase)
+				|| t.Equals("<none>", StringComparison.OrdinalIgnoreCase))
+				return null;
+
+			return t;
+		}
+
+		static Dictionary<string, ActorInfo> MergeValidActors(
+			IReadOnlyDictionary<string, ActorInfo> baseActors,
+			Dictionary<string, ActorInfo> customActors)
+		{
+			var merged = new Dictionary<string, ActorInfo>(baseActors, StringComparer.OrdinalIgnoreCase);
+			foreach (var kv in customActors)
+				merged.TryAdd(kv.Key, kv.Value);
+			return merged;
+		}
+
+		static Dictionary<string, ActorInfo> BuildMapLocalCustomActors(
+			IniFile file,
+			IReadOnlyDictionary<string, ActorInfo> validActors,
+			List<MiniYamlNode> ruleNodes)
+		{
+			var customMap = new Dictionary<string, ActorInfo>(StringComparer.OrdinalIgnoreCase);
+			var candidateTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+			void CollectFromPlacement(string sectionName)
+			{
+				var sec = file.GetSection(sectionName, true);
+				if (sec == null)
+					return;
+
+				foreach (var kv in sec)
+				{
+					var parts = kv.Value.Split(',');
+					if (parts.Length >= 2)
+						candidateTypes.Add(parts[1].Trim().ToLowerInvariant());
+				}
+			}
+
+			CollectFromPlacement("Structures");
+			CollectFromPlacement("Units");
+			CollectFromPlacement("Infantry");
+			CollectFromPlacement("Aircraft");
+
+			var tfList = file.GetSection("TaskForces", true);
+			if (tfList != null)
+			{
+				foreach (var kv in tfList)
+				{
+					var tfSec = file.GetSection(RA2CampaignRetailTables.StripInlineComment(kv.Value), true);
+					if (tfSec == null)
+						continue;
+
+					foreach (var entry in tfSec)
+					{
+						if (int.TryParse(entry.Key.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _) && entry.Value.Contains(','))
+							candidateTypes.Add(entry.Value.Split(',', 2)[1].Trim().ToLowerInvariant());
+					}
+				}
+			}
+
+			foreach (var actorName in candidateTypes)
+			{
+				if (string.IsNullOrEmpty(actorName) || validActors.ContainsKey(actorName) || ReplaceActors.ContainsKey(actorName))
+					continue;
+
+				var sec = file.GetSection(actorName, true);
+				if (sec == null || !sec.Any())
+					continue;
+
+				var image = RA2CampaignRetailTables.StripInlineComment(sec.GetValue("Image", "")).ToLowerInvariant();
+				if (string.IsNullOrEmpty(image) || !validActors.TryGetValue(image, out var baseInfo))
+					continue;
+
+				var childNodes = new List<MiniYamlNode>
+				{
+					new("Inherits", image),
+					new("RenderSprites", new MiniYaml("", [new("Image", image)]))
+				};
+
+				ApplySafeActorOverrides(sec, baseInfo, childNodes);
+				ruleNodes.Add(new MiniYamlNode(actorName, new MiniYaml("", childNodes)));
+				customMap[actorName] = baseInfo;
+			}
+
+			return customMap;
+		}
+
+		static void ApplySafeActorOverrides(IniSection sec, ActorInfo baseInfo, List<MiniYamlNode> targetNodes)
+		{
+			if (sec.Contains("Strength") && baseInfo.HasTraitInfo<HealthInfo>()
+				&& int.TryParse(RA2CampaignRetailTables.StripInlineComment(sec.GetValue("Strength", "")), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hp)
+				&& hp > 0)
+			{
+				targetNodes.Add(new MiniYamlNode("Health", new MiniYaml("", [new("HP", hp.ToString(CultureInfo.InvariantCulture))])));
+			}
+
+			if (sec.Contains("Power") && baseInfo.HasTraitInfo<PowerInfo>()
+				&& int.TryParse(RA2CampaignRetailTables.StripInlineComment(sec.GetValue("Power", "")), NumberStyles.Integer, CultureInfo.InvariantCulture, out var power))
+			{
+				targetNodes.Add(new MiniYamlNode("Power", new MiniYaml("", [new("Amount", power.ToString(CultureInfo.InvariantCulture))])));
+			}
+
+			if (sec.Contains("Sight") && baseInfo.HasTraitInfo<RevealsShroudInfo>()
+				&& int.TryParse(RA2CampaignRetailTables.StripInlineComment(sec.GetValue("Sight", "")), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sight)
+				&& sight > 0)
+			{
+				// OpenRA Shroud enforces MaximumTileSearchRange (50); clamp retail Sight=100/200 overrides safely.
+				var clampedSight = Math.Clamp(sight, 1, 45);
+				targetNodes.Add(new MiniYamlNode("RevealsShroud", new MiniYaml("", [new("Range", $"{clampedSight}c0")])));
+			}
+
+			if (sec.Contains("Unsellable") && CampaignMissionData.ParseIniBool(sec.GetValue("Unsellable", "no"))
+				&& baseInfo.HasTraitInfo<SellableInfo>())
+			{
+				targetNodes.Add(new MiniYamlNode("-Sellable", ""));
+			}
+
+			if ((sec.Contains("CanBeOccupied") && !CampaignMissionData.ParseIniBool(sec.GetValue("CanBeOccupied", "yes"), true))
+				|| (sec.Contains("MaxNumberOccupants")
+					&& int.TryParse(
+						RA2CampaignRetailTables.StripInlineComment(sec.GetValue("MaxNumberOccupants", "")),
+						NumberStyles.Integer,
+						CultureInfo.InvariantCulture,
+						out var maxOcc)
+					&& maxOcc <= 0))
+			{
+				if (baseInfo.HasTraitInfo<GarrisonableInfo>())
+					targetNodes.Add(new MiniYamlNode("Garrisonable", new MiniYaml("", [new("MaxOccupants", "0")])));
+			}
+
+			if (sec.Contains("Capturable") && !CampaignMissionData.ParseIniBool(sec.GetValue("Capturable", "yes"), true)
+				&& baseInfo.HasTraitInfo<CapturableInfo>())
+			{
+				targetNodes.Add(new MiniYamlNode("-Capturable", ""));
+			}
+		}
+
+		static (List<MiniYamlNode> PlayerNodes, HashSet<string> ValidPlayerNames) BuildCampaignPlayers(
+			CampaignMissionData data,
+			RA2CampaignTrack? campaignTrack)
+		{
+			var trackDefaultFaction = campaignTrack == RA2CampaignTrack.Soviet ? "russia" : "america";
+			var players = new Dictionary<string, PlayerReference>(StringComparer.OrdinalIgnoreCase);
+
+			var humanHouseName = data.Basic.PlayerHouse;
+			if (string.IsNullOrWhiteSpace(humanHouseName) || !data.HousesByName.ContainsKey(humanHouseName))
+			{
+				humanHouseName = data.Houses.FirstOrDefault(h => h.PlayerControl)?.Name
+					?? data.Houses.FirstOrDefault(h => h.Side != "Civilian")?.Name
+					?? "Player";
+			}
+
+			var humanDef = data.HousesByName.TryGetValue(humanHouseName, out var hd) ? hd : null;
+
+			// Ensure Neutral owns the world and exists even if not listed in [Houses]
+			var neutralDef = data.HousesByName.TryGetValue("Neutral", out var nd) ? nd : null;
+			players["Neutral"] = new PlayerReference
+			{
+				Name = "Neutral",
+				OwnsWorld = true,
+				NonCombatant = true,
+				Playable = false,
+				Faction = "Random",
+				Color = neutralDef?.Color ?? Color.FromArgb(238, 238, 238)
+			};
+
+			// Build every map house
+			foreach (var h in data.Houses)
+			{
+				if (h.Name.Equals("Neutral", StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				var isHuman = h.Name.Equals(humanHouseName, StringComparison.OrdinalIgnoreCase);
+				var isCivilian = !isHuman && (h.Side == "Civilian"
+					|| h.Name.StartsWith("Civ", StringComparison.OrdinalIgnoreCase)
+					|| h.Name.Equals("Special", StringComparison.OrdinalIgnoreCase));
+
+				var allies = new List<string>();
+				var enemies = new List<string>();
+				var allySet = new HashSet<string>(h.Allies, StringComparer.OrdinalIgnoreCase) { h.Name };
+
+				foreach (var other in data.Houses)
+				{
+					if (other.Name.Equals(h.Name, StringComparison.OrdinalIgnoreCase))
+						continue;
+
+					if (other.Name.Equals("Neutral", StringComparison.OrdinalIgnoreCase))
+						continue;
+
+					var otherIsCiv = !other.Name.Equals(humanHouseName, StringComparison.OrdinalIgnoreCase)
+						&& (other.Side == "Civilian"
+							|| other.Name.StartsWith("Civ", StringComparison.OrdinalIgnoreCase)
+							|| other.Name.Equals("Special", StringComparison.OrdinalIgnoreCase));
+
+					if (allySet.Contains(other.Name))
+						allies.Add(other.Name);
+					else if (!isCivilian && !otherIsCiv)
+						enemies.Add(other.Name);
+				}
+
+				var faction = isHuman && h.Side == "Civilian" && campaignTrack.HasValue
+					? trackDefaultFaction
+					: h.OpenRAFaction;
+
+				players[h.Name] = new PlayerReference
+				{
+					Name = h.Name,
+					Playable = isHuman,
+					Required = isHuman,
+					AllowBots = false,
+					NonCombatant = isCivilian,
+					LockFaction = true,
+					LockColor = true,
+					LockSpawn = true,
+					LockTeam = true,
+					Faction = faction,
+					Color = h.Color,
+					Allies = allies.ToImmutableArray(),
+					Enemies = enemies.ToImmutableArray()
+				};
+			}
+
+			if (!players.Values.Any(p => p.Playable))
+			{
+				var fallbackFaction = humanDef != null && humanDef.Side != "Civilian"
+					? humanDef.OpenRAFaction
+					: trackDefaultFaction;
+
+				players[humanHouseName] = new PlayerReference
+				{
+					Name = humanHouseName,
+					Playable = true,
+					Required = true,
+					AllowBots = false,
+					LockFaction = true,
+					LockColor = true,
+					LockSpawn = true,
+					LockTeam = true,
+					Faction = fallbackFaction,
+					Color = humanDef?.Color ?? (campaignTrack == RA2CampaignTrack.Soviet
+						? Color.FromArgb(242, 24, 24)
+						: Color.FromArgb(40, 112, 240))
+				};
+			}
+
+			var nodes = new List<MiniYamlNode>(players.Count);
+			foreach (var pr in players.Values)
+				nodes.Add(new MiniYamlNode($"PlayerReference@{pr.Name}", FieldSaver.SaveDifferences(pr, new PlayerReference())));
+
+			return (nodes, new HashSet<string>(players.Keys, StringComparer.OrdinalIgnoreCase));
+		}
+
+		static (List<MiniYamlNode> PlayerNodes, HashSet<string> ValidPlayerNames) BuildCooperativePlayers(
+			ModData modData,
+			CampaignMissionData data,
+			int spawnCount,
+			string coopSide)
+		{
+			var mapPlayers = new MapPlayers(modData.DefaultRules, spawnCount);
+			var defaultCoopFaction = coopSide?.ToLowerInvariant() switch
+			{
+				"allies" => "random-allies",
+				"soviets" => "random-soviets",
+				"yuri" => "yuri",
+				_ => "Random"
+			};
+
+			// Configure slots 0 & 1 as Team 1 co-op partners, slots 2+ as Team 2 enemy forces.
+			for (var i = 0; i < spawnCount; i++)
+			{
+				var key = $"Multi{i}";
+				if (!mapPlayers.Players.TryGetValue(key, out var pr))
+					continue;
+
+				var isCoopPartner = i < 2;
+				pr.Team = isCoopPartner ? 1 : 2;
+				pr.LockTeam = true;
+				pr.Spawn = i + 1;
+				pr.LockSpawn = true;
+				pr.AllowBots = true;
+				if (isCoopPartner && defaultCoopFaction != "Random")
+					pr.Faction = defaultCoopFaction;
+			}
+
+			// Also add any non-playable houses defined on the co-op map so pre-placed actors keep ownership.
+			foreach (var h in data.Houses)
+			{
+				if (mapPlayers.Players.ContainsKey(h.Name))
+					continue;
+
+				mapPlayers.Players[h.Name] = new PlayerReference
+				{
+					Name = h.Name,
+					Playable = false,
+					AllowBots = false,
+					NonCombatant = h.Side == "Civilian"
+						|| h.Name.Equals("Neutral", StringComparison.OrdinalIgnoreCase)
+						|| h.Name.Equals("Special", StringComparison.OrdinalIgnoreCase),
+					Faction = h.OpenRAFaction,
+					Color = h.Color
+				};
+			}
+
+			return (mapPlayers.ToMiniYaml(), new HashSet<string>(mapPlayers.Players.Keys, StringComparer.OrdinalIgnoreCase));
+		}
+
+		static byte[] EmitCampaignRules(
+			ModData modData,
+			IniFile file,
+			CampaignMissionData data,
+			RA2CampaignRetailTables tables,
+			IReadOnlyDictionary<string, ActorInfo> validActors,
+			List<MiniYamlNode> ruleNodes,
+			RA2MapConversionOptions options)
+		{
+			var fs = modData.DefaultFileSystem;
+			var prefix = options.PreferredMoviePrefix;
+			var isYr = options.IsYurisRevenge;
+
+			var introOrBrief = !string.IsNullOrEmpty(data.Basic.IntroMovie) ? data.Basic.IntroMovie : data.Basic.BriefMovie;
+			var startVideo = RA2CampaignCatalog.ResolveMoviePath(fs, introOrBrief, prefix, isYr);
+			var briefingVideo = RA2CampaignCatalog.ResolveMoviePath(fs, data.Basic.BriefMovie ?? data.Basic.IntroMovie, prefix, isYr);
+			var winVideo = RA2CampaignCatalog.ResolveMoviePath(fs, data.Basic.WinMovie ?? data.Basic.PostScoreMovie, prefix, isYr);
+			var lossVideo = RA2CampaignCatalog.ResolveMoviePath(fs, data.Basic.LoseMovie, prefix, isYr);
+			var postScoreVideo = RA2CampaignCatalog.ResolveMoviePath(fs, data.Basic.PostScoreMovie, prefix, isYr);
+
+			var briefing = !string.IsNullOrWhiteSpace(options.BriefingOverride)
+				? options.BriefingOverride
+				: RA2CampaignCatalog.ResolveCsfOrLiteral(tables.Csf, data.Basic.BriefingKey);
+			if (string.IsNullOrWhiteSpace(briefing))
+				briefing = options.TitleOverride ?? data.Basic.Name ?? options.MissionFilename ?? "Campaign Mission";
+
+			var worldTraits = new List<MiniYamlNode>();
+
+			// RA2CampaignRuntime trait
+			var runtimeNodes = new List<MiniYamlNode>
+			{
+				new("MissionFilename", options.MissionFilename ?? ""),
+				new("IsYurisRevenge", FieldSaver.FormatValue(isYr)),
+				new("IsCooperative", FieldSaver.FormatValue(options.IsCooperative)),
+				new("FreeRadar", FieldSaver.FormatValue(data.Basic.FreeRadar))
+			};
+			if (!string.IsNullOrEmpty(options.NextMissionFilename))
+				runtimeNodes.Add(new("NextMissionFilename", options.NextMissionFilename));
+			if (!string.IsNullOrEmpty(prefix))
+				runtimeNodes.Add(new("PreferredMoviePrefix", prefix));
+			if (!string.IsNullOrEmpty(winVideo))
+				runtimeNodes.Add(new("WinMovie", winVideo));
+			if (!string.IsNullOrEmpty(lossVideo))
+				runtimeNodes.Add(new("LoseMovie", lossVideo));
+			if (!string.IsNullOrEmpty(postScoreVideo))
+				runtimeNodes.Add(new("PostScoreMovie", postScoreVideo));
+			if (!string.IsNullOrEmpty(data.Basic.Theme) && !data.Basic.Theme.Equals("No theme", StringComparison.OrdinalIgnoreCase))
+				runtimeNodes.Add(new("Theme", data.Basic.Theme));
+
+			worldTraits.Add(new MiniYamlNode("RA2CampaignRuntime", new MiniYaml("", runtimeNodes)));
+
+			// MissionData trait (Briefing + FMVs)
+			var missionDataNodes = new List<MiniYamlNode>
+			{
+				new("Briefing", "mission-briefing")
+			};
+			if (!string.IsNullOrEmpty(briefingVideo))
+				missionDataNodes.Add(new("BriefingVideo", briefingVideo));
+			if (!string.IsNullOrEmpty(startVideo))
+				missionDataNodes.Add(new("StartVideo", startVideo));
+			if (!string.IsNullOrEmpty(winVideo))
+				missionDataNodes.Add(new("WinVideo", winVideo));
+			if (!string.IsNullOrEmpty(lossVideo))
+				missionDataNodes.Add(new("LossVideo", lossVideo));
+
+			worldTraits.Add(new MiniYamlNode("MissionData", new MiniYaml("", missionDataNodes)));
+			worldTraits.Add(new MiniYamlNode("ObjectivesPanel", new MiniYaml("", [new("PanelName", "MISSION_OBJECTIVES")])));
+
+			// Difficulty dropdown
+			worldTraits.Add(new MiniYamlNode("ScriptLobbyDropdown@difficulty", new MiniYaml("",
+			[
+				new("ID", "difficulty"),
+				new("Label", "dropdown-missionbrowser-difficulty.label"),
+				new("Description", "dropdown-missionbrowser-difficulty.description"),
+				new("Default", "normal"),
+				new("Values", new MiniYaml("",
+				[
+					new("easy", "button-ra2-difficulty-easy"),
+					new("normal", "button-ra2-difficulty-normal"),
+					new("hard", "button-ra2-difficulty-hard")
+				]))
+			])));
+
+			var playerTraits = new List<MiniYamlNode>();
+
+			if (!options.IsCooperative)
+			{
+				// Single-player campaign: remove skirmish spawners/timers and hide skirmish-only lobby options
+				worldTraits.Add(new MiniYamlNode("-RA2SpawnStartingUnits", ""));
+				worldTraits.Add(new MiniYamlNode("-CrateSpawner", ""));
+				worldTraits.Add(new MiniYamlNode("-TimeLimitManager", ""));
+				worldTraits.Add(new MiniYamlNode("-MapStartingLocations", ""));
+				worldTraits.Add(new MiniYamlNode("RA2GameMode", new MiniYaml("",
+				[
+					new("DropdownVisible", "false"),
+					new("DropdownLocked", "true")
+				])));
+				worldTraits.Add(new MiniYamlNode("DestroyableBridges", new MiniYaml("",
+				[
+					new("CheckboxVisible", "false"),
+					new("CheckboxLocked", "true"),
+					new("CheckboxEnabled", FieldSaver.FormatValue(data.SpecialFlags.DestroyableBridges))
+				])));
+				worldTraits.Add(new MiniYamlNode("MapBuildRadius", new MiniYaml("",
+				[
+					new("AllyBuildRadiusCheckboxVisible", "false"),
+					new("BuildRadiusCheckboxVisible", "false")
+				])));
+				worldTraits.Add(new MiniYamlNode("MapOptions", new MiniYaml("",
+				[
+					new("ShortGameCheckboxVisible", "false"),
+					new("ShortGameCheckboxEnabled", "false"),
+					new("TechLevelDropdownVisible", "false"),
+					new("TechLevel", "unrestricted")
+				])));
+
+				playerTraits.Add(new MiniYamlNode("-ConquestVictoryConditions", ""));
+				playerTraits.Add(new MiniYamlNode("MissionObjectives", new MiniYaml("",
+				[
+					new("EarlyGameOver", "true")
+				])));
+				playerTraits.Add(new MiniYamlNode("PlayerResources", new MiniYaml("",
+				[
+					new("DefaultCashDropdownVisible", "false"),
+					new("DefaultCash", "0")
+				])));
+				playerTraits.Add(new MiniYamlNode("Shroud", new MiniYaml("",
+				[
+					new("FogCheckboxVisible", "false"),
+					new("ExploredMapCheckboxVisible", "false"),
+					new("FogCheckboxEnabled", FieldSaver.FormatValue(data.SpecialFlags.FogOfWar)),
+					new("ExploredMapCheckboxEnabled", "false")
+				])));
+				playerTraits.Add(new MiniYamlNode("DeveloperMode", new MiniYaml("",
+				[
+					new("CheckboxVisible", "false")
+				])));
+				playerTraits.Add(new MiniYamlNode("LobbyPrerequisiteCheckbox@GLOBALSUPERWEAPONS", new MiniYaml("",
+				[
+					new("Visible", "false"),
+					new("Enabled", "true")
+				])));
+				playerTraits.Add(new MiniYamlNode("LobbyPrerequisiteCheckbox@GLOBALFACTUNDEPLOY", new MiniYaml("",
+				[
+					new("Visible", "false"),
+					new("Enabled", FieldSaver.FormatValue(data.SpecialFlags.MCVDeploy))
+				])));
+				playerTraits.Add(new MiniYamlNode("LobbyPrerequisiteCheckbox@GLOBALMULTIENGINEER", new MiniYaml("",
+				[
+					new("Visible", "false"),
+					new("Enabled", "false")
+				])));
+			}
+			else
+			{
+				// Cooperative campaign: keep skirmish starting units + bots, enable cooperative objectives
+				playerTraits.Add(new MiniYamlNode("MissionObjectives", new MiniYaml("",
+				[
+					new("Cooperative", "true"),
+					new("EarlyGameOver", "true")
+				])));
+			}
+
+			MergeActorRuleNode(ruleNodes, "World", worldTraits);
+			MergeActorRuleNode(ruleNodes, "Player", playerTraits);
+
+			// Apply safe map-specific rule overrides for existing actors
+			foreach (var sec in file.Sections)
+			{
+				var key = sec.Name.Trim().ToLowerInvariant();
+				if (key is "world" or "player" or "^baseworld" or "^baseplayer")
+					continue;
+
+				if (!validActors.TryGetValue(key, out var baseInfo))
+					continue;
+
+				var overrides = new List<MiniYamlNode>();
+				ApplySafeActorOverrides(sec, baseInfo, overrides);
+				if (overrides.Count > 0)
+					MergeActorRuleNode(ruleNodes, key, overrides);
+			}
+
+			return BuildMapFluentBytes(briefing);
+		}
+
+		static void MergeActorRuleNode(List<MiniYamlNode> ruleNodes, string actorKey, List<MiniYamlNode> childNodes)
+		{
+			if (childNodes.Count == 0)
+				return;
+
+			for (var i = 0; i < ruleNodes.Count; i++)
+			{
+				if (ruleNodes[i].Key.Equals(actorKey, StringComparison.OrdinalIgnoreCase))
+				{
+					var existing = ruleNodes[i];
+					ruleNodes[i] = existing.WithValue(existing.Value.WithNodes(existing.Value.Nodes.AddRange(childNodes)));
+					return;
+				}
+			}
+
+			ruleNodes.Add(new MiniYamlNode(actorKey, new MiniYaml("", childNodes)));
+		}
+
+		static byte[] BuildMapFluentBytes(string briefing)
+		{
+			var sb = new StringBuilder();
+			sb.AppendLine("mission-briefing =");
+			var lines = (briefing ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+			foreach (var rawLine in lines)
+			{
+				if (string.IsNullOrWhiteSpace(rawLine))
+				{
+					sb.AppendLine("    ");
+					continue;
+				}
+
+				sb.Append("    ");
+				foreach (var ch in rawLine)
+				{
+					if (ch == '{')
+						sb.Append("{ \"{\" }");
+					else if (ch == '}')
+						sb.Append("{ \"}\" }");
+					else
+						sb.Append(ch);
+				}
+
+				sb.AppendLine();
+			}
+
+			return Encoding.UTF8.GetBytes(sb.ToString());
+		}
+
+		static byte[] SerializeStrippedCampaignIni(IniFile file)
+		{
+			var sb = new StringBuilder(32768);
+			foreach (var sec in file.Sections)
+			{
+				if (sec.Name.Equals("IsoMapPack5", StringComparison.OrdinalIgnoreCase)
+					|| sec.Name.Equals("OverlayPack", StringComparison.OrdinalIgnoreCase)
+					|| sec.Name.Equals("OverlayDataPack", StringComparison.OrdinalIgnoreCase)
+					|| sec.Name.Equals("PreviewPack", StringComparison.OrdinalIgnoreCase)
+					|| sec.Name.Equals("Preview", StringComparison.OrdinalIgnoreCase)
+					|| sec.Name.Equals("Digest", StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				sb.Append('[').Append(sec.Name).AppendLine("]");
+				foreach (var kv in sec)
+					sb.Append(kv.Key).Append('=').AppendLine(kv.Value);
+				sb.AppendLine();
+			}
+
+			return Encoding.UTF8.GetBytes(sb.ToString());
+		}
+
+		static byte[] SerializeCampaignBindings(List<CampaignActorBinding> bindings)
+		{
+			if (bindings == null || bindings.Count == 0)
+				return Encoding.UTF8.GetBytes("# empty\n");
+
+			var nodes = new List<MiniYamlNode>(bindings.Count);
+			foreach (var b in bindings)
+			{
+				var child = new List<MiniYamlNode>();
+				if (!string.IsNullOrEmpty(b.TagId))
+					child.Add(new("Tag", b.TagId));
+				if (!string.IsNullOrEmpty(b.InitialMission) && !b.InitialMission.Equals("Guard", StringComparison.OrdinalIgnoreCase))
+					child.Add(new("Mission", b.InitialMission));
+				if (b.Veterancy > 0)
+					child.Add(new("Veterancy", b.Veterancy.ToString(CultureInfo.InvariantCulture)));
+				if (b.Group >= 0)
+					child.Add(new("Group", b.Group.ToString(CultureInfo.InvariantCulture)));
+				if (!b.Sellable)
+					child.Add(new("Sellable", "false"));
+				if (b.Rebuild)
+					child.Add(new("Rebuild", "true"));
+				if (!b.Powered)
+					child.Add(new("Powered", "false"));
+
+				if (child.Count > 0)
+					nodes.Add(new MiniYamlNode(b.ActorKey, new MiniYaml("", child)));
+			}
+
+			return Encoding.UTF8.GetBytes(nodes.WriteToString());
 		}
 
 		static void ReadLighting(List<MiniYamlNode> ruleNodes, IniFile file, Action<string> log)

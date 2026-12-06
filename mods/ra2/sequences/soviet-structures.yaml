@@ -955,3 +955,48 @@ naflak:
 	icon:
 		Filename: flakicon.shp
 		TilesetFilenames:
+
+napsyb:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ngpsyb.shp
+		TilesetFilenames:
+			SNOW: napsyb.shp
+		Offset: 0, -30, 30
+	active:
+		Filename: ngpsyb_a.shp
+		TilesetFilenames:
+			SNOW: napsyb_a.shp
+		Length: 15
+		Tick: 100
+		ShadowStart: 30
+	damaged-active:
+		Filename: ngpsyb_a.shp
+		TilesetFilenames:
+			SNOW: napsyb_a.shp
+		Start: 15
+		Length: 15
+		Tick: 100
+		ShadowStart: 45
+
+napsya:
+	Inherits: ^CivStructureNoRubble
+	Defaults:
+		Filename: ntpsya.shp
+		TilesetFilenames:
+			SNOW: napsya.shp
+			URBAN: nupsya.shp
+		Offset: 0, -60, 60
+	active:
+		Filename: napsya_a.shp
+		TilesetFilenames:
+		Length: 14
+		Tick: 100
+		ShadowStart: 28
+	damaged-active:
+		Filename: napsya_a.shp
+		TilesetFilenames:
+		Start: 14
+		Length: 14
+		Tick: 100
+		ShadowStart: 42

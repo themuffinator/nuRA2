@@ -97,6 +97,16 @@ RA2RetailMapProvider:
 	CsfFiles: ra2.csf, ra2md.csf
 	Classification: System
 
+RA2CampaignMapProvider:
+	IsYurisRevenge: true
+	MissionIni: missionmd.ini
+	CsfFiles: ra2.csf, ra2md.csf
+	IncludeCooperativeMissions: true
+	Classification: System
+
+Missions:
+	yr|missions.yaml
+
 Rules:
 	ra2|rules/proxy-actors.yaml
 	ra2|rules/misc.yaml
