@@ -81,12 +81,27 @@ namespace OpenRA.Mods.Common.Traits.Render
 			return bridgeInfo.RampActors.Contains(neighbour.Info.Name);
 		}
 
+		void NotifyLiveNeighbour(Actor self, CVec offset)
+		{
+			if (offset == CVec.Zero)
+				return;
+
+			var neighbour = bridgeLayer[self.Location + offset];
+			neighbour?.TraitOrDefault<WithBridgeSpriteBody>()?.SetDirty();
+		}
+
 		protected override void TraitEnabled(Actor self)
 		{
 			base.TraitEnabled(self);
 
+			NotifyLiveNeighbour(self, bridgeInfo.AOffset);
+			NotifyLiveNeighbour(self, bridgeInfo.BOffset);
+
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || self.Disposed || !self.IsInWorld)
+					return;
+
 				var aRamp = bridgeInfo.AOffset != CVec.Zero && RampExists(self, bridgeInfo.AOffset);
 				var bRamp = bridgeInfo.BOffset != CVec.Zero && RampExists(self, bridgeInfo.BOffset);
 

@@ -27,7 +27,7 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new ElevatedBridgeLayer(init.Self, this); }
 	}
 
-	public class ElevatedBridgeLayer : ICustomMovementLayer, IWorldLoaded
+	public class ElevatedBridgeLayer : ICustomMovementLayer, IElevatedCellPicker, IWorldLoaded
 	{
 		readonly World world;
 		readonly Map map;
@@ -39,7 +39,7 @@ namespace OpenRA.Mods.Common.Traits
 		readonly HashSet<MPos> destroyedCells = [];
 		Locomotor[] locomotors;
 
-		public bool IsEnabled { get; private set; }
+		public bool IsEnabled { get; }
 
 		public ElevatedBridgeLayer(Actor self, ElevatedBridgeLayerInfo info)
 		{
@@ -51,14 +51,9 @@ namespace OpenRA.Mods.Common.Traits
 			baseTerrainIndices = new CellLayer<byte>(map);
 			terrainIndices.Clear(impassableTerrainIndex);
 			baseTerrainIndices.Clear(impassableTerrainIndex);
-		}
 
-		public void WorldLoaded(World world, WorldRenderer wr)
-		{
-			locomotors = world.WorldActor.TraitsImplementing<Locomotor>().ToArray();
-
-			var cellHeight = world.Map.CellHeightStep.Length;
-			foreach (var tti in world.WorldActor.Info.TraitInfos<ElevatedBridgePlaceholderInfo>())
+			var cellHeight = map.CellHeightStep.Length;
+			foreach (var tti in self.Info.TraitInfos<ElevatedBridgePlaceholderInfo>())
 			{
 				IsEnabled = true;
 
@@ -84,6 +79,11 @@ namespace OpenRA.Mods.Common.Traits
 					ends.Add(new CPos(c.X, c.Y, CustomMovementLayerType.ElevatedBridge));
 				}
 			}
+		}
+
+		public void WorldLoaded(World world, WorldRenderer wr)
+		{
+			locomotors = world.WorldActor.TraitsImplementing<Locomotor>().ToArray();
 		}
 
 		public void SetCellsDestroyed(IEnumerable<CPos> groundCells, bool destroyed, Actor killer = null, BitSet<DamageType> damageTypes = default)
@@ -142,6 +142,33 @@ namespace OpenRA.Mods.Common.Traits
 		byte ICustomMovementLayer.GetTerrainIndex(CPos cell)
 		{
 			return terrainIndices[cell];
+		}
+
+		public bool TryGetCellCenter(CPos cell, out WPos center)
+		{
+			var uv = cell.ToMPos(map);
+			if (IsEnabled && baseTerrainIndices.Contains(uv) && baseTerrainIndices[uv] != impassableTerrainIndex)
+			{
+				center = cellCenters[uv];
+				return true;
+			}
+
+			center = WPos.Zero;
+			return false;
+		}
+
+		bool IElevatedCellPicker.HasElevatedCells => IsEnabled;
+		byte IElevatedCellPicker.LayerIndex => CustomMovementLayerType.ElevatedBridge;
+
+		bool IElevatedCellPicker.ContainsCell(CPos cell)
+		{
+			var uv = cell.ToMPos(map);
+			return IsEnabled && terrainIndices.Contains(uv) && terrainIndices[uv] != impassableTerrainIndex;
+		}
+
+		WPos IElevatedCellPicker.CenterOfCell(CPos cell)
+		{
+			return cellCenters[cell];
 		}
 	}
 }

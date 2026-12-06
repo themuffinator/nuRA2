@@ -17,7 +17,7 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.Render
 {
-	sealed class WithBridgeSpriteBodyInfo : WithSpriteBodyInfo
+	public sealed class WithBridgeSpriteBodyInfo : WithSpriteBodyInfo
 	{
 		public readonly string Type = "GroundLevelBridge";
 
@@ -54,7 +54,7 @@ namespace OpenRA.Mods.Common.Traits.Render
 		}
 	}
 
-	sealed class WithBridgeSpriteBody : WithSpriteBody, INotifyRemovedFromWorld
+	public sealed class WithBridgeSpriteBody : WithSpriteBody, INotifyRemovedFromWorld
 	{
 		readonly WithBridgeSpriteBodyInfo bridgeInfo;
 		readonly BridgeLayer bridgeLayer;
@@ -98,10 +98,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 			UpdateNeighbour(bridgeInfo.BOffset);
 		}
 
-		void SetDirty()
+		public void SetDirty()
 		{
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing || self.Disposed || !self.IsInWorld)
+					return;
+
 				var aDestroyed = bridgeInfo.AOffset != CVec.Zero && NeighbourIsDestroyed(bridgeInfo.AOffset);
 				var bDestroyed = bridgeInfo.BOffset != CVec.Zero && NeighbourIsDestroyed(bridgeInfo.BOffset);
 

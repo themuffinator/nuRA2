@@ -372,8 +372,9 @@ bridge1:
 			TEMPERATE: bridge.tem
 			SNOW: bridge.sno
 			URBAN: bridge.urb
+		ZOffset: -1024
 		ZRamp: 1
-		Offset: 0, -16, 12
+		Offset: 0, 44, 12
 	idle:
 		Start: 0
 	idle2:
@@ -395,8 +396,9 @@ bridge2:
 			TEMPERATE: bridge.tem
 			SNOW: bridge.sno
 			URBAN: bridge.urb
+		ZOffset: -1024
 		ZRamp: 1
-		Offset: 0, -31, 12
+		Offset: 0, 29, 12
 	idle:
 		Start: 9
 	idle2:
@@ -418,8 +420,9 @@ bridgb1:
 			TEMPERATE: bridgb.tem
 			SNOW: bridgb.sno
 			URBAN: bridgb.urb
+		ZOffset: -1024
 		ZRamp: 1
-		Offset: 0, -16, 12
+		Offset: 0, 44, 12
 	idle:
 		Start: 0
 	idle2:
@@ -441,8 +444,9 @@ bridgb2:
 			TEMPERATE: bridgb.tem
 			SNOW: bridgb.sno
 			URBAN: bridgb.urb
+		ZOffset: -1024
 		ZRamp: 1
-		Offset: 0, -31, 12
+		Offset: 0, 29, 12
 	idle:
 		Start: 9
 	idle2:

@@ -22,6 +22,7 @@ namespace OpenRA.Traits
 		public static readonly Target Invalid = default;
 		public Actor Actor { get; }
 		public FrozenActor FrozenActor { get; }
+		public CPos? TerrainCell => type == TargetType.Terrain ? cell : null;
 
 		readonly TargetType type;
 		readonly WPos terrainCenterPosition;
@@ -46,7 +47,17 @@ namespace OpenRA.Traits
 		Target(World w, CPos c, SubCell subCell)
 		{
 			type = TargetType.Terrain;
-			terrainCenterPosition = w.Map.CenterOfSubCell(c, subCell);
+			if (c.Layer != 0)
+			{
+				var picker = w.WorldActor?.TraitOrDefault<IElevatedCellPicker>();
+				if (picker != null && picker.HasElevatedCells && picker.LayerIndex == c.Layer && picker.ContainsCell(c))
+					terrainCenterPosition = picker.CenterOfCell(c) + w.Map.Grid.OffsetOfSubCell(subCell);
+				else
+					terrainCenterPosition = w.Map.CenterOfSubCell(c, subCell);
+			}
+			else
+				terrainCenterPosition = w.Map.CenterOfSubCell(c, subCell);
+
 			terrainPositions = [terrainCenterPosition];
 			cell = c;
 			this.subCell = subCell;

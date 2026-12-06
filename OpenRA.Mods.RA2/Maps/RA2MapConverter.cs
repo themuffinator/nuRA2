@@ -748,7 +748,7 @@ namespace OpenRA.Mods.RA2.Maps
 			ReadTerrainActors(actorNodes, previewActors, tiles, validActors, grid.Type, file, fullSize, log);
 			var ruleNodes = new List<MiniYamlNode>();
 			var spawnCount = ReadWaypoints(actorNodes, tiles, grid.Type, file, fullSize, log);
-			ReadOverlay(actorNodes, previewActors, ruleNodes, tiles, height, resources, validActors, grid.Type, file, fullSize, log);
+			ReadOverlay(actorNodes, previewActors, ruleNodes, tiles, height, resources, terrainInfo, validActors, grid.Type, file, fullSize, log);
 
 			if (options.RequireMultiplayerSpawns && spawnCount < 2)
 				throw new InvalidDataException($"Map `{sourceName}` has only {spawnCount} multiplayer spawn points.");
@@ -1015,6 +1015,7 @@ namespace OpenRA.Mods.RA2.Maps
 			CellLayer<TerrainTile> tiles,
 			CellLayer<byte> height,
 			CellLayer<ResourceTile> resources,
+			ITemplatedTerrainInfo terrainInfo,
 			IReadOnlyDictionary<string, ActorInfo> validActors,
 			MapGridType gridType,
 			IniFile file,
@@ -1143,8 +1144,7 @@ namespace OpenRA.Mods.RA2.Maps
 					log?.Invoke($"{cell} unknown overlay {overlayType}");
 				}
 
-				if (elevatedBridgeCells.Count > 0)
-					BuildElevatedBridgePlaceholders(actorNodes, ruleNodes, tiles, height, validActors, elevatedBridgeCells);
+				BuildElevatedBridgePlaceholders(actorNodes, previewActors, ruleNodes, tiles, height, terrainInfo, validActors, elevatedBridgeCells);
 			}
 			finally
 			{
@@ -1156,9 +1156,11 @@ namespace OpenRA.Mods.RA2.Maps
 
 		static void BuildElevatedBridgePlaceholders(
 			List<MiniYamlNode> actorNodes,
+			List<(CPos Location, string ActorType)> previewActors,
 			List<MiniYamlNode> ruleNodes,
 			CellLayer<TerrainTile> tiles,
 			CellLayer<byte> height,
+			ITemplatedTerrainInfo terrainInfo,
 			IReadOnlyDictionary<string, ActorInfo> validActors,
 			List<(CPos Cell, byte OverlayType, byte OverlayData)> elevatedCells)
 		{
@@ -1215,15 +1217,59 @@ namespace OpenRA.Mods.RA2.Maps
 
 				runs.Add((runMin, runMax, runMinData, runMaxData));
 
-				// Merge adjacent runs separated by a pre-destroyed bridge gap (e.g., 0x08 -> gap -> 0x07 on X, or 0x11 -> gap -> 0x10 on Y)
-				// and populate dead bridge placeholders in the gap so engineers can repair the bridge.
+				byte EstimateDeckHeight(int minA, int maxA)
+				{
+					var minZ = byte.MaxValue;
+					for (var a = minA; a <= maxA; a++)
+					{
+						var c = isX ? new CPos(a, lineCoord) : new CPos(lineCoord, a);
+						if (tiles.Contains(c) && height[c] < minZ)
+							minZ = height[c];
+					}
+
+					if (minZ == byte.MaxValue)
+						minZ = 0;
+
+					var eA = isX ? new CPos(minA - 1, lineCoord) : new CPos(lineCoord, minA - 1);
+					var eB = isX ? new CPos(maxA + 1, lineCoord) : new CPos(lineCoord, maxA + 1);
+					if (tiles.Contains(eA) && height[eA] > minZ)
+						return height[eA];
+					if (tiles.Contains(eB) && height[eB] > minZ)
+						return height[eB];
+					return (byte)Math.Clamp(minZ + 4, 4, 16);
+				}
+
+				bool IsGapBelowDeck(int startAxis, int endAxis, byte deckH)
+				{
+					for (var g = startAxis; g <= endAxis; g++)
+					{
+						var c = isX ? new CPos(g, lineCoord) : new CPos(lineCoord, g);
+						if (!tiles.Contains(c) || height[c] >= deckH)
+							return false;
+					}
+
+					return true;
+				}
+
+				// Merge adjacent runs separated by a pre-destroyed bridge gap (either marked by broken-end
+				// OverlayData bytes OR geometrically dangling in mid-air above a lower canyon/water gap).
 				var spans = new List<(int MinAxis, int MaxAxis, byte MinData, byte MaxData)>();
 				var current = runs[0];
 				for (var i = 1; i < runs.Count; i++)
 				{
 					var next = runs[i];
 					var gapLength = next.MinAxis - current.MaxAxis - 1;
-					if (gapLength > 0 && gapLength <= 32 && current.MaxData == brokenPlusData && next.MinData == brokenMinusData)
+					var mergeByOverlayData = current.MaxData == brokenPlusData && next.MinData == brokenMinusData;
+					var mergeByDanglingGeometry = false;
+					if (!mergeByOverlayData && gapLength > 0 && gapLength <= 32)
+					{
+						var curDeck = EstimateDeckHeight(current.MinAxis, current.MaxAxis);
+						var nextDeck = EstimateDeckHeight(next.MinAxis, next.MaxAxis);
+						if (curDeck == nextDeck && IsGapBelowDeck(current.MaxAxis + 1, next.MinAxis - 1, curDeck))
+							mergeByDanglingGeometry = true;
+					}
+
+					if (gapLength > 0 && gapLength <= 32 && (mergeByOverlayData || mergeByDanglingGeometry))
 					{
 						if (deadActor != null && validActors.ContainsKey(deadActor))
 						{
@@ -1237,6 +1283,7 @@ namespace OpenRA.Mods.RA2.Maps
 								};
 
 								actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+								previewActors.Add((gapCell, deadActor));
 							}
 						}
 
@@ -1281,7 +1328,7 @@ namespace OpenRA.Mods.RA2.Maps
 					else if (hasEndB && endBZ > minGroundZ)
 						expectedDeck = endBZ;
 
-					if (spanMinData == brokenMinusData && (!hasEndA || endAZ < expectedDeck))
+					if ((spanMinData == brokenMinusData || (hasEndA && endAZ < expectedDeck)) && (!hasEndA || endAZ < expectedDeck))
 					{
 						for (var step = 1; step <= 24; step++)
 						{
@@ -1303,6 +1350,7 @@ namespace OpenRA.Mods.RA2.Maps
 										};
 
 										actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+										previewActors.Add((gapCell, deadActor));
 									}
 								}
 
@@ -1315,7 +1363,7 @@ namespace OpenRA.Mods.RA2.Maps
 						}
 					}
 
-					if (spanMaxData == brokenPlusData && (!hasEndB || endBZ < expectedDeck))
+					if ((spanMaxData == brokenPlusData || (hasEndB && endBZ < expectedDeck)) && (!hasEndB || endBZ < expectedDeck))
 					{
 						for (var step = 1; step <= 24; step++)
 						{
@@ -1337,6 +1385,7 @@ namespace OpenRA.Mods.RA2.Maps
 										};
 
 										actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+										previewActors.Add((gapCell, deadActor));
 									}
 								}
 
@@ -1377,8 +1426,199 @@ namespace OpenRA.Mods.RA2.Maps
 				}
 			}
 
+			// Reconstruct 100% pre-destroyed elevated bridges whose overlays were completely cleared in the map editor
+			// (e.g. Cold War (Duel)), identified by pairs of orphaned Bridge Repair Huts flanking elevated road abutments.
+			ReconstructCompletelyDestroyedBridges(
+				actorNodes, previewActors, worldBridgeNodes, ref bridgeIndex, tiles, height, terrainInfo, validActors);
+
 			if (worldBridgeNodes.Count > 0)
 				ruleNodes.Add(new MiniYamlNode("World", new MiniYaml("", worldBridgeNodes)));
+		}
+
+		static void ReconstructCompletelyDestroyedBridges(
+			List<MiniYamlNode> actorNodes,
+			List<(CPos Location, string ActorType)> previewActors,
+			List<MiniYamlNode> worldBridgeNodes,
+			ref int bridgeIndex,
+			CellLayer<TerrainTile> tiles,
+			CellLayer<byte> height,
+			ITemplatedTerrainInfo terrainInfo,
+			IReadOnlyDictionary<string, ActorInfo> validActors)
+		{
+			static bool IsBridgeActor(string t)
+				=> t.StartsWith("bridge", StringComparison.OrdinalIgnoreCase)
+					|| t.StartsWith("bridgb", StringComparison.OrdinalIgnoreCase)
+					|| t.StartsWith("lobrd", StringComparison.OrdinalIgnoreCase);
+
+			var bridgeLocations = previewActors
+				.Where(p => IsBridgeActor(p.ActorType))
+				.Select(p => p.Location)
+				.ToList();
+
+			var orphanHuts = previewActors
+				.Where(p => p.ActorType.Equals("cabhut", StringComparison.OrdinalIgnoreCase))
+				.Select(p => p.Location)
+				.Where(h => !bridgeLocations.Any(b => Math.Max(Math.Abs(b.X - h.X), Math.Abs(b.Y - h.Y)) <= 5))
+				.ToList();
+
+			if (orphanHuts.Count < 2)
+				return;
+
+			var roadIndex = terrainInfo.GetTerrainIndex("Road");
+			var usedHuts = new HashSet<int>();
+
+			bool IsAbutmentSlice(int axis, int line, bool isX, out byte deckH)
+			{
+				deckH = 0;
+				var center = isX ? new CPos(axis, line) : new CPos(line, axis);
+				if (!tiles.Contains(center))
+					return false;
+
+				deckH = height[center];
+				if (deckH < 4)
+					return false;
+
+				for (var d = -1; d <= 1; d++)
+				{
+					var c = isX ? new CPos(axis, line + d) : new CPos(line + d, axis);
+					if (!tiles.Contains(c) || height[c] != deckH)
+						return false;
+
+					if (terrainInfo.GetTerrainInfo(tiles[c]).TerrainType != roadIndex)
+						return false;
+				}
+
+				return true;
+			}
+
+			for (var i = 0; i < orphanHuts.Count; i++)
+			{
+				if (usedHuts.Contains(i))
+					continue;
+
+				for (var j = i + 1; j < orphanHuts.Count; j++)
+				{
+					if (usedHuts.Contains(j))
+						continue;
+
+					var hutA = orphanHuts[i];
+					var hutB = orphanHuts[j];
+					var dx = Math.Abs(hutA.X - hutB.X);
+					var dy = Math.Abs(hutA.Y - hutB.Y);
+
+					bool isX;
+					if (dx >= 4 && dx <= 36 && dy <= 6)
+						isX = true;
+					else if (dy >= 4 && dy <= 36 && dx <= 6)
+						isX = false;
+					else
+						continue;
+
+					var minPerp = isX ? Math.Min(hutA.Y, hutB.Y) : Math.Min(hutA.X, hutB.X);
+					var maxPerp = isX ? Math.Max(hutA.Y, hutB.Y) : Math.Max(hutA.X, hutB.X);
+					var minAxisBound = isX ? Math.Min(hutA.X, hutB.X) : Math.Min(hutA.Y, hutB.Y);
+					var maxAxisBound = isX ? Math.Max(hutA.X, hutB.X) : Math.Max(hutA.Y, hutB.Y);
+
+					var found = false;
+					for (var line = minPerp; line <= maxPerp && !found; line++)
+					{
+						// Find the rightmost abutment slice on the min side and leftmost abutment slice on the max side
+						int? endA = null;
+						byte deckH = 0;
+						for (var a = minAxisBound - 1; a <= maxAxisBound; a++)
+						{
+							if (IsAbutmentSlice(a, line, isX, out var h))
+							{
+								endA = a;
+								deckH = h;
+							}
+							else if (endA.HasValue)
+								break;
+						}
+
+						if (!endA.HasValue)
+							continue;
+
+						int? endB = null;
+						for (var a = endA.Value + 1; a <= maxAxisBound + 2; a++)
+						{
+							if (IsAbutmentSlice(a, line, isX, out var h) && h == deckH)
+							{
+								endB = a;
+								break;
+							}
+
+							var probe = isX ? new CPos(a, line) : new CPos(line, a);
+							if (!tiles.Contains(probe) || height[probe] >= deckH)
+								break;
+						}
+
+						if (!endB.HasValue || endB.Value - endA.Value < 3)
+							continue;
+
+						var spanMin = endA.Value + 1;
+						var spanMax = endB.Value - 1;
+
+						// Verify both huts are within Chebyshev distance 4 of the reconstructed span footprint
+						bool HutLinks(CPos h)
+						{
+							for (var a = spanMin; a <= spanMax; a++)
+							{
+								for (var d = -1; d <= 1; d++)
+								{
+									var c = isX ? new CPos(a, line + d) : new CPos(line + d, a);
+									if (Math.Max(Math.Abs(c.X - h.X), Math.Abs(c.Y - h.Y)) <= 4)
+										return true;
+								}
+							}
+
+							return false;
+						}
+
+						if (!HutLinks(hutA) || !HutLinks(hutB))
+							continue;
+
+						var endACell = isX ? new CPos(endA.Value, line) : new CPos(line, endA.Value);
+						var isWood = terrainInfo.Templates.TryGetValue(tiles[endACell].Type, out var tmpl)
+							&& tmpl.Categories.Any(cat => cat.Contains("Wood", StringComparison.OrdinalIgnoreCase));
+						var deadActor = isWood
+							? (isX ? "bridgb1_d" : "bridgb2_d")
+							: (isX ? "bridge1_d" : "bridge2_d");
+
+						if (!validActors.ContainsKey(deadActor))
+							continue;
+
+						for (var a = spanMin; a <= spanMax; a++)
+						{
+							var gapCell = isX ? new CPos(a, line) : new CPos(line, a);
+							var ar = new ActorReference(deadActor)
+							{
+								new LocationInit(gapCell),
+								new OwnerInit("Neutral")
+							};
+
+							actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+							previewActors.Add((gapCell, deadActor));
+							bridgeLocations.Add(gapCell);
+						}
+
+						var location = isX ? new CPos(endA.Value, line - 1) : new CPos(line - 1, endA.Value);
+						var length = endB.Value - endA.Value;
+						worldBridgeNodes.Add(new MiniYamlNode($"ElevatedBridgePlaceholder@eb{bridgeIndex++}", new MiniYaml("",
+						[
+							new("Location", FieldSaver.FormatValue(location)),
+							new("Orientation", isX ? "X" : "Y"),
+							new("Length", FieldSaver.FormatValue(length)),
+							new("Height", FieldSaver.FormatValue(deckH)),
+							new("TerrainType", "Bridge"),
+						])));
+
+						usedHuts.Add(i);
+						usedHuts.Add(j);
+						found = true;
+					}
+				}
+			}
 		}
 
 		static int ReadWaypoints(

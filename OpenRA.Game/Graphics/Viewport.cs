@@ -329,6 +329,9 @@ namespace OpenRA.Graphics
 			var hasCandidate = false;
 			var closestUv = default(MPos);
 			var closestDistSq = long.MaxValue;
+			var elevatedPicker = worldRenderer.World.WorldActor?.TraitOrDefault<Traits.IElevatedCellPicker>();
+			var useElevatedPicker = elevatedPicker != null && elevatedPicker.HasElevatedCells;
+			var flatCorners = map.Grid.Ramps[0].Corners;
 
 			for (var v = b.V; v >= a.V; v--)
 			{
@@ -337,6 +340,29 @@ namespace OpenRA.Graphics
 					var uv = new MPos(u, v);
 					var cell = uv.ToCPos(map.Grid.Type);
 					var p = map.CenterOfCell(cell);
+
+					if (useElevatedPicker)
+					{
+						var elevatedCell = new CPos(cell.X, cell.Y, elevatedPicker.LayerIndex);
+						if (elevatedPicker.ContainsCell(elevatedCell))
+						{
+							var ep = elevatedPicker.CenterOfCell(elevatedCell);
+							if (ep.Z > p.Z + 128)
+							{
+								var es = worldRenderer.ScreenPxPosition(ep);
+								if (Math.Abs(es.X - world.X) <= tileSize.Width && Math.Abs(es.Y - world.Y) <= tileSize.Height)
+								{
+									var cornerSpan = flatCorners.Length <= 4 ? screen[..flatCorners.Length] : new int2[flatCorners.Length];
+									for (var i = 0; i < flatCorners.Length; i++)
+										cornerSpan[i] = worldRenderer.ScreenPxPosition(ep + flatCorners[i]);
+
+									if (PolygonContains(cornerSpan, world))
+										return elevatedCell;
+								}
+							}
+						}
+					}
+
 					var s = worldRenderer.ScreenPxPosition(p);
 					var dx = Math.Abs(s.X - world.X);
 					var dy = Math.Abs(s.Y - world.Y);

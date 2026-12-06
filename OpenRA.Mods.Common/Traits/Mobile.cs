@@ -321,7 +321,12 @@ namespace OpenRA.Mods.Common.Traits
 			if (locationInit != null)
 			{
 				FromCell = ToCell = locationInit.Value;
-				SetCenterPosition(self, init.World.Map.CenterOfSubCell(FromCell, FromSubCell));
+				var customLayers = FromCell.Layer == 0 ? null : init.World.GetCustomMovementLayers();
+				var layer = customLayers != null && FromCell.Layer < customLayers.Length ? customLayers[FromCell.Layer] : null;
+				var pos = layer != null
+					? layer.CenterOfCell(FromCell) + init.World.Map.Grid.OffsetOfSubCell(FromSubCell)
+					: init.World.Map.CenterOfSubCell(FromCell, FromSubCell);
+				SetCenterPosition(self, pos);
 			}
 
 			Facing = oldFacing = init.GetValue<FacingInit, WAngle>(info.InitialFacing);
@@ -522,7 +527,8 @@ namespace OpenRA.Mods.Common.Traits
 			var position = layer != null ? layer.CenterOfCell(cell) : self.World.Map.CenterOfCell(cell);
 
 			position += self.World.Map.Grid.OffsetOfSubCell(subCell);
-			position -= new WVec(0, 0, self.World.Map.DistanceAboveTerrain(position).Length);
+			if (cell.Layer == 0)
+				position -= new WVec(0, 0, self.World.Map.DistanceAboveTerrain(position).Length);
 
 			SetCenterPosition(self, position);
 			FinishedMoving(self);
@@ -545,7 +551,10 @@ namespace OpenRA.Mods.Common.Traits
 
 			var map = self.World.Map;
 			if (Info.TerrainOrientationAdjustmentMargin.Length >= 0)
-				SetTerrainRampOrientation(map.TerrainOrientation(map.CellContaining(pos)));
+			{
+				var onCustomLayer = FromCell.Layer != 0 || ToCell.Layer != 0;
+				SetTerrainRampOrientation(onCustomLayer ? WRot.None : map.TerrainOrientation(map.CellContaining(pos)));
+			}
 
 			// The first time SetCenterPosition is called is in the constructor before creation, so we need a null check here as well
 			if (notifyCenterPositionChanged == null)
@@ -816,12 +825,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public CPos NearestMoveableCell(CPos target, int minRange, int maxRange)
 		{
-			// HACK: This entire method is a hack, and needs to be replaced with
-			// a proper path search that can account for movement layer transitions.
-			// HACK: Work around code that blindly tries to move to cells in invalid movement layers.
-			// This will need to change (by removing this method completely as above) before we can
-			// properly support user-issued orders on to elevated bridges or other interactable custom layers
-			if (target.Layer != 0)
+			if (target.Layer != 0 && target.Layer != CustomMovementLayerType.ElevatedBridge)
 				target = new CPos(target.X, target.Y);
 
 			if (target == self.Location && CanStayInCell(target))
@@ -830,12 +834,51 @@ namespace OpenRA.Mods.Common.Traits
 			if (CanEnterCell(target, check: BlockedByActor.Immovable) && CanStayInCell(target))
 				return target;
 
+			if (target.Layer == CustomMovementLayerType.ElevatedBridge)
+			{
+				foreach (var tile in self.World.Map.FindTilesInAnnulus(new CPos(target.X, target.Y), minRange, maxRange))
+				{
+					var bridgeTile = new CPos(tile.X, tile.Y, CustomMovementLayerType.ElevatedBridge);
+					if (CanEnterCell(bridgeTile, check: BlockedByActor.Immovable) && CanStayInCell(bridgeTile))
+						return bridgeTile;
+				}
+
+				target = new CPos(target.X, target.Y);
+				if (CanEnterCell(target, check: BlockedByActor.Immovable) && CanStayInCell(target))
+					return target;
+			}
+
 			foreach (var tile in self.World.Map.FindTilesInAnnulus(target, minRange, maxRange))
 				if (CanEnterCell(tile, check: BlockedByActor.Immovable) && CanStayInCell(tile))
 					return tile;
 
 			// Couldn't find a cell
 			return target;
+		}
+
+		public CPos ResolveTargetCell(in Target target)
+		{
+			var map = self.World.Map;
+			var rawCell = target.TerrainCell ?? map.CellContaining(target.CenterPosition);
+			var clamped = map.Clamp(rawCell);
+			var cell = rawCell.Layer != 0 ? new CPos(clamped.X, clamped.Y, rawCell.Layer) : clamped;
+
+			if (cell.Layer == CustomMovementLayerType.ElevatedBridge)
+			{
+				if (Locomotor.MovementCostForCell(cell) != PathGraph.MovementCostForUnreachableCell)
+					return cell;
+
+				return new CPos(cell.X, cell.Y, 0);
+			}
+
+			if (cell.Layer == 0 && Locomotor.MovementCostForCell(cell) == PathGraph.MovementCostForUnreachableCell)
+			{
+				var elevatedCell = new CPos(cell.X, cell.Y, CustomMovementLayerType.ElevatedBridge);
+				if (Locomotor.MovementCostForCell(elevatedCell) != PathGraph.MovementCostForUnreachableCell)
+					return elevatedCell;
+			}
+
+			return cell;
 		}
 
 		public CPos NearestCell(CPos target, Func<CPos, bool> check, int minRange, int maxRange)
@@ -1001,7 +1044,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (!order.Target.IsValidFor(self))
 					return;
 
-				var cell = self.World.Map.Clamp(this.self.World.Map.CellContaining(order.Target.CenterPosition));
+				var cell = ResolveTargetCell(order.Target);
 				if (!Info.LocomotorInfo.MoveIntoShroud && !self.Owner.Shroud.IsExplored(cell))
 					return;
 
@@ -1128,7 +1171,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (rejectMove || target.Type != TargetType.Terrain || (mobile.requireForceMove && !modifiers.HasModifier(TargetModifiers.ForceMove)))
 					return false;
 
-				var location = self.World.Map.CellContaining(target.CenterPosition);
+				var location = mobile.ResolveTargetCell(target);
 				IsQueued = modifiers.HasModifier(TargetModifiers.ForceQueue);
 
 				var explored = self.Owner.Shroud.IsExplored(location);
@@ -1138,7 +1181,7 @@ namespace OpenRA.Mods.Common.Traits
 					|| (!explored && !locomotorInfo.MoveIntoShroud)
 					|| (explored && mobile.Locomotor.MovementCostForCell(location) == PathGraph.MovementCostForUnreachableCell))
 					cursor = mobile.Info.BlockedCursor;
-				else if (!explored || !mobile.Info.TerrainCursors.TryGetValue(self.World.Map.GetTerrainInfo(location).Type, out cursor))
+				else if (!explored || location.Layer != 0 || !mobile.Info.TerrainCursors.TryGetValue(self.World.Map.GetTerrainInfo(location).Type, out cursor))
 					cursor = mobile.Info.Cursor;
 
 				return true;

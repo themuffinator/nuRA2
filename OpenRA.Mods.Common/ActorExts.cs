@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
@@ -30,6 +31,14 @@ namespace OpenRA.Mods.Common
 
 			if (!map.Contains(self.Location))
 				return false;
+
+			if (self.Location.Layer == CustomMovementLayerType.ElevatedBridge)
+			{
+				var customLayers = self.World.GetCustomMovementLayers();
+				var cml = self.Location.Layer < customLayers.Length ? customLayers[self.Location.Layer] : null;
+				if (cml != null)
+					return Math.Abs(self.CenterPosition.Z - cml.CenterOfCell(self.Location).Z) <= 64;
+			}
 
 			return map.DistanceAboveTerrain(self.CenterPosition).Length == 0;
 		}

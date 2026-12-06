@@ -14,13 +14,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
 {
 	[Desc("Elevated bridge segment supporting destruction and BridgeHut repair without obstructing the ground/water layer underneath.")]
-	public sealed class ElevatedBridgeSegmentInfo : TraitInfo, IRulesetLoaded, IMapPreviewSignatureInfo
+	public sealed class ElevatedBridgeSegmentInfo : TraitInfo, IRulesetLoaded, IMapPreviewSignatureInfo, IOccupySpaceInfo
 	{
 		[Desc("Bridge type identifier matched by BridgeHut and WithBridgeSpriteBody.")]
 		public readonly string Type = "ElevatedBridge";
@@ -72,6 +73,13 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
+		public IReadOnlyDictionary<CPos, SubCell> OccupiedCells(ActorInfo info, CPos location, SubCell subCell = SubCell.Any)
+		{
+			return new Dictionary<CPos, SubCell>();
+		}
+
+		bool IOccupySpaceInfo.SharesCell => false;
+
 		void IMapPreviewSignatureInfo.PopulateMapPreviewSignatureCells(Map map, ActorInfo ai, ActorReference s, List<(MPos Uv, Color Color)> destinationBuffer)
 		{
 			if (IsDead)
@@ -89,11 +97,13 @@ namespace OpenRA.Mods.RA2.Traits
 				destinationBuffer.Add((location.ToMPos(map), color));
 		}
 
-		public override object Create(ActorInitializer init) { return new ElevatedBridgeSegment(init.Self, this); }
+		public override object Create(ActorInitializer init) { return new ElevatedBridgeSegment(init, this); }
 	}
 
-	public sealed class ElevatedBridgeSegment : IBridgeSegment, IRadarSignature, INotifyAddedToWorld, INotifyRemovedFromWorld
+	public sealed class ElevatedBridgeSegment : IBridgeSegment, IOccupySpace, ISync, IRadarSignature, INotifyAddedToWorld, INotifyRemovedFromWorld
 	{
+		static readonly (CPos, SubCell)[] EmptyOccupied = [];
+
 		public readonly ElevatedBridgeSegmentInfo Info;
 		readonly Actor self;
 		readonly BridgeLayer bridgeLayer;
@@ -102,31 +112,78 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly CPos[] cells;
 		bool repairQueued;
 
-		public ElevatedBridgeSegment(Actor self, ElevatedBridgeSegmentInfo info)
+		[VerifySync]
+		public CPos TopLeft { get; }
+
+		[VerifySync]
+		public WPos CenterPosition { get; private set; }
+
+		public ElevatedBridgeSegment(ActorInitializer init, ElevatedBridgeSegmentInfo info)
 		{
 			Info = info;
-			this.self = self;
+			self = init.Self;
+			TopLeft = init.GetValue<LocationInit, CPos>();
 			health = self.TraitOrDefault<IHealth>();
-			bridgeLayer = self.World.WorldActor.Trait<BridgeLayer>();
-			elevatedBridgeLayer = self.World.WorldActor.TraitOrDefault<ElevatedBridgeLayer>();
+
+			if (!self.World.Disposing && self.World.WorldActor != null && !self.World.WorldActor.Disposed)
+			{
+				bridgeLayer = self.World.WorldActor.TraitOrDefault<BridgeLayer>();
+				elevatedBridgeLayer = self.World.WorldActor.TraitOrDefault<ElevatedBridgeLayer>();
+			}
+
+			CenterPosition = ResolveDeckPosition(self.World.Map, TopLeft, elevatedBridgeLayer);
 
 			cells = info.FootprintOffsets.Length > 0
-				? info.FootprintOffsets.Select(o => self.Location + o).ToArray()
-				: [self.Location];
+				? info.FootprintOffsets.Select(o => TopLeft + o).ToArray()
+				: [TopLeft];
+		}
+
+		static WPos ResolveDeckPosition(Map map, CPos location, ElevatedBridgeLayer elevatedLayer)
+		{
+			if (elevatedLayer != null && elevatedLayer.TryGetCellCenter(location, out var deckCenter))
+				return deckCenter;
+
+			var groundCenter = map.CenterOfCell(location);
+			return groundCenter + new WVec(0, 0, 4 * map.CellHeightStep.Length);
+		}
+
+		public (CPos, SubCell)[] OccupiedCells() { return EmptyOccupied; }
+
+		void NotifyNeighbours()
+		{
+			if (bridgeLayer == null)
+				return;
+
+			foreach (var offset in Info.NeighbourOffsets)
+			{
+				var neighbour = bridgeLayer[TopLeft + offset];
+				neighbour?.TraitOrDefault<WithBridgeSpriteBody>()?.SetDirty();
+			}
 		}
 
 		void INotifyAddedToWorld.AddedToWorld(Actor self)
 		{
-			bridgeLayer.Add(self, cells);
+			if (self.World.Disposing)
+				return;
+
+			CenterPosition = ResolveDeckPosition(self.World.Map, TopLeft, elevatedBridgeLayer);
+			self.World.AddToMaps(self, this);
+
+			bridgeLayer?.Add(self, cells);
 			elevatedBridgeLayer?.SetCellsDestroyed(cells, Info.IsDead);
+			NotifyNeighbours();
 		}
 
 		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
 		{
-			bridgeLayer.Remove(self, cells);
+			self.World.RemoveFromMaps(self, this);
+			bridgeLayer?.Remove(self, cells);
 
-			if (!Info.IsDead)
+			if (!Info.IsDead && !self.World.Disposing)
 				elevatedBridgeLayer?.SetCellsDestroyed(cells, true, self, Info.DamageTypes);
+
+			if (!self.World.Disposing)
+				NotifyNeighbours();
 		}
 
 		void IBridgeSegment.Repair(Actor repairer)
@@ -138,7 +195,7 @@ namespace OpenRA.Mods.RA2.Traits
 					return;
 
 				repairQueued = true;
-				var location = self.Location;
+				var location = TopLeft;
 				var owner = self.Owner;
 				self.World.AddFrameEndTask(w =>
 				{
@@ -174,7 +231,7 @@ namespace OpenRA.Mods.RA2.Traits
 					return;
 
 				var source = saboteur != null && !saboteur.Disposed ? saboteur : self;
-				Info.DemolishWeaponInfo?.Impact(Target.FromPos(self.CenterPosition), source);
+				Info.DemolishWeaponInfo?.Impact(Target.FromPos(CenterPosition), source);
 				self.Kill(source, damageTypes);
 			});
 		}
@@ -183,7 +240,7 @@ namespace OpenRA.Mods.RA2.Traits
 		DamageState IBridgeSegment.DamageState => Info.IsDead ? DamageState.Dead : self.GetDamageState();
 		bool IBridgeSegment.Valid => self.IsInWorld;
 		ImmutableArray<CVec> IBridgeSegment.NeighbourOffsets => Info.NeighbourOffsets;
-		CPos IBridgeSegment.Location => self.Location;
+		CPos IBridgeSegment.Location => TopLeft;
 		public IReadOnlyList<CPos> FootprintCells => cells;
 
 		void IRadarSignature.PopulateRadarSignatureCells(Actor self, List<(CPos Cell, Color Color)> destinationBuffer)

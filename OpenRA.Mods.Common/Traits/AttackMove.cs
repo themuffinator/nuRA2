@@ -86,7 +86,9 @@ namespace OpenRA.Mods.Common.Traits
 				if (!order.Target.IsValidFor(self))
 					return;
 
-				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
+				var cell = move is Mobile mobile
+					? mobile.ResolveTargetCell(order.Target)
+					: self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if (!Info.MoveIntoShroud && !self.Owner.Shroud.IsExplored(cell))
 					return;
 
@@ -126,7 +128,8 @@ namespace OpenRA.Mods.Common.Traits
 			var orderName = mi.Modifiers.HasModifier(Modifiers.Ctrl) ? "AssaultMove" : "AttackMove";
 
 			// Cells outside the playable area should be clamped to the edge for consistency with move orders
-			cell = world.Map.Clamp(cell);
+			var clamped = world.Map.Clamp(cell);
+			cell = cell.Layer != 0 ? new CPos(clamped.X, clamped.Y, cell.Layer) : clamped;
 			yield return new Order(orderName, null, Target.FromCell(world, cell), queued, null, subjects.Select(s => s.Actor).ToArray());
 		}
 

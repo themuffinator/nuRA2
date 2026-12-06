@@ -306,12 +306,16 @@ namespace OpenRA.Mods.Common.Activities
 			var to = Util.BetweenCells(self.World, mobile.FromCell, mobile.ToCell) +
 				(map.Grid.OffsetOfSubCell(mobile.FromSubCell) + map.Grid.OffsetOfSubCell(mobile.ToSubCell)) / 2;
 
+			var movingOnGroundLayer = mobile.FromCell.Layer == 0 && mobile.ToCell.Layer == 0;
 			WRot? toTerrainOrientation = null;
 			var margin = mobile.Info.TerrainOrientationAdjustmentMargin.Length;
 			if (margin >= 0)
-				toTerrainOrientation = WRot.SLerp(map.TerrainOrientation(mobile.FromCell), map.TerrainOrientation(mobile.ToCell), 1, 2);
+			{
+				var fromOrientation = mobile.FromCell.Layer == 0 ? map.TerrainOrientation(mobile.FromCell) : WRot.None;
+				var toOrientation = mobile.ToCell.Layer == 0 ? map.TerrainOrientation(mobile.ToCell) : WRot.None;
+				toTerrainOrientation = WRot.SLerp(fromOrientation, toOrientation, 1, 2);
+			}
 
-			var movingOnGroundLayer = mobile.FromCell.Layer == 0 && mobile.ToCell.Layer == 0;
 			QueueChild(new MoveFirstHalf(this, from, to, mobile.Facing, firstFacing, null, toTerrainOrientation, margin, carryoverProgress, false, movingOnGroundLayer));
 			carryoverProgress = 0;
 			return false;
@@ -629,13 +633,13 @@ namespace OpenRA.Mods.Common.Activities
 				// Smoothly interpolate over terrain orientation changes
 				if (FromTerrainOrientation.HasValue && progress < terrainOrientationMargin)
 				{
-					var currentCellOrientation = self.World.Map.TerrainOrientation(mobile.FromCell);
+					var currentCellOrientation = mobile.FromCell.Layer == 0 ? self.World.Map.TerrainOrientation(mobile.FromCell) : WRot.None;
 					var orientation = WRot.SLerp(FromTerrainOrientation.Value, currentCellOrientation, progress, terrainOrientationMargin);
 					mobile.SetTerrainRampOrientation(orientation);
 				}
 				else if (ToTerrainOrientation.HasValue && Distance - progress < terrainOrientationMargin)
 				{
-					var currentCellOrientation = self.World.Map.TerrainOrientation(mobile.FromCell);
+					var currentCellOrientation = mobile.FromCell.Layer == 0 ? self.World.Map.TerrainOrientation(mobile.FromCell) : WRot.None;
 					var orientation = WRot.SLerp(ToTerrainOrientation.Value, currentCellOrientation, Distance - progress, terrainOrientationMargin);
 					mobile.SetTerrainRampOrientation(orientation);
 				}
@@ -697,7 +701,11 @@ namespace OpenRA.Mods.Common.Activities
 						WRot? nextToTerrainOrientation = null;
 						var margin = mobile.Info.TerrainOrientationAdjustmentMargin.Length;
 						if (margin >= 0)
-							nextToTerrainOrientation = WRot.SLerp(map.TerrainOrientation(mobile.ToCell), map.TerrainOrientation(nextCell.Value.Cell), 1, 2);
+						{
+							var fromOrientation = mobile.ToCell.Layer == 0 ? map.TerrainOrientation(mobile.ToCell) : WRot.None;
+							var toOrientation = nextCell.Value.Cell.Layer == 0 ? map.TerrainOrientation(nextCell.Value.Cell) : WRot.None;
+							nextToTerrainOrientation = WRot.SLerp(fromOrientation, toOrientation, 1, 2);
+						}
 
 						var ret = new MoveFirstHalf(
 							Move,

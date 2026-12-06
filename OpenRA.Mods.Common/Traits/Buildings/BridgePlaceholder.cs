@@ -22,6 +22,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		public readonly DamageState DamageState = DamageState.Undamaged;
 
+		[Desc("If set, overrides the underlying terrain type across the actor's pathable footprint (used for bridge ramps).")]
+		public readonly string TerrainType = null;
+
 		[ActorReference]
 		[Desc("Actor type to replace with on repair.")]
 		public readonly string ReplaceWithActor = null;
@@ -36,22 +39,45 @@ namespace OpenRA.Mods.Common.Traits
 		public readonly BridgePlaceholderInfo Info;
 		readonly Actor self;
 		readonly BridgeLayer bridgeLayer;
+		readonly CPos[] terrainCells;
 
 		public BridgePlaceholder(Actor self, BridgePlaceholderInfo info)
 		{
 			Info = info;
 			this.self = self;
 			bridgeLayer = self.World.WorldActor.Trait<BridgeLayer>();
+
+			if (!string.IsNullOrEmpty(info.TerrainType) && info.DamageState != DamageState.Dead)
+			{
+				var buildingInfo = self.Info.TraitInfoOrDefault<BuildingInfo>();
+				if (buildingInfo != null)
+					terrainCells = [.. buildingInfo.PathableTiles(self.Location)];
+			}
 		}
 
 		void INotifyAddedToWorld.AddedToWorld(Actor self)
 		{
 			bridgeLayer.Add(self);
+
+			if (terrainCells != null)
+			{
+				var terrainIndex = self.World.Map.Rules.TerrainInfo.GetTerrainIndex(Info.TerrainType);
+				foreach (var cell in terrainCells)
+					if (self.World.Map.Contains(cell))
+						self.World.Map.CustomTerrain[cell] = terrainIndex;
+			}
 		}
 
 		void INotifyRemovedFromWorld.RemovedFromWorld(Actor self)
 		{
 			bridgeLayer.Remove(self);
+
+			if (terrainCells != null)
+			{
+				foreach (var cell in terrainCells)
+					if (self.World.Map.Contains(cell))
+						self.World.Map.CustomTerrain[cell] = byte.MaxValue;
+			}
 		}
 
 		void IBridgeSegment.Repair(Actor repairer)
