@@ -148,11 +148,25 @@ namespace OpenRA.Graphics
 			palette.SetColorShift(name, hueOffset, satOffset, valueModifier, minHue, maxHue);
 		}
 
+		bool IsOutsideTopMapEdge(Actor actor)
+		{
+			var map = World.Map;
+			var pos = actor.CenterPosition;
+			var groundUv = map.CellContaining(new WPos(pos.X, pos.Y, 0)).ToMPos(map);
+			return groundUv.V < map.Bounds.Top;
+		}
+
 		// PERF: Avoid LINQ.
 		void GenerateRenderables()
 		{
+			var filterTopCordon = World.Type != WorldType.Editor;
 			foreach (var actor in onScreenActors)
+			{
+				if (filterTopCordon && IsOutsideTopMapEdge(actor))
+					continue;
+
 				renderablesBuffer.AddRange(actor.Render(this));
+			}
 
 			renderablesBuffer.AddRange(World.WorldActor.Render(this));
 
@@ -310,6 +324,16 @@ namespace OpenRA.Graphics
 			terrainRenderer?.RenderTerrain(this, Viewport);
 
 			Game.Renderer.Flush();
+
+			// Keep terrain cleanly clipped to the playable top border, but allow in-bounds tall
+			// buildings, units, and airborne actors to extend naturally above the top edge without
+			// culling their tops. Out-of-bounds top-cordon actors are filtered in GenerateRenderables
+			// and shroud remains active above the top edge via clamped border visibility.
+			if (World.Type != WorldType.Editor && bounds.Top > 0 && bounds.Bottom > 0)
+			{
+				Game.Renderer.DisableScissor();
+				Game.Renderer.EnableScissor(Rectangle.FromLTRB(bounds.Left, 0, bounds.Right, bounds.Bottom));
+			}
 
 			if (enableDepthBuffer)
 			{

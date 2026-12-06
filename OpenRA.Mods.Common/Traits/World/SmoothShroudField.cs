@@ -106,6 +106,10 @@ namespace OpenRA.Mods.Common.Traits
 		// to match the 6x6 Gaussian kernel support in glsl/shroud.frag.
 		const int BorderClampRadius = 4;
 
+		// Extended upward radius for the top border so tall buildings and airborne units
+		// extending above the top playable edge stay seamlessly synchronized with shroud changes.
+		const int TopBorderClampRadius = 12;
+
 		public readonly SmoothShroudGridLayout Layout;
 
 		readonly float[] currentShroud;
@@ -245,9 +249,10 @@ namespace OpenRA.Mods.Common.Traits
 
 			var clampRect = ToClampRect(mapBounds);
 			var targetPuv = (PPos)uv;
-			var minTx = Math.Max(0, tx - BorderClampRadius);
+			var upRadius = uv.V == mapBounds.Top ? TopBorderClampRadius : BorderClampRadius;
+			var minTx = Math.Max(0, tx - upRadius);
 			var maxTx = Math.Min(Layout.TextureWidth - 1, tx + BorderClampRadius);
-			var minTy = Math.Max(0, ty - BorderClampRadius);
+			var minTy = Math.Max(0, ty - upRadius);
 			var maxTy = Math.Min(Layout.TextureHeight - 1, ty + BorderClampRadius);
 
 			for (var nty = minTy; nty <= maxTy; nty++)

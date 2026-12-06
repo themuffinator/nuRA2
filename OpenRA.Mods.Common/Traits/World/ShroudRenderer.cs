@@ -603,6 +603,19 @@ namespace OpenRA.Mods.Common.Traits
 				if (tileInfos.Contains((MPos)neighborPuv))
 					MarkDirty(neighborPuv);
 			}
+
+			if (world.Type != WorldType.Editor && puv.V == map.Bounds.Top)
+			{
+				for (var v = 0; v < map.Bounds.Top; v++)
+				{
+					for (var du = -1; du <= 1; du++)
+					{
+						var topPuv = new PPos(puv.U + du, v);
+						if (tileInfos.Contains((MPos)topPuv))
+							MarkDirty(topPuv);
+					}
+				}
+			}
 		}
 
 		(Sprite Sprite, float Scale, float Alpha) GetSprite((Sprite, float, float)[] sprites, Edges edges, int variant)
