@@ -85,6 +85,13 @@ ucinit:
 		Length: *
 		Tick: 40
 
+initfire:
+	idle:
+		Filename: fire01.shp
+		Length: *
+		Tick: 133
+		Offset: 0, 0, 30
+
 ^BasicInfantry:
 	die8:
 		Filename: virusd.shp
@@ -1676,18 +1683,6 @@ capowr:
 pips:
 	pip-person-purple:
 		Start: 12
-
-uccons:
-	idle:
-		Filename: uccons.shp
-		Length: *
-		Tick: 40
-
-ucinit:
-	idle:
-		Filename: ucinit.shp
-		Length: *
-		Tick: 40
 
 # -----------------------------------------------------------------------------------
 # Yuri's Revenge Theater-Native Tree Sequences (for Desert/Lunar/New Urban maps & Mirage Tank)

@@ -60,6 +60,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly List<(Animation Animation, WVec RenderOffset)> muzzles = [];
 		Garrisonable garrisonable;
 		INotifyAttack[] notifyAttacks;
+		IFirepowerModifier[] buildingFirepowerModifiers;
 		WVec[] fireOffsets;
 		int muzzleZOffset;
 		int muzzleDepthPush;
@@ -80,6 +81,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			garrisonable = self.Trait<Garrisonable>();
 			notifyAttacks = self.TraitsImplementing<INotifyAttack>().ToArray();
+			buildingFirepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
 			var building = self.Info.TraitInfoOrDefault<BuildingInfo>();
 			var w = building != null ? building.Dimensions.X : 1;
 			var h = building != null ? building.Dimensions.Y : 1;
@@ -297,14 +299,17 @@ namespace OpenRA.Mods.RA2.Traits
 			var garrisoner = firingOccupant.TraitOrDefault<Garrisoner>();
 			if (garrisoner != null)
 				rangeBonus = ((IRangeBonus)garrisoner).GetRangeBonus();
+
+			// Retail TechnoClass::Fire applies building-level firepower modifiers (e.g. handicaps/crates) and
+			// Rules->OccupyDamageMultiplier without stacking occupant veteran/elite firepower bonuses.
+			var damageModifiers = BuildDamageModifiers();
 			var args = new ProjectileArgs
 			{
 				Weapon = weapon,
 				Facing = targetYaw,
 				CurrentMuzzleFacing = () => targetYaw,
 
-				// Retail TechnoClass::Fire applies Rules->OccupyDamageMultiplier without stacking occupant veteran firepower bonuses.
-				DamageModifiers = Info.DamageMultiplier == 100 ? [] : [Info.DamageMultiplier],
+				DamageModifiers = damageModifiers,
 				InaccuracyModifiers = [],
 				RangeModifiers = [],
 				RangeBonus = rangeBonus,
@@ -342,6 +347,23 @@ namespace OpenRA.Mods.RA2.Traits
 			var perOccupantRof = Math.Max(1, weapon.ReloadDelay / occCount);
 			var rofMult = Math.Max(1, Info.RofMultiplier);
 			ReloadTicks = Math.Max(1, perOccupantRof * 100 / rofMult);
+		}
+
+		int[] BuildDamageModifiers()
+		{
+			var hasOccupyMult = Info.DamageMultiplier != 100;
+			var count = buildingFirepowerModifiers.Length + (hasOccupyMult ? 1 : 0);
+			if (count == 0)
+				return [];
+
+			var mods = new int[count];
+			for (var i = 0; i < buildingFirepowerModifiers.Length; i++)
+				mods[i] = buildingFirepowerModifiers[i].GetFirepowerModifier();
+
+			if (hasOccupyMult)
+				mods[buildingFirepowerModifiers.Length] = Info.DamageMultiplier;
+
+			return mods;
 		}
 
 		void SpawnMuzzleFlash(Actor self, WVec windowOffset, string muzzleImage)

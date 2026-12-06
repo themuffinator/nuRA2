@@ -40,17 +40,22 @@ PsychicJabE:
 YuriOccupyW:
 	Inherits: PsychicJab
 	Range: 6c0
-	-InvalidTargets:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
 		Damage: 63
-		-InvalidTargets:
 		Versus:
 			Wood: 75
 			Steel: 30
 			Concrete: 20
 		DamageTypes: Prone50Percent, TriggerProne, FlameDeath
+	Warhead@2Eff: CreateEffect
+		Image: initfire
+		Explosions: idle
+		ValidTargets: Ground
+	Warhead@3EffWater: CreateEffect
+		Explosions: small_watersplash
+		ValidTargets: Water
 
 YuriOccupyWE:
 	Inherits: YuriOccupyW

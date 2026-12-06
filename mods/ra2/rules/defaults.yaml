@@ -563,9 +563,6 @@
 		GarrisonedCondition: garrisoned
 	WithGarrisonAnimation:
 		RequiresCondition: garrisoned
-	RevealsShroud@garrisoned:
-		Range: 8c0
-		RequiresCondition: garrisoned
 	AttackGarrison:
 		Armaments: garrison
 		Voice: Attack

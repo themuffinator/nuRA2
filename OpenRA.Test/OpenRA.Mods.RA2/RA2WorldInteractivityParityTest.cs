@@ -248,8 +248,8 @@ namespace OpenRA.Test
 			Assert.That(yrRules.Actors["init"].TraitInfo<GarrisonerInfo>().MuzzleImage, Is.EqualTo("ucinit"));
 
 			var yuriOccupy = yrRules.Weapons["yurioccupyw"];
-			Assert.That(yuriOccupy.InvalidTargets.Contains("Wall"), Is.False,
-				"YuriOccupyW must not exclude walls.");
+			Assert.That(yuriOccupy.InvalidTargets.Contains("Wall"), Is.True,
+				"YuriOccupyW must exclude walls (retail SSABFlame has Wall=no).");
 			Assert.That(((InstantHitInfo)yuriOccupy.Projectile).Blockable, Is.False,
 				"YuriOccupyW must fire unblocked from garrisoned windows.");
 			Assert.That(yrRules.Weapons["alliedoccupywe"].Warheads.OfType<SpreadDamageWarhead>().First().Damage, Is.EqualTo(40));

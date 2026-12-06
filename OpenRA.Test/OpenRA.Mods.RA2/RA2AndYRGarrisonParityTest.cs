@@ -19,6 +19,7 @@ using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Warheads;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Mods.RA2.Traits.Render;
 using OpenRA.Network;
@@ -213,7 +214,7 @@ namespace OpenRA.Test
 			var headlessActors = new HashSet<string>
 			{
 				"world", "player", "mpspawn",
-				"e1", "e2", "init", "yuri", "cleg", "htnk", "mtnk", "gawall",
+				"e1", "e2", "init", "yuri", "cleg", "tany", "htnk", "mtnk", "zep", "gawall",
 				"cahse07", "cafrmb", "canewy01", "nabnkr"
 			};
 
@@ -827,6 +828,132 @@ namespace OpenRA.Test
 			sim.Tick(1);
 			Assert.That(initialHp - targetTank.Trait<Health>().HP, Is.EqualTo(7),
 				"Classic RA2 GI garrison shot must deal 30 * 25% = 7 damage vs Heavy (1.0x multiplier).");
+		}
+
+		[TestCase(TestName = "Simulation (YR): Garrisoned combat parity (mixed fire, ground force-fire, wall/air filter, Force Shield, Iron Curtain, C4, Sight)")]
+		public void Sim_YR_GarrisonedBuildingCombatParity()
+		{
+			// 1. Rules parity: retail Sight (no 8c0 garrisoned override), ForceShieldable civilian buildings,
+			// nabnkr Adjacent=2, and all 3 occupy weapons exclude walls (SSAB/SSABFlame Wall=no) + initfire/water splash
+			var ra2House = ra2Rules.Actors["cahse07"];
+			var ra2Skyscraper = ra2Rules.Actors["canewy01"];
+			Assert.That(ra2House.TraitInfos<RevealsShroudInfo>().Count, Is.EqualTo(1),
+				"Retail civilian buildings must not carry a non-retail 8c0 RevealsShroud@garrisoned override.");
+			Assert.That(ra2House.TraitInfo<RevealsShroudInfo>().Range, Is.EqualTo(WDist.FromCells(6)));
+			Assert.That(ra2Skyscraper.TraitInfo<RevealsShroudInfo>().Range, Is.EqualTo(WDist.FromCells(4)));
+
+			var yrHouse = yrRules.Actors["cahse07"];
+			Assert.That(yrHouse.TraitInfos<ExternalConditionInfo>().Any(e => e.Condition == "forceshield"), Is.True,
+				"YR garrisonable civilian buildings must be ForceShieldable when friendly.");
+			Assert.That(yrRules.Actors["nabnkr"].TraitInfo<RequiresBuildableAreaInfo>().Adjacent, Is.EqualTo(2),
+				"Retail NABNKR Adjacent must be 2.");
+
+			foreach (var weaponName in new[] { "alliedoccupyw", "alliedoccupywe", "sovietoccupyw", "sovietoccupywe", "yurioccupyw", "yurioccupywe" })
+			{
+				var w = yrRules.Weapons[weaponName];
+				Assert.That(w.InvalidTargets.Contains("Wall"), Is.True, $"YR '{weaponName}' must exclude Wall (SSAB/SSABFlame Wall=no).");
+				Assert.That(w.ValidTargets.Contains("Air"), Is.False, $"YR '{weaponName}' must not target Air.");
+				Assert.That(w.ValidTargets.Contains("Water"), Is.True, $"YR '{weaponName}' must allow targeting surfaced naval targets.");
+			}
+
+			var yuriOccEff = yrRules.Weapons["yurioccupyw"].Warheads.OfType<CreateEffectWarhead>().ToList();
+			Assert.That(yuriOccEff.Any(e => e.Image == "initfire" && e.ValidTargets.Contains("Ground")), Is.True,
+				"YuriOccupyW must use retail INITFIRE (initfire) on Ground.");
+			Assert.That(yuriOccEff.Any(e => e.Explosions.Contains("small_watersplash") && e.ValidTargets.Contains("Water")), Is.True,
+				"YuriOccupyW must use small_watersplash on Water.");
+
+			// 2. Live YR simulation: mixed garrison (GI + Conscript + Initiate), manual attack, force-fire ground, wall/air rejection
+			using var sim = new GarrisonSim(yrModData, yrMapDir);
+			var house = sim.Spawn("cahse07", sim.Neutral, sim.Cell(14, 16));
+			var gi = sim.Spawn("e1", sim.Allies, sim.Cell(13, 16));
+			var conscript = sim.Spawn("e2", sim.Allies, sim.Cell(13, 17));
+			var initiate = sim.Spawn("init", sim.Allies, sim.Cell(13, 18));
+			sim.GarrisonImmediately(house, gi, conscript, initiate);
+
+			var attack = house.Trait<AttackGarrison>();
+			house.Trait<AutoTarget>().SetStance(house, UnitStance.HoldFire);
+			var tank = sim.Spawn("htnk", sim.Soviets, sim.Cell(16, 16));
+			var tankHealth = tank.Trait<Health>();
+
+			// Mixed garrison round-robin:
+			// Shot 0 = GI (30 * 1.2 * 25% = 9 vs Heavy, ROF = floor(floor(15/3) / 1.2) = 4)
+			var hp0 = tankHealth.HP;
+			attack.DoAttack(house, Target.FromActor(tank));
+			Assert.That(attack.FiringOccupantIndex, Is.EqualTo(1));
+			Assert.That(attack.ReloadTicks, Is.EqualTo(4));
+			sim.Tick(4);
+			Assert.That(hp0 - tankHealth.HP, Is.EqualTo(9), "Mixed garrison slot 0 (GI) must deal 9 dmg vs Heavy.");
+
+			// Shot 1 = Conscript (20 * 1.2 * 25% = 6 vs Heavy, ROF = floor(floor(20/3) / 1.2) = 5)
+			var hp1 = tankHealth.HP;
+			attack.DoAttack(house, Target.FromActor(tank));
+			Assert.That(attack.FiringOccupantIndex, Is.EqualTo(2));
+			Assert.That(attack.ReloadTicks, Is.EqualTo(5));
+			sim.Tick(5);
+			Assert.That(hp1 - tankHealth.HP, Is.EqualTo(6), "Mixed garrison slot 1 (Conscript) must deal 6 dmg vs Heavy.");
+
+			// Shot 2 = Initiate (63 * 1.2 * 25% = 18 vs Heavy, ROF = floor(floor(15/3) / 1.2) = 4)
+			var hp2 = tankHealth.HP;
+			attack.DoAttack(house, Target.FromActor(tank));
+			Assert.That(attack.FiringOccupantIndex, Is.EqualTo(0));
+			Assert.That(attack.ReloadTicks, Is.EqualTo(4));
+			sim.Tick(4);
+			Assert.That(hp2 - tankHealth.HP, Is.EqualTo(18), "Mixed garrison slot 2 (Initiate) must deal 18 dmg vs Heavy.");
+
+			// 3. Target filtering: walls and airborne units must be rejected even with mixed GI/Conscript/Initiate garrison
+			var wall = sim.Spawn("gawall", sim.Soviets, sim.Cell(16, 15));
+			var kirov = sim.Spawn("zep", sim.Soviets, sim.Cell(16, 17));
+			kirov.Trait<IPositionable>().SetCenterPosition(kirov, kirov.CenterPosition + new WVec(0, 0, 2048));
+			sim.Tick(2);
+			Assert.That(kirov.GetEnabledTargetTypes().Contains("Air"), Is.True,
+				"Kirov at cruise altitude must have Air target type.");
+			Assert.That(attack.HasAnyValidWeapons(Target.FromActor(wall)), Is.False,
+				"Garrisoned building (even with Yuri Initiates) must not attack Walls.");
+			Assert.That(attack.HasAnyValidWeapons(Target.FromActor(kirov)), Is.False,
+				"Garrisoned building must not attack Air units.");
+
+			// 4. Force-fire on empty ground cell works and cycles FiringOccupantIndex
+			var groundCell = sim.Cell(15, 18);
+			var slotBeforeGround = attack.FiringOccupantIndex;
+			var groundTarget = Target.FromCell(sim.World, groundCell);
+			Assert.That(attack.HasAnyValidWeapons(groundTarget), Is.True,
+				"Garrisoned building must allow force-firing on Ground cells.");
+			attack.DoAttack(house, groundTarget);
+			Assert.That(attack.FiringOccupantIndex, Is.EqualTo((slotBeforeGround + 1) % 3),
+				"Force-firing on Ground must fire and advance FiringOccupantIndex.");
+			sim.Tick(5);
+
+			// 5. Force Shield and Iron Curtain protect a friendly garrisoned civilian building without harming occupants
+			var fsExt = house.TraitsImplementing<ExternalCondition>().First(e => e.Info.Condition == "forceshield");
+			fsExt.GrantCondition(house, house, 30);
+			var houseHpBeforeFs = house.Trait<Health>().HP;
+			house.InflictDamage(tank, new Damage(200));
+			Assert.That(house.Trait<Health>().HP, Is.EqualTo(houseHpBeforeFs),
+				"Force Shield must protect a friendly garrisoned civilian building from damage.");
+			sim.Tick(31);
+
+			var icExt = house.TraitsImplementing<ExternalCondition>().First(e => e.Info.Condition == "invulnerability");
+			icExt.GrantCondition(house, house, 30);
+			var houseHpBeforeIc = house.Trait<Health>().HP;
+			house.InflictDamage(tank, new Damage(200));
+			Assert.That(house.Trait<Health>().HP, Is.EqualTo(houseHpBeforeIc),
+				"Iron Curtain must protect a garrisoned civilian building from damage.");
+			Assert.That(house.Trait<Garrisonable>().OccupantCount, Is.EqualTo(3),
+				"Iron Curtain on a garrisoned building must not kill occupants inside.");
+			sim.Tick(31);
+
+			// 6. C4 destruction of a garrisoned building evacuates surviving occupants alive (KillOccupants never called by C4)
+			var c4Bunker = sim.Spawn("nabnkr", sim.Soviets, sim.Cell(24, 16));
+			var con1 = sim.Spawn("e2", sim.Soviets, sim.Cell(23, 16));
+			var con2 = sim.Spawn("e2", sim.Soviets, sim.Cell(23, 17));
+			sim.GarrisonImmediately(c4Bunker, con1, con2);
+			var tanya = sim.Spawn("tany", sim.Allies, sim.Cell(26, 16));
+			c4Bunker.Kill(tanya, new BitSet<DamageType>("C4Death"));
+			sim.Tick(3);
+			Assert.That(c4Bunker.IsDead, Is.True);
+			Assert.That(con1.IsDead || con2.IsDead, Is.False,
+				"C4 blowing up an occupied Battle Bunker must evacuate occupants alive.");
+			Assert.That(con1.IsInWorld && con2.IsInWorld, Is.True);
 		}
 	}
 }

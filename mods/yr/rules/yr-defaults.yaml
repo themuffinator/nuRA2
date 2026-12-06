@@ -74,6 +74,7 @@
 		SourceCap: 1
 
 ^GarrisonableCivBuilding:
+	Inherits@FORCESHIELD: ^ForceShieldable
 	AttackGarrison:
 		DamageMultiplier: 120
 		RofMultiplier: 120

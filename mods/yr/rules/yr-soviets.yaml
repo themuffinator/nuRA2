@@ -443,6 +443,8 @@ nabnkr:
 	Building:
 		Footprint: xx xx
 		Dimensions: 2,2
+	RequiresBuildableArea:
+		Adjacent: 2
 	IsometricSelectable:
 		Height: 55
 	Health:
