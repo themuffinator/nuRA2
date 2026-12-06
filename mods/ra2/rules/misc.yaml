@@ -198,13 +198,6 @@ crate:
 		Units: dest
 		Sound: gcrafree.wav
 		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-aegis:
-		SelectionShares: 6
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.meatgrinder
-		Units: aegis
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
 	GiveUnitCrateAction@allied-lcrf:
 		SelectionShares: 4
 		ValidFactions: america, germany, england, france, korea

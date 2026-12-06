@@ -48,6 +48,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Muzzle yaw relative to turret or body.")]
 		public readonly ImmutableArray<WAngle> LocalYaw = [];
 
+		[Desc("Cycle sequentially through all barrels even when Weapon.Burst > 1 (e.g. RA2 RadialFireSegments).")]
+		public readonly bool CycleBarrelsAcrossBursts = false;
+
 		[Desc("Move the turret backwards when firing.")]
 		public readonly WDist Recoil = WDist.Zero;
 
@@ -298,9 +301,10 @@ namespace OpenRA.Mods.Common.Traits
 			ticksSinceLastShot = 0;
 			do
 			{
-				// If Weapon.Burst == 1, cycle through all LocalOffsets, otherwise use the offset corresponding to current Burst
+				// If Weapon.Burst == 1 or CycleBarrelsAcrossBursts is set, cycle through all barrels sequentially;
+				// otherwise use the barrel corresponding to the current Burst index.
 				currentBarrel %= barrelCount;
-				var barrel = Weapon.Burst == 1 ? Barrels[currentBarrel] : Barrels[Burst % Barrels.Length];
+				var barrel = Weapon.Burst == 1 || Info.CycleBarrelsAcrossBursts ? Barrels[currentBarrel] : Barrels[Burst % Barrels.Length];
 				currentBarrel++;
 
 				FireBarrel(self, facing, target, barrel);

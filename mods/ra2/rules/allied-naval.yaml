@@ -197,16 +197,20 @@ aegis:
 	Armament@primary:
 		Weapon: Medusa
 		LocalOffset: 384,128,448, 384,-128,448, 256,160,448, 256,-160,448, 128,128,448, 128,-128,448, 0,160,448, 0,-160,448, -128,128,448, -128,-128,448
-		LocalYaw: 0, 102, 204, 307, 409, 512, 614, 716, 819, 921
+		LocalYaw: 768, 819, 870, 922, 973, 0, 51, 102, 154, 205
+		CycleBarrelsAcrossBursts: true
 		RequiresCondition: !rank-elite
 	Armament@elite:
 		Weapon: MedusaE
 		LocalOffset: 384,128,448, 384,-128,448, 256,160,448, 256,-160,448, 128,128,448, 128,-128,448, 0,160,448, 0,-160,448, -128,128,448, -128,-128,448
-		LocalYaw: 0, 102, 204, 307, 409, 512, 614, 716, 819, 921
+		LocalYaw: 768, 819, 870, 922, 973, 0, 51, 102, 154, 205
+		CycleBarrelsAcrossBursts: true
 		RequiresCondition: rank-elite
 	AttackFollow:
 		Voice: Attack
 		FacingTolerance: 512
+		OpportunityFire: true
+		DistributedFire: true
 	AutoTarget:
 	FireWarheadsOnDeath:
 		Weapon: ShipExplode
@@ -318,7 +322,12 @@ dlph:
 	DeathSounds:
 	QuantizeFacingsFromSequence:
 		Sequence: stand
-	Chronoshiftable:
+	ChronoshiftableWithSpriteEffect:
+		Image: chrono
+		WarpInSequence: warpin
+		WarpOutSequence: warpout
+		ChronoshiftSound: schrmov.wav
+		ReturnToOrigin: false
 		ExplodeInstead: true
 	RenderDetectionCircle:
 	RenderSprites:

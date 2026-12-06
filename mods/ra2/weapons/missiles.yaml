@@ -118,6 +118,7 @@ Maverick2E:
 Medusa:
 	Inherits: ^AAMissile
 	ReloadDelay: 15
+	Range: 12c0
 	Report: vaegatta.wav, vaegattb.wav
 	Burst: 1
 	Projectile: Missile
@@ -142,6 +143,10 @@ Medusa:
 		Falloff: 100, 100, 0
 		Damage: 100
 		DamageTypes: Prone100Percent, ExplosionDeath
+	Warhead@2Eff: CreateEffect
+		Explosions: tiny_grey_explosion, small_grey_explosion, small_explosion
+		ImpactSounds: gexpifva.wav, gexpifvb.wav, gexpifvc.wav
+		ValidTargets: Ground, Air
 
 MedusaE:
 	Inherits: Medusa

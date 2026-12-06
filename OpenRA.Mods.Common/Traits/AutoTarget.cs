@@ -408,6 +408,19 @@ namespace OpenRA.Mods.Common.Traits
 			return Target.Invalid;
 		}
 
+		public Target ScanForTargetExcluding(Actor self, AttackBase ab, IReadOnlyList<Actor> excludedActors, bool allowMove, bool allowTurn)
+		{
+			if (IsTraitDisabled || ab.IsTraitDisabled || Stance <= UnitStance.ReturnFire)
+				return Target.Invalid;
+
+			var attackStances = ab.UnforcedAttackTargetStances();
+			if (attackStances == PlayerRelationship.None || !HasActiveArmament(ab))
+				return Target.Invalid;
+
+			var range = Info.ScanRadius > 0 ? WDist.FromCells(Info.ScanRadius) : ab.GetMaximumRange();
+			return ChooseTarget(self, ab, attackStances, range, allowMove, allowTurn, excludedActors);
+		}
+
 		public void ScanAndAttack(Actor self, bool allowMove, bool allowTurn)
 		{
 			var target = ScanForTarget(self, allowMove, allowTurn);
@@ -453,7 +466,9 @@ namespace OpenRA.Mods.Common.Traits
 			return false;
 		}
 
-		Target ChooseTarget(Actor self, AttackBase ab, PlayerRelationship attackStances, WDist scanRange, bool allowMove, bool allowTurn)
+		Target ChooseTarget(
+			Actor self, AttackBase ab, PlayerRelationship attackStances, WDist scanRange,
+			bool allowMove, bool allowTurn, IReadOnlyList<Actor> excludedActors = null)
 		{
 			var chosenTarget = Target.Invalid;
 			var chosenTargetPriority = int.MinValue;
@@ -535,6 +550,9 @@ namespace OpenRA.Mods.Common.Traits
 				if (attackStances == PlayerRelationship.Enemy && !actor.AppearsHostileTo(self))
 					continue;
 
+				if (excludedActors != null && ContainsActor(excludedActors, actor))
+					continue;
+
 				var target = Target.FromActor(actor);
 				if (!target.IsInRange(selfPos, scanRange))
 					continue;
@@ -582,6 +600,15 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			return best != long.MaxValue ? best : (target.CenterPosition - origin).HorizontalLengthSquared;
+		}
+
+		static bool ContainsActor(IReadOnlyList<Actor> list, Actor actor)
+		{
+			for (var i = 0; i < list.Count; i++)
+				if (list[i] == actor)
+					return true;
+
+			return false;
 		}
 
 		static bool PreventsAutoTarget(Actor attacker, Actor target)

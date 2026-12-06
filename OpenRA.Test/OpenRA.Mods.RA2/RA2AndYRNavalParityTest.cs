@@ -197,14 +197,52 @@ namespace OpenRA.Test
 			Assert.That(yrArty.Versus["Steel"], Is.EqualTo(100), "YR ARTYHE vs Steel=100%");
 
 			var aegis = ra2Rules.Actors["aegis"];
+			Assert.That(aegis.TraitInfo<HealthInfo>().HP, Is.EqualTo(800), "AEGIS Strength=800");
+			Assert.That(aegis.TraitInfo<ArmorInfo>().Type, Is.EqualTo("Light"), "AEGIS Armor=light");
+			Assert.That(aegis.TraitInfo<ValuedInfo>().Cost, Is.EqualTo(1200), "AEGIS Cost=1200");
+			Assert.That(aegis.TraitInfo<MobileInfo>().Speed, Is.EqualTo(60), "AEGIS Speed=4");
+			Assert.That(aegis.TraitInfo<MobileInfo>().TurnSpeed, Is.EqualTo(new WAngle(4)), "AEGIS ROT=1");
+			Assert.That(aegis.TraitInfo<RevealsShroudInfo>().Range, Is.EqualTo(WDist.FromCells(8)), "AEGIS Sight=8");
 			Assert.That(aegis.TraitInfoOrDefault<SinksOnDeathInfo>(), Is.Not.Null, "AEGIS Weight=4 sinks");
-			Assert.That(aegis.TraitInfos<ArmamentInfo>().Single(a => a.Weapon == "Medusa").LocalYaw.Length, Is.EqualTo(10), "AEGIS RadialFireSegments=10");
+
+			var aegisAttack = aegis.TraitInfo<AttackFollowInfo>();
+			Assert.That(aegisAttack.FacingTolerance, Is.EqualTo(new WAngle(512)), "AEGIS OmniFire=yes");
+			Assert.That(aegisAttack.OpportunityFire, Is.True, "AEGIS OpportunityFire=yes");
+			Assert.That(aegisAttack.DistributedFire, Is.True, "AEGIS DistributedFire=yes");
+
+			var expectedRadialYaw = new WAngle[] { new(768), new(819), new(870), new(922), new(973), new(0), new(51), new(102), new(154), new(205) };
+			var aegisPrimary = aegis.TraitInfos<ArmamentInfo>().Single(a => a.Weapon == "Medusa");
+			var aegisElite = aegis.TraitInfos<ArmamentInfo>().Single(a => a.Weapon == "MedusaE");
+			Assert.That(aegisPrimary.LocalYaw.ToArray(), Is.EqualTo(expectedRadialYaw), "AEGIS RadialFireSegments=10 180-deg forward fan");
+			Assert.That(aegisElite.LocalYaw.ToArray(), Is.EqualTo(expectedRadialYaw), "Elite AEGIS RadialFireSegments=10 180-deg forward fan");
+			Assert.That(aegisPrimary.CycleBarrelsAcrossBursts, Is.True);
+			Assert.That(aegisElite.CycleBarrelsAcrossBursts, Is.True, "Elite AEGIS Burst=2 must cycle across all 10 radial segments");
+
+			Assert.That(aegis.TraitInfo<VoicedInfo>().VoiceSet, Is.EqualTo("AlliedNavalVoice"));
 			Assert.That(yrRules.Actors["aegis"].TraitInfo<VoicedInfo>().VoiceSet, Is.EqualTo("AegisVoice"));
-			var medusaProj = (MissileInfo)ra2Rules.Weapons["medusa"].Projectile;
+			Assert.That(ra2Rules.Actors["crate"].TraitInfos<GiveUnitCrateActionInfo>().Any(c => c.Units.Contains("aegis")), Is.False,
+				"AEGIS CrateGoodie=no must not spawn from mystery crates");
+
+			var medusaWeapon = ra2Rules.Weapons["medusa"];
+			var medusaEliteWeapon = ra2Rules.Weapons["medusae"];
+			Assert.That(medusaWeapon.Range, Is.EqualTo(WDist.FromCells(12)), "Medusa Range=12");
+			Assert.That(medusaWeapon.ReloadDelay, Is.EqualTo(15), "Medusa ROF=15");
+			Assert.That(medusaWeapon.Burst, Is.EqualTo(1));
+			Assert.That(medusaEliteWeapon.Range, Is.EqualTo(WDist.FromCells(14)), "MedusaE Range=14");
+			Assert.That(medusaEliteWeapon.ReloadDelay, Is.EqualTo(5), "MedusaE ROF=5");
+			Assert.That(medusaEliteWeapon.Burst, Is.EqualTo(2), "MedusaE Burst=2");
+
+			var medusaProj = (MissileInfo)medusaWeapon.Projectile;
 			Assert.That(medusaProj.Image, Is.EqualTo("medusa"));
 			Assert.That(medusaProj.ContrailStartColor, Is.EqualTo(Color.FromArgb(208, 208, 208)));
-			var samWh = ra2Rules.Weapons["medusa"].Warheads.OfType<SpreadDamageWarhead>().First();
+			var samWh = medusaWeapon.Warheads.OfType<SpreadDamageWarhead>().First();
 			Assert.That(samWh.Falloff, Is.EqualTo((int[])[100, 100, 0]));
+			Assert.That(samWh.Damage, Is.EqualTo(100), "Medusa Damage=100");
+			var samFx = medusaWeapon.Warheads.OfType<CreateEffectWarhead>().First(w => w.ValidTargets.Contains("Air"));
+			Assert.That(samFx.Explosions, Is.EquivalentTo((string[])["tiny_grey_explosion", "small_grey_explosion", "small_explosion"]),
+				"SAMWH AnimList=XGRYSML1,XGRYSML2,EXPLOSML");
+			Assert.That(samFx.ImpactSounds, Is.EquivalentTo((string[])["gexpifva.wav", "gexpifvb.wav", "gexpifvc.wav"]),
+				"SAMWH Report=Explosion13");
 
 			var dlph = ra2Rules.Actors["dlph"];
 			Assert.That(dlph.TraitInfo<AttackFrontalInfo>().FacingTolerance, Is.EqualTo(new WAngle(256)), "DLPH FireAngle=64");
@@ -619,6 +657,94 @@ namespace OpenRA.Test
 				"Dolphin sonic wave must not damage friendly Dolphins (TypeImmune=yes).");
 		}
 
+		[TestCase(TestName = "Naval Sim: Aegis DistributedFire, OpportunityFire, and Elite 10-segment radial barrels")]
+		public void Sim_AegisCruiser_DistributedFireOpportunityFireAndEliteRadialBarrels()
+		{
+			using var sim = new NavalSim(yrModData, yrMapTemplateDir);
+			sim.Allies.Shroud.Disabled = true;
+
+			// 1. DistributedFire: idle Aegis surrounded by 3 airborne Kirovs must spread Medusa hits across all 3 Kirovs
+			var aegis = sim.Spawn("aegis", sim.Allies, sim.Cell(24, 16));
+			var z1 = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(22, 12), 5600);
+			var z2 = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(24, 11), 5600);
+			var z3 = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(26, 12), 5600);
+			foreach (var z in new[] { z1, z2, z3 })
+				z.Trait<AutoTarget>().SetStance(z, UnitStance.HoldFire);
+
+			var hp1 = z1.Trait<Health>().HP;
+			var hp2 = z2.Trait<Health>().HP;
+			var hp3 = z3.Trait<Health>().HP;
+
+			sim.Tick(110);
+
+			Assert.That(z1.Trait<Health>().HP, Is.LessThan(hp1), "DistributedFire must hit Kirov #1");
+			Assert.That(z2.Trait<Health>().HP, Is.LessThan(hp2), "DistributedFire must cycle and hit Kirov #2");
+			Assert.That(z3.Trait<Health>().HP, Is.LessThan(hp3), "DistributedFire must cycle and hit Kirov #3");
+
+			foreach (var a in new[] { aegis, z1, z2, z3 })
+				a.Dispose();
+			sim.Tick(1);
+
+			// 2. Manual Attack lock: explicit player Attack order keeps fire focused on the chosen Kirov
+			var manualAegis = sim.Spawn("aegis", sim.Allies, sim.Cell(24, 24));
+			var m1 = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(22, 26), 5600);
+			var m2 = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(26, 26), 5600);
+			m1.Trait<AutoTarget>().SetStance(m1, UnitStance.HoldFire);
+			m2.Trait<AutoTarget>().SetStance(m2, UnitStance.HoldFire);
+			var m1Hp0 = m1.Trait<Health>().HP;
+			var m2Hp0 = m2.Trait<Health>().HP;
+
+			manualAegis.ResolveOrder(new Order("Attack", manualAegis, Target.FromActor(m1), false));
+			sim.Tick(75);
+			Assert.That(m1.Trait<Health>().HP, Is.LessThan(m1Hp0 - 150), "Manual Attack order must focus multiple shots on Kirov #1");
+			Assert.That(m2.Trait<Health>().HP, Is.EqualTo(m2Hp0), "Manual Attack order must NOT redistribute shots onto Kirov #2");
+
+			foreach (var a in new[] { manualAegis, m1, m2 })
+				a.Dispose();
+			sim.Tick(1);
+
+			// 3. OpportunityFire while moving + Elite 10-segment radial barrel cycling
+			var eliteAegis = sim.Spawn("aegis", sim.Allies, sim.Cell(20, 14));
+			eliteAegis.Trait<GainsExperience>().GiveLevels(2, silent: true);
+			var moveStart = eliteAegis.CenterPosition;
+
+			var targetZep = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(26, 10), 5600);
+			targetZep.Trait<AutoTarget>().SetStance(targetZep, UnitStance.HoldFire);
+			var targetZepHp0 = targetZep.Trait<Health>().HP;
+
+			eliteAegis.ResolveOrder(new Order("Move", eliteAegis, Target.FromCell(sim.World, sim.Cell(20, 4)), false));
+			sim.Tick(45);
+
+			Assert.That((eliteAegis.CenterPosition - moveStart).HorizontalLength, Is.GreaterThan(1024),
+				"Aegis Cruiser must keep sailing while OpportunityFire engages air targets.");
+			Assert.That(targetZep.IsDead || targetZep.Trait<Health>().HP < targetZepHp0, Is.True,
+				"Moving Elite Aegis must fire MedusaE missiles via OpportunityFire.");
+
+			foreach (var a in new[] { eliteAegis, targetZep })
+				if (!a.Disposed)
+					a.Dispose();
+			sim.Tick(1);
+
+			// Directly verify Elite Armament (Burst=2, CycleBarrelsAcrossBursts=true) cycles all 10 unique radial yaws
+			var checkAegis = sim.Spawn("aegis", sim.Allies, sim.Cell(29, 24));
+			checkAegis.Trait<GainsExperience>().GiveLevels(2, silent: true);
+			var checkZep = sim.SpawnAirborne("zep", sim.Soviets, sim.Cell(29, 28), 5600);
+			checkZep.Trait<AutoTarget>().SetStance(checkZep, UnitStance.HoldFire);
+			var checkArm = checkAegis.TraitsImplementing<Armament>().Single(a => a.Info.Weapon == "MedusaE");
+			var currentBarrelField = typeof(Armament).GetField("currentBarrel", BindingFlags.Instance | BindingFlags.NonPublic);
+			Assert.That(currentBarrelField, Is.Not.Null);
+			var observedIndices = new HashSet<int>();
+			checkAegis.ResolveOrder(new Order("Attack", checkAegis, Target.FromActor(checkZep), false));
+			for (var t = 0; t < 60 && !checkZep.IsDead; t++)
+			{
+				sim.Tick(1);
+				observedIndices.Add((int)currentBarrelField.GetValue(checkArm) % checkArm.Barrels.Length);
+			}
+
+			Assert.That(observedIndices.Count, Is.EqualTo(10),
+				$"Elite Aegis MedusaE (Burst=2) must cycle across all 10 RadialFireSegments barrels (saw {observedIndices.Count}).");
+		}
+
 		sealed class NavalSim : IDisposable
 		{
 			static readonly FieldInfo GameOrderManagerField =
@@ -721,7 +847,7 @@ PlayerReference@Multi2:
 				{
 					"world", "player", "mpspawn",
 					"gapowr", "yagrnd", "gayard", "nayard", "yayard",
-					"e1", "dron", "caos",
+					"e1", "dron", "caos", "zep",
 					"lcrf", "dest", "asw", "aegis", "dlph", "carrier", "hornet",
 					"sapc", "sub", "hyd", "sqd", "dred", "vlad", "dmisl",
 					"yhvr", "bsub", "cmisl", "tug", "cruise", "cdest"
@@ -983,6 +1109,19 @@ PlayerReference@Multi2:
 				[
 					new OwnerInit(owner),
 					new LocationInit(location),
+					new FacingInit(WAngle.Zero),
+				]);
+				Tick(1);
+				return actor;
+			}
+
+			public Actor SpawnAirborne(string actorType, Player owner, CPos location, int altitude)
+			{
+				var pos = World.Map.CenterOfCell(location) + new WVec(0, 0, altitude);
+				var actor = World.CreateActor(actorType,
+				[
+					new OwnerInit(owner),
+					new CenterPositionInit(pos),
 					new FacingInit(WAngle.Zero),
 				]);
 				Tick(1);

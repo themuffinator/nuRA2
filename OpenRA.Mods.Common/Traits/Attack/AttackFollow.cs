@@ -25,6 +25,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Automatically acquire and fire on targets of opportunity when not actively attacking.")]
 		public readonly bool OpportunityFire = true;
 
+		[Desc("Cycle shots round-robin across all valid in-range targets during automatic and opportunity fire (retail RA2 DistributedFire).")]
+		public readonly bool DistributedFire = false;
+
 		[Desc("Keep firing on targets even after attack order is cancelled")]
 		public readonly bool PersistentTargeting = true;
 
@@ -37,7 +40,7 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new AttackFollow(init.Self, this); }
 	}
 
-	public class AttackFollow : AttackBase, INotifyOwnerChanged, IOverrideAutoTarget, INotifyStanceChanged
+	public class AttackFollow : AttackBase, INotifyOwnerChanged, IOverrideAutoTarget, INotifyStanceChanged, INotifyAttack
 	{
 		public new readonly AttackFollowInfo Info;
 		public Target RequestedTarget { get; private set; }
@@ -51,6 +54,10 @@ namespace OpenRA.Mods.Common.Traits
 		bool opportunityForceAttack;
 		bool opportunityPersistManualLock;
 		bool opportunityTargetIsPersistentTarget;
+		readonly List<Actor> distributedFiredTargets = [];
+		bool distributedAdvancePending;
+		Actor lastDistributedActor;
+		Target pendingDistributedActivityTarget = Target.Invalid;
 
 		public void SetRequestedTarget(in Target target, bool isForceAttack = false, Activity requestedTargetPreset = null, bool persistManualLock = false)
 		{
@@ -114,6 +121,7 @@ namespace OpenRA.Mods.Common.Traits
 				RequestedTarget = OpportunityTarget = Target.Invalid;
 				opportunityTargetIsPersistentTarget = false;
 				requestedPersistManualLock = opportunityPersistManualLock = false;
+				ClearDistributedFireState();
 			}
 
 			if (requestedTargetPresetForActivity != null)
@@ -138,7 +146,11 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				IsAiming = CanAimAtTarget(self, RequestedTarget, requestedForceAttack, requestedPersistManualLock);
 				if (IsAiming)
+				{
 					DoAttack(self, RequestedTarget);
+					if (distributedAdvancePending)
+						AdvanceDistributedFire(self, isRequestedTarget: true);
+				}
 			}
 			else
 			{
@@ -170,7 +182,11 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				if (IsAiming)
+				{
 					DoAttack(self, OpportunityTarget);
+					if (distributedAdvancePending)
+						AdvanceDistributedFire(self, isRequestedTarget: false);
+				}
 			}
 
 			base.Tick(self);
@@ -199,6 +215,7 @@ namespace OpenRA.Mods.Common.Traits
 			RequestedTarget = OpportunityTarget = Target.Invalid;
 			opportunityTargetIsPersistentTarget = false;
 			requestedPersistManualLock = opportunityPersistManualLock = false;
+			ClearDistributedFireState();
 			base.OnStopOrder(self);
 		}
 
@@ -207,6 +224,93 @@ namespace OpenRA.Mods.Common.Traits
 			RequestedTarget = OpportunityTarget = Target.Invalid;
 			opportunityTargetIsPersistentTarget = false;
 			requestedPersistManualLock = opportunityPersistManualLock = false;
+			ClearDistributedFireState();
+		}
+
+		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
+
+		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
+		{
+			if (!Info.DistributedFire || target.Type != TargetType.Actor || !Armaments.Contains(a))
+				return;
+
+			var targetActor = target.Actor;
+			if (!distributedFiredTargets.Contains(targetActor))
+				distributedFiredTargets.Add(targetActor);
+
+			lastDistributedActor = targetActor;
+			distributedAdvancePending = true;
+		}
+
+		void ClearDistributedFireState()
+		{
+			distributedFiredTargets.Clear();
+			distributedAdvancePending = false;
+			lastDistributedActor = null;
+			pendingDistributedActivityTarget = Target.Invalid;
+		}
+
+		bool TryConsumeDistributedActivityTarget(out Target nextTarget)
+		{
+			if (pendingDistributedActivityTarget.Type != TargetType.Invalid)
+			{
+				nextTarget = pendingDistributedActivityTarget;
+				pendingDistributedActivityTarget = Target.Invalid;
+				return true;
+			}
+
+			nextTarget = Target.Invalid;
+			return false;
+		}
+
+		void AdvanceDistributedFire(Actor self, bool isRequestedTarget)
+		{
+			distributedAdvancePending = false;
+
+			if (!Info.DistributedFire || autoTarget == null || autoTarget.IsTraitDisabled || autoTarget.Stance < UnitStance.Defend)
+				return;
+
+			// Retail DistributedFire (GAMEMD 0x6FED46): manual player Attack orders stay focused on the chosen target.
+			if (isRequestedTarget ? (requestedPersistManualLock || requestedForceAttack) : (opportunityPersistManualLock || opportunityForceAttack))
+				return;
+
+			// Prune dead, disposed, or unviewable entries from the round-robin tracking list.
+			for (var i = distributedFiredTargets.Count - 1; i >= 0; i--)
+			{
+				var a = distributedFiredTargets[i];
+				if (a == null || a.IsDead || a.Disposed || !a.IsInWorld || !a.CanBeViewedByPlayer(self.Owner))
+					distributedFiredTargets.RemoveAt(i);
+			}
+
+			var next = autoTarget.ScanForTargetExcluding(self, this, distributedFiredTargets, allowMove: false, allowTurn: true);
+			if (next.Type == TargetType.Invalid && distributedFiredTargets.Count > 0)
+			{
+				// Every valid in-range target has been fired upon once — start a fresh round,
+				// still excluding the target we just shot so >=2 targets always alternate immediately.
+				distributedFiredTargets.Clear();
+				if (lastDistributedActor != null && !lastDistributedActor.IsDead && !lastDistributedActor.Disposed && lastDistributedActor.IsInWorld)
+				{
+					distributedFiredTargets.Add(lastDistributedActor);
+					next = autoTarget.ScanForTargetExcluding(self, this, distributedFiredTargets, allowMove: false, allowTurn: true);
+					distributedFiredTargets.Clear();
+				}
+			}
+
+			if (next.Type == TargetType.Invalid)
+				return;
+
+			if (isRequestedTarget)
+			{
+				RequestedTarget = next;
+				pendingDistributedActivityTarget = next;
+			}
+			else
+			{
+				OpportunityTarget = next;
+				opportunityForceAttack = false;
+				opportunityPersistManualLock = false;
+				opportunityTargetIsPersistentTarget = false;
+			}
 		}
 
 		bool IOverrideAutoTarget.TryGetAutoTargetOverride(Actor self, out Target target)
@@ -358,6 +462,9 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (attack.IsTraitPaused)
 					return false;
+
+				if (source != AttackSource.Default && attack.TryConsumeDistributedActivityTarget(out var distributedTarget))
+					target = distributedTarget;
 
 				target = target.Recalculate(self.Owner, out var targetIsHiddenActor);
 				attack.SetRequestedTarget(target, forceAttack, persistManualLock: source == AttackSource.Default);
