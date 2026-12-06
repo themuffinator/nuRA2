@@ -647,7 +647,8 @@ yacnst:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ygcnst.shp
-		Offset: 3, -60, 60
+		Offset: 3, -60, 62
+		DepthSpriteOffset: 3, 0
 	idle:
 		Filename: ygcnst_c.shp
 		TilesetFilenames:
@@ -801,7 +802,7 @@ yabrck:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ygbrck.shp
-		Offset: -15, -37, 37
+		Offset: -15, -37, 39
 	idle:
 		Filename: ygbrck.shp
 		TilesetFilenames:
@@ -1133,7 +1134,7 @@ yatech:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ygtech.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
 	idle:
 		Filename: ygtech.shp
 		TilesetFilenames:

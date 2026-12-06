@@ -11,14 +11,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using OpenRA.FileSystem;
+using OpenRA.Mods.Cnc.SpriteLoaders;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Mods.RA2.Activities;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Mods.RA2.Traits.Render;
@@ -201,6 +204,103 @@ namespace OpenRA.Test
 			var yrCminVoices = yrRules.Voices["chronominervoice"];
 			Assert.That(yrCminVoices.Voices.ContainsKey("Harvest"), Is.True, "YR ChronoMinerVoice must include Harvest lines");
 			Assert.That(yrCminVoices.Voices.ContainsKey("Return"), Is.True, "YR ChronoMinerVoice must include Return lines");
+		}
+
+		[TestCase(TestName = "Building Depth Guard: isodepth.shp is 640x512 and all RA2/YR solid building footprints clear terrain depth")]
+		public void Rules_AllBuildings_IsodepthNoTerrainClippingAndWithinBounds()
+		{
+			// 1. Verify mods/ra2/bits/isodepth.shp parses cleanly through ShpTDLoader with >= 640x512 V-ridge bounds
+			var loader = new ShpTDLoader();
+			using (var stream = ra2ModData.DefaultFileSystem.Open("isodepth.shp"))
+			{
+				Assert.That(loader.TryParseSprite(stream, "isodepth.shp", out var frames, out _), Is.True,
+					"isodepth.shp must load cleanly through ShpTDLoader");
+				Assert.That(frames.Length, Is.EqualTo(1));
+				var frame = frames[0];
+				Assert.That(frame.Size.Width, Is.GreaterThanOrEqualTo(640),
+					"isodepth.shp width must cover wide asymmetric buildings (6x4, 2x6) with DepthSpriteOffset");
+				Assert.That(frame.Size.Height, Is.GreaterThanOrEqualTo(512),
+					"isodepth.shp height must cover tall landmark skyscrapers without atlas bleed");
+				var mid = frame.Size.Width / 2;
+				Assert.That(frame.Data[mid - 1], Is.EqualTo(0), "V-ridge center-left must be 0");
+				Assert.That(frame.Data[mid], Is.EqualTo(0), "V-ridge center-right must be 0");
+				Assert.That(frame.Data[mid + 20], Is.EqualTo(10), "V-ridge must slope +0.5 depth per horizontal pixel");
+				Assert.That(frame.Data[mid - 21], Is.EqualTo(10), "V-ridge must slope symmetrically left");
+			}
+
+			// 2. Verify every isodepth.shp building across RA2 and YR has >= 0px depth margin across its solid footprint
+			foreach (var (label, modData, rules) in new[] { ("RA2", ra2ModData, ra2Rules), ("YR", yrModData, yrRules) })
+			{
+				var seqNodes = MiniYaml.Load(modData.DefaultFileSystem, modData.Manifest.Sequences, null)
+					.ToDictionary(n => n.Key.ToLowerInvariant(), n => n.Value);
+
+				var failures = new List<string>();
+				var checkedCount = 0;
+
+				foreach (var (actorName, actorInfo) in rules.Actors)
+				{
+					if (actorName.StartsWith('^') || actorName.EndsWith(".rubble", StringComparison.Ordinal)
+						|| actorName.EndsWith(".colorpicker", StringComparison.Ordinal)
+						|| actorName == "yaweap")
+						continue;
+
+					var building = actorInfo.TraitInfoOrDefault<BuildingInfo>();
+					if (building == null)
+						continue;
+
+					var image = actorInfo.TraitInfoOrDefault<RenderSpritesInfo>()?.Image ?? actorName;
+					if (!seqNodes.TryGetValue(image.ToLowerInvariant(), out var seqYaml))
+						continue;
+
+					var defaultsNode = seqYaml.NodeWithKeyOrDefault("Defaults")?.Value;
+					var idleNode = seqYaml.NodeWithKeyOrDefault("idle")?.Value;
+					var depthSprite = idleNode?.NodeWithKeyOrDefault("DepthSprite")?.Value.Value
+						?? defaultsNode?.NodeWithKeyOrDefault("DepthSprite")?.Value.Value;
+					if (depthSprite != "isodepth.shp")
+						continue;
+
+					checkedCount++;
+
+					var offsetStr = idleNode?.NodeWithKeyOrDefault("Offset")?.Value.Value
+						?? defaultsNode?.NodeWithKeyOrDefault("Offset")?.Value.Value ?? "0,0,0";
+					var offParts = offsetStr.Split(',').Select(s => float.Parse(s.Trim(), CultureInfo.InvariantCulture)).ToArray();
+					var ox = offParts.Length > 0 ? offParts[0] : 0f;
+					var oz = offParts.Length > 2 ? offParts[2] : 0f;
+
+					var dsoStr = idleNode?.NodeWithKeyOrDefault("DepthSpriteOffset")?.Value.Value
+						?? defaultsNode?.NodeWithKeyOrDefault("DepthSpriteOffset")?.Value.Value ?? "0,0";
+					var dsoParts = dsoStr.Split(',').Select(s => float.Parse(s.Trim(), CultureInfo.InvariantCulture)).ToArray();
+					var dox = dsoParts.Length > 0 ? dsoParts[0] : 0f;
+
+					var sxVertex = ox - dox;
+					var w = building.Dimensions.X;
+					var h = building.Dimensions.Y;
+
+					var worstMargin = float.MaxValue;
+					foreach (var (cell, cellType) in building.Footprint)
+					{
+						if (cellType != FootprintCellType.Occupied)
+							continue;
+
+						foreach (var (dx, dy) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+						{
+							var gx = cell.X + dx - w * 0.5f;
+							var gy = cell.Y + dy - h * 0.5f;
+							var sx = (gx - gy) * 30f;
+							var sy = (gx + gy) * 15f;
+							var margin = oz - 0.5f * Math.Abs(sx - sxVertex) - sy;
+							if (margin < worstMargin)
+								worstMargin = margin;
+						}
+					}
+
+					if (worstMargin < 0f)
+						failures.Add($"{label} {actorName} ({w}x{h}, img={image}, Off.X={ox}, Off.Z={oz}, DSO.X={dox}): worstMargin={worstMargin:F1}px");
+				}
+
+				Assert.That(checkedCount, Is.GreaterThan(200), $"{label} should check all isodepth.shp structures");
+				Assert.That(failures, Is.Empty, $"{label} buildings with terrain depth clipping:\n" + string.Join("\n", failures));
+			}
 		}
 
 		[TestCase(TestName = "Chronosphere Sim: ChronoDelay locks attack/deploy/unload for 60 ticks while leaving units vulnerable, and spares transport cargo")]

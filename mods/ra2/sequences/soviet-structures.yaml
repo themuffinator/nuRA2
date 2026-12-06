@@ -2,7 +2,8 @@ nacnst:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ngcnst.shp
-		Offset: 4, -58, 58
+		Offset: 4, -58, 62
+		DepthSpriteOffset: 4, 0
 	idle:
 		Filename: ngcnst_c.shp
 		TilesetFilenames:
@@ -68,7 +69,8 @@ napowr:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ngpowr.shp
-		Offset: -15, -37, 37
+		Offset: -15, -37, 39
+		DepthSpriteOffset: -30, 0
 	idle:
 		Filename: ngpowr.shp
 		TilesetFilenames:
@@ -340,7 +342,7 @@ nayard:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ngyard.shp
-		Offset: 0, -45, 45
+		Offset: 0, -45, 62
 	idle:
 		Filename: ngyard.shp
 		TilesetFilenames:
@@ -507,7 +509,8 @@ nanrct:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ngnrct.shp
-		Offset: -12, -56, 56
+		Offset: -12, -56, 62
+		DepthSpriteOffset: -12, 0
 	idle:
 		Filename: ngnrct.shp
 		TilesetFilenames:
@@ -615,7 +618,8 @@ napsis:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ngpsis.shp
-		Offset: 1, -30, 30
+		Offset: 1, -30, 31
+		DepthSpriteOffset: 1, 0
 	idle:
 		Filename: ngpsis.shp
 		TilesetFilenames:
@@ -659,7 +663,7 @@ namisl:
 	Inherits: ^Structure
 	Defaults:
 		Filename: namisl.shp
-		Offset: 0, -42, 42
+		Offset: 0, -42, 46
 	idle:
 		Filename: ngmisl_e.shp
 		TilesetFilenames:

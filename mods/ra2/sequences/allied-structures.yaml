@@ -2,7 +2,8 @@ gacnst:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggcnst.shp
-		Offset: 3, -60, 60
+		Offset: 3, -60, 62
+		DepthSpriteOffset: 3, 0
 	idle:
 		Filename: ggcnst.shp
 		TilesetFilenames:
@@ -87,7 +88,8 @@ gapile:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggpile.shp
-		Offset: -15, -38, 38
+		Offset: -15, -38, 39
+		DepthSpriteOffset: -30, 0
 	idle:
 		Filename: ggpile.shp
 		TilesetFilenames:
@@ -380,7 +382,7 @@ gayard:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggyard.shp
-		Offset: 0, -45, 45
+		Offset: 0, -45, 62
 	idle:
 		Filename: ggyard.shp
 		TilesetFilenames:
@@ -462,7 +464,8 @@ gadept:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggdept.shp
-		Offset: 7, -40, 40
+		Offset: 7, -40, 47
+		DepthSpriteOffset: 7, 0
 	idle:
 		Filename: ggdept_d.shp
 		TilesetFilenames:
@@ -522,6 +525,7 @@ gatech:
 	Defaults:
 		Filename: ggtech.shp
 		Offset: -15, -40, 40
+		DepthSpriteOffset: -30, 0
 	idle:
 		Filename: ggtech.shp
 		TilesetFilenames:
@@ -947,7 +951,8 @@ atesla:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggpris.shp
-		Offset: 1,-15, 15
+		Offset: 1,-15, 16
+		DepthSpriteOffset: 1, 0
 	idle-normal:
 		Filename: ggpris.shp
 		TilesetFilenames:

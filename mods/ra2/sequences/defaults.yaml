@@ -219,7 +219,7 @@
 ^Wall:
 	Inherits: ^Fence
 	Defaults:
-		Offset: 0, -12, 12
+		Offset: 0, -12, 16
 		DepthSprite: isodepth.shp
 	idle:
 		ShadowStart: 48

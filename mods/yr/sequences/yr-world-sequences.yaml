@@ -287,7 +287,8 @@ cala03:
 			SNOW: cala03.shp
 			URBAN: cula03.shp
 			URBANN: cnla03.shp
-		Offset: -30, -30, 30
+		Offset: -30, -30, 31
+		DepthSpriteOffset: -60, 0
 
 cala04:
 	Inherits: ^CivStructure
@@ -313,7 +314,8 @@ cala06:
 	Inherits: ^CivStructure
 	Defaults:
 		Filename: cgla06.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 cala07:
 	Inherits: ^CivStructure
@@ -330,7 +332,8 @@ cala08:
 		Filename: cgla08.shp
 		TilesetFilenames:
 			SNOW: cala08.shp
-		Offset: -30, -45, 45
+		Offset: -30, -45, 46
+		DepthSpriteOffset: -60, 0
 
 cala09:
 	Inherits: ^CivStructure
@@ -349,7 +352,8 @@ cala10:
 		TilesetFilenames:
 			SNOW: cala10.shp
 			URBANN: cnla10.shp
-		Offset: 30, -30, 30
+		Offset: 30, -30, 31
+		DepthSpriteOffset: 60, 0
 
 cala11:
 	Inherits: ^CivStructure
@@ -358,7 +362,8 @@ cala11:
 		TilesetFilenames:
 			URBAN: cula11.shp
 			URBANN: cnla11.shp
-		Offset: 15, -52, 52
+		Offset: 15, -52, 54
+		DepthSpriteOffset: 30, 0
 
 cala12:
 	Inherits: ^CivStructure
@@ -367,7 +372,8 @@ cala12:
 		TilesetFilenames:
 			URBAN: cula12.shp
 			URBANN: cnla12.shp
-		Offset: 15, -52, 52
+		Offset: 15, -52, 54
+		DepthSpriteOffset: 30, 0
 
 cala13:
 	Inherits: ^CivStructure
@@ -376,7 +382,8 @@ cala13:
 		TilesetFilenames:
 			URBAN: cula13.shp
 			URBANN: cnla13.shp
-		Offset: -30, -30, 30
+		Offset: -30, -30, 31
+		DepthSpriteOffset: -60, 0
 
 cala14:
 	Inherits: ^CivStructure
@@ -405,7 +412,8 @@ calond01:
 		TilesetFilenames:
 			SNOW: calond01.shp
 			URBANN: cnlond01.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 calond02:
 	Inherits: ^CivStructure
@@ -416,7 +424,8 @@ calond02:
 			DESERT: cdlond02.shp
 			URBANN: cnlond02.shp
 			LUNAR: cllond02.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 calond03:
 	Inherits: ^CivStructure
@@ -424,7 +433,8 @@ calond03:
 		Filename: cglond03.shp
 		TilesetFilenames:
 			SNOW: calond03.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 calond04:
 	Inherits: ^CivStructure
@@ -433,7 +443,8 @@ calond04:
 		TilesetFilenames:
 			SNOW: calond04.shp
 			URBANN: cnlond04.shp
-		Offset: -30, -75, 75
+		Offset: -30, -75, 76
+		DepthSpriteOffset: -60, 0
 
 calond05:
 	Inherits: ^CivStructure
@@ -472,7 +483,8 @@ caegyp03:
 		Filename: cgegyp03.shp
 		TilesetFilenames:
 			SNOW: caegyp03.shp
-		Offset: -30, -45, 45
+		Offset: -30, -45, 46
+		DepthSpriteOffset: -60, 0
 
 caegyp04:
 	Inherits: ^CivStructure
@@ -502,7 +514,8 @@ casanf01:
 			URBAN: cusanf01.shp
 			URBANN: cnsanf01.shp
 			LUNAR: clsanf01.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 casanf02:
 	Inherits: ^CivStructure
@@ -526,7 +539,8 @@ casanf03:
 			URBAN: cusanf03.shp
 			URBANN: cnsanf03.shp
 			LUNAR: clsanf03.shp
-		Offset: 15, -37, 37
+		Offset: 15, -37, 39
+		DepthSpriteOffset: 30, 0
 
 casanf04:
 	Inherits: ^CivStructureNoRubble
@@ -537,7 +551,8 @@ casanf04:
 			SNOW: casanf04.shp
 			URBAN: cusanf04.shp
 			LUNAR: clsanf04.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf05:
 	Inherits: ^CivStructure
@@ -547,7 +562,8 @@ casanf05:
 			SNOW: casanf05.shp
 			URBAN: cusanf05.shp
 			URBANN: cnsanf05.shp
-		Offset: -30, -75, 75
+		Offset: -30, -75, 76
+		DepthSpriteOffset: -60, 0
 
 casanf06:
 	Inherits: ^CivStructure
@@ -559,7 +575,8 @@ casanf06:
 			URBAN: cusanf06.shp
 			URBANN: cnsanf06.shp
 			LUNAR: clsanf06.shp
-		Offset: -15, -37, 37
+		Offset: -15, -37, 39
+		DepthSpriteOffset: -30, 0
 
 casanf07:
 	Inherits: ^CivStructure
@@ -571,7 +588,8 @@ casanf07:
 			URBAN: cusanf07.shp
 			URBANN: cnsanf07.shp
 			LUNAR: clsanf07.shp
-		Offset: -15, -37, 37
+		Offset: -15, -37, 39
+		DepthSpriteOffset: -30, 0
 
 casanf08:
 	Inherits: ^CivStructure
@@ -595,7 +613,8 @@ casanf09:
 			URBAN: cusanf09.shp
 			URBANN: cnsanf09.shp
 			LUNAR: clsanf09.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf10:
 	Inherits: ^CivStructureNoRubble
@@ -606,7 +625,8 @@ casanf10:
 			SNOW: casanf10.shp
 			URBAN: cusanf10.shp
 			LUNAR: clsanf10.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf11:
 	Inherits: ^CivStructureNoRubble
@@ -617,7 +637,8 @@ casanf11:
 			SNOW: casanf11.shp
 			URBAN: cusanf11.shp
 			LUNAR: clsanf11.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf12:
 	Inherits: ^CivStructureNoRubble
@@ -628,7 +649,8 @@ casanf12:
 			SNOW: casanf12.shp
 			URBAN: cusanf12.shp
 			LUNAR: clsanf12.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf13:
 	Inherits: ^CivStructureNoRubble
@@ -639,7 +661,8 @@ casanf13:
 			SNOW: casanf13.shp
 			URBAN: cusanf13.shp
 			LUNAR: clsanf13.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf14:
 	Inherits: ^CivStructureNoRubble
@@ -650,7 +673,8 @@ casanf14:
 			SNOW: casanf14.shp
 			URBAN: cusanf14.shp
 			LUNAR: clsanf14.shp
-		Offset: 30, -60, 60
+		Offset: 30, -60, 61
+		DepthSpriteOffset: 60, 0
 
 casanf15:
 	Inherits: ^CivStructure
@@ -690,7 +714,8 @@ casanf18:
 			SNOW: casanf18.shp
 			URBAN: cusanf18.shp
 			URBANN: cnsanf18.shp
-		Offset: 45, -52, 52
+		Offset: 45, -52, 54
+		DepthSpriteOffset: 90, 0
 
 caseat01:
 	Inherits: ^CivStructure
@@ -748,7 +773,8 @@ casydn03:
 			DESERT: cdsydn03.shp
 			URBANN: cnsydn03.shp
 			LUNAR: clsydn03.shp
-		Offset: -30, -75, 75
+		Offset: -30, -75, 76
+		DepthSpriteOffset: -60, 0
 
 caurb01:
 	Defaults:
@@ -943,7 +969,8 @@ camoon01:
 			DESERT: cdmoon01.shp
 			URBANN: cnmoon01.shp
 			LUNAR: clmoon01.shp
-		Offset: 15, -52, 52
+		Offset: 15, -52, 54
+		DepthSpriteOffset: 30, 0
 
 catime01:
 	Defaults:
@@ -951,7 +978,8 @@ catime01:
 		TilesetFilenames:
 			SNOW: catime01.shp
 		DepthSprite: isodepth.shp
-		Offset: -15, -52, 52
+		Offset: -15, -52, 54
+		DepthSpriteOffset: -30, 0
 	idle:
 		ShadowStart: 3
 	damaged-idle:
@@ -968,7 +996,8 @@ catime02:
 		TilesetFilenames:
 			SNOW: catime02.shp
 		DepthSprite: isodepth.shp
-		Offset: -15, -52, 52
+		Offset: -15, -52, 54
+		DepthSpriteOffset: -30, 0
 	idle:
 		ShadowStart: 3
 	damaged-idle:

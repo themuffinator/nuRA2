@@ -65,7 +65,8 @@ cahosp:
 			TEMPERATE: cthosp.shp
 			SNOW: cahosp.shp
 			URBAN: cuhosp.shp
-		Offset: -30, -75, 100
+		Offset: -30, -75, 77
+		DepthSpriteOffset: -60, 0
 	idle-overlay:
 		TilesetFilenames:
 			TEMPERATE: cthosp_a.shp
