@@ -50,7 +50,6 @@ namespace OpenRA.Mods.Common.Widgets
 		readonly int previewHeight;
 		readonly string worldSelectCursor = ChromeMetrics.Get<string>("WorldSelectCursor");
 		readonly string worldDefaultCursor = ChromeMetrics.Get<string>("WorldDefaultCursor");
-		readonly GameSettings gameSettings;
 
 		readonly List<(CPos Cell, Color Color)> signatureCellsBuffer = new(64);
 
@@ -63,6 +62,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		float previewScale = 0;
 		int2 previewOrigin = int2.Zero;
+		int mapTop;
 		Rectangle mapRect = Rectangle.Empty;
 
 		Sheet radarSheet;
@@ -85,7 +85,6 @@ namespace OpenRA.Mods.Common.Widgets
 			this.modData = modData;
 			this.world = world;
 			this.worldRenderer = worldRenderer;
-			gameSettings = Game.Settings.Game;
 
 			radarPings = world.WorldActor.TraitOrDefault<RadarPings>();
 			radarTerrainLayers = world.WorldActor.TraitsImplementing<IRadarTerrainLayer>().ToArray();
@@ -229,13 +228,21 @@ namespace OpenRA.Mods.Common.Widgets
 
 			var b = Rectangle.FromLTRB(left, top, Math.Max(left + 1, right), Math.Max(top + 1, bottom));
 			var rb = RenderBounds;
+			mapTop = b.Top;
 			previewScale = Math.Min(rb.Width * 1f / b.Width, rb.Height * 1f / b.Height);
 			previewOrigin = new int2((int)((rb.Width - previewScale * b.Width) / 2), (int)((rb.Height - previewScale * b.Height) / 2));
-			mapRect = new Rectangle(previewOrigin.X, previewOrigin.Y, (int)(previewScale * b.Width), (int)(previewScale * b.Height));
+			mapRect = new Rectangle(rb.X + previewOrigin.X, rb.Y + previewOrigin.Y, (int)(previewScale * b.Width), (int)(previewScale * b.Height));
 
 			terrainSprite = new Sprite(radarSheet, b, TextureChannel.RGBA);
 			shroudSprite = new Sprite(radarSheet, new Rectangle(b.Location + new Size(previewWidth, 0), b.Size), TextureChannel.RGBA);
 			actorSprite = new Sprite(radarSheet, new Rectangle(b.Location + new Size(0, previewHeight), b.Size), TextureChannel.RGBA);
+		}
+
+		public override void OnLayoutRecalculated()
+		{
+			base.OnLayoutRecalculated();
+			if (radarSheet != null)
+				MapBoundsChanged();
 		}
 
 		void UpdateTerrainColor(MPos uv)
@@ -306,75 +313,125 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override string GetCursor(int2 pos)
 		{
-			if (world == null || !hasRadar || world.OrderGenerator == null)
+			if (world == null || !hasRadar || previewScale <= 0 || !mapRect.Contains(pos))
 				return null;
 
-			var worldPos = MinimapPixelToWorldCoords(pos);
-			var wpos = new WPos((int)worldPos.X, (int)worldPos.Y, 0);
-			var cell = world.Map.CellContaining(wpos);
+			if (isMinimapMoving)
+				return ResolveMinimapCursor(worldDefaultCursor);
 
-			var worldPixel = worldRenderer.ScreenPxPosition(wpos);
+			var (cell, worldPixel, _) = MinimapPixelToTarget(pos);
+			var orderCursor = GetMinimapOrderCursor(cell, worldPixel, Game.GetModifierKeys());
+			return ResolveMinimapCursor(orderCursor ?? worldDefaultCursor);
+		}
+
+		string ResolveMinimapCursor(string cursor)
+		{
+			return modData.Cursors.ContainsKey(cursor + "-minimap") ? cursor + "-minimap" : cursor;
+		}
+
+		string GetMinimapOrderCursor(CPos cell, int2 worldPixel, Modifiers modifiers)
+		{
+			var og = world.OrderGenerator;
+			if (og == null || !og.AllowMinimapOrders || world.LocalPlayer == null)
+				return null;
+
 			var location = worldRenderer.Viewport.WorldToViewPx(worldPixel);
 			var mi = new MouseInput
 			{
 				Location = location,
-				Button = world.OrderGenerator.ActionButton,
-				Modifiers = Game.GetModifierKeys()
+				Button = og.ActionButton,
+				Modifiers = modifiers
 			};
 
-			var cursor = world.OrderGenerator.GetCursor(world, cell, worldPixel, mi);
+			var cursor = og is UnitOrderGenerator uog
+				? uog.GetMinimapCursor(world, cell, worldPixel, mi)
+				: og.GetCursor(world, cell, worldPixel, mi);
 
-			// We can't select through the minimap in Mouse Control Types other than Classic,
-			// as they move the minimap on left click, so don't show the selection cursor for them
-			if (cursor == null || (gameSettings.MouseControlStyle != MouseControlStyle.Classic && cursor == worldSelectCursor))
-				cursor = worldDefaultCursor;
+			if (cursor == null || cursor == worldSelectCursor || cursor == worldDefaultCursor)
+				return null;
 
-			return modData.Cursors.ContainsKey(cursor + "-minimap") ? cursor + "-minimap" : cursor;
+			return cursor;
+		}
+
+		void CancelMinimapPan(MouseInput mi)
+		{
+			isMinimapMoving = false;
+			minimapMoveButton = MouseButton.None;
+			if (HasMouseFocus)
+				YieldMouseFocus(mi);
+		}
+
+		public override bool YieldMouseFocus(MouseInput mi)
+		{
+			isMinimapMoving = false;
+			minimapMoveButton = MouseButton.None;
+			return base.YieldMouseFocus(mi);
 		}
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
+			if (!hasRadar || previewScale <= 0)
+			{
+				CancelMinimapPan(mi);
+				return EventBounds.Contains(mi.Location);
+			}
+
+			if (isMinimapMoving)
+			{
+				if (mi.Event == MouseInputEvent.Move)
+				{
+					if (mi.Button.HasFlag(minimapMoveButton))
+					{
+						var (_, _, worldCoords) = MinimapPixelToTarget(mi.Location);
+						worldRenderer.Viewport.Center(worldCoords);
+						return true;
+					}
+
+					CancelMinimapPan(mi);
+				}
+				else if (mi.Event == MouseInputEvent.Up && mi.Button == minimapMoveButton)
+				{
+					CancelMinimapPan(mi);
+					return true;
+				}
+			}
+
 			if (!mapRect.Contains(mi.Location))
 				return false;
 
-			if (!hasRadar)
-				return true;
-
-			var worldCoords = MinimapPixelToWorldCoords(mi.Location);
-			var og = world.OrderGenerator;
-			var isPanButton = og == null || og is PlaceBuildingOrderGenerator
-				? mi.Button == MouseButton.Left
-				: mi.Button != og.ActionButton;
-			if ((mi.Event == MouseInputEvent.Down && isPanButton) ||
-				(mi.Event == MouseInputEvent.Move && isMinimapMoving && mi.Button == minimapMoveButton))
+			if (mi.Event == MouseInputEvent.Down && (mi.Button == MouseButton.Left || mi.Button == MouseButton.Right))
 			{
-				worldRenderer.Viewport.Center(worldCoords);
-				isMinimapMoving = true;
-				minimapMoveButton = mi.Button;
-			}
-			else if (mi.Event == MouseInputEvent.Down && WorldInteractionController != null)
-			{
-				var wpos = new WPos((int)worldCoords.X, (int)worldCoords.Y, 0);
+				var (cell, worldPixel, worldCoords) = MinimapPixelToTarget(mi.Location);
+				var og = world.OrderGenerator;
+				var canIssueOrder = og != null
+					&& og.AllowMinimapOrders
+					&& mi.Button == og.ActionButton
+					&& WorldInteractionController != null
+					&& GetMinimapOrderCursor(cell, worldPixel, mi.Modifiers) != null;
 
-				// fake a mousedown/mouseup here
-				var location = worldRenderer.Viewport.WorldToViewPx(worldRenderer.ScreenPxPosition(wpos));
-				var fakemi = new MouseInput
+				if (canIssueOrder)
 				{
-					Event = MouseInputEvent.Down,
-					Button = mi.Button,
-					Modifiers = mi.Modifiers,
-					Location = location,
-				};
+					var location = worldRenderer.Viewport.WorldToViewPx(worldPixel);
+					var fakemi = new MouseInput
+					{
+						Event = MouseInputEvent.Down,
+						Button = mi.Button,
+						Modifiers = mi.Modifiers,
+						Location = location,
+					};
 
-				var controller = Ui.Root.Get<WorldInteractionControllerWidget>(WorldInteractionController);
-				controller.HandleMouseInput(fakemi);
-				fakemi.Event = MouseInputEvent.Up;
-				controller.HandleMouseInput(fakemi);
-			}
-			else if (mi.Event == MouseInputEvent.Up && mi.Button == minimapMoveButton)
-			{
-				isMinimapMoving = false;
-				minimapMoveButton = MouseButton.None;
+					var controller = Ui.Root.Get<WorldInteractionControllerWidget>(WorldInteractionController);
+					controller.ApplyMinimapOrders(cell, worldPixel, fakemi);
+				}
+				else
+				{
+					worldRenderer.Viewport.Center(worldCoords);
+					if (TakeMouseFocus(mi))
+					{
+						isMinimapMoving = true;
+						minimapMoveButton = mi.Button;
+					}
+				}
 			}
 
 			return true;
@@ -414,7 +471,7 @@ namespace OpenRA.Mods.Common.Widgets
 				}
 			}
 
-			var o = new Vector2(mapRect.Location.X, mapRect.Location.Y + world.Map.Bounds.Height * previewScale * (1 - radarMinimapHeight) / 2);
+			var o = new Vector2(mapRect.Location.X, mapRect.Location.Y + mapRect.Height * (1 - radarMinimapHeight) / 2);
 			var s = new Vector2(mapRect.Size.Width, mapRect.Size.Height * radarMinimapHeight);
 
 			WidgetUtils.DrawSprite(terrainSprite, o, s);
@@ -511,6 +568,13 @@ namespace OpenRA.Mods.Common.Widgets
 
 			var targetFrame = enabled ? AnimationLength : 0;
 			hasRadar = enabled && frame == AnimationLength;
+			if (!hasRadar && isMinimapMoving)
+				CancelMinimapPan(default);
+
+			// Update map rectangle for event handling
+			var ro = RenderOrigin;
+			mapRect = new Rectangle(previewOrigin.X + ro.X, previewOrigin.Y + ro.Y, mapRect.Width, mapRect.Height);
+
 			if (frame == targetFrame)
 				return;
 
@@ -519,10 +583,6 @@ namespace OpenRA.Mods.Common.Widgets
 			var animationProgress = AnimationLength > 0 ? (float)frame / AnimationLength : 1f;
 			radarMinimapHeight = animationProgress;
 			Animating(animationProgress);
-
-			// Update map rectangle for event handling
-			var ro = RenderOrigin;
-			mapRect = new Rectangle(previewOrigin.X + ro.X, previewOrigin.Y + ro.Y, mapRect.Width, mapRect.Height);
 
 			// Animation is complete
 			if (frame == targetFrame)
@@ -538,7 +598,7 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			var uv = p.ToMPos(world.Map);
 			var dx = (int)(previewScale * cellWidth * (uv.U - world.Map.Bounds.Left));
-			var dy = (int)(previewScale * (uv.V - world.Map.Bounds.Top));
+			var dy = (int)(previewScale * (uv.V - mapTop));
 
 			// Odd rows are shifted right by 1px
 			if (isRectangularIsometric && (uv.V & 1) == 1)
@@ -547,10 +607,22 @@ namespace OpenRA.Mods.Common.Widgets
 			return new int2(mapRect.X + dx, mapRect.Y + dy);
 		}
 
+		CPos MinimapPixelToCell(int2 pixel)
+		{
+			var tx = (pixel.X - mapRect.X + 0.5f) / previewScale;
+			var ty = (pixel.Y - mapRect.Y + 0.5f) / previewScale;
+			var v = (int)Math.Floor(ty) + mapTop;
+			var u = isRectangularIsometric
+				? (int)Math.Floor((tx + 1 - (v & 1)) / cellWidth) + world.Map.Bounds.Left
+				: (int)Math.Floor(tx) + world.Map.Bounds.Left;
+
+			return new MPos(u, v).ToCPos(world.Map);
+		}
+
 		Vector2 MinimapPixelToWorldCoords(int2 pixel)
 		{
 			var u = (pixel.X - mapRect.X) / (previewScale * cellWidth) + world.Map.Bounds.Left;
-			var v = (pixel.Y - mapRect.Y) / previewScale + world.Map.Bounds.Top;
+			var v = (pixel.Y - mapRect.Y) / previewScale + mapTop;
 
 			if (world.Map.Grid.Type == MapGridType.Rectangular)
 			{
@@ -562,6 +634,18 @@ namespace OpenRA.Mods.Common.Widgets
 				var x = v - y;
 				return new Vector2(724 * (x - y), 724 * (x + y));
 			}
+		}
+
+		(CPos Cell, int2 WorldPixel, Vector2 WorldCoords) MinimapPixelToTarget(int2 pixel)
+		{
+			var clamped = new int2(
+				pixel.X.Clamp(mapRect.Left, Math.Max(mapRect.Left, mapRect.Right - 1)),
+				pixel.Y.Clamp(mapRect.Top, Math.Max(mapRect.Top, mapRect.Bottom - 1)));
+			var worldCoords = MinimapPixelToWorldCoords(clamped);
+			var cell = world.Map.Clamp(MinimapPixelToCell(clamped));
+			var wpos = world.Map.CenterOfCell(cell);
+			var worldPixel = worldRenderer.ScreenPxPosition(wpos);
+			return (cell, worldPixel, worldCoords);
 		}
 
 		public override void Removed()

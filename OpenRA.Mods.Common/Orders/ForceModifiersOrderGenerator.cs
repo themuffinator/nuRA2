@@ -40,12 +40,35 @@ namespace OpenRA.Mods.Common.Orders
 			return base.OrderInner(world, cell, worldPixel, mi);
 		}
 
+		public override IEnumerable<Order> OrderMinimap(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (mi.Button != ActionButton)
+				return [];
+
+			mi.Modifiers |= Modifiers;
+			if (cancelOnFirstUse)
+			{
+				if (!mi.Modifiers.HasModifier(Modifiers.Shift))
+					world.CancelInputMode();
+				else
+					HasIssuedQueuedCommand = true;
+			}
+
+			return OrderMinimapInner(world, cell, worldPixel, mi);
+		}
+
 		public override bool ClearSelectionOnLeftClick => false;
 
 		public override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{
 			mi.Modifiers |= Modifiers;
 			return base.GetCursor(world, cell, worldPixel, mi);
+		}
+
+		public override string GetMinimapCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			mi.Modifiers |= Modifiers;
+			return GetDefaultMinimapCursor(world, cell, worldPixel, mi);
 		}
 	}
 }

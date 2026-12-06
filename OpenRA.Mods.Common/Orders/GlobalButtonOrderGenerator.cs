@@ -21,6 +21,7 @@ namespace OpenRA.Mods.Common.Orders
 		readonly string order;
 
 		protected override MouseActionType ActionType => MouseActionType.GlobalCommand;
+		public override bool AllowMinimapOrders => false;
 
 		protected GlobalButtonOrderGenerator(World world, string order)
 			: base(world)

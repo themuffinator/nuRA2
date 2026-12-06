@@ -172,6 +172,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		sealed class SelectForceShieldTarget : OrderGenerator
 		{
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+			public override bool AllowMinimapOrders => false;
 			readonly ForceShieldPower power;
 			readonly SupportPowerManager manager;
 			readonly string order;

@@ -204,6 +204,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		sealed class SelectIronCurtainTarget : OrderGenerator
 		{
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+			public override bool AllowMinimapOrders => false;
 			readonly IronCurtainPower power;
 			readonly char[] footprint;
 			readonly CVec dimensions;

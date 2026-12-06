@@ -654,6 +654,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly string order;
 
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+			public override bool AllowMinimapOrders => false;
 
 			public SelectChronoshiftSource(World world, string order, SupportPowerManager manager, RA2ChronoshiftPower power)
 				: base(world)
@@ -764,6 +765,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			bool launched;
 
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
+			public override bool AllowMinimapOrders => false;
 
 			public SelectChronoshiftDestination(World world, string order, SupportPowerManager manager, RA2ChronoshiftPower power, CPos sourceLocation)
 				: base(world)

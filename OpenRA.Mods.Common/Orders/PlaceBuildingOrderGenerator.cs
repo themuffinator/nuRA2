@@ -117,6 +117,7 @@ namespace OpenRA.Mods.Common.Orders
 		}
 
 		public MouseButton ActionButton => gameSettings.ResolveActionButton(MouseActionType.PlaceBuilding);
+		public bool AllowMinimapOrders => false;
 
 		static PlaceBuildingCellType MakeCellType(bool valid, bool lineBuild = false)
 		{

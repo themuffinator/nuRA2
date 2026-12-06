@@ -53,6 +53,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public MouseButton ActionButton => gameSettings.ResolveActionButton(MouseActionType.SupportPower);
 		public MouseButton CancelButton => gameSettings.ResolveCancelButton(MouseActionType.SupportPower);
+		public bool AllowMinimapOrders => false;
 
 		IEnumerable<Order> IOrderGenerator.Order(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{

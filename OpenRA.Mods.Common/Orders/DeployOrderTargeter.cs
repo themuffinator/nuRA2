@@ -28,6 +28,7 @@ namespace OpenRA.Mods.Common.Orders
 
 		public string OrderID { get; }
 		public int OrderPriority { get; }
+		public bool AllowMinimap => false;
 		public bool TargetOverridesSelection(Actor self, in Target target, List<Actor> actorsAt, CPos xy, TargetModifiers modifiers) { return true; }
 
 		public bool CanTarget(Actor self, in Target target, ref TargetModifiers modifiers, ref string cursor)

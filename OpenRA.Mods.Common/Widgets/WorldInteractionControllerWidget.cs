@@ -185,6 +185,18 @@ namespace OpenRA.Mods.Common.Widgets
 			return true;
 		}
 
+		public void ApplyMinimapOrders(CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (World.OrderGenerator == null)
+				return;
+
+			var orders = World.OrderGenerator is UnitOrderGenerator uog
+				? uog.OrderMinimap(World, cell, worldPixel, mi).ToArray()
+				: World.OrderGenerator.Order(World, cell, worldPixel, mi).ToArray();
+
+			IssueOrders(World, orders);
+		}
+
 		void ApplyOrders(World world, MouseInput mi)
 		{
 			if (world.OrderGenerator == null)
@@ -193,6 +205,11 @@ namespace OpenRA.Mods.Common.Widgets
 			var cell = worldRenderer.Viewport.ViewToWorld(mi.Location);
 			var worldPixel = worldRenderer.Viewport.ViewToWorldPx(mi.Location);
 			var orders = world.OrderGenerator.Order(world, cell, worldPixel, mi).ToArray();
+			IssueOrders(world, orders);
+		}
+
+		static void IssueOrders(World world, Order[] orders)
+		{
 			orders.PlayVoiceForOrders();
 
 			var flashed = false;

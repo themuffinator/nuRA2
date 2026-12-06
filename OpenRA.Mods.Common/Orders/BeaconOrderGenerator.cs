@@ -18,6 +18,7 @@ namespace OpenRA.Mods.Common.Orders
 	public class BeaconOrderGenerator : OrderGenerator
 	{
 		protected override MouseActionType ActionType => MouseActionType.PlaceBuilding;
+		public override bool AllowMinimapOrders => false;
 
 		public BeaconOrderGenerator(World world)
 			: base(world) { }

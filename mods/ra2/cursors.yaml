@@ -63,6 +63,8 @@ Cursors:
 			Length: 9
 		attackmove-blocked:
 			Start: 384
+		attackmove-blocked-minimap:
+			Start: 52
 		attack-minimap:
 			Start: 63
 			Length: 5
@@ -247,6 +249,8 @@ Cursors:
 			Length: 10
 		attack-blocked:
 			Start: 384
+		attack-blocked-minimap:
+			Start: 52
 		harvest:
 			Start: 53
 			Length: 5

@@ -20,6 +20,7 @@ namespace OpenRA.Mods.Common.Orders
 	public class RepairOrderGenerator : OrderGenerator
 	{
 		protected override MouseActionType ActionType => MouseActionType.GlobalCommand;
+		public override bool AllowMinimapOrders => false;
 
 		public RepairOrderGenerator(World world)
 			: base(world) { }

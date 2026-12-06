@@ -29,6 +29,7 @@ namespace OpenRA.Mods.Common.Orders
 
 		public MouseButton ActionButton => gameSettings.ResolveActionButton(ActionType);
 		public MouseButton CancelButton => gameSettings.ResolveCancelButton(ActionType);
+		public virtual bool AllowMinimapOrders => true;
 
 		public virtual IEnumerable<Order> Order(World world, CPos cell, int2 worldPixel, MouseInput mi)
 		{

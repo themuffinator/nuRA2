@@ -80,14 +80,42 @@ namespace OpenRA.Mods.Common.Orders
 			return [];
 		}
 
+		public virtual IEnumerable<Order> OrderMinimap(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (mi.Button != ActionButton)
+				return [];
+
+			if (GetType() != typeof(UnitOrderGenerator))
+				return OrderInner(world, cell, worldPixel, mi);
+
+			return OrderMinimapInner(world, cell, worldPixel, mi);
+		}
+
+		protected IEnumerable<Order> OrderMinimapInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (world.LocalPlayer == null || world.Selection.Actors.Count == 0)
+				return [];
+
+			if (gameSettings.MouseControlStyle == MouseControlStyle.Classic
+				&& !InputOverridesSelection(world, worldPixel, mi, true))
+				return [];
+
+			return OrderForSelection(world, cell, worldPixel, mi, true);
+		}
+
 		protected virtual IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			return OrderForSelection(world, cell, worldPixel, mi, false);
+		}
+
+		IEnumerable<Order> OrderForSelection(World world, CPos cell, int2 worldPixel, MouseInput mi, bool fromMinimap)
 		{
 			List<UnitOrderResult> orders;
 			if (gameSettings.MouseControlStyle != MouseControlStyle.Classic)
 			{
 				var actorTargets = ActorTargetsForInput(world, worldPixel, mi);
 				orders = world.Selection.Actors
-					.Select(a => OrderForUnit(a, actorTargets, cell, mi))
+					.Select(a => OrderForUnit(a, actorTargets, cell, mi, fromMinimap))
 					.Where(o => o != null)
 					.ToList();
 			}
@@ -95,7 +123,7 @@ namespace OpenRA.Mods.Common.Orders
 			{
 				var target = TargetForInput(world, cell, worldPixel, mi);
 				orders = world.Selection.Actors
-					.Select(a => OrderForUnit(a, target, cell, mi))
+					.Select(a => OrderForUnit(a, target, cell, mi, fromMinimap))
 					.Where(o => o != null)
 					.ToList();
 			}
@@ -163,12 +191,55 @@ namespace OpenRA.Mods.Common.Orders
 			return useSelect ? worldSelectCursor : worldDefaultCursor;
 		}
 
+		public virtual string GetMinimapCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (GetType() != typeof(UnitOrderGenerator))
+				return GetCursor(world, cell, worldPixel, mi);
+
+			return GetDefaultMinimapCursor(world, cell, worldPixel, mi);
+		}
+
+		protected string GetDefaultMinimapCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
+		{
+			if (world.LocalPlayer == null || world.Selection.Actors.Count == 0)
+				return null;
+
+			if (gameSettings.MouseControlStyle == MouseControlStyle.Classic)
+			{
+				if (!InputOverridesSelection(world, worldPixel, mi, true))
+					return null;
+
+				var target = TargetForInput(world, cell, worldPixel, mi);
+				var cursorOrder = world.Selection.Actors
+					.Select(a => OrderForUnit(a, target, cell, mi, true))
+					.Where(o => o != null && o.Cursor != null)
+					.MaxByOrDefault(o => o.Order.OrderPriority);
+
+				return cursorOrder?.Cursor;
+			}
+			else
+			{
+				var actorTargets = ActorTargetsForInput(world, worldPixel, mi);
+				var cursorOrder = world.Selection.Actors
+					.Select(a => OrderForUnit(a, actorTargets, cell, mi, true))
+					.Where(o => o != null && o.Cursor != null)
+					.MaxByOrDefault(o => o.Order.OrderPriority);
+
+				return cursorOrder?.Cursor;
+			}
+		}
+
 		public void Deactivate() { }
 
 		bool IOrderGenerator.HandleKeyPress(KeyInput e) { return false; }
 
 		// Used for classic mouse orders, determines whether or not action at xy is move or select
 		public virtual bool InputOverridesSelection(World world, int2 xy, MouseInput mi)
+		{
+			return InputOverridesSelection(world, xy, mi, false);
+		}
+
+		protected bool InputOverridesSelection(World world, int2 xy, MouseInput mi, bool fromMinimap)
 		{
 			var actor = world.ScreenMap.ActorsAtMouse(xy)
 				.Where(a =>
@@ -194,7 +265,7 @@ namespace OpenRA.Mods.Common.Orders
 
 			foreach (var a in world.Selection.Actors)
 			{
-				var o = OrderForUnit(a, target, cell, mi);
+				var o = OrderForUnit(a, target, cell, mi, fromMinimap);
 				if (o != null && o.Order.TargetOverridesSelection(a, target, actorsAt, cell, modifiers))
 					return true;
 			}
@@ -204,7 +275,7 @@ namespace OpenRA.Mods.Common.Orders
 
 		public virtual void SelectionChanged(World world, IEnumerable<Actor> selected) { }
 
-		protected UnitOrderResult OrderForUnit(Actor self, IReadOnlyList<Target> actorTargets, CPos xy, MouseInput mi)
+		protected UnitOrderResult OrderForUnit(Actor self, IReadOnlyList<Target> actorTargets, CPos xy, MouseInput mi, bool fromMinimap = false)
 		{
 			if (self.Owner != self.World.LocalPlayer || self.World.IsGameOver || self.Disposed)
 				return null;
@@ -241,6 +312,9 @@ namespace OpenRA.Mods.Common.Orders
 
 				foreach (var o in orders)
 				{
+					if (fromMinimap && !o.Order.AllowMinimap)
+						continue;
+
 					var localModifiers = modifiers;
 					string cursor = null;
 					if (o.Order.CanTarget(self, candidate, ref localModifiers, ref cursor))
@@ -263,6 +337,9 @@ namespace OpenRA.Mods.Common.Orders
 
 			foreach (var o in orders)
 			{
+				if (fromMinimap && !o.Order.AllowMinimap)
+					continue;
+
 				var localModifiers = modifiers;
 				string cursor = null;
 				if (o.Order.CanTarget(self, cellTarget, ref localModifiers, ref cursor))
@@ -277,7 +354,7 @@ namespace OpenRA.Mods.Common.Orders
 		/// First priority is given to orders that interact with the given actors.
 		/// Second priority is given to actors in the given cell.
 		/// </summary>
-		protected UnitOrderResult OrderForUnit(Actor self, Target target, CPos xy, MouseInput mi)
+		protected UnitOrderResult OrderForUnit(Actor self, Target target, CPos xy, MouseInput mi, bool fromMinimap = false)
 		{
 			if (self.Owner != self.World.LocalPlayer)
 				return null;
@@ -315,6 +392,9 @@ namespace OpenRA.Mods.Common.Orders
 			{
 				foreach (var o in orders)
 				{
+					if (fromMinimap && !o.Order.AllowMinimap)
+						continue;
+
 					var localModifiers = modifiers;
 					string cursor = null;
 					if (o.Order.CanTarget(self, target, ref localModifiers, ref cursor))
