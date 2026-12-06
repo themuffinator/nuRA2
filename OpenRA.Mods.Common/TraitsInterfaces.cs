@@ -669,6 +669,18 @@ namespace OpenRA.Mods.Common.Traits
 	}
 
 	[RequireExplicitImplementation]
+	public interface IBotDedicatedTask
+	{
+		bool IsExecutingDedicatedTask { get; }
+	}
+
+	[RequireExplicitImplementation]
+	public interface IBotExclusiveTargetClaim
+	{
+		Actor ClaimedTarget { get; }
+	}
+
+	[RequireExplicitImplementation]
 	public interface IEditorActorOptions : ITraitInfoInterface
 	{
 		IEnumerable<EditorActorOption> ActorOptions(ActorInfo ai, World world);

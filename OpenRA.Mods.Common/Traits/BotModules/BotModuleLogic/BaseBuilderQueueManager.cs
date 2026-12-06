@@ -229,7 +229,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool TickQueue(IBot bot, ProductionQueue queue)
 		{
-			var currentBuilding = queue.AllQueued().FirstOrDefault();
+			ProductionItem currentBuilding = null;
+			foreach (var item in queue.AllQueued())
+			{
+				currentBuilding = item;
+				break;
+			}
 
 			// Waiting to build something
 			if (currentBuilding == null && failCount < baseBuilder.Info.MaximumFailedPlacementAttempts)
@@ -262,13 +267,14 @@ namespace OpenRA.Mods.Common.Traits
 
 				if (plugInfo != null)
 				{
-					var possibleBuilding = world.ActorsWithTrait<Pluggable>().FirstOrDefault(a =>
-						a.Actor.Owner == player && a.Trait.AcceptsPlug(plugInfo.Type));
-
-					if (possibleBuilding.Actor != null)
+					foreach (var a in world.ActorsWithTrait<Pluggable>())
 					{
-						orderString = "PlacePlug";
-						location = possibleBuilding.Actor.Location + possibleBuilding.Trait.Info.Offset;
+						if (a.Actor.Owner == player && a.Trait.AcceptsPlug(plugInfo.Type))
+						{
+							orderString = "PlacePlug";
+							location = a.Actor.Location + a.Trait.Info.Offset;
+							break;
+						}
 					}
 				}
 				else
@@ -292,8 +298,15 @@ namespace OpenRA.Mods.Common.Traits
 						lastFailedBuilding = currentBuilding.Item;
 						if (baseBuilder.BaseExpansionModules == null || baseBuilder.BaseExpansionModules.Length == 0)
 						{
-							cachedBuildings = world.ActorsHavingTrait<Building>().Count(a => a.Owner == player);
-							cachedBases = world.ActorsHavingTrait<BaseProvider>().Count(a => a.Owner == player);
+							cachedBuildings = 0;
+							foreach (var a in world.ActorsHavingTrait<Building>())
+								if (a.Owner == player)
+									cachedBuildings++;
+
+							cachedBases = 0;
+							foreach (var a in world.ActorsHavingTrait<BaseProvider>())
+								if (a.Owner == player)
+									cachedBases++;
 						}
 					}
 				}
@@ -321,7 +334,8 @@ namespace OpenRA.Mods.Common.Traits
 					{
 						var numRef = baseBuilder.CountRefineries() + (baseBuilder.Info.RefineryTypes.Contains(currentBuilding.Item) ? 1 : 0);
 
-						var numProd = baseBuilder.ProductionBuildings.Actors.Count(a => !a.IsDead) + (baseBuilder.Info.ProductionTypes.Contains(currentBuilding.Item) ? 1 : 0);
+						var numProd = AIUtils.CountActorByCommonName(baseBuilder.ProductionBuildings)
+							+ (baseBuilder.Info.ProductionTypes.Contains(currentBuilding.Item) ? 1 : 0);
 
 						var numTech = 0;
 						for (var idx = 0; idx < playerBuildingsBuffer.Count; idx++)
@@ -769,6 +783,28 @@ namespace OpenRA.Mods.Common.Traits
 			return null;
 		}
 
+		bool IsAntiAirOnlyDefense(ActorInfo actorInfo)
+		{
+			var hasAirWeapon = false;
+			var hasGroundWeapon = false;
+			var airTypes = new OpenRA.Primitives.BitSet<TargetableType>("Air");
+			var groundTypes = new OpenRA.Primitives.BitSet<TargetableType>("Ground");
+
+			foreach (var arm in actorInfo.TraitInfos<ArmamentInfo>())
+			{
+				if (string.IsNullOrEmpty(arm.Weapon) || !world.Map.Rules.Weapons.TryGetValue(arm.Weapon.ToLowerInvariant(), out var weapon))
+					continue;
+
+				if (weapon.IsValidTarget(airTypes))
+					hasAirWeapon = true;
+
+				if (weapon.IsValidTarget(groundTypes))
+					hasGroundWeapon = true;
+			}
+
+			return hasAirWeapon && !hasGroundWeapon;
+		}
+
 		(CPos? Location, CPos? BaseCenter, int Variant) ChooseBuildLocation(string actorType, bool distanceToBaseIsImportant, BuildingType type)
 		{
 			var actorInfo = world.Map.Rules.Actors[actorType];
@@ -1026,8 +1062,13 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				case BuildingType.Defense:
 
-					// Build near the closest visible hostile enemy (never leaking disguised Spies or cloaked units)
+					// Build defenses toward the active DefenseCenter hotspot or closest visible hostile threat
+					// (never leaking disguised Spies or cloaked units). For pure AA defenses, prioritize visible
+					// enemy aircraft and keep placement tight around the base core when no air threat is active.
+					var isAaOnly = IsAntiAirOnlyDefense(actorInfo);
 					var baseCenterPos = world.Map.CenterOfCell(baseCenter);
+					Actor closestVisibleAir = null;
+					var closestAirDistSq = long.MaxValue;
 					Actor closestVisibleEnemy = null;
 					var closestVisibleDistSq = long.MaxValue;
 					Actor closestEnemyBuilding = null;
@@ -1038,16 +1079,26 @@ namespace OpenRA.Mods.Common.Traits
 						if (a.Disposed || a.IsDead || !a.IsInWorld || a.OccupiesSpace == null || !a.AppearsHostileTo(player.PlayerActor))
 							continue;
 
+						var meta = AIUtils.GetActorMetadata(a.Info);
 						var isTargetable = a.Info.HasTraitInfo<TargetableInfo>();
-						var isBuilding = a.Info.HasTraitInfo<BuildingInfo>();
+						var isBuilding = meta.IsBuilding;
 						if (!isTargetable && !isBuilding)
 							continue;
 
 						var distSq = (a.CenterPosition - baseCenterPos).HorizontalLengthSquared;
-						if (isTargetable && distSq < closestVisibleDistSq && a.CanBeViewedByPlayer(player))
+						if (isTargetable && a.CanBeViewedByPlayer(player))
 						{
-							closestVisibleDistSq = distSq;
-							closestVisibleEnemy = a;
+							if (isAaOnly && meta.IsAircraft && distSq < closestAirDistSq)
+							{
+								closestAirDistSq = distSq;
+								closestVisibleAir = a;
+							}
+
+							if (distSq < closestVisibleDistSq)
+							{
+								closestVisibleDistSq = distSq;
+								closestVisibleEnemy = a;
+							}
 						}
 
 						if (isBuilding && distSq < closestBuildingDistSq)
@@ -1057,8 +1108,24 @@ namespace OpenRA.Mods.Common.Traits
 						}
 					}
 
+					if (isAaOnly)
+					{
+						var anchor = baseBuilder.ResourceConyardCenter ?? baseCenter;
+						var aaTarget = closestVisibleAir != null
+							? closestVisibleAir.Location
+							: (baseBuilder.DefenseCenter.HasValue && baseBuilder.DefenseCenter.Value != anchor
+								&& (baseBuilder.DefenseCenter.Value - anchor).LengthSquared <= baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius
+								? baseBuilder.DefenseCenter.Value
+								: anchor);
+						return FindPos(anchor, aaTarget, baseBuilder.Info.MinBaseRadius, Math.Min(baseBuilder.Info.MaxBaseRadius, 22),
+							aaTarget != anchor ? baseBuilder.Info.TryMaintainDefenseRange : null);
+					}
+
 					var closestEnemy = closestVisibleEnemy ?? closestEnemyBuilding;
-					var targetCell = closestEnemy != null ? closestEnemy.Location : baseCenter;
+					var targetCell = baseBuilder.DefenseCenter.HasValue && baseBuilder.DefenseCenter.Value != baseCenter
+						&& (baseBuilder.DefenseCenter.Value - baseCenter).LengthSquared <= baseBuilder.Info.MaxBaseRadius * baseBuilder.Info.MaxBaseRadius
+						? baseBuilder.DefenseCenter.Value
+						: (closestEnemy != null ? closestEnemy.Location : baseCenter);
 
 					return FindPos(baseCenter, targetCell, baseBuilder.Info.MinBaseRadius, baseBuilder.Info.MaxBaseRadius, baseBuilder.Info.TryMaintainDefenseRange);
 
@@ -1108,11 +1175,9 @@ namespace OpenRA.Mods.Common.Traits
 						{
 							if (closestRefinery == null)
 							{
-								for (var i = nearbyResourcesBuffer.Count - 1; i > 0; i--)
-								{
-									var j = world.LocalRandom.Next(i + 1);
-									(nearbyResourcesBuffer[i], nearbyResourcesBuffer[j]) = (nearbyResourcesBuffer[j], nearbyResourcesBuffer[i]);
-								}
+								// Place the initial refinery directly adjacent to the nearest ore/gem patch
+								// rather than randomly sampling distant fields across the full base radius.
+								nearbyResourcesBuffer.Sort((a, b) => (a - resourceBaseCenter).LengthSquared.CompareTo((b - resourceBaseCenter).LengthSquared));
 							}
 							else if (requestRef != null)
 							{

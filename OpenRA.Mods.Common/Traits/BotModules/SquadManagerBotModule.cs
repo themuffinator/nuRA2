@@ -192,7 +192,7 @@ namespace OpenRA.Mods.Common.Traits
 		public bool IsPreferredEnemyUnit(Actor a)
 		{
 			if (a == null || a.IsDead || !a.IsInWorld || a.OccupiesSpace == null
-				|| !a.AppearsHostileTo(Player.PlayerActor) || a.Info.HasTraitInfo<HuskInfo>())
+				|| !a.AppearsHostileTo(Player.PlayerActor) || AIUtils.GetActorMetadata(a.Info).IsHusk)
 				return false;
 
 			var targetTypes = a.GetEnabledTargetTypes();
@@ -243,41 +243,43 @@ namespace OpenRA.Mods.Common.Traits
 
 		internal static Actor ClosestTo(IEnumerable<Actor> ownActors, Actor targetActor)
 		{
-			// Return actors that can get within weapons range of the target.
-			// First, let's determine the max weapons range for each of the actors.
-			var target = Target.FromActor(targetActor);
-			var ownActorsAndTheirAttackRanges = ownActors
-				.Select(a => (Actor: a, AttackBases: a.TraitsImplementing<AttackBase>().Where(Exts.IsTraitEnabled)
-					.Where(ab => ab.HasAnyValidWeapons(target)).ToList()))
-				.Where(x => x.AttackBases.Count > 0)
-				.Select(x => (x.Actor, Range: x.AttackBases.Max(ab => ab.GetMaximumRangeVersusTarget(target))))
-				.ToDictionary(x => x.Actor, x => x.Range);
+			var world = targetActor.World;
+			var pathFinder = world.WorldActor.TraitOrDefault<PathFinder>();
+			var activeAttackBases = new List<AttackBase>();
+			Actor closest = null;
+			var bestDistSq = long.MaxValue;
+			var targetPos = targetActor.CenterPosition;
 
-			// Now determine if each actor can either path directly to the target,
-			// or if it can path to a nearby location at the edge of its weapon range to the target
-			// A thorough check would check each position within the circle, but for performance
-			// we'll only check 8 positions around the edge of the circle.
-			// We need to account for the weapons range here to account for units such as boats.
-			// They can't path directly to a land target,
-			// but might be able to get close enough to shore to attack the target from range.
-			return ownActorsAndTheirAttackRanges.Keys
-				.ClosestToWithPathToAny(targetActor.World, a =>
+			foreach (var a in ownActors)
+			{
+				if (a.IsDead || !a.IsInWorld)
+					continue;
+
+				activeAttackBases.Clear();
+				foreach (var ab in a.TraitsImplementing<AttackBase>())
+					if (ab.IsTraitEnabled())
+						activeAttackBases.Add(ab);
+
+				if (activeAttackBases.Count == 0 || !TryGetMaxWeaponRange(targetActor, activeAttackBases, out var maxRange))
+					continue;
+
+				var isAircraft = AIUtils.GetActorMetadata(a.Info).IsAircraft;
+				var mobile = isAircraft ? null : a.TraitOrDefault<Mobile>();
+				if (!isAircraft && mobile == null)
+					continue;
+
+				if (!TryFindReachableOffset(world, a, mobile, isAircraft ? null : pathFinder, targetActor, maxRange, out _))
+					continue;
+
+				var distSq = (a.CenterPosition - targetPos).HorizontalLengthSquared;
+				if (distSq < bestDistSq)
 				{
-					var range = ownActorsAndTheirAttackRanges[a].Length;
-					var rangeDiag = Exts.MultiplyBySqrtTwoOverTwo(range);
-					return
-					[
-						targetActor.CenterPosition,
-						targetActor.CenterPosition + new WVec(range, 0, 0),
-						targetActor.CenterPosition + new WVec(-range, 0, 0),
-						targetActor.CenterPosition + new WVec(0, range, 0),
-						targetActor.CenterPosition + new WVec(0, -range, 0),
-						targetActor.CenterPosition + new WVec(rangeDiag, rangeDiag, 0),
-						targetActor.CenterPosition + new WVec(-rangeDiag, rangeDiag, 0),
-						targetActor.CenterPosition + new WVec(-rangeDiag, -rangeDiag, 0),
-						targetActor.CenterPosition + new WVec(rangeDiag, -rangeDiag, 0),
-					];
-				});
+					bestDistSq = distSq;
+					closest = a;
+				}
+			}
+
+			return closest;
 		}
 
 		internal static bool TryGetMaxWeaponRange(Actor targetActor, List<AttackBase> activeAttackBases, out WDist maxRange)
@@ -452,23 +454,27 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			const long CellSq = 1024L * 1024L;
 			const long BasePerimeterSq = 16L * 16L * CellSq;
-			var cost = candidate.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-			var isBuilding = candidate.Info.HasTraitInfo<BuildingInfo>();
-			var hasWeapon = candidate.Info.HasTraitInfo<AttackBaseInfo>();
+			var meta = AIUtils.GetActorMetadata(candidate.Info);
+			var cost = meta.Cost;
+			var isBuilding = meta.IsBuilding;
+			var hasWeapon = meta.HasWeapon;
+
+			// Strongly deprioritize Iron Curtained, Force Shielded, or Temporally Frozen enemies so squads
+			// immediately focus vulnerable threats instead of wasting fire on invulnerable targets.
+			if (AIUtils.IsInvulnerableToDamage(candidate, Player.PlayerActor))
+				return 96L * CellSq;
 
 			// Deprioritize walls, fences, and cheap unarmed filler structures when combat threats or key buildings are nearby.
 			if (candidate.GetEnabledTargetTypes().Overlaps(WallTargetType)
 				|| (isBuilding && !hasWeapon && cost <= 150
-					&& !candidate.Info.HasTraitInfo<BaseBuildingInfo>()
-					&& !candidate.Info.HasTraitInfo<ProductionInfo>()
-					&& !candidate.Info.HasTraitInfo<RefineryInfo>()
-					&& !candidate.Info.HasTraitInfo<SupportPowerInfo>()))
+					&& !meta.IsCoreStructure
+					&& !meta.IsEconOrProd))
 				return 64L * CellSq;
 
 			var bias = 0L;
 
 			// Strongly prioritize enemy raiders actively invading our base perimeter.
-			if (hasBaseCenter && !isBuilding && (hasWeapon || candidate.Info.HasTraitInfo<CapturesInfo>())
+			if (hasBaseCenter && !isBuilding && (hasWeapon || meta.IsCapturer)
 				&& (candidate.CenterPosition - baseCenterPos).HorizontalLengthSquared <= BasePerimeterSq)
 				bias -= 32L * CellSq;
 
@@ -480,14 +486,16 @@ namespace OpenRA.Mods.Common.Traits
 					bias -= 30L * CellSq;
 			}
 
-			if (candidate.Info.HasTraitInfo<BaseBuildingInfo>() || candidate.Info.HasTraitInfo<SupportPowerInfo>())
+			if (meta.IsCoreStructure)
 				bias -= 36L * CellSq;
-			else if (candidate.Info.HasTraitInfo<HarvesterInfo>() || candidate.Info.HasTraitInfo<RefineryInfo>() || candidate.Info.HasTraitInfo<ProductionInfo>())
-				bias -= 20L * CellSq;
+			else if (meta.IsEconOrProd || candidate.Info.Name is "garobo" or "gaorep" or "naindp" or "naclon" or "yagrnd")
+				bias -= 22L * CellSq;
 
 			if (hasWeapon)
 			{
-				bias -= cost >= 1000 ? 25L * CellSq : 12L * CellSq;
+				// Prioritize active garrisoned civilian structures (armed buildings with Cost == 0) and expensive threats.
+				var isArmedGarrison = isBuilding && cost == 0;
+				bias -= cost >= 1000 ? 25L * CellSq : (isArmedGarrison ? 22L * CellSq : 12L * CellSq);
 
 				var health = candidate.TraitOrDefault<IHealth>();
 				if (health != null && health.MaxHP > 0 && health.HP * 2 < health.MaxHP)
@@ -618,8 +626,11 @@ namespace OpenRA.Mods.Common.Traits
 
 			if (--minAttackForceDelayTicks <= 0)
 			{
-				minAttackForceDelayTicks = Info.MinimumAttackForceDelay;
-				CreateAttackForce(bot);
+				// Only apply the full MinimumAttackForceDelay cooldown after an attack squad is actually launched;
+				// if we are still assembling units, recheck promptly on the next role-assignment cycle.
+				minAttackForceDelayTicks = CreateAttackForce(bot)
+					? Info.MinimumAttackForceDelay
+					: Math.Min(Math.Max(1, Info.AssignRolesInterval), Math.Max(1, Info.MinimumAttackForceDelay));
 			}
 
 			if (respondToAttackCooldown > 0 && respondToAttackCooldown-- == MaxRespondToAttackCooldown)
@@ -665,7 +676,7 @@ namespace OpenRA.Mods.Common.Traits
 				n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
 		}
 
-		void CreateAttackForce(IBot bot)
+		bool CreateAttackForce(IBot bot)
 		{
 			// Create an attack force when we have enough available units around our base
 			// (or immediately during a Last Stand so Fire Sale survivors join the final push).
@@ -686,7 +697,11 @@ namespace OpenRA.Mods.Common.Traits
 				unitsHangingAroundTheBase.RemoveAll(attackForce.Units.Contains);
 				foreach (var n in notifyIdleBaseUnits)
 					n.UpdatedIdleBaseUnits(unitsHangingAroundTheBase);
+
+				return true;
 			}
+
+			return false;
 		}
 
 		void TryToRushAttack(IBot bot)
@@ -873,16 +888,17 @@ namespace OpenRA.Mods.Common.Traits
 
 		static int ComputeProtectPriority(Actor victim, Actor attacker)
 		{
+			var vMeta = AIUtils.GetActorMetadata(victim.Info);
+			var aMeta = AIUtils.GetActorMetadata(attacker.Info);
 			var score = 1;
-			if (victim.Info.HasTraitInfo<BaseBuildingInfo>() || victim.Info.HasTraitInfo<SupportPowerInfo>())
+			if (vMeta.IsCoreStructure)
 				score += 4;
-			else if (victim.Info.HasTraitInfo<HarvesterInfo>() || victim.Info.HasTraitInfo<RefineryInfo>() || victim.Info.HasTraitInfo<ProductionInfo>())
+			else if (vMeta.IsEconOrProd || victim.Info.Name is "garobo" or "gaorep" or "naindp")
 				score += 2;
 
-			if (attacker.Info.HasTraitInfo<AircraftInfo>() || attacker.Info.HasTraitInfo<CapturesInfo>()
-				|| attacker.Info.HasTraitInfo<DemolitionInfo>())
+			if (aMeta.IsAircraft || aMeta.IsCapturer || aMeta.IsDemolisher)
 				score += 3;
-			else if ((attacker.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0) >= 1200)
+			else if (aMeta.Cost >= 1200)
 				score += 2;
 
 			return score;

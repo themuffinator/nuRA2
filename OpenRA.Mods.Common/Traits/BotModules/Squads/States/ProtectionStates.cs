@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Traits.BotModules.Squads
@@ -55,6 +56,31 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 				owner.SetActorToTarget(target);
 				if (target.Actor == null)
+				{
+					owner.FuzzyStateMachine.ChangeState(owner, new UnitsForProtectionFleeState());
+					return;
+				}
+			}
+
+			// Leash defenders back to base if the raider has fled far outside any friendly base perimeter
+			// so protection squads do not get baited across the map into enemy base defenses.
+			if (owner.TargetActor != null && !owner.SquadManager.IsLastStandActive)
+			{
+				var leashCells = Math.Max(owner.SquadManager.Info.ProtectUnitScanRadius * 2, 24);
+				var leashSq = WDist.FromCells(leashCells).LengthSquared;
+				var nearOwnBase = false;
+				var targetPos = owner.TargetActor.CenterPosition;
+				foreach (var b in owner.World.ActorsHavingTrait<Building>())
+				{
+					if (b.Owner == owner.Bot.Player && !b.IsDead && b.IsInWorld
+						&& (b.CenterPosition - targetPos).HorizontalLengthSquared <= leashSq)
+					{
+						nearOwnBase = true;
+						break;
+					}
+				}
+
+				if (!nearOwnBase)
 				{
 					owner.FuzzyStateMachine.ChangeState(owner, new UnitsForProtectionFleeState());
 					return;

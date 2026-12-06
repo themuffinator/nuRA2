@@ -153,6 +153,9 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		bool HasGarrisonClearThreatNearby(Actor building)
 		{
+			if (building.TraitOrDefault<IvanBombable>()?.HasBomb == true)
+				return true;
+
 			if (radiationLayer != null && radiationLayer.HasActiveCells)
 			{
 				foreach (var cell in world.Map.FindTilesInCircle(building.Location, 2))

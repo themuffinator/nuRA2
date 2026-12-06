@@ -1731,9 +1731,9 @@ namespace OpenRA.Test
 
 			sim.Spawn("gacnst", allies, sim.Cell(7, 7));
 			sim.Spawn("gapowr", allies, sim.Cell(7, 11));
-			sim.Spawn("gapowr", allies, sim.Cell(10, 11));
+			sim.Spawn("gapowr", allies, sim.Cell(13, 11));
 			sim.Spawn("gapile", allies, sim.Cell(11, 7));
-			sim.Spawn("gaweap", allies, sim.Cell(13, 10));
+			sim.Spawn("gaweap", allies, sim.Cell(14, 7));
 
 			sim.Spawn("nacnst", enemy, sim.Cell(21, 22));
 			sim.Spawn("zep", enemy, sim.Cell(13, 14));
@@ -1753,7 +1753,11 @@ namespace OpenRA.Test
 					|| sim.World.Actors.Any(a => a.Owner == allies && !a.IsDead && a.Info.Name == "nasam"))
 					requestedOrBuiltAaDefense = true;
 
+				var queuedAaUnit = allies.PlayerActor.TraitsImplementing<ProductionQueue>()
+					.Concat(sim.World.ActorsWithTrait<ProductionQueue>().Where(x => x.Actor.Owner == allies).Select(x => x.Trait))
+					.Any(q => q.AllQueued().Any(i => i.Item == "fv"));
 				if (unitBuilder.RequestedProductionCount(null, "fv") > 0
+					|| queuedAaUnit
 					|| sim.World.Actors.Any(a => a.Owner == allies && !a.IsDead && a.Info.Name == "fv"))
 					requestedOrBuiltAaUnit = true;
 
@@ -2667,6 +2671,428 @@ namespace OpenRA.Test
 			});
 		}
 
+		[Test]
+		public void MagnetronHoldMicro_ProtectsHoldFromSquadsAndDropsHeldTankOverLethalTarget()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "russia"], ["brutal", null], options);
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			yuri.Shroud.ExploreAll();
+
+			sim.Spawn("yacnst", yuri, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "pcv" or "smcv").ToList())
+				a.Dispose();
+
+			var magnetron = sim.Spawn("tele", yuri, sim.Cell(12, 12));
+			var enemyTank = sim.Spawn("htnk", enemy, sim.Cell(15, 12));
+			sim.Tick(2);
+
+			var controller = magnetron.Trait<MagnetronController>();
+			Assert.That(controller.CaptureTarget(magnetron, enemyTank), Is.True,
+				"Magnetron must capture enemy Rhino Tank.");
+			Assert.That(controller.IsHoldingTarget, Is.True);
+			Assert.That(magnetron.IsIdle, Is.False,
+				"Holding Magnetron runs MagnetronHoldActivity and is not idle.");
+			Assert.That(StateBase.IsExecutingDedicatedTask(magnetron), Is.True,
+				"Squads must treat a Magnetron actively levitating a vehicle as a dedicated task.");
+
+			// Tick enough for the held tank to be pulled close to self-crush range; fast-cadence micro must drop it.
+			var releasedByBot = false;
+			for (var step = 0; step < 30; step++)
+			{
+				sim.Tick(4);
+				if (!controller.IsHoldingTarget || enemyTank.IsDead)
+				{
+					releasedByBot = true;
+					break;
+				}
+			}
+
+			Assert.That(releasedByBot, Is.True,
+				"Fast-cadence ManageHoldingMagnetrons must release a lifted tank before self-crush even while IsIdle is false.");
+			Assert.That(magnetron.IsDead, Is.False,
+				"Magnetron must survive instead of letting the lifted tank drop directly onto itself.");
+		}
+
+		[Test]
+		public void FloatingDiscSplitDrain_MultipleDiscsClaimDistinctEnemyBuildings()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["yuri", "america"], ["brutal", null], options, activateBots: false);
+			var yuri = sim.Players[0];
+			var enemy = sim.Players[1];
+			yuri.Shroud.ExploreAll();
+
+			sim.Spawn("yacnst", yuri, sim.Cell(6, 6));
+			sim.Spawn("gacnst", enemy, sim.Cell(28, 28));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv" or "pcv").ToList())
+				a.Dispose();
+
+			var enemyPower = sim.Spawn("gapowr", enemy, sim.Cell(20, 20));
+			var enemyRef = sim.Spawn("garefn", enemy, sim.Cell(20, 14));
+			enemy.PlayerActor.Trait<PlayerResources>().GiveCash(2000);
+
+			var disc1 = sim.Spawn("disk", yuri, sim.Cell(20, 20));
+			var disc2 = sim.Spawn("disk", yuri, sim.Cell(18, 17));
+			sim.Tick(2);
+
+			disc1.CancelActivity();
+			var drain1 = disc1.Trait<FloatingDiscDrain>();
+			drain1.BeginOrRefreshDrain(disc1, enemyPower);
+			Assert.That(drain1.IsDraining, Is.True);
+			Assert.That(StateBase.IsExecutingDedicatedTask(disc1), Is.True,
+				"Actively draining Floating Disc must be protected as a dedicated task.");
+			Assert.That(((IBotExclusiveTargetClaim)drain1).ClaimedTarget, Is.EqualTo(enemyPower),
+				"Draining Disc must publish its claimed target so sibling Discs split targets.");
+
+			yuri.PlayerActor.TraitsImplementing<IBot>().First(b => b.Info.Type == yuri.BotType).Activate(yuri);
+
+			var disc2TargetedRefinery = false;
+			for (var step = 0; step < 45; step++)
+			{
+				sim.Tick(10);
+				var drain2 = disc2.Trait<FloatingDiscDrain>();
+				if (drain2.DrainingTarget == enemyRef)
+				{
+					disc2TargetedRefinery = true;
+					break;
+				}
+
+				var aa = disc2.TraitOrDefault<AttackAircraft>();
+				if (aa != null && aa.RequestedTarget.Type == TargetType.Actor && aa.RequestedTarget.Actor == enemyRef)
+				{
+					disc2TargetedRefinery = true;
+					break;
+				}
+			}
+
+			var squadMgr = yuri.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(t => t.IsTraitEnabled());
+			var airSquad = squadMgr.Squads.FirstOrDefault(s => s.Type == SquadType.Air);
+			var disc2Aa = disc2.TraitOrDefault<AttackAircraft>();
+			var squadDesc = airSquad != null ? $"{airSquad.Units.Count}u target={airSquad.TargetActor?.Info.Name}" : "null";
+			var diag = $"airSquad={squadDesc}, disc2Act={disc2.CurrentActivity?.GetType().Name}, "
+				+ $"disc2Req={disc2Aa?.RequestedTarget}, disc2Drain={disc2.Trait<FloatingDiscDrain>().DrainingTarget?.Info.Name}, "
+				+ $"disc1Drain={drain1.DrainingTarget?.Info.Name}";
+			Assert.That(disc2TargetedRefinery, Is.True,
+				$"Second Floating Disc must target the unclaimed enemy Refinery rather than stacking on the already-drained Power Plant. ({diag})");
+			Assert.That(drain1.DrainingTarget, Is.EqualTo(enemyPower),
+				"First Floating Disc must remain uninterrupted on its Power Plant blackout.");
+		}
+
+		[Test]
+		public void InvulnerableTargetAvoidance_SquadsAndSuperweaponsSkipIronCurtainedEnemies()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["russia", "america"], ["brutal", null], options, connection: recorder);
+			var soviets = sim.Players[0];
+			var enemy = sim.Players[1];
+			soviets.Shroud.ExploreAll();
+
+			sim.Spawn("nacnst", soviets, sim.Cell(6, 6));
+			sim.Spawn("nanrct", soviets, sim.Cell(6, 11));
+			sim.Spawn("namisl", soviets, sim.Cell(11, 6));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			var ownTank = sim.Spawn("htnk", soviets, sim.Cell(14, 14));
+			var protectedCloseTank = sim.Spawn("mtnk", enemy, sim.Cell(16, 14));
+			var vulnerableSlightlyFurtherTank = sim.Spawn("mtnk", enemy, sim.Cell(19, 14));
+
+			// Protected enemy cluster (closer / higher nominal cost) vs vulnerable enemy cluster.
+			var shieldedYard = sim.Spawn("gacnst", enemy, sim.Cell(24, 8));
+			var shieldedTech = sim.Spawn("gatech", enemy, sim.Cell(24, 12));
+			var vulnerableYard = sim.Spawn("gacnst", enemy, sim.Cell(24, 24));
+			var vulnerableFactory = sim.Spawn("gaweap", enemy, sim.Cell(20, 24));
+
+			foreach (var actor in new[] { protectedCloseTank, shieldedYard, shieldedTech })
+			{
+				var ext = actor.TraitsImplementing<ExternalCondition>()
+					.First(c => c.Info.Condition == "invulnerability");
+				ext.GrantCondition(actor, enemy.PlayerActor, 1000);
+			}
+
+			sim.Tick(2);
+
+			var squadMgr = soviets.PlayerActor.TraitsImplementing<SquadManagerBotModule>().First(t => t.IsTraitEnabled());
+			var chosenEnemy = squadMgr.FindClosestEnemy(ownTank, WDist.FromCells(12));
+			Assert.That(chosenEnemy.Actor, Is.EqualTo(vulnerableSlightlyFurtherTank),
+				"SquadManager must prefer a vulnerable nearby tank over a closer Iron Curtained tank.");
+
+			var spm = soviets.PlayerActor.Trait<SupportPowerManager>();
+			var nukePower = spm.Powers.Values.First(p => p.Info.OrderName == "NukePowerInfoOrder");
+			ReadyPower(nukePower);
+			sim.Tick(55);
+
+			Order nukeOrder = null;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == nukePower.Key)
+						nukeOrder = order;
+				}
+			}
+
+			Assert.That(nukeOrder, Is.Not.Null, "Brutal AI must fire ready Nuclear Missile.");
+			var impactCell = sim.World.Map.CellContaining(nukeOrder.Target.CenterPosition);
+			var distToVulnerableSq = (impactCell - vulnerableYard.Location).LengthSquared;
+			var distToShieldedSq = (impactCell - shieldedYard.Location).LengthSquared;
+			Assert.That(distToVulnerableSq, Is.LessThan(distToShieldedSq),
+				"Nuclear Missile must target the vulnerable enemy base cluster instead of wasting its blast on Iron Curtained structures.");
+		}
+
+		[Test]
+		public void LethalChronoshift_PrefersHighValueClusterWipeOverAlreadyAdjacentOffensiveWarp()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true",
+				["fog"] = "false"
+			};
+
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(yrModData, yrPuddleMapDir, ["america", "russia"], ["brutal", null], options, connection: recorder);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("gapowr", allies, sim.Cell(6, 10));
+			sim.Spawn("gapowr", allies, sim.Cell(9, 10));
+			sim.Spawn("gacsph", allies, sim.Cell(11, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+
+			// Friendly armor ALREADY right next to the enemy ConYard (<= 10 cells): must NOT waste Chronosphere self-freezing them.
+			sim.Spawn("mtnk", allies, sim.Cell(20, 24));
+			sim.Spawn("mtnk", allies, sim.Cell(20, 23));
+
+			// High-value 3x3 enemy Apocalypse Tank cluster on solid land (and explored water exists on yrPuddleMapDir).
+			var apocCenter = sim.Spawn("apoc", enemy, sim.Cell(11, 18));
+			sim.Spawn("apoc", enemy, sim.Cell(12, 18));
+			sim.Spawn("apoc", enemy, sim.Cell(11, 19));
+			sim.Tick(2);
+
+			var spm = allies.PlayerActor.Trait<SupportPowerManager>();
+			var chronoPower = spm.Powers.Values.First(p => p.Info.OrderName == "Chronoshift");
+			ReadyPower(chronoPower);
+			sim.Tick(55);
+
+			Order chronoOrder = null;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.OrderString == chronoPower.Key)
+						chronoOrder = order;
+				}
+			}
+
+			Assert.That(chronoOrder, Is.Not.Null, "Brutal AI must fire ready Chronosphere.");
+			Assert.That((chronoOrder.ExtraLocation - apocCenter.Location).LengthSquared, Is.LessThanOrEqualTo(4),
+				"Chronosphere must select the high-value enemy Apocalypse cluster for Lethal Chronoshift rather than warping already-adjacent Grizzlies.");
+		}
+
+		[Test]
+		public void ForceShieldRobotTankSafety_SkipsBlackoutThatWouldDrownFriendlyRobotTanks()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(yrModData, yrMapDir, ["america", "russia"], ["brutal", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("gapowr", allies, sim.Cell(6, 10));
+			sim.Spawn("gapowr", allies, sim.Cell(9, 10));
+			sim.Spawn("gatech", allies, sim.Cell(6, 14));
+			sim.Spawn("garobo", allies, sim.Cell(12, 6));
+			var damagedRef = sim.Spawn("garefn", allies, sim.Cell(16, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(22, 24));
+			var raider = sim.Spawn("htnk", enemy, sim.Cell(19, 10));
+
+			// Put 4 friendly Robot Tanks ($2400) well out over the coastal water lane (x=29..31, y=14..17)
+			// so a Force Shield blackout ($1500 min + $2400 robot collateral = $3900) exceeds the $3000 refinery priority value.
+			var robotTanks = new List<Actor>();
+			for (var y = 14; y < 18; y++)
+				robotTanks.Add(sim.Spawn("robo", allies, new MPos(30, y).ToCPos(sim.World.Map)));
+
+			// Damage the refinery below 75% HP so Force Shield would normally consider shielding it.
+			var refHealth = damagedRef.Trait<IHealth>();
+			damagedRef.InflictDamage(raider, new Damage(refHealth.MaxHP / 2));
+			sim.Tick(2);
+
+			var spm = allies.PlayerActor.Trait<SupportPowerManager>();
+			var forceShield = spm.Powers["ForceShield"];
+			ReadyPower(forceShield);
+			sim.Tick(1);
+			Assert.That(forceShield.Ready, Is.True, "Force Shield must be active and ready before AI evaluation.");
+
+			sim.Tick(60);
+
+			Assert.That(forceShield.Ready, Is.True,
+				"Force Shield must NOT fire when the 1000-tick blackout would sink friendly Robot Tanks over water exceeding the saved structure value.");
+			Assert.That(robotTanks.All(r => !r.IsDead), Is.True,
+				"Friendly Robot Tanks hovering over water must remain alive.");
+
+			// Once no friendly Robot Tanks are hovering over water, Force Shield should immediately activate to protect the damaged Refinery
+			// on the next superweapon retry cycle (RetryInterval = 75).
+			foreach (var r in robotTanks)
+				r.Dispose();
+
+			sim.Tick(95);
+			Assert.That(forceShield.Ready, Is.False,
+				"Force Shield must activate promptly to protect the damaged Refinery once no friendly Robot Tanks are endangered over water.");
+		}
+
+		[Test]
+		public void ChronoCommandoAndAttackDogTactics_CommandoTargetsBuildingAndDogInterceptsSpy()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			var recorder = new RecordingEchoConnection();
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["brutal", null], options, connection: recorder);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			// Spawn a Chrono Commando far from an enemy Harvester (non-C4able) and an enemy Power Plant (C4able).
+			var ccomand = sim.Spawn("ccomand", allies, sim.Cell(8, 8));
+			var enemyHarv = sim.Spawn("harv", enemy, sim.Cell(20, 8));
+			var enemyPower = sim.Spawn("napowr", enemy, sim.Cell(20, 14));
+
+			// Spawn an idle Attack Dog near base and an undisguised enemy Spy approaching our ConYard.
+			var dog = sim.Spawn("dog", allies, sim.Cell(10, 8));
+			var spy = sim.Spawn("spy", enemy, sim.Cell(12, 8));
+
+			sim.Tick(110);
+
+			var commandoTargetedHarv = false;
+			var commandoOrderedC4OnPower = false;
+			var dogTargetedSpy = false;
+			foreach (var (_, data) in recorder.RecordedFrames)
+			{
+				if (!OrderIO.TryParseOrderPacket(data, out var parsed))
+					continue;
+
+				foreach (var order in parsed.Orders.GetOrders(sim.World))
+				{
+					if (order.Subject == ccomand && order.Target.Type == TargetType.Actor)
+					{
+						if (order.Target.Actor == enemyHarv)
+							commandoTargetedHarv = true;
+						if (order.OrderString == "C4" && (order.Target.Actor == enemyPower || order.Target.Actor.Info.Name == "nacnst"))
+							commandoOrderedC4OnPower = true;
+					}
+
+					if (order.Subject == dog && order.OrderString == "Attack" && order.Target.Type == TargetType.Actor && order.Target.Actor == spy)
+						dogTargetedSpy = true;
+				}
+			}
+
+			Assert.That(commandoTargetedHarv, Is.False,
+				"Chrono Commando must never waste a blink ambush targeting a non-demolishable Harvester.");
+			Assert.That(commandoOrderedC4OnPower || enemyPower.IsDead, Is.True,
+				"Chrono Commando must blink onto and queue C4 against a valid demolishable enemy building.");
+			Assert.That(dogTargetedSpy || spy.IsDead, Is.True,
+				"Idle Attack Dog near base must actively intercept a visible enemy Spy.");
+		}
+
+		[Test]
+		public void GarrisonEvacuation_AIEvacuatesGarrisonPlantedWithIvanBomb()
+		{
+			var options = new Dictionary<string, string>
+			{
+				["startingunits"] = "none",
+				["startingcash"] = "0",
+				["shortgame"] = "false",
+				["explored"] = "true"
+			};
+
+			using var sim = new AIHeadlessSim(ra2ModData, ra2MapDir, ["america", "russia"], ["medium", null], options);
+			var allies = sim.Players[0];
+			var enemy = sim.Players[1];
+			allies.Shroud.ExploreAll();
+
+			sim.Spawn("gacnst", allies, sim.Cell(6, 6));
+			sim.Spawn("nacnst", enemy, sim.Cell(24, 24));
+			foreach (var a in sim.World.Actors.Where(a => a.Info.Name is "amcv" or "smcv").ToList())
+				a.Dispose();
+
+			var house = sim.Spawn("cahse01", sim.Neutral, sim.Cell(12, 12));
+			var garrison = house.Trait<Garrisonable>();
+			var gi = sim.Spawn("e1", allies, sim.Cell(11, 12));
+			Assert.That(garrison.Enter(gi), Is.True);
+
+			var ivan = sim.Spawn("ivan", enemy, sim.Cell(22, 22));
+			var bombable = house.Trait<IvanBombable>();
+			var ivanWeapon = sim.World.Map.Rules.Weapons.Values.First();
+			Assert.That(bombable.AttachBomb(ivan, ivanWeapon, 180), Is.True);
+
+			var evacuated = false;
+			for (var step = 0; step < 15; step++)
+			{
+				sim.Tick(5);
+				if (garrison.IsEmpty)
+				{
+					evacuated = true;
+					break;
+				}
+			}
+
+			Assert.That(evacuated, Is.True,
+				"GarrisonBotModule must proactively evacuate a friendly garrisoned building planted with a Crazy Ivan bomb.");
+		}
+
 		sealed class AIHeadlessSim : IDisposable
 		{
 			const string PlayersYaml = @"
@@ -2803,7 +3229,7 @@ PlayerReference@Multi2:
 					"gaweat", "gacsph", "nairon", "namisl", "yagntc", "yappet",
 					"caoild", "caairp", "cahosp", "caoutp", "caslab", "camach", "capowr", "cahse01",
 					"e1", "e2", "dog", "engineer", "flakt", "jumpjet", "shk", "snipe", "deso", "terror", "ivan",
-					"spy", "cleg", "tany", "ggi", "init", "brute", "virus", "viruscloud", "yuri", "boris",
+					"spy", "cleg", "ccomand", "tany", "ggi", "init", "brute", "virus", "viruscloud", "yuri", "boris",
 					"mtnk", "htnk", "fv", "htk", "dron", "tnkd", "ttnk", "dtruck", "sref", "mgtk", "apoc", "v3", "v3rocket",
 					"ltnk", "ytnk", "caos", "tele", "mind", "robo", "bfrt", "lcrf", "sapc",
 					"orca", "zep", "shad", "hornet", "asw", "disk", "schp", "bpln",
@@ -2847,6 +3273,25 @@ PlayerReference@Multi2:
 				if (modData.Manifest.Id == "yr" && modData.DefaultRules.Actors.ContainsKey("yuripr"))
 					nodes.Add(new MiniYamlNode("yuripr", new MiniYaml("", [new MiniYamlNode("-RenderSprites", "")])));
 
+				if (modData.DefaultRules.Actors.ContainsKey("ptroop"))
+				{
+					var stubTraits = new List<MiniYamlNode>
+					{
+						new("Inherits", "ccomand"),
+						new("WithIdleOverlay@mindcontrol", "")
+					};
+					if (modData.Manifest.Id == "yr")
+						stubTraits.Add(new MiniYamlNode("WithColoredOverlay@BERSERK", ""));
+
+					nodes.Add(new MiniYamlNode("^HeadlessPtroopParent", new MiniYaml("", stubTraits)));
+					nodes.Add(new MiniYamlNode("ptroop", new MiniYaml("",
+					[
+						new MiniYamlNode("Inherits", "^HeadlessPtroopParent"),
+						new MiniYamlNode("-WithMuzzleOverlay", ""),
+						new MiniYamlNode("-WithMindControllerPipsDecoration", "")
+					])));
+				}
+
 				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors)
 				{
 					if (!headlessActorSet.Contains(actorName))
@@ -2883,7 +3328,9 @@ PlayerReference@Multi2:
 						}
 						else
 						{
-							if (typeName == "RenderDebugState" || (actorName == "ivan" && typeName == "FireWarheadsOnDeath"))
+							if (typeName == "RenderDebugState"
+								|| (actorName == "ivan" && typeName == "FireWarheadsOnDeath")
+								|| (actorName == "dest" && typeName == "WithMoveSound"))
 								continue;
 
 							if (typeName.StartsWith("With", StringComparison.Ordinal)

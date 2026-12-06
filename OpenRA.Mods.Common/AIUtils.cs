@@ -12,6 +12,7 @@
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
 
@@ -21,8 +22,64 @@ namespace OpenRA.Mods.Common
 
 	public enum WaterCheck { NotChecked, EnoughWater, NotEnoughWater, DontCheck }
 
+	public sealed class BotActorMetadata
+	{
+		public readonly int Cost;
+		public readonly bool IsBuilding;
+		public readonly bool HasWeapon;
+		public readonly bool IsCoreStructure;
+		public readonly bool IsEconOrProd;
+		public readonly bool IsHarvester;
+		public readonly bool IsAircraft;
+		public readonly bool IsCapturer;
+		public readonly bool IsDemolisher;
+		public readonly bool IsHusk;
+		public readonly bool IsPower;
+		public readonly bool IsRefinery;
+		public readonly bool IsBaseBuilding;
+		public readonly bool IsSupportPower;
+
+		internal BotActorMetadata(ActorInfo info)
+		{
+			Cost = info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
+			IsBuilding = info.HasTraitInfo<BuildingInfo>();
+			HasWeapon = info.HasTraitInfo<AttackBaseInfo>();
+			IsBaseBuilding = info.HasTraitInfo<BaseBuildingInfo>();
+			IsSupportPower = info.HasTraitInfo<SupportPowerInfo>();
+			IsCoreStructure = IsBaseBuilding || IsSupportPower;
+			IsHarvester = info.HasTraitInfo<HarvesterInfo>();
+			IsRefinery = info.HasTraitInfo<RefineryInfo>();
+			IsEconOrProd = IsHarvester || IsRefinery || info.HasTraitInfo<ProductionInfo>();
+			IsAircraft = info.HasTraitInfo<AircraftInfo>();
+			IsCapturer = info.HasTraitInfo<CapturesInfo>();
+			IsDemolisher = info.HasTraitInfo<DemolitionInfo>();
+			IsHusk = info.HasTraitInfo<HuskInfo>();
+			IsPower = info.HasTraitInfo<PowerInfo>();
+		}
+	}
+
 	public static class AIUtils
 	{
+		static readonly ConditionalWeakTable<ActorInfo, BotActorMetadata> ActorMetadataCache = [];
+		static readonly Damage InvulnerabilityProbeDamage = new(1);
+
+		public static BotActorMetadata GetActorMetadata(ActorInfo info)
+		{
+			return ActorMetadataCache.GetValue(info, static ai => new BotActorMetadata(ai));
+		}
+
+		public static bool IsInvulnerableToDamage(Actor target, Actor attacker)
+		{
+			if (target == null || target.IsDead || target.Disposed)
+				return false;
+
+			foreach (var mod in target.TraitsImplementing<IDamageModifier>())
+				if (mod.GetDamageModifier(attacker, InvulnerabilityProbeDamage) <= 0)
+					return true;
+
+			return false;
+		}
+
 		public static bool IsAreaAvailable<T>(World world, Player player, Map map, int radius, FrozenSet<string> terrainTypes)
 		{
 			// TODO: Properly check building foundation rather than 3x3 area.
@@ -178,34 +235,58 @@ namespace OpenRA.Mods.Common
 		public static IEnumerable<Order> ClearBlockersOrders(List<CPos> tiles, Player owner, Actor ignoreActor = null)
 		{
 			var world = owner.World;
-			var adjacentTiles = Util.ExpandFootprint(tiles, true).Except(tiles)
-				.Where(world.Map.Contains).ToList();
+			var tileSet = new HashSet<CPos>(tiles);
+			var adjacentTiles = new List<CPos>();
+			foreach (var tile in Util.ExpandFootprint(tiles, true))
+				if (!tileSet.Contains(tile) && world.Map.Contains(tile))
+					adjacentTiles.Add(tile);
 
-			var blockers = tiles.SelectMany(world.ActorMap.GetActorsAt)
-				.Where(a => a.Owner == owner && a.IsIdle && (ignoreActor == null || a != ignoreActor))
-				.Select(a => new TraitPair<IMove>(a, a.TraitOrDefault<IMove>()))
-				.Where(x => x.Trait != null);
-
-			foreach (var blocker in blockers)
+			var seenBlockers = new HashSet<Actor>();
+			for (var i = 0; i < tiles.Count; i++)
 			{
-				CPos moveCell;
-				if (blocker.Trait is Mobile mobile)
+				foreach (var a in world.ActorMap.GetActorsAt(tiles[i]))
 				{
-					var availableCells = adjacentTiles.Where(t => mobile.CanEnterCell(t)).ToList();
-					if (availableCells.Count == 0)
+					if (a.Owner != owner || !a.IsIdle || (ignoreActor != null && a == ignoreActor) || !seenBlockers.Add(a))
 						continue;
 
-					moveCell = blocker.Actor.ClosestCell(availableCells);
-				}
-				else if (blocker.Trait is Aircraft)
-					moveCell = blocker.Actor.Location;
-				else
-					continue;
+					var move = a.TraitOrDefault<IMove>();
+					if (move == null)
+						continue;
 
-				yield return new Order("Move", blocker.Actor, Target.FromCell(world, moveCell), false)
-				{
-					SuppressVisualFeedback = true
-				};
+					CPos moveCell;
+					if (move is Mobile mobile)
+					{
+						var found = false;
+						var bestDistSq = int.MaxValue;
+						moveCell = default;
+						for (var t = 0; t < adjacentTiles.Count; t++)
+						{
+							var candidate = adjacentTiles[t];
+							if (!mobile.CanEnterCell(candidate))
+								continue;
+
+							var distSq = (candidate - a.Location).LengthSquared;
+							if (!found || distSq < bestDistSq)
+							{
+								bestDistSq = distSq;
+								moveCell = candidate;
+								found = true;
+							}
+						}
+
+						if (!found)
+							continue;
+					}
+					else if (move is Aircraft)
+						moveCell = a.Location;
+					else
+						continue;
+
+					yield return new Order("Move", a, Target.FromCell(world, moveCell), false)
+					{
+						SuppressVisualFeedback = true
+					};
+				}
 			}
 		}
 	}

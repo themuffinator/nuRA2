@@ -65,10 +65,18 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		public CPos GetRandomBaseCenter()
 		{
-			var randomConstructionYard = constructionYards.Actors
-				.RandomOrDefault(world.LocalRandom);
+			Actor chosen = null;
+			var seen = 0;
+			foreach (var a in constructionYards.Actors)
+			{
+				if (a.IsDead || !a.IsInWorld)
+					continue;
 
-			return randomConstructionYard?.Location ?? initialBaseCenter;
+				if (world.LocalRandom.Next(++seen) == 0)
+					chosen = a;
+			}
+
+			return chosen?.Location ?? initialBaseCenter;
 		}
 
 		readonly World world;
@@ -278,6 +286,18 @@ namespace OpenRA.Mods.Common.Traits
 				DeployMcv(bot, idleMcvsBuffer[i], chooseLocation, reservedCells);
 		}
 
+		static bool OverlapsReserved(BuildingInfo bi, CPos topLeft, HashSet<CPos> reservedCells)
+		{
+			if (reservedCells == null)
+				return false;
+
+			foreach (var tile in bi.Tiles(topLeft))
+				if (reservedCells.Contains(tile))
+					return true;
+
+			return false;
+		}
+
 		// Find any MCV and deploy them at a sensible location.
 		void DeployMcv(IBot bot, Actor mcv, bool move, HashSet<CPos> reservedCells)
 		{
@@ -292,7 +312,7 @@ namespace OpenRA.Mods.Common.Traits
 			var deployLocation = mcv.Location;
 			var canDeployInPlace = !move
 				&& world.CanPlaceBuilding(mcv.Location + transformsInfo.Offset, intoActorInfo, bi, mcv)
-				&& (reservedCells == null || !bi.Tiles(mcv.Location + transformsInfo.Offset).Any(reservedCells.Contains));
+				&& !OverlapsReserved(bi, mcv.Location + transformsInfo.Offset, reservedCells);
 
 			if (!canDeployInPlace)
 			{
@@ -351,7 +371,7 @@ namespace OpenRA.Mods.Common.Traits
 						if (!world.CanPlaceBuilding(topLeft, actorInfo, bi, mcv))
 							continue;
 
-						if (reservedCells != null && bi.Tiles(topLeft).Any(reservedCells.Contains))
+						if (OverlapsReserved(bi, topLeft, reservedCells))
 							continue;
 
 						if (mobile != null && pathFinder != null
@@ -374,7 +394,7 @@ namespace OpenRA.Mods.Common.Traits
 				if (!world.CanPlaceBuilding(topLeft, actorInfo, bi, mcv))
 					continue;
 
-				if (reservedCells != null && bi.Tiles(topLeft).Any(reservedCells.Contains))
+				if (OverlapsReserved(bi, topLeft, reservedCells))
 					continue;
 
 				if (mobile != null && pathFinder != null

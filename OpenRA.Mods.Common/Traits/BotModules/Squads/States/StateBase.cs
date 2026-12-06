@@ -77,7 +77,11 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 		internal static bool IsExecutingDedicatedTask(Actor a)
 		{
-			if (a.Info.HasTraitInfo<AircraftInfo>())
+			foreach (var task in a.TraitsImplementing<IBotDedicatedTask>())
+				if (task.IsExecutingDedicatedTask)
+					return true;
+
+			if (AIUtils.GetActorMetadata(a.Info).IsAircraft)
 			{
 				var deploy = a.TraitOrDefault<GrantConditionOnDeploy>();
 				if (deploy != null && deploy.DeployState is DeployState.Deploying or DeployState.Deployed)
@@ -101,7 +105,8 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					return true;
 
 				var name = activity.GetType().Name;
-				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate" or "DefuseIvanBombActivity")
+				if (name is "EnterGarrison" or "EnterGrinder" or "Infiltrate" or "DefuseIvanBombActivity"
+					or "ChronoTeleportActivity" or "ClearGarrisonActivity" or "MagnetronHoldActivity")
 					return true;
 
 				activity = activity.NextActivity;

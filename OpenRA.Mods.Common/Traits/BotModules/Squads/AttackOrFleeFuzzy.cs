@@ -251,7 +251,23 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 
 			foreach (var a in army)
 			{
-				if (!a.Info.HasTraitInfo<AttackBaseInfo>())
+				var meta = AIUtils.GetActorMetadata(a.Info);
+				if (!meta.HasWeapon)
+					continue;
+
+				// Offline or paused combatants (e.g. unpowered turrets, offline Robot Tanks, temporally frozen units)
+				// cannot deal damage right now and must not inflate perceived combat strength.
+				var anyAttackActive = false;
+				foreach (var ab in a.TraitsImplementing<AttackBase>())
+				{
+					if (!ab.IsTraitDisabled && !ab.IsTraitPaused)
+					{
+						anyAttackActive = true;
+						break;
+					}
+				}
+
+				if (!anyAttackActive)
 					continue;
 
 				var sumOfDamage = 0;
@@ -273,12 +289,12 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				// Combat units whose primary offense uses non-DamageWarhead mechanics (carriers, ballistic missile
 				// spawners, mind controllers, temporal erasers, parasites, chaos drones, suicide units) should not
 				// evaluate to 0 power when they can actually engage the opposing force.
-				if (sumOfDamage == 0 && (hasValidArmament || !hasAnyEnabledArmament))
-				{
-					var cost = a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-					if (cost > 0)
-						sumOfDamage = Math.Max(40, cost / 4);
-				}
+				if (sumOfDamage == 0 && (hasValidArmament || !hasAnyEnabledArmament) && meta.Cost > 0)
+					sumOfDamage = Math.Max(40, meta.Cost / 4);
+
+				// Active Iron Curtain / Force Shield doubles effective combat threat while active.
+				if (sumOfDamage > 0 && AIUtils.IsInvulnerableToDamage(a, a))
+					sumOfDamage *= 2;
 
 				total += sumOfDamage;
 			}

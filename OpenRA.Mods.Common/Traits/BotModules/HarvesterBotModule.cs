@@ -102,9 +102,11 @@ namespace OpenRA.Mods.Common.Traits
 
 		IResourceLayer resourceLayer;
 		ResourceClaimLayer claimLayer;
+		PlayerResources playerResources;
 		IBotRequestUnitProduction[] requestUnitProduction;
 		IBotRequestPauseBaseBuilding[] pauseBaseBuilding;
 		ResourceMapBotModule resourceMapModule;
+		int minValuableResourceValue = 1;
 
 		int scanForLowEffectHarvestersTicks;
 		int scanForIdleHarvestersTicks;
@@ -126,8 +128,20 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			requestUnitProduction = self.Owner.PlayerActor.TraitsImplementing<IBotRequestUnitProduction>().ToArray();
 			pauseBaseBuilding = self.Owner.PlayerActor.TraitsImplementing<IBotRequestPauseBaseBuilding>().ToArray();
+			playerResources = self.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
 			resourceLayer = world.WorldActor.TraitOrDefault<IResourceLayer>();
 			claimLayer = world.WorldActor.TraitOrDefault<ResourceClaimLayer>();
+
+			if (playerResources != null && playerResources.Info.ResourceValues.Count > 0)
+			{
+				var minVal = int.MaxValue;
+				foreach (var val in playerResources.Info.ResourceValues.Values)
+					if (val > 0 && val < minVal)
+						minVal = val;
+
+				if (minVal < int.MaxValue)
+					minValuableResourceValue = minVal;
+			}
 		}
 
 		bool IsBaseBuildingPaused()
@@ -475,6 +489,15 @@ namespace OpenRA.Mods.Common.Traits
 			return true;
 		}
 
+		int GetResourceValue(CPos cell)
+		{
+			if (playerResources != null && resourceTypesByCell.TryGetValue(cell, out var resType)
+				&& playerResources.Info.ResourceValues.TryGetValue(resType, out var val) && val > 0)
+				return val;
+
+			return minValuableResourceValue;
+		}
+
 		Target FindNextResource(Actor actor, HarvesterTraitWrapper harv, CPos? avoidCell = null)
 		{
 			// Prefer resource nearby to the nearest drop off point, otherwise scan from the current location.
@@ -552,14 +575,20 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			// PERF: Passing thousands of map-wide resource cells into HierarchicalPathFinder bloats the
-			// temporary abstract graph. Keep full cell fidelity for the nearest cells and sample 1 cell
-			// per 4x4 bin across distant fields so safe far fields remain visible at a fraction of the cost.
+			// temporary abstract graph. Keep full cell fidelity for the nearest (and highest-value Gem) cells
+			// and sample 1 cell per 4x4 bin across distant fields so safe far fields remain visible at a fraction of the cost.
 			const int NearestExactTargetCount = 128;
 			const int DistantBinShift = 2;
 			List<CPos> path;
 			if (allCandidatesBuffer.Count > NearestExactTargetCount)
 			{
-				allCandidatesBuffer.Sort((a, b) => (a - originCell).LengthSquared.CompareTo((b - originCell).LengthSquared));
+				var baseVal = minValuableResourceValue;
+				allCandidatesBuffer.Sort((a, b) =>
+				{
+					var scoreA = (long)(a - originCell).LengthSquared * baseVal / GetResourceValue(a);
+					var scoreB = (long)(b - originCell).LengthSquared * baseVal / GetResourceValue(b);
+					return scoreA.CompareTo(scoreB);
+				});
 				sampledTargetsBuffer.Clear();
 				for (var i = 0; i < NearestExactTargetCount; i++)
 					sampledTargetsBuffer.Add(allCandidatesBuffer[i]);
@@ -649,6 +678,17 @@ namespace OpenRA.Mods.Common.Traits
 			if (!self.IsIdle && (self.CurrentActivity is not FindAndDeliverResources
 				|| self.CurrentActivity.HasActivity<MoveToDock>()))
 				return;
+
+			// Armed heavy harvesters (e.g. Soviet War Miners) should not panic-abort harvesting over
+			// trivial single-hit light-arms chip damage while healthy; unarmed harvesters always evade immediately.
+			if (AIUtils.GetActorMetadata(self.Info).HasWeapon)
+			{
+				var health = self.TraitOrDefault<IHealth>();
+				var attackerCost = e.Attacker != null ? AIUtils.GetActorMetadata(e.Attacker.Info).Cost : 0;
+				if (health != null && health.MaxHP > 0 && health.HP * 100 >= health.MaxHP * 60
+					&& e.Damage.Value * 10 < health.MaxHP && attackerCost > 0 && attackerCost <= 300)
+					return;
+			}
 
 			evadeCooldownUntil[self] = world.WorldTick + 50;
 

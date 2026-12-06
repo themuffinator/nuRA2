@@ -384,24 +384,22 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			// If we are still marching toward a distant unarmed structure and an enemy combat threat intercepts
 			// our leader inside AttackScanRadius, pivot onto the interceptor instead of driving past enemy armor.
 			if (owner.TargetActor != null
-				&& !owner.TargetActor.Info.HasTraitInfo<AttackBaseInfo>()
+				&& !AIUtils.GetActorMetadata(owner.TargetActor.Info).HasWeapon
 				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared > scanRadiusSq)
 			{
 				var interceptor = owner.SquadManager.FindClosestEnemy(leader, scanRadius);
-				if (interceptor.Actor != null && interceptor.Actor.Info.HasTraitInfo<AttackBaseInfo>())
+				if (interceptor.Actor != null && AIUtils.GetActorMetadata(interceptor.Actor.Info).HasWeapon
+					&& !AIUtils.IsInvulnerableToDamage(interceptor.Actor, owner.Bot.Player.PlayerActor))
 					owner.SetActorToTarget(interceptor);
 			}
 
 			var focusRangeSq = WDist.FromCells(owner.SquadManager.Info.AttackScanRadius + 4).LengthSquared;
+			var targetMeta = owner.TargetActor != null ? AIUtils.GetActorMetadata(owner.TargetActor.Info) : null;
 			var focusMainTarget = owner.TargetActor != null
 				&& owner.Target.Type == TargetType.Actor
+				&& !AIUtils.IsInvulnerableToDamage(owner.TargetActor, owner.Bot.Player.PlayerActor)
 				&& (owner.TargetActor.CenterPosition - leader.CenterPosition).HorizontalLengthSquared <= focusRangeSq
-				&& (owner.TargetActor.Info.HasTraitInfo<AttackBaseInfo>()
-					|| owner.TargetActor.Info.HasTraitInfo<BaseBuildingInfo>()
-					|| owner.TargetActor.Info.HasTraitInfo<SupportPowerInfo>()
-					|| owner.TargetActor.Info.HasTraitInfo<HarvesterInfo>()
-					|| owner.TargetActor.Info.HasTraitInfo<RefineryInfo>()
-					|| owner.TargetActor.Info.HasTraitInfo<ProductionInfo>());
+				&& (targetMeta.HasWeapon || targetMeta.IsCoreStructure || targetMeta.IsEconOrProd);
 
 			OrderUnitsBuffer.Clear();
 			SupportAdvanceBuffer.Clear();

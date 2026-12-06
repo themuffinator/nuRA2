@@ -87,7 +87,8 @@ namespace OpenRA.Mods.RA2.Traits
 	}
 
 	public sealed class FloatingDiscDrain : ConditionalTrait<FloatingDiscDrainInfo>,
-		ITick, INotifyAttack, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged, IResolveOrder, IOrderVoice, ISync
+		ITick, INotifyAttack, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged, IResolveOrder, IOrderVoice,
+		IBotDedicatedTask, IBotExclusiveTargetClaim, ISync
 	{
 		static readonly Damage ProbeDamage = new(1);
 
@@ -115,10 +116,13 @@ namespace OpenRA.Mods.RA2.Traits
 		bool drainingCash;
 
 		TemporalErasable selfTemporal;
+		IHealth selfHealth;
 		TemporalErasable drainingTemporal;
 		IDamageModifier[] drainingDamageModifiers;
 
 		public bool IsDraining => DrainingTarget != null && !IsTraitDisabled;
+		bool IBotDedicatedTask.IsExecutingDedicatedTask => IsDraining && (selfHealth == null || selfHealth.MaxHP <= 0 || selfHealth.HP * 4 > selfHealth.MaxHP);
+		Actor IBotExclusiveTargetClaim.ClaimedTarget => IsDraining ? DrainingTarget : null;
 
 		public FloatingDiscDrain(FloatingDiscDrainInfo info)
 			: base(info)
@@ -128,6 +132,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			attackAircraft = self.TraitOrDefault<AttackAircraft>();
 			selfTemporal = self.TraitOrDefault<TemporalErasable>();
+			selfHealth = self.TraitOrDefault<IHealth>();
 
 			var rs = self.TraitOrDefault<RenderSprites>();
 			if (rs != null && !string.IsNullOrEmpty(Info.BeamImage) && !string.IsNullOrEmpty(Info.BeamSequence)

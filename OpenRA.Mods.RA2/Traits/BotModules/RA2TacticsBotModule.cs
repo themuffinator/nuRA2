@@ -123,7 +123,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 	}
 
 	public sealed class RA2TacticsBotModule : ConditionalTrait<RA2TacticsBotModuleInfo>,
-		IBotTick, IBotPositionsUpdated
+		IBotTick, IBotPositionsUpdated, IBotRespondToAttack
 	{
 		static readonly Dictionary<string, string> SubFactionUniqueUnits = new()
 		{
@@ -185,6 +185,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<Actor> ownMagnetrons = [];
 		readonly List<Actor> ownDemoUnits = [];
 		readonly List<Actor> ownIvanBombers = [];
+		readonly List<Actor> ownIdleDogs = [];
 		readonly List<Actor> ownIdleEngineers = [];
 		readonly List<Actor> ownBombedActors = [];
 		readonly List<(Actor Actor, int Score)> ownCriticalRepairBuildings = [];
@@ -193,6 +194,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		readonly List<Actor> enemyInfantry = [];
 		readonly List<Actor> visibleEnemyTargets = [];
 		readonly List<Actor> visibleEnemyVehicles = [];
+		readonly List<Actor> visibleEnemyInfantry = [];
 		readonly HashSet<Actor> usedActors = [];
 		readonly HashSet<CPos> reservedDeploySpots = [];
 		readonly HashSet<CPos> ownFactoryExitCells = [];
@@ -220,12 +222,15 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		CPos baseCenter;
 		int scanTicks;
+		int magnetronHoldTicks;
 		int subFactionTicks;
 		int spyRequestCooldownTicks;
 		int counterCooldownTicks;
 		int slaveMinerRequestCooldownTicks;
 		int scanCount;
+		int lastAirRaidExpediteTick = int.MinValue / 2;
 		bool firstTick = true;
+		bool hasOwnMagnetrons;
 
 		// Single-pass summary counters refreshed each tactical scan.
 		bool hasNeutralTech;
@@ -282,6 +287,25 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 		void IBotPositionsUpdated.UpdatedDefenseCenter(CPos newLocation) { }
 
+		void IBotRespondToAttack.RespondToAttack(IBot bot, Actor self, AttackInfo e)
+		{
+			if (!Info.EnableAdaptiveCounters || player.WinState != WinState.Undefined || IsLastStandActive())
+				return;
+
+			if (world.WorldTick - lastAirRaidExpediteTick < Math.Max(Info.ScanInterval, Info.CounterResponseInterval))
+				return;
+
+			var attacker = AIUtils.ResolveSpatialAttacker(e.Attacker);
+			if (attacker == null || !attacker.AppearsHostileTo(self) || !AIUtils.GetActorMetadata(attacker.Info).IsAircraft)
+				return;
+
+			// Expedite the next tactical counter scan when enemy aircraft strike our base
+			// so AA defenses and AA units are queued before key factories are bombed out.
+			lastAirRaidExpediteTick = world.WorldTick;
+			scanTicks = Math.Min(scanTicks, 1);
+			counterCooldownTicks = 0;
+		}
+
 		bool IsLastStandActive()
 		{
 			if (pauseBaseBuilding == null)
@@ -303,6 +327,14 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			{
 				resourceMapModule = player.PlayerActor.TraitsImplementing<ResourceMapBotModule>().FirstOrDefault(t => t.IsTraitEnabled());
 				firstTick = false;
+			}
+
+			// Fast-cadence micro for Magnetrons actively levitating enemy vehicles so lifted targets are dropped
+			// the moment they pass over lethal terrain/structures or approach self-crush range.
+			if (Info.EnableSpecialistTactics && hasOwnMagnetrons && --magnetronHoldTicks <= 0)
+			{
+				magnetronHoldTicks = 8;
+				ManageHoldingMagnetrons(bot);
 			}
 
 			if (--scanTicks > 0)
@@ -427,6 +459,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			ownMagnetrons.Clear();
 			ownDemoUnits.Clear();
 			ownIvanBombers.Clear();
+			ownIdleDogs.Clear();
 			ownIdleEngineers.Clear();
 			ownBombedActors.Clear();
 			ownCriticalRepairBuildings.Clear();
@@ -436,9 +469,11 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			enemyInfantry.Clear();
 			visibleEnemyTargets.Clear();
 			visibleEnemyVehicles.Clear();
+			visibleEnemyInfantry.Clear();
 
 			hasNeutralTech = false;
 			hasNavalYard = false;
+			hasOwnMagnetrons = false;
 			anyParasitizedVehicle = false;
 			ownEngineerCount = 0;
 			ownRequiredShortGameBuildings = 0;
@@ -557,7 +592,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						var isCore = a.Info.HasTraitInfo<BaseBuildingInfo>() || a.Info.HasTraitInfo<SupportPowerInfo>();
 						var isGarrison = !a.Info.HasTraitInfo<RepairableBuildingInfo>() && a.Info.HasTraitInfo<GarrisonableInfo>();
 						var isKeyInfra = a.Info.HasTraitInfo<ProductionInfo>() || a.Info.HasTraitInfo<RefineryInfo>()
-							|| name is "gatech" or "natech" or "yatech";
+							|| name is "gatech" or "natech" or "yatech" or "garobo" or "gaorep" or "naindp" or "yagrnd" or "naclon";
 						if ((isCore && hpPct < 65) || (isGarrison && hpPct < 65) || (isKeyInfra && hpPct < 45))
 						{
 							var repairScore = (isCore ? 4000 : isGarrison ? 2800 : 2000) + (100 - hpPct) * 15;
@@ -689,26 +724,37 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					ownChronoUnits.Add((a, chrono));
 			}
 
-			if (Info.EnableSpecialistTactics && a.IsIdle)
+			if (name == "tele")
+				hasOwnMagnetrons = true;
+
+			if (Info.EnableSpecialistTactics)
 			{
-				if (name is "tany" or "ghost" or "ccomand" && a.AcceptsOrder("C4"))
+				// C4 commandos cannot shoot buildings; allow them to break off a squad AttackMove
+				// to plant C4 on nearby exposed enemy structures when not already demolishing or shooting infantry.
+				if (name is "tany" or "ghost" or "ccomand" && a.AcceptsOrder("C4")
+					&& (a.IsIdle || (a.CurrentActivity.HasActivity<AttackMoveActivity>() && !a.CurrentActivity.HasActivity<Attack>())))
 					ownC4Commandos.Add(a);
-				else if (name == "boris" && a.AcceptsOrder("Attack"))
-					ownBorisUnits.Add(a);
-				else if (name == "yuripr" && a.AcceptsOrder("Attack"))
+				else if (a.IsIdle)
 				{
-					var mc = a.TraitOrDefault<MindController>();
-					if (mc != null && !mc.IsTraitDisabled)
-						ownYuriPrimes.Add((a, mc));
+					if (name == "boris" && a.AcceptsOrder("Attack"))
+						ownBorisUnits.Add(a);
+					else if (name == "yuripr" && a.AcceptsOrder("Attack"))
+					{
+						var mc = a.TraitOrDefault<MindController>();
+						if (mc != null && !mc.IsTraitDisabled)
+							ownYuriPrimes.Add((a, mc));
+					}
+					else if (name == "dron" && a.AcceptsOrder("Attack"))
+						ownTerrorDrones.Add(a);
+					else if (name == "tele" && a.AcceptsOrder("Attack"))
+						ownMagnetrons.Add(a);
+					else if (name is "dtruck" or "terror" && a.AcceptsOrder("Attack"))
+						ownDemoUnits.Add(a);
+					else if (name is "ivan" or "civan" && a.AcceptsOrder("Attack"))
+						ownIvanBombers.Add(a);
+					else if (name is "dog" or "ydog" or "yadog" && a.AcceptsOrder("Attack"))
+						ownIdleDogs.Add(a);
 				}
-				else if (name == "dron" && a.AcceptsOrder("Attack"))
-					ownTerrorDrones.Add(a);
-				else if (name == "tele" && a.AcceptsOrder("Attack"))
-					ownMagnetrons.Add(a);
-				else if (name is "dtruck" or "terror" && a.AcceptsOrder("Attack"))
-					ownDemoUnits.Add(a);
-				else if (name is "ivan" or "civan" && a.AcceptsOrder("Attack"))
-					ownIvanBombers.Add(a);
 			}
 
 			var infiltrates = a.TraitOrDefault<Infiltrates>();
@@ -764,9 +810,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			visibleEnemyTargets.Add(a);
 
-			if (!a.Info.HasTraitInfo<AircraftInfo>() && a.Info.HasTraitInfo<MobileInfo>()
-				&& !a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
-				visibleEnemyVehicles.Add(a);
+			if (!a.Info.HasTraitInfo<AircraftInfo>() && a.Info.HasTraitInfo<MobileInfo>())
+			{
+				if (a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
+					visibleEnemyInfantry.Add(a);
+				else
+					visibleEnemyVehicles.Add(a);
+			}
 
 			switch (name)
 			{
@@ -1054,7 +1104,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				if (transforms == null || transforms.IsTraitDisabled)
 					continue;
 
-				if (minerActor.CurrentActivity != null && minerActor.CurrentActivity.ActivitiesImplementing<Transform>().Any())
+				if (minerActor.CurrentActivity != null && minerActor.CurrentActivity.HasActivity<Transform>())
 					continue;
 
 				var closestOreDistSq = FindClosestReachableOreDistSq(
@@ -1853,10 +1903,13 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					}
 				}
 
-				// 2. Offensive ambush blink for healthy idle Chrono Legionnaires / Commandos onto exposed high-value targets.
+				// 2. Offensive ambush blink for healthy idle Chrono Legionnaires / Commandos / Ivans onto exposed high-value targets.
 				if (!unit.IsIdle || hpPct < 75 || visibleEnemyTargets.Count == 0)
 					continue;
 
+				var isChronoCommando = unit.Info.Name == "ccomand";
+				var isChronoIvan = unit.Info.Name == "civan";
+				var safeLongJumpDistSq = WDist.FromCells(26).LengthSquared;
 				Actor bestTarget = null;
 				var bestScore = int.MinValue;
 				for (var t = 0; t < visibleEnemyTargets.Count; t++)
@@ -1865,17 +1918,38 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
 						continue;
 
-					if ((target.CenterPosition - unit.CenterPosition).HorizontalLengthSquared < minBlinkDistSq)
+					var jumpDistSq = (target.CenterPosition - unit.CenterPosition).HorizontalLengthSquared;
+					if (jumpDistSq < minBlinkDistSq)
 						continue;
 
 					if (target.Info.HasTraitInfo<AircraftInfo>())
 						continue;
 
-					if (unit.Info.Name == "civan")
+					if (isChronoCommando)
+					{
+						var canC4 = false;
+						foreach (var d in target.TraitsImplementing<IDemolishable>())
+						{
+							if (d.IsValidTarget(target, unit))
+							{
+								canC4 = true;
+								break;
+							}
+						}
+
+						if (!canC4)
+							continue;
+					}
+					else if (isChronoIvan)
 					{
 						var bombable = target.TraitOrDefault<IvanBombable>();
 						if (bombable == null || bombable.IsTraitDisabled || bombable.HasBomb)
 							continue;
+					}
+					else if (AIUtils.IsInvulnerableToDamage(target, unit) && target.TraitOrDefault<TemporalErasable>()?.IsErasing != true)
+					{
+						// Skip Iron Curtained / Force Shielded targets (allow Chrono Legionnaires to stack on already-erasing targets).
+						continue;
 					}
 
 					var score = ScoreChronoTarget(target);
@@ -1883,16 +1957,26 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						continue;
 
 					var nearbyDefenses = 0;
+					var nearbyCombatUnits = 0;
 					foreach (var guard in world.FindActorsInCircle(target.CenterPosition, defenseCheckRadius))
 					{
-						if (!guard.IsDead && guard.AppearsHostileTo(unit) && guard.Info.HasTraitInfo<BuildingInfo>() && guard.Info.HasTraitInfo<AttackBaseInfo>())
+						if (guard.IsDead || !guard.AppearsHostileTo(unit))
+							continue;
+
+						if (guard.Info.HasTraitInfo<BuildingInfo>() && guard.Info.HasTraitInfo<AttackBaseInfo>())
 							nearbyDefenses++;
+						else if (guard.Info.HasTraitInfo<MobileInfo>() && guard.Info.HasTraitInfo<AttackBaseInfo>())
+							nearbyCombatUnits++;
 					}
 
 					if (nearbyDefenses > 1)
 						continue;
 
-					score -= nearbyDefenses * 800;
+					// Long cross-map jumps incur a lengthy post-teleport phase-in freeze; only commit when landing zone is clear.
+					if (jumpDistSq > safeLongJumpDistSq && (nearbyDefenses > 0 || nearbyCombatUnits > 0))
+						continue;
+
+					score -= nearbyDefenses * 800 + nearbyCombatUnits * 250;
 					if (score > bestScore)
 					{
 						bestScore = score;
@@ -1908,15 +1992,30 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					continue;
 
 				CPos? landingCell = null;
+				var bestLandingScore = int.MinValue;
 				foreach (var tile in world.Map.FindTilesInAnnulus(bestTarget.Location, 2, 4))
 				{
 					if (!world.Map.Contains(tile) || !player.Shroud.IsExplored(tile))
 						continue;
 
-					if (pos.CanEnterCell(tile))
+					if (!pos.CanEnterCell(tile) || pos.GetAvailableSubCell(tile) == SubCell.Invalid)
+						continue;
+
+					var tilePos = world.Map.CenterOfCell(tile);
+					var tileThreat = 0;
+					foreach (var nearby in world.FindActorsInCircle(tilePos, WDist.FromCells(5)))
 					{
+						if (!nearby.IsDead && nearby.AppearsHostileTo(unit) && nearby.Info.HasTraitInfo<AttackBaseInfo>())
+							tileThreat += nearby.Info.Name is "dog" or "ydog" or "yadog" ? 3 : 1;
+					}
+
+					var tileScore = -tileThreat * 500 - (tile - unit.Location).LengthSquared / 4;
+					if (tileScore > bestLandingScore)
+					{
+						bestLandingScore = tileScore;
 						landingCell = tile;
-						break;
+						if (tileThreat == 0)
+							break;
 					}
 				}
 
@@ -1971,6 +2070,137 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			if (ownIvanBombers.Count > 0 && (enemyBuildings.Count > 0 || visibleEnemyVehicles.Count > 0))
 				ManageIvanBombers(bot);
+
+			if (ownIdleDogs.Count > 0 && visibleEnemyInfantry.Count > 0)
+				ManageAttackDogInterception(bot);
+		}
+
+		void ManageHoldingMagnetrons(IBot bot)
+		{
+			var selfCrushGuardSq = new WDist(2560).LengthSquared;
+			var foundAnyMagnetron = false;
+
+			foreach (var tp in world.ActorsWithTrait<MagnetronController>())
+			{
+				var mag = tp.Actor;
+				if (mag.Owner != player || mag.IsDead || !mag.IsInWorld)
+					continue;
+
+				foundAnyMagnetron = true;
+				var controller = tp.Trait;
+				if (!controller.IsHoldingTarget)
+					continue;
+
+				var held = controller.HeldTarget;
+				if (held == null || held.IsDead || held.Disposed || !held.IsInWorld)
+					continue;
+
+				var tooCloseToSelf = (held.CenterPosition - mag.CenterPosition).HorizontalLengthSquared <= selfCrushGuardSq;
+				var heldCell = world.Map.CellContaining(held.CenterPosition);
+				var overLethalCell = false;
+				var overFriendly = false;
+
+				if (world.Map.Contains(heldCell))
+				{
+					var heldMobile = held.TraitOrDefault<Mobile>();
+					if (heldMobile != null && !heldMobile.CanEnterCell(heldCell, ignoreActor: held, check: BlockedByActor.None))
+						overLethalCell = true;
+
+					foreach (var occ in world.ActorMap.GetActorsAt(heldCell))
+					{
+						if (occ == held || occ == mag || occ.IsDead || occ.Disposed)
+							continue;
+
+						if (occ.Owner.IsAlliedWith(player))
+							overFriendly = true;
+						else if (occ.Owner.RelationshipWith(player) == PlayerRelationship.Enemy
+							&& (AIUtils.GetActorMetadata(occ.Info).IsBuilding || occ.GetEnabledTargetTypes().Contains("Vehicle")))
+							overLethalCell = true;
+					}
+				}
+
+				if (tooCloseToSelf || (overLethalCell && !overFriendly))
+					bot.QueueOrder(new Order("Stop", mag, false) { SuppressVisualFeedback = true });
+			}
+
+			hasOwnMagnetrons = foundAnyMagnetron;
+		}
+
+		void ManageAttackDogInterception(IBot bot)
+		{
+			var basePerimeterSq = WDist.FromCells(18).LengthSquared;
+			var interceptRangeSq = WDist.FromCells(20).LengthSquared;
+			var center = baseCenter != CPos.Zero ? baseCenter : player.HomeLocation;
+			var centerPos = world.Map.CenterOfCell(center);
+			usedActors.Clear();
+
+			for (var i = 0; i < ownIdleDogs.Count; i++)
+			{
+				var dog = ownIdleDogs[i];
+				var mobile = dog.TraitOrDefault<Mobile>();
+				Actor bestVictim = null;
+				var bestScore = int.MinValue;
+
+				for (var e = 0; e < visibleEnemyInfantry.Count; e++)
+				{
+					var target = visibleEnemyInfantry[e];
+					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target))
+						continue;
+
+					if (target.Info.Name is "dog" or "ydog" or "yadog" || target.Info.HasTraitInfo<AircraftInfo>())
+						continue;
+
+					if (AIUtils.IsInvulnerableToDamage(target, dog))
+						continue;
+
+					var distToDogSq = (target.CenterPosition - dog.CenterPosition).HorizontalLengthSquared;
+					if (distToDogSq > interceptRangeSq)
+						continue;
+
+					var targetMeta = AIUtils.GetActorMetadata(target.Info);
+					var isSpy = target.Info.HasTraitInfo<InfiltratesInfo>() || target.Info.HasTraitInfo<DisguiseInfo>();
+					var isHighThreat = isSpy || targetMeta.IsCapturer || targetMeta.IsDemolisher
+						|| target.Info.Name is "tany" or "boris" or "yuripr" or "ghost" or "cleg" or "ccomand" or "ivan" or "civan" or "snipe" or "virus";
+
+					var nearOwnBase = (target.CenterPosition - centerPos).HorizontalLengthSquared <= basePerimeterSq;
+					if (!nearOwnBase)
+					{
+						for (var aIdx = 0; aIdx < ownBaseAnchors.Count; aIdx++)
+						{
+							if ((target.CenterPosition - ownBaseAnchors[aIdx]).HorizontalLengthSquared <= basePerimeterSq)
+							{
+								nearOwnBase = true;
+								break;
+							}
+						}
+					}
+
+					if (!isHighThreat && !nearOwnBase)
+						continue;
+
+					if (mobile != null && pathFinder != null
+						&& !pathFinder.PathMightExistForLocomotorBlockedByImmovable(mobile.Locomotor, dog.Location, target.Location))
+						continue;
+
+					var score = (isSpy ? 4500 : isHighThreat ? 2800 : 1200)
+						+ (nearOwnBase ? 1000 : 0)
+						- (int)(distToDogSq / (1024L * 1024L)) * 120;
+					if (score > bestScore)
+					{
+						bestScore = score;
+						bestVictim = target;
+					}
+				}
+
+				if (bestVictim != null)
+				{
+					bot.QueueOrder(new Order("Attack", dog, Target.FromActor(bestVictim), false)
+					{
+						SuppressVisualFeedback = true
+					});
+					usedActors.Add(bestVictim);
+				}
+			}
 		}
 
 		void ManageC4Commandos(IBot bot)
@@ -1988,7 +2218,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var b = 0; b < enemyBuildings.Count; b++)
 				{
 					var target = enemyBuildings[b];
-					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location)
+						|| AIUtils.IsInvulnerableToDamage(target, player.PlayerActor))
 						continue;
 
 					var distSq = (target.CenterPosition - commando.CenterPosition).HorizontalLengthSquared;
@@ -2052,7 +2283,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var b = 0; b < enemyBuildings.Count; b++)
 				{
 					var target = enemyBuildings[b];
-					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location)
+						|| AIUtils.IsInvulnerableToDamage(target, player.PlayerActor))
 						continue;
 
 					var distSq = (target.CenterPosition - boris.CenterPosition).HorizontalLengthSquared;
@@ -2094,7 +2326,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var b = 0; b < enemyBuildings.Count; b++)
 				{
 					var target = enemyBuildings[b];
-					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location)
+						|| AIUtils.IsInvulnerableToDamage(target, player.PlayerActor))
 						continue;
 
 					if (!target.GetEnabledTargetTypes().Overlaps(MindControlTargetType))
@@ -2137,7 +2370,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var v = 0; v < visibleEnemyVehicles.Count; v++)
 				{
 					var target = visibleEnemyVehicles[v];
-					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target))
+					if (target.IsDead || !target.IsInWorld || usedActors.Contains(target)
+						|| AIUtils.IsInvulnerableToDamage(target, drone))
 						continue;
 
 					if (!target.GetEnabledTargetTypes().Overlaps(ParasiteVehicleTargetType))
@@ -2179,35 +2413,15 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		void ManageMagnetronTargeting(IBot bot)
 		{
 			// Magnetrons default to ReturnFire stance; actively task idle Magnetrons onto high-value armor or structures.
+			// Active holds are handled at fast cadence by ManageHoldingMagnetrons.
 			var rangeSq = WDist.FromCells(16).LengthSquared;
 			var minLiftRangeSq = WDist.FromCells(3).LengthSquared;
-			var selfCrushGuardSq = new WDist(2560).LengthSquared;
 			for (var i = 0; i < ownMagnetrons.Count; i++)
 			{
 				var mag = ownMagnetrons[i];
 				var controller = mag.TraitOrDefault<MagnetronController>();
 				if (controller != null && controller.IsHoldingTarget)
-				{
-					var held = controller.HeldTarget;
-					if (held != null && !held.IsDead && !held.Disposed && held.IsInWorld)
-					{
-						var heldCell = world.Map.CellContaining(held.CenterPosition);
-						var heldMobile = held.TraitOrDefault<Mobile>();
-						var overLethalCell = world.Map.Contains(heldCell)
-							&& ((heldMobile != null && !heldMobile.CanEnterCell(heldCell, ignoreActor: held, check: BlockedByActor.None))
-								|| world.ActorMap.GetActorsAt(heldCell).Any(a =>
-									a != held && a != mag && !a.IsDead && a.Owner.RelationshipWith(player) == PlayerRelationship.Enemy
-									&& (a.Info.HasTraitInfo<BuildingInfo>() || a.GetEnabledTargetTypes().Contains("Vehicle"))));
-
-						var tooCloseToSelf = (held.CenterPosition - mag.CenterPosition).HorizontalLengthSquared <= selfCrushGuardSq;
-						if (overLethalCell || tooCloseToSelf)
-						{
-							bot.QueueOrder(new Order("Stop", mag, false) { SuppressVisualFeedback = true });
-						}
-					}
-
 					continue;
-				}
 
 				Actor bestTarget = null;
 				var bestScore = int.MinValue;
@@ -2215,7 +2429,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var v = 0; v < visibleEnemyVehicles.Count; v++)
 				{
 					var target = visibleEnemyVehicles[v];
-					if (target.IsDead || !target.IsInWorld)
+					if (target.IsDead || !target.IsInWorld || AIUtils.IsInvulnerableToDamage(target, mag))
 						continue;
 
 					var liftable = target.TraitOrDefault<MagnetronLiftable>();
@@ -2226,8 +2440,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (distSq > rangeSq || distSq < minLiftRangeSq)
 						continue;
 
-					var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;
-					var score = cost + 800 - (int)(distSq / (1024L * 1024L)) * 75;
+					var cost = AIUtils.GetActorMetadata(target.Info).Cost;
+					var score = (cost > 0 ? cost : 500) + 800 - (int)(distSq / (1024L * 1024L)) * 75;
 					if (score > bestScore)
 					{
 						bestScore = score;
@@ -2240,7 +2454,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					for (var b = 0; b < enemyBuildings.Count; b++)
 					{
 						var target = enemyBuildings[b];
-						if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+						if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location)
+							|| AIUtils.IsInvulnerableToDamage(target, mag))
 							continue;
 
 						var distSq = (target.CenterPosition - mag.CenterPosition).HorizontalLengthSquared;
@@ -2281,7 +2496,8 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				for (var b = 0; b < enemyBuildings.Count; b++)
 				{
 					var target = enemyBuildings[b];
-					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location))
+					if (target.IsDead || !target.IsInWorld || !player.Shroud.IsExplored(target.Location)
+						|| AIUtils.IsInvulnerableToDamage(target, player.PlayerActor))
 						continue;
 
 					var distSq = (target.CenterPosition - demo.CenterPosition).HorizontalLengthSquared;

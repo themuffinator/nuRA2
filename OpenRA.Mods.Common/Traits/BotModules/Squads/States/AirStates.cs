@@ -21,6 +21,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 		protected const int MissileUnitMultiplier = 3;
 		protected static readonly BitSet<TargetableType> DrainPriorityTargets = new("Drainable", "DrainCash", "DrainDisable");
 		protected readonly List<Actor> AirScanBuffer = [];
+		protected readonly HashSet<Actor> ClaimedDrainTargetsBuffer = [];
 
 		protected static bool IsHeavyAssaultAir(Squad owner)
 		{
@@ -116,29 +117,25 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (target == null)
 				return false;
 
-			if (target.Info.HasTraitInfo<HarvesterInfo>()
-				|| target.Info.HasTraitInfo<BaseBuildingInfo>()
-				|| target.Info.HasTraitInfo<SupportPowerInfo>()
-				|| target.Info.HasTraitInfo<RefineryInfo>()
-				|| target.Info.HasTraitInfo<PowerInfo>())
+			var meta = AIUtils.GetActorMetadata(target.Info);
+			if (meta.IsHarvester || meta.IsCoreStructure || meta.IsRefinery || meta.IsPower)
 				return true;
 
-			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 0;
-			return cost >= 1000;
+			return meta.Cost >= 1000;
 		}
 
-		protected static int ScoreAirTarget(Actor target, bool squadHasDrainWeapon)
+		protected static int ScoreAirTarget(Squad owner, Actor target, bool squadHasDrainWeapon)
 		{
-			var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 200;
-			var score = cost;
+			var meta = AIUtils.GetActorMetadata(target.Info);
+			var score = meta.Cost > 0 ? meta.Cost : 200;
 
-			if (target.Info.HasTraitInfo<HarvesterInfo>() || target.Info.HasTraitInfo<RefineryInfo>())
+			if (meta.IsHarvester || meta.IsRefinery)
 				score += 900;
-			else if (target.Info.HasTraitInfo<BaseBuildingInfo>() || target.Info.HasTraitInfo<SupportPowerInfo>())
+			else if (meta.IsCoreStructure)
 				score += 1200;
-			else if (target.Info.HasTraitInfo<PowerInfo>())
+			else if (meta.IsPower)
 				score += 700;
-			else if (target.Info.HasTraitInfo<BuildingInfo>())
+			else if (meta.IsBuilding)
 				score += 400;
 
 			// Focus-fire already wounded high-value threats.
@@ -150,16 +147,35 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 			if (squadHasDrainWeapon && target.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
 			{
 				score += 1200;
-				if (target.Info.HasTraitInfo<PowerInfo>() || target.Info.HasTraitInfo<RefineryInfo>())
+				if (meta.IsPower || meta.IsRefinery)
 					score += 600;
 			}
+
+			// Strongly avoid wasting air sorties on Iron Curtained, Force Shielded, or Temporally Frozen targets.
+			if (AIUtils.IsInvulnerableToDamage(target, owner.Bot.Player.PlayerActor))
+				score -= 4000;
 
 			return score;
 		}
 
-		protected static Actor FindBestDrainTarget(Squad owner, Actor disc)
+		protected static void PopulateActiveDrainClaims(Squad owner, HashSet<Actor> claimed)
+		{
+			claimed.Clear();
+			foreach (var tp in owner.World.ActorsWithTrait<IBotExclusiveTargetClaim>())
+			{
+				if (tp.Actor.Owner != owner.Bot.Player || tp.Actor.IsDead || !tp.Actor.IsInWorld)
+					continue;
+
+				var target = tp.Trait.ClaimedTarget;
+				if (target != null && !target.IsDead && target.IsInWorld)
+					claimed.Add(target);
+			}
+		}
+
+		protected static Actor FindBestDrainTarget(Squad owner, Actor disc, HashSet<Actor> claimedTargets)
 		{
 			var pos = disc.CenterPosition;
+			var playerActor = owner.Bot.Player.PlayerActor;
 			Actor best = null;
 			var bestScore = long.MinValue;
 			foreach (var a in owner.World.Actors)
@@ -167,15 +183,30 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				if (!owner.SquadManager.IsPreferredEnemyUnit(a) || !a.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
 					continue;
 
+				if (claimedTargets != null && claimedTargets.Contains(a))
+					continue;
+
+				if (AIUtils.IsInvulnerableToDamage(a, playerActor))
+					continue;
+
 				if (!CanAttackTarget(disc, a))
 					continue;
 
-				var score = (long)(a.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 300);
-				if (a.Info.HasTraitInfo<PowerInfo>())
-					score += 1800;
-				else if (a.Info.HasTraitInfo<RefineryInfo>())
-					score += 1500;
-				else if (a.Info.HasTraitInfo<SupportPowerInfo>() || a.Info.HasTraitInfo<AttackBaseInfo>())
+				var meta = AIUtils.GetActorMetadata(a.Info);
+				var score = (long)(meta.Cost > 0 ? meta.Cost : 300);
+				if (meta.IsPower)
+				{
+					var enemyPm = a.Owner.PlayerActor.TraitOrDefault<PowerManager>();
+					var alreadyBlackedOut = enemyPm != null && enemyPm.PowerOutageRemainingTicks > 0;
+					score += alreadyBlackedOut ? 400 : 2200;
+				}
+				else if (meta.IsRefinery)
+				{
+					var enemyPr = a.Owner.PlayerActor.TraitOrDefault<PlayerResources>();
+					var hasCash = enemyPr == null || enemyPr.GetCashAndResources() >= 100;
+					score += hasCash ? 1700 : 600;
+				}
+				else if (meta.IsSupportPower || meta.HasWeapon)
 					score += 1400;
 
 				var distCells = (a.CenterPosition - pos).HorizontalLength / 1024;
@@ -258,7 +289,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					if (!CanAnyAirUnitAttack(owner, candidate))
 						continue;
 
-					var score = ScoreAirTarget(candidate, hasDrainWeapon);
+					var score = ScoreAirTarget(owner, candidate, hasDrainWeapon);
 					if (score > bestScore)
 					{
 						bestScore = score;
@@ -285,7 +316,7 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					continue;
 
 				var distCells = (a.CenterPosition - centerPos).HorizontalLength / 1024;
-				var score = ScoreAirTarget(a, hasDrainWeapon) - distCells * 15L;
+				var score = ScoreAirTarget(owner, a, hasDrainWeapon) - distCells * 15L;
 				if (score > bestScore)
 				{
 					bestScore = score;
@@ -479,9 +510,13 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 				}
 			}
 
+			var anyDrainCapable = HasAnyDrainWeapon(owner);
+			if (anyDrainCapable)
+				PopulateActiveDrainClaims(owner, ClaimedDrainTargetsBuffer);
+
 			foreach (var a in owner.Units)
 			{
-				if (BusyAttack(a) || IsRearming(a) || IsExecutingDedicatedTask(a))
+				if (IsRearming(a) || IsExecutingDedicatedTask(a))
 					continue;
 
 				if (NeedsRearm(a))
@@ -490,17 +525,41 @@ namespace OpenRA.Mods.Common.Traits.BotModules.Squads
 					continue;
 				}
 
-				if (HasDrainWeapon(a) && !owner.TargetActor.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets))
+				if (anyDrainCapable && HasDrainWeapon(a))
 				{
-					// Drain-capable raiders (e.g. Floating Disc) prefer draining enemy Power Plants, Refineries, or Tech structures
-					// rather than idling over minor non-drainable targets.
-					var drainTarget = FindBestDrainTarget(owner, a);
+					// If this Disc is already flying to drain an unclaimed drainable building, let it finish approaching.
+					var reqTarget = a.TraitOrDefault<AttackAircraft>()?.RequestedTarget ?? Target.Invalid;
+					if (reqTarget.Type == TargetType.Actor && reqTarget.Actor != null && !reqTarget.Actor.IsDead
+						&& reqTarget.Actor.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets)
+						&& !ClaimedDrainTargetsBuffer.Contains(reqTarget.Actor))
+					{
+						ClaimedDrainTargetsBuffer.Add(reqTarget.Actor);
+						continue;
+					}
+
+					// Drain-capable raiders (e.g. Floating Disc) split across distinct unclaimed enemy Power Plants,
+					// Refineries, or Defenses rather than stacking on one already-drained structure.
+					var mainTargetValidDrain = owner.TargetActor.GetEnabledTargetTypes().Overlaps(DrainPriorityTargets)
+						&& !ClaimedDrainTargetsBuffer.Contains(owner.TargetActor)
+						&& !AIUtils.IsInvulnerableToDamage(owner.TargetActor, owner.Bot.Player.PlayerActor);
+					if (mainTargetValidDrain)
+					{
+						ClaimedDrainTargetsBuffer.Add(owner.TargetActor);
+						owner.Bot.QueueOrder(new Order("Attack", a, owner.Target, false));
+						continue;
+					}
+
+					var drainTarget = FindBestDrainTarget(owner, a, ClaimedDrainTargetsBuffer);
 					if (drainTarget != null)
 					{
+						ClaimedDrainTargetsBuffer.Add(drainTarget);
 						owner.Bot.QueueOrder(new Order("Attack", a, Target.FromActor(drainTarget), false));
 						continue;
 					}
 				}
+
+				if (BusyAttack(a))
+					continue;
 
 				if (CanAttackTarget(a, owner.TargetActor))
 					owner.Bot.QueueOrder(new Order("Attack", a, owner.Target, false));

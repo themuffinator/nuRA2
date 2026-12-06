@@ -389,10 +389,19 @@ namespace OpenRA.Mods.Common.Traits
 					if (conyard.IsDead)
 						continue;
 
-					if (!world.Map.FindTilesInAnnulus(conyard.Location, Info.MinBaseRadius, Info.MaxBaseRadius)
-						.Any(c => ResourceMapModule != null
-						? ResourceMapModule.Info.ValuableResourceTypes.Contains(resourceLayer.GetResource(c).Type)
-						: resourceLayer.GetResource(c).Type != null))
+					var hasValuableResource = false;
+					var valuableTypes = ResourceMapModule?.Info.ValuableResourceTypes;
+					foreach (var c in world.Map.FindTilesInAnnulus(conyard.Location, Info.MinBaseRadius, Info.MaxBaseRadius))
+					{
+						var resType = resourceLayer.GetResource(c).Type;
+						if (resType != null && (valuableTypes == null || valuableTypes.Contains(resType)))
+						{
+							hasValuableResource = true;
+							break;
+						}
+					}
+
+					if (!hasValuableResource)
 						continue;
 
 					var refs = 0;

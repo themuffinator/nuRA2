@@ -59,7 +59,8 @@ namespace OpenRA.Mods.RA2.Traits
 	}
 
 	public sealed class MagnetronController : ConditionalTrait<MagnetronControllerInfo>,
-		ITick, IResolveOrder, IOrderVoice, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged, ISync
+		ITick, IResolveOrder, IOrderVoice, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged,
+		IBotDedicatedTask, ISync
 	{
 		Turreted turreted;
 		BodyOrientation bodyOrientation;
@@ -73,6 +74,7 @@ namespace OpenRA.Mods.RA2.Traits
 		public Actor HeldTarget { get; private set; }
 
 		public bool IsHoldingTarget => HeldTarget != null && !IsTraitDisabled;
+		bool IBotDedicatedTask.IsExecutingDedicatedTask => IsHoldingTarget;
 
 		public MagnetronController(MagnetronControllerInfo info)
 			: base(info)
