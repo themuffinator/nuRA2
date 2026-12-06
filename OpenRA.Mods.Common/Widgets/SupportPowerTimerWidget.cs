@@ -486,22 +486,29 @@ namespace OpenRA.Mods.Common.Widgets
 			var rimColor = Color.FromArgb(215, 6, 8, 12);
 			var rimClear = Color.FromArgb(0, 6, 8, 12);
 
-			// Pass 1: Backdrops and ready halos (single RGBA batch)
+			// Pass 1: Backdrops and subtle player-colored outer glow edges (single RGBA batch)
 			for (var i = 0; i < circularEntries.Length; i++)
 			{
 				var entry = circularEntries[i];
 				var slot = circularSlots[i];
 				var center = new Vector3(slot.Center.X, slot.Center.Y, 0f);
 
-				if (entry.Ready)
-				{
-					var glowAlpha = (byte)(35 + (int)(85 * pulse));
-					var glowColor = Color.FromArgb(glowAlpha, LerpColor(entry.OwnerColor, Color.White, 0.25f));
-					colorRenderer.FillRing(center, outerR + 0.5f, outerR + 4.0f, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
-				}
-
 				colorRenderer.FillCircle(center, outerR + 0.8f, backdropColor, RingSegments);
 				colorRenderer.FillRing(center, outerR + 0.8f, outerR + 2.0f, 0f, TwoPi, backdropColor, backdropClear, RingSegments);
+
+				if (entry.Ready)
+				{
+					var glowAlpha = (byte)(95 + (int)(90 * pulse));
+					var glowColor = Color.FromArgb(glowAlpha, LerpColor(entry.OwnerColor, Color.White, 0.25f));
+					colorRenderer.FillRing(center, outerR + 0.4f, outerR + 4.5f, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
+				}
+				else
+				{
+					var glowAlpha = entry.Active ? (byte)115 : (byte)80;
+					var glowRadius = entry.Active ? outerR + 3.4f : outerR + 2.9f;
+					var glowColor = Color.FromArgb(glowAlpha, LerpColor(entry.OwnerColor, Color.White, 0.12f));
+					colorRenderer.FillRing(center, outerR + 0.4f, glowRadius, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
+				}
 			}
 
 			// Pass 2: Circularly masked superweapon icons (single filtered sprite batch)
