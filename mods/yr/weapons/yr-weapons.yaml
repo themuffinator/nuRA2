@@ -1351,3 +1351,18 @@ LightningStorm:
 	Warhead@2Dam: SpreadDamage
 		Versus:
 			Concrete: 2
+
+DogJaw:
+	InvalidTargets: Water, Underwater, Unnatural
+	Warhead@1Dam: TargetDamage
+		InvalidTargets: Water, Underwater, Unnatural
+
+DroneJump:
+	InvalidTargets: Water, Underwater
+	Warhead@1Dam: TargetDamage
+		InvalidTargets: Water, Underwater
+
+AlligatorBite:
+	InvalidTargets: Unnatural
+	Warhead@1Dam: SpreadDamage
+		InvalidTargets: Unnatural

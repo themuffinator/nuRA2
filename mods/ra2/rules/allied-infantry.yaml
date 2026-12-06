@@ -114,20 +114,24 @@ dog:
 	-WithDecoration@VETERAN:
 	-WithDecoration@ELITE:
 	Passenger:
-		CustomPipType: yellow
+		CustomPipType: green
 	RevealsShroud:
 		Range: 9c0
 	Armament:
 		Weapon: DogJaw
-		ReloadingCondition: attack-cooldown
 	AttackLeap:
 		Voice: Attack
-		PauseOnCondition: attacking || attack-cooldown
+		Speed: 256
+		WindupTicks: 6
+		WindupCondition: leap-windup
+		SubjectToWalls: true
+		PauseOnCondition: attacking || leap-windup || chronodisable
 	AutoTarget:
 		InitialStance: AttackAnything
 		ScanRadius: 5
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: Infantry
+		InvalidTargets: Water, Underwater
 	RenderSprites:
 		Image: adog
 		FactionImages:
@@ -137,8 +141,6 @@ dog:
 			iraq: dog
 			russia: dog
 	IgnoresDisguise:
-	DetectCloaked:
-		Range: 5c0
 	Voiced:
 		VoiceSet: DogVoice
 	-TakeCover:
@@ -148,6 +150,7 @@ dog:
 		DeathTypes:
 			ExplosionDeath: 1
 			BulletDeath: 2
+			FlameDeath: 1
 			RadiationDeath: 1
 			PsychicDeath: 1
 			ElectroDeath: 2
@@ -157,6 +160,15 @@ dog:
 	WithInfantryBody:
 		IdleSequences: idle1,idle2
 		StandSequences: stand
+		RequiresCondition: !attacking && !leap-windup
+	WithFacingSpriteBody@windup:
+		Name: windup
+		Sequence: shoot
+		RequiresCondition: leap-windup
+	WithFacingSpriteBody@leap:
+		Name: leap
+		Sequence: jump
+		RequiresCondition: attacking
 
 e1:
 	Inherits@1: ^Infantry

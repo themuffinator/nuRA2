@@ -689,6 +689,7 @@ dog:
 		DeathTypes:
 			ExplosionDeath: 1
 			BulletDeath: 2
+			FlameDeath: 1
 			RadiationDeath: 1
 			PsychicDeath: 1
 			ElectroDeath: 2
@@ -696,5 +697,29 @@ dog:
 			BruteDeath: 2
 	Armament:
 		RequiresCondition: !in-open-topped
+	AttackLeap:
+		PauseOnCondition: attacking || leap-windup || chronodisable || in-open-topped
+	AutoTargetPriority@DEFAULT:
+		ValidTargets: Infantry
+		InvalidTargets: Water, Underwater, Unnatural
 	Buildable:
-		Prerequisites: ~nonyuri.barracks, ~techlevel.2
+		Prerequisites: ~nonyuri.barracks, ~!faction.yuri, ~techlevel.2
+
+yadog:
+	Inherits: dog
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~gapile, ~faction.yuri, ~techlevel.2
+		BuildPaletteOrder: 40
+		Description: actor-dog.description
+	Grindable:
+		CustomRefundValue: 50
+	RenderSprites:
+		Image: adog
+		FactionImages:
+			soviet: adog
+			cuba: adog
+			libya: adog
+			iraq: adog
+			russia: adog
+			yuri: adog

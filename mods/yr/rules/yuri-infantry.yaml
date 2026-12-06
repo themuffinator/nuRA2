@@ -70,6 +70,8 @@ brute:
 		Bounds: 600, 1600, 0, -550
 	Health:
 		HP: 200
+	Targetable@UNNATURAL:
+		TargetTypes: Unnatural
 	ChangesHealth@SELFHEAL:
 		Step: 2
 		Delay: 100
@@ -233,6 +235,8 @@ yuripr:
 		Name: actor-yuripr.name
 	Health:
 		HP: 150
+	Targetable@UNNATURAL:
+		TargetTypes: Unnatural
 	ChangesHealth@SELFHEAL:
 		Step: 2
 		Delay: 100

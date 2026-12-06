@@ -99,3 +99,8 @@ World:
 		FadeOutTicks: 30
 		FlashColor: 78FF88
 		FlashRatio: 0.32
+
+Player:
+	ProvidesPrerequisite@faction-yuri:
+		Factions: yuri
+		Prerequisite: faction.yuri

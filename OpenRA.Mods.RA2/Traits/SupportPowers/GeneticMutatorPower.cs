@@ -49,7 +49,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			"including heroes and existing Brutes, while NotHuman=yes animals/dogs cannot mutate into Brutes).")]
 		public readonly FrozenSet<string> ImmuneActors = new HashSet<string>
 		{
-			"dog", "adog", "cow", "all", "polarb", "josh", "caml", "dnoa", "dnob"
+			"dog", "adog", "ydog", "yadog", "cow", "all", "polarb", "josh", "caml", "dnoa", "dnob"
 		}.ToFrozenSet();
 
 		[Desc("Sound played when the Genetic Mutator strikes (retail GeneticMutatorActivate = sgenon.wav).")]

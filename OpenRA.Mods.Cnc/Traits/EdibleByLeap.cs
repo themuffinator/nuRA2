@@ -33,5 +33,11 @@ namespace OpenRA.Mods.Cnc.Traits
 			leaper = targeter;
 			return true;
 		}
+
+		public void ReleaseLeap(Actor targeter)
+		{
+			if (leaper == targeter)
+				leaper = null;
+		}
 	}
 }

@@ -2434,6 +2434,8 @@ mumy:
 		GenericVisibility: None
 	Health:
 		HP: 400
+	Targetable@UNNATURAL:
+		TargetTypes: Unnatural
 	Armor:
 		Type: Plate
 	RevealsShroud:

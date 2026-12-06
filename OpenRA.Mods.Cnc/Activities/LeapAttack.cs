@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Activities;
@@ -76,6 +77,52 @@ namespace OpenRA.Mods.Cnc.Activities
 			}
 		}
 
+		internal static bool IsWallCell(World world, CPos cell, BitSet<TargetableType> wallTargetTypes)
+		{
+			if (wallTargetTypes.IsEmpty || !world.Map.Contains(cell))
+				return false;
+
+			foreach (var actor in world.ActorMap.GetActorsAt(cell))
+			{
+				if (!actor.IsDead && !actor.Disposed && actor.IsInWorld && actor.GetEnabledTargetTypes().Overlaps(wallTargetTypes))
+					return true;
+			}
+
+			return false;
+		}
+
+		internal static bool HasWallAlongLine(World world, WPos from, WPos to, BitSet<TargetableType> wallTargetTypes)
+		{
+			if (wallTargetTypes.IsEmpty)
+				return false;
+
+			var startCell = world.Map.CellContaining(from);
+			var prevCell = startCell;
+			var horizontalLength = (to - from).HorizontalLength;
+			var steps = Math.Max(2, (horizontalLength + 255) / 256);
+
+			for (var i = 1; i <= steps; i++)
+			{
+				var sample = WPos.Lerp(from, to, i, steps);
+				var cell = world.Map.CellContaining(sample);
+				if (cell != startCell && IsWallCell(world, cell, wallTargetTypes))
+					return true;
+
+				// Block diagonal leaps squeezing through a closed wall corner (e.g. walls at (x+1,y) and (x,y+1))
+				if (cell.X != prevCell.X && cell.Y != prevCell.Y)
+				{
+					var cornerA = new CPos(cell.X, prevCell.Y);
+					var cornerB = new CPos(prevCell.X, cell.Y);
+					if (IsWallCell(world, cornerA, wallTargetTypes) && IsWallCell(world, cornerB, wallTargetTypes))
+						return true;
+				}
+
+				prevCell = cell;
+			}
+
+			return false;
+		}
+
 		protected override void OnFirstRun(Actor self)
 		{
 			attack.IsAiming = true;
@@ -83,7 +130,7 @@ namespace OpenRA.Mods.Cnc.Activities
 
 		public override bool Tick(Actor self)
 		{
-			if (IsCanceling)
+			if (IsCanceling || attack.IsTraitDisabled)
 				return true;
 
 			target = target.Recalculate(self.Owner, out var targetIsHiddenActor);
@@ -96,7 +143,11 @@ namespace OpenRA.Mods.Cnc.Activities
 				lastVisibleTargetTypes = target.Actor.GetEnabledTargetTypes();
 			}
 
-			useLastVisibleTarget = targetIsHiddenActor || !target.IsValidFor(self);
+			// Target is dead (not merely hidden under fog) — stop immediately instead of looping on its corpse
+			if (!targetIsHiddenActor && !target.IsValidFor(self))
+				return true;
+
+			useLastVisibleTarget = targetIsHiddenActor;
 
 			var result = moveCooldownHelper.Tick(targetIsHiddenActor);
 			if (result != null)
@@ -109,7 +160,8 @@ namespace OpenRA.Mods.Cnc.Activities
 			var pos = self.CenterPosition;
 			var checkTarget = useLastVisibleTarget ? lastVisibleTarget : target;
 
-			if (!checkTarget.IsInRange(pos, lastVisibleMaxRange) || checkTarget.IsInRange(pos, lastVisibleMinRange))
+			if (!checkTarget.IsInRange(pos, lastVisibleMaxRange)
+				|| (lastVisibleMinRange > WDist.Zero && checkTarget.IsInRange(pos, lastVisibleMinRange)))
 			{
 				if (!allowMovement || lastVisibleMaxRange == WDist.Zero || lastVisibleMaxRange < lastVisibleMinRange)
 					return true;
@@ -129,12 +181,28 @@ namespace OpenRA.Mods.Cnc.Activities
 				|| !attack.HasAnyValidWeapons(target))
 				return true;
 
+			// Do not leap onto impassable terrain (e.g. a swimming unit over Water)
+			var destCell = target.Actor.Location;
+			if (!self.World.Map.Contains(destCell) || mobile.Locomotor.MovementCostForCell(destCell) == short.MaxValue)
+				return true;
+
+			// Retail SubjectToWalls=yes: do not leap over/through blocking walls; path around if allowed
+			if (info.SubjectToWalls && HasWallAlongLine(self.World, pos, target.CenterPosition, info.WallTargetTypes))
+			{
+				if (!allowMovement)
+					return true;
+
+				moveCooldownHelper.NotifyMoveQueued();
+				QueueChild(mobile.MoveWithinRange(target, WDist.Zero, new WDist(512), checkTarget.CenterPosition, Color.Red));
+				return false;
+			}
+
 			var edible = target.Actor.TraitOrDefault<EdibleByLeap>();
 			if (edible == null || !edible.CanLeap(self))
 				return true;
 
-			// Can't leap yet
-			if (attack.Armaments.All(a => a.IsReloading))
+			// Wait if attack trait is paused (e.g. Chrono-frozen) or weapon is still reloading
+			if (attack.IsTraitPaused || attack.Armaments.All(a => a.IsReloading))
 				return false;
 
 			// Use CenterOfSubCell with ToSubCell instead of target.Centerposition
@@ -142,16 +210,20 @@ namespace OpenRA.Mods.Cnc.Activities
 			var targetMobile = target.Actor.TraitOrDefault<Mobile>();
 			var targetSubcell = targetMobile != null ? targetMobile.ToSubCell : SubCell.Any;
 
-			var destination = self.World.Map.CenterOfSubCell(target.Actor.Location, targetSubcell);
+			var destination = self.World.Map.CenterOfSubCell(destCell, targetSubcell);
 			var origin = self.World.Map.CenterOfSubCell(self.Location, mobile.FromSubCell);
-			var desiredFacing = (destination - origin).Yaw;
-			if (mobile.Facing != desiredFacing)
+			var delta = destination - origin;
+			if (delta.HorizontalLengthSquared > 0)
 			{
-				QueueChild(new Turn(self, desiredFacing));
-				return false;
+				var desiredFacing = delta.Yaw;
+				if (mobile.Facing != desiredFacing)
+				{
+					QueueChild(new Turn(self, desiredFacing));
+					return false;
+				}
 			}
 
-			QueueChild(new Leap(target, mobile, targetMobile, info.Speed.Length, attack, edible));
+			QueueChild(new Leap(target, mobile, targetMobile, info, attack, edible, lastVisibleMaxRange));
 
 			// Re-queue the child activities to kill the target if it didn't die in one go
 			return false;

@@ -644,7 +644,7 @@ actor-engineer =
 actor-dog =
     .description =
         Anti-infantry unit.
-        Can detect cloaked units and spies.
+        Can detect disguised spies.
           Strong vs Infantry
           Weak vs Vehicles, Aircraft
     .name = Attack Dog

@@ -14,18 +14,22 @@ adog:
 		Filename: adog.shp
 	cheer:
 		Start: 164
+		Length: 8
+		Tick: 120
 	die1:
-		Start: 87
-		Length: 14
+		Start: 86
+		Length: 15
 	die2:
-		Start: 102
-		Length: 14
+		Start: 101
+		Length: 15
 	-die4:
+	-die5:
 	-die6:
-	standup: # TODO unused
-		Start: 166
+	shoot:
+		Start: 116
 		Length: 6
 		Facings: 8
+		Tick: 40
 	jump:
 		Filename: adogp.shp
 		Length: 1

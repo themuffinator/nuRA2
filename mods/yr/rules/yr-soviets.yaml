@@ -720,6 +720,20 @@ nahand:
 	ProvidesPrerequisite@nonyuri-barracks:
 		Prerequisite: nonyuri.barracks
 
+ydog:
+	Inherits: dog
+	Buildable:
+		Queue: Infantry
+		Prerequisites: ~nahand, ~faction.yuri, ~techlevel.2
+		BuildPaletteOrder: 41
+		Description: actor-dog.description
+	Grindable:
+		CustomRefundValue: 50
+	RenderSprites:
+		Image: dog
+		FactionImages:
+			yuri: dog
+
 naweap:
 	GrantConditionOnProduction@helicopters:
 		Actors: shad, schp

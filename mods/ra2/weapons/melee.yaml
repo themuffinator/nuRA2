@@ -1,13 +1,15 @@
 DogJaw:
 	ValidTargets: Infantry
-	ReloadDelay: 10
-	Range: 3c0
+	InvalidTargets: Water, Underwater
+	ReloadDelay: 30
+	Range: 1c512
 	Report: idogatta.wav
 	TargetActorCenter: true
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage
-		Damage: 200
+		Damage: 10000
 		ValidTargets: Infantry
+		InvalidTargets: Water, Underwater
 		Versus:
 			None: 100
 			Flak: 100
@@ -24,6 +26,7 @@ DogJaw:
 
 DroneJump:
 	Inherits: DogJaw
+	ReloadDelay: 60
 	Range: 1c849
 	Report: vteratta.wav
 

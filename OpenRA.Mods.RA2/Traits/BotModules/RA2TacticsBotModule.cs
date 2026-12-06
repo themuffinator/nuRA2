@@ -610,7 +610,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 
 			switch (name)
 			{
-				case "dog" or "snipe" or "deso" or "virus" or "htk" or "ytnk":
+				case "dog" or "ydog" or "yadog" or "snipe" or "deso" or "virus" or "htk" or "ytnk":
 					ownAntiInfantryCount++;
 					break;
 			}
@@ -755,7 +755,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				return;
 			}
 
-			if (a.Info.HasTraitInfo<MobileInfo>() && name != "dog" && a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
+			if (a.Info.HasTraitInfo<MobileInfo>() && name is not ("dog" or "ydog" or "yadog") && a.GetEnabledTargetTypes().Overlaps(InfantryTargetType))
 				enemyInfantry.Add(a);
 
 			// Only count fog-visible enemy combat units for adaptive counter-building (no maphacking).
@@ -2015,7 +2015,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					foreach (var nearby in world.FindActorsInCircle(target.CenterPosition, defenseRadius))
 					{
 						if (!nearby.IsDead && nearby.AppearsHostileTo(commando)
-							&& (nearby.Info.Name == "dog" || (nearby.Info.HasTraitInfo<BuildingInfo>() && nearby.Info.HasTraitInfo<AttackBaseInfo>())))
+							&& (nearby.Info.Name is "dog" or "ydog" or "yadog" || (nearby.Info.HasTraitInfo<BuildingInfo>() && nearby.Info.HasTraitInfo<AttackBaseInfo>())))
 							closeDefenses++;
 					}
 
@@ -2956,7 +2956,7 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 						if (guard.IsDead || player.RelationshipWith(guard.Owner) != PlayerRelationship.Enemy)
 							continue;
 
-						if (guard.Info.Name == "dog"
+						if (guard.Info.Name is "dog" or "ydog" or "yadog"
 							|| guard.Info.HasTraitInfo<RevealsDisguiseInfo>()
 							|| guard.Info.HasTraitInfo<IgnoresDisguiseInfo>())
 							score -= 2000;

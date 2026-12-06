@@ -5,7 +5,7 @@ dog:
 	jump:
 		Filename: dogp.shp
 		Length: 1
-		Facings: 64
+		Facings: 32
 	icon:
 		Filename: dogicon.shp
 
