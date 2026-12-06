@@ -28,6 +28,11 @@ using OpenRA.Traits;
 
 namespace OpenRA
 {
+	public interface IMapPreviewPngProvider
+	{
+		bool TryGetCachedPreviewPng(string filename, out byte[] pngBytes);
+	}
+
 	public enum MapStatus { Available, Unavailable, Searching, DownloadAvailable, Downloading, DownloadError, Generatable, Generating }
 
 	// Used for grouping maps in the UI
@@ -302,6 +307,14 @@ namespace OpenRA
 					data.HasPendingPreviewImage = false;
 					try
 					{
+						if (package == null && parentPackage is IMapPreviewPngProvider pngProvider && Path != null
+							&& pngProvider.TryGetCachedPreviewPng(Path, out var cachedPngBytes))
+						{
+							using var cachedStream = new MemoryStream(cachedPngBytes, writable: false);
+							data.Preview = new Png(cachedStream);
+							return data.Preview;
+						}
+
 						var p = package;
 						var disposePackage = false;
 						if (p == null && parentPackage != null && Path != null)

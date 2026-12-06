@@ -158,7 +158,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			var canPlayEffect = Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
-				&& world.Map.Sequences.Images.Contains(info.EffectImage)
+				&& world.Map.Sequences.HasImage(info.EffectImage)
 				&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence);
 
 			var effectPalette = info.EffectIsPlayerPalette && !string.IsNullOrEmpty(info.EffectPalette)
@@ -231,7 +231,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 				void SpawnMutatedBrutes()
 				{
-					if (w.Disposing)
+					if (w.Disposing || firingOwner.WinState == WinState.Lost)
 						return;
 
 					foreach (var (cell, preferredSubCell, facing) in pendingSpawns)

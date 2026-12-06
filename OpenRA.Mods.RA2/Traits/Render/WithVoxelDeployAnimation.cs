@@ -127,6 +127,12 @@ namespace OpenRA.Mods.RA2.Traits.Render
 			});
 		}
 
+		protected override void TraitDisabled(Actor self)
+		{
+			isAnimating = false;
+			base.TraitDisabled(self);
+		}
+
 		Rectangle IAutoMouseBounds.AutoMouseoverBounds(Actor self, WorldRenderer wr)
 		{
 			return isAnimating && !IsTraitDisabled

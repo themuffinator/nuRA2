@@ -72,6 +72,7 @@ namespace OpenRA.Mods.RA2.Traits
 		int stage2Token = Actor.InvalidConditionToken;
 		int stage3Token = Actor.InvalidConditionToken;
 		GainsExperience experience;
+		TemporalErasable temporal;
 		Armament[] armaments;
 		IReloadModifier[] reloadModifiers;
 
@@ -84,6 +85,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			experience = self.TraitOrDefault<GainsExperience>();
+			temporal = self.TraitOrDefault<TemporalErasable>();
 			armaments = self.TraitsImplementing<Armament>().ToArray();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 			base.Created(self);
@@ -148,7 +150,6 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
-			var temporal = self.TraitOrDefault<TemporalErasable>();
 			if (temporal != null && temporal.IsFrozen)
 				return;
 

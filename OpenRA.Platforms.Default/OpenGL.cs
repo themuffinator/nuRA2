@@ -535,6 +535,10 @@ namespace OpenRA.Platforms.Default
 			int x, int y, int width, int height, int border);
 		public static CopyTexImage2D glCopyTexImage2D { get; private set; }
 
+		public delegate void CopyTexSubImage2D(int target, int level, int xoffset, int yoffset,
+			int x, int y, int width, int height);
+		public static CopyTexSubImage2D glCopyTexSubImage2D { get; private set; }
+
 		public delegate void TexSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height, int format, int type, IntPtr pixels);
 		public static TexSubImage2D glTexSubImage2D { get; private set; }
 
@@ -729,6 +733,7 @@ namespace OpenRA.Platforms.Default
 				glTexImage2D = Bind<TexImage2D>("glTexImage2D");
 				glTexSubImage2D = Bind<TexSubImage2D>("glTexSubImage2D");
 				glCopyTexImage2D = Bind<CopyTexImage2D>("glCopyTexImage2D");
+				glCopyTexSubImage2D = Bind<CopyTexSubImage2D>("glCopyTexSubImage2D");
 				glTexParameteri = Bind<TexParameteri>("glTexParameteri");
 				glTexParameterf = Bind<TexParameterf>("glTexParameterf");
 

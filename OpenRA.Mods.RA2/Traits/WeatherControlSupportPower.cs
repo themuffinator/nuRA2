@@ -110,6 +110,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			self.World.AddFrameEndTask(w =>
 			{
+				if (w.Disposing)
+					return;
+
 				var existingRemaining = 0;
 				foreach (var existing in w.Effects.OfType<WeatherControlStormEffect>())
 				{

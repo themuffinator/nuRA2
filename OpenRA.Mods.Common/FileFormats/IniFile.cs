@@ -13,7 +13,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.RegularExpressions;
 
 namespace OpenRA.Mods.Common.FileFormats
 {
@@ -54,14 +53,16 @@ namespace OpenRA.Mods.Common.FileFormats
 			}
 		}
 
-		readonly Regex sectionPattern = new(@"^\[([^]]*)\]");
-
 		IniSection ProcessSection(string line)
 		{
-			var m = sectionPattern.Match(line);
-			if (!m.Success)
+			if (line.Length < 2 || line[0] != '[')
 				return null;
-			var sectionName = m.Groups[1].Value.ToLowerInvariant();
+
+			var closingBracket = line.IndexOf(']', 1);
+			if (closingBracket < 0)
+				return null;
+
+			var sectionName = line[1..closingBracket].ToLowerInvariant();
 
 			if (!sections.TryGetValue(sectionName, out var ret))
 				sections.Add(sectionName, ret = new IniSection(sectionName));

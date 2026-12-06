@@ -83,6 +83,8 @@ namespace OpenRA.Platforms.Default
 			OpenGL.CheckGLError();
 		}
 
+		bool allocatedReadBufferFormat;
+
 		public void SetData(byte[] colors, int width, int height)
 		{
 			VerifyThreadAffinity();
@@ -92,6 +94,7 @@ namespace OpenRA.Platforms.Default
 			if (colors == null || colors.Length < 4L * width * height)
 				throw new ArgumentException($"Texture buffer too small for {width}x{height}.", nameof(colors));
 
+			allocatedReadBufferFormat = false;
 			Size = new Size(width, height);
 			unsafe
 			{
@@ -172,6 +175,7 @@ namespace OpenRA.Platforms.Default
 			if (data == null || data.Length < 4L * width * height)
 				throw new ArgumentException($"Float texture buffer too small for {width}x{height}.", nameof(data));
 
+			allocatedReadBufferFormat = false;
 			Size = new Size(width, height);
 			unsafe
 			{
@@ -191,11 +195,20 @@ namespace OpenRA.Platforms.Default
 			if (!Exts.IsPowerOf2(rect.Width) || !Exts.IsPowerOf2(rect.Height))
 				throw new InvalidDataException($"Non-power-of-two rectangle {rect.Width}x{rect.Height}");
 
-			Size = new Size(rect.Width, rect.Height);
 			PrepareTexture();
 
-			var glInternalFormat = OpenGL.Profile == GLProfile.Embedded ? OpenGL.GL_BGRA : OpenGL.GL_RGBA8;
-			OpenGL.glCopyTexImage2D(OpenGL.GL_TEXTURE_2D, 0, glInternalFormat, rect.X, rect.Y, rect.Width, rect.Height, 0);
+			if (allocatedReadBufferFormat && Size.Width == rect.Width && Size.Height == rect.Height)
+			{
+				OpenGL.glCopyTexSubImage2D(OpenGL.GL_TEXTURE_2D, 0, 0, 0, rect.X, rect.Y, rect.Width, rect.Height);
+			}
+			else
+			{
+				Size = new Size(rect.Width, rect.Height);
+				var glInternalFormat = OpenGL.Profile == GLProfile.Embedded ? OpenGL.GL_BGRA : OpenGL.GL_RGBA8;
+				OpenGL.glCopyTexImage2D(OpenGL.GL_TEXTURE_2D, 0, glInternalFormat, rect.X, rect.Y, rect.Width, rect.Height, 0);
+				allocatedReadBufferFormat = true;
+			}
+
 			OpenGL.CheckGLError();
 		}
 

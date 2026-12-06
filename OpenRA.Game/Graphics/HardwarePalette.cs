@@ -28,6 +28,7 @@ namespace OpenRA.Graphics
 		readonly Dictionary<string, int> indices = [];
 		byte[] buffer = [];
 		float[] colorShiftBuffer = [];
+		bool[] rowHasTranslucentEntries = [];
 		bool textureInitialized;
 		bool colorShiftsDirty = true;
 
@@ -75,9 +76,12 @@ namespace OpenRA.Graphics
 				Height = Exts.NextPowerOf2(index + 1);
 				Array.Resize(ref buffer, Height * Palette.Size * 4);
 				Array.Resize(ref colorShiftBuffer, Height * 8);
+				Array.Resize(ref rowHasTranslucentEntries, Height);
 				textureInitialized = false;
 				colorShiftsDirty = true;
 			}
+
+			rowHasTranslucentEntries[index] = ComputeHasTranslucentEntries(p);
 
 			if (allowModifiers)
 			{
@@ -111,9 +115,15 @@ namespace OpenRA.Graphics
 				}
 
 				CopyPaletteToBuffer(index, mutable);
+				rowHasTranslucentEntries[index] = ComputeHasTranslucentEntries(mutable);
 			}
 			else if (palettes.ContainsKey(name))
-				CopyPaletteToBuffer(indices[name], palettes[name] = new ImmutablePalette(p));
+			{
+				var index = indices[name];
+				var immutable = new ImmutablePalette(p);
+				CopyPaletteToBuffer(index, palettes[name] = immutable);
+				rowHasTranslucentEntries[index] = ComputeHasTranslucentEntries(immutable);
+			}
 			else
 				throw new InvalidOperationException($"Palette `{name}` does not exist");
 			CopyBufferToTexture();
@@ -134,6 +144,35 @@ namespace OpenRA.Graphics
 		{
 			var index = GetPaletteIndex(name);
 			return colorShiftBuffer[8 * index] != 0 || colorShiftBuffer[8 * index + 1] != 0;
+		}
+
+		public bool HasTranslucentEntries(int textureIndex)
+		{
+			return (uint)textureIndex < (uint)rowHasTranslucentEntries.Length && rowHasTranslucentEntries[textureIndex];
+		}
+
+		static bool ComputeHasTranslucentEntries(IPalette p)
+		{
+			for (var i = 0; i < Palette.Size; i++)
+			{
+				var a = p[i] >> 24;
+				if (a > 0 && a < 255)
+					return true;
+			}
+
+			return false;
+		}
+
+		static bool ComputeHasTranslucentEntries(ReadOnlySpan<uint> colors)
+		{
+			for (var i = 0; i < colors.Length; i++)
+			{
+				var a = colors[i] >> 24;
+				if (a > 0 && a < 255)
+					return true;
+			}
+
+			return false;
 		}
 
 		public void Initialize()
@@ -187,6 +226,7 @@ namespace OpenRA.Graphics
 				if (!dstRow.SequenceEqual(srcRow))
 				{
 					srcRow.CopyTo(dstRow);
+					rowHasTranslucentEntries[entry.Index] = ComputeHasTranslucentEntries(srcRow);
 					if (entry.Index < minDirtyRow)
 						minDirtyRow = entry.Index;
 					if (entry.Index > maxDirtyRow)

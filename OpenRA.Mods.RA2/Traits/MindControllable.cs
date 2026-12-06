@@ -163,6 +163,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			expectedOwners.Clear();
 			pendingOwner = null;
+			IsPermanentlyDominated = false;
 			UnlinkMaster(self, Master);
 		}
 
@@ -178,7 +179,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 			expectedOwners.Clear();
 			pendingOwner = null;
+			IsPermanentlyDominated = false;
 			UnlinkMaster(self, Master);
+			if (Master == null && token != Actor.InvalidConditionToken)
+				token = self.RevokeCondition(token);
 		}
 
 		protected override void TraitDisabled(Actor self)

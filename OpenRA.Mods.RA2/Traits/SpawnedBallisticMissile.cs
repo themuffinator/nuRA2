@@ -474,7 +474,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			bool TickPausing(Actor self)
 			{
-				if (parent == null || parent.IsDead || parent.Disposed)
+				if (parent == null || parent.IsDead || parent.Disposed || !parent.IsInWorld)
 				{
 					trait.AbortOnParentDeath(self);
 					return false;
@@ -504,7 +504,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			bool TickTilting(Actor self)
 			{
-				if (parent == null || parent.IsDead || parent.Disposed)
+				if (parent == null || parent.IsDead || parent.Disposed || !parent.IsInWorld)
 				{
 					trait.AbortOnParentDeath(self);
 					return false;
@@ -529,7 +529,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			bool TickRaising(Actor self)
 			{
-				if (parent == null || parent.IsDead || parent.Disposed)
+				if (parent == null || parent.IsDead || parent.Disposed || !parent.IsInWorld)
 				{
 					trait.AbortOnParentDeath(self);
 					return false;

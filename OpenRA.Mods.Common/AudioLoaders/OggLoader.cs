@@ -65,7 +65,7 @@ namespace OpenRA.Mods.Common.AudioLoaders
 		OggFormat(OggFormat cloneFrom)
 		{
 			stream = SegmentStream.CreateWithoutOwningStream(cloneFrom.stream, 0, (int)cloneFrom.stream.Length);
-			reader = new VorbisReader(stream, false)
+			reader = new VorbisReader(stream, closeOnDispose: true)
 			{
 				// Tell NVorbis to clip samples so we don't have to range-check during reading.
 				ClipSamples = true
@@ -87,7 +87,7 @@ namespace OpenRA.Mods.Common.AudioLoaders
 			public override bool CanSeek => false;
 			public override bool CanWrite => false;
 
-			public override long Length => format.reader.TotalSamples;
+			public override long Length => format.reader.TotalSamples * format.reader.Channels * 2;
 
 			public override long Position
 			{

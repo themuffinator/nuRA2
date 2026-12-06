@@ -24,7 +24,7 @@ namespace OpenRA.Mods.Common.Graphics
 		readonly int alpha;
 		readonly int ticks;
 
-		WAngle angle;
+		readonly WAngle angle;
 
 		public RailgunHelixRenderable(WPos pos, int zOffset, Railgun railgun, RailgunInfo railgunInfo, int ticks)
 		{
@@ -50,15 +50,25 @@ namespace OpenRA.Mods.Common.Graphics
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr) { return this; }
 		public void Render(WorldRenderer wr)
 		{
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && alpha < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && alpha >= 253))
+				return;
+
 			if (railgun.ForwardStep == WVec.Zero)
 				return;
 
-			var screenWidth = wr.ScreenVector(new WVec(info.HelixThickness.Length, 0, 0))[0];
+			var count = railgun.CycleCount * info.QuantizationCount;
+			if (count <= 0)
+				return;
 
-			// Move forward from self to target to draw helix
+			var screenWidth = wr.ScreenVectorComponents(new WVec(info.HelixThickness.Length, 0, 0)).X;
+
+			// Move forward from self to target to draw helix without mutating field state across render passes.
 			var centerPos = Pos;
-			var points = new Vector3[railgun.CycleCount * info.QuantizationCount];
-			for (var i = points.Length - 1; i >= 0; i--)
+			var currentAngle = angle;
+			var points = count <= 256 ? stackalloc Vector3[count] : new Vector3[count];
+			for (var i = count - 1; i >= 0; i--)
 			{
 				// Make it narrower near the end.
 				var rad = i < info.QuantizationCount ? helixRadius / 4 :
@@ -66,15 +76,15 @@ namespace OpenRA.Mods.Common.Graphics
 					helixRadius;
 
 				// Note: WAngle.Sin(x) = 1024 * Math.Sin(2pi/1024 * x)
-				var u = rad.Length * angle.Cos() * railgun.LeftVector / (1024 * 1024)
-					+ rad.Length * angle.Sin() * railgun.UpVector / (1024 * 1024);
+				var u = rad.Length * currentAngle.Cos() * railgun.LeftVector / (1024 * 1024)
+					+ rad.Length * currentAngle.Sin() * railgun.UpVector / (1024 * 1024);
 				points[i] = wr.Screen3DPosition(centerPos + u);
 
 				centerPos += railgun.ForwardStep;
-				angle += railgun.AngleStep;
+				currentAngle += railgun.AngleStep;
 			}
 
-			Game.Renderer.WorldRgbaColorRenderer.DrawLine(points, screenWidth, Color.FromArgb(alpha, railgun.HelixColor));
+			Game.Renderer.WorldRgbaColorRenderer.DrawLine((System.ReadOnlySpan<Vector3>)points, screenWidth, Color.FromArgb(alpha, railgun.HelixColor));
 		}
 
 		public void RenderDebugGeometry(WorldRenderer wr) { }

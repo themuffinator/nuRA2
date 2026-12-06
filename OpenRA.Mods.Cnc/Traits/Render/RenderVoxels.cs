@@ -143,6 +143,7 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 				self.World.ScreenMap.AddOrUpdate(self);
 		}
 
+		readonly IRenderable[] renderableBuffer = new IRenderable[1];
 		protected PaletteReference colorPalette, normalsPalette, shadowPalette;
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
@@ -155,13 +156,11 @@ namespace OpenRA.Mods.Cnc.Traits.Render
 				initializePalettes = false;
 			}
 
-			return
-			[
-				new ModelRenderable(
-					Renderer, components, self.CenterPosition, 0, camera, Info.Scale,
-					lightSource, Info.LightAmbientColor, Info.LightDiffuseColor,
-					colorPalette, normalsPalette, shadowPalette)
-			];
+			renderableBuffer[0] = new ModelRenderable(
+				Renderer, components, self.CenterPosition, 0, camera, Info.Scale,
+				lightSource, Info.LightAmbientColor, Info.LightDiffuseColor,
+				colorPalette, normalsPalette, shadowPalette);
+			return renderableBuffer;
 		}
 
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)

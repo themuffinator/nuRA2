@@ -30,7 +30,8 @@ namespace OpenRA
 	public sealed class World : IDisposable
 	{
 		internal readonly TraitDictionary TraitDict = new();
-		readonly SortedDictionary<uint, Actor> actors = [];
+		readonly List<Actor> actors = [];
+		readonly Dictionary<uint, Actor> actorsById = [];
 		readonly List<IEffect> effects = [];
 		internal List<IEffect> UnpartitionedEffectsList { get; } = [];
 		internal List<IEffectAboveShroud> AboveShroudEffectsList { get; } = [];
@@ -363,7 +364,11 @@ namespace OpenRA
 				return;
 
 			a.IsInWorld = true;
-			actors.Add(a.ActorID, a);
+			actorsById.Add(a.ActorID, a);
+			if (actors.Count == 0 || actors[^1].ActorID < a.ActorID)
+				actors.Add(a);
+			else
+				actors.Insert(FindActorInsertIndex(a.ActorID), a);
 			ActorAdded(a);
 
 			foreach (var t in a.TraitsImplementing<INotifyAddedToWorld>())
@@ -373,11 +378,53 @@ namespace OpenRA
 		public void Remove(Actor a)
 		{
 			a.IsInWorld = false;
-			actors.Remove(a.ActorID);
+			if (actorsById.Remove(a.ActorID))
+			{
+				var index = FindActorIndex(a.ActorID);
+				if (index >= 0)
+					actors.RemoveAt(index);
+			}
+
 			ActorRemoved(a);
 
 			foreach (var t in a.TraitsImplementing<INotifyRemovedFromWorld>())
 				t.RemovedFromWorld(a);
+		}
+
+		int FindActorIndex(uint actorId)
+		{
+			var low = 0;
+			var high = actors.Count - 1;
+			while (low <= high)
+			{
+				var mid = low + ((high - low) >> 1);
+				var midId = actors[mid].ActorID;
+				if (midId == actorId)
+					return mid;
+
+				if (midId < actorId)
+					low = mid + 1;
+				else
+					high = mid - 1;
+			}
+
+			return -1;
+		}
+
+		int FindActorInsertIndex(uint actorId)
+		{
+			var low = 0;
+			var high = actors.Count;
+			while (low < high)
+			{
+				var mid = low + ((high - low) >> 1);
+				if (actors[mid].ActorID < actorId)
+					low = mid + 1;
+				else
+					high = mid;
+			}
+
+			return low;
 		}
 
 		public void Add(IEffect e)
@@ -491,7 +538,7 @@ namespace OpenRA
 				WorldTick++;
 
 				using (new PerfSample("tick_actors"))
-					foreach (var a in actors.Values)
+					foreach (var a in actors)
 						a.Tick();
 
 				ApplyToActorsWithTraitTimed(TickActorTrait, "Trait");
@@ -515,16 +562,14 @@ namespace OpenRA
 			ScreenMap.TickRender();
 		}
 
-		public IEnumerable<Actor> Actors => actors.Values;
+		public IEnumerable<Actor> Actors => actors;
 		public IEnumerable<IEffect> Effects => effects;
 		public IEnumerable<IEffect> UnpartitionedEffects => UnpartitionedEffectsList;
 		public IEnumerable<ISync> SyncedEffects => syncedEffects;
 
 		public Actor GetActorById(uint actorId)
 		{
-			if (actors.TryGetValue(actorId, out var a))
-				return a;
-			return null;
+			return actorsById.GetValueOrDefault(actorId);
 		}
 
 		uint nextAID = 0;
@@ -541,7 +586,7 @@ namespace OpenRA
 				var ret = 0;
 
 				// Hash all the actors.
-				foreach (var a in actors.Values)
+				foreach (var a in actors)
 					ret += n++ * (int)(1 + a.ActorID) * Sync.HashActor(a);
 
 				// Hash fields marked with the ISync interface.
@@ -655,8 +700,8 @@ namespace OpenRA
 				Game.Sound.DisableAllSounds = false;
 
 			// Dispose newer actors first, and the world actor last
-			foreach (var a in actors.Values.Reverse())
-				a.Dispose();
+			for (var i = actors.Count - 1; i >= 0; i--)
+				actors[i].Dispose();
 
 			// Actor disposals are done in a FrameEndTask
 			while (frameEndActions.Count != 0)

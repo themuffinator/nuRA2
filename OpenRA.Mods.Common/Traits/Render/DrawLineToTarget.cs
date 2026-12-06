@@ -132,7 +132,7 @@ namespace OpenRA.Mods.Common.Traits
 
 			// Reverse draw order so target markers are drawn on top of the next line
 			renderableCache.Reverse();
-			return renderableCache.ToArray();
+			return renderableCache;
 		}
 
 		bool IRenderAnnotationsWhenSelected.SpatiallyPartitionable => false;

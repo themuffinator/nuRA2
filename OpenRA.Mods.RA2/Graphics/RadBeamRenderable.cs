@@ -74,7 +74,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			if (totalLength % wavelength.Length != 0)
 				cycleCount++; // I'm emulating Math.Ceil
 
-			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
+			var screenWidth = wr.ScreenVectorComponents(new WVec(width, WDist.Zero, WDist.Zero)).X;
 
 			var angle = new WAngle(0);
 			var angleStep = new WAngle(1024 / quantizationCount);

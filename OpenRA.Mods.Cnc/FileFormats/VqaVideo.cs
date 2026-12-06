@@ -16,7 +16,7 @@ using OpenRA.Video;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
-	public class VqaVideo : IVideo
+	public class VqaVideo : IVideo, IDisposable
 	{
 		public ushort FrameCount { get; }
 		public byte Framerate { get; }
@@ -165,16 +165,34 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			if (useFramePadding)
 			{
 				var frameSize = Exts.NextPowerOf2(Math.Max(Width, Height));
+				if (frameSize <= 0 || frameSize > ushort.MaxValue || (long)frameSize * frameSize * 4 > int.MaxValue)
+					throw new InvalidDataException($"Invalid VQA padded frame size {frameSize}.");
+
 				CurrentFrameData = new byte[frameSize * frameSize * 4];
 				totalFrameWidth = (ushort)frameSize;
 			}
 			else
 			{
+				if ((long)Width * Height * 4 > int.MaxValue)
+					throw new InvalidDataException($"Invalid VQA frame size {Width}x{Height}.");
+
 				CurrentFrameData = new byte[Width * Height * 4];
 				totalFrameWidth = Width;
 			}
 
 			Reset();
+		}
+
+		bool disposed;
+
+		public void Dispose()
+		{
+			if (disposed)
+				return;
+
+			disposed = true;
+			stream.Dispose();
+			GC.SuppressFinalize(this);
 		}
 
 		public void Reset()
@@ -296,19 +314,31 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			stream.Seek(offsets[CurrentFrameIndex], SeekOrigin.Begin);
 			var end = (CurrentFrameIndex < FrameCount - 1) ? offsets[CurrentFrameIndex + 1] : stream.Length;
 
-			while (stream.Position < end)
+			while (stream.Position + 8 <= end)
 			{
 				var type = stream.ReadASCII(4);
 				uint length;
 				if (type == "SN2J")
 				{
 					var jmp = int2.Swap(stream.ReadUInt32());
+					if (jmp > end - stream.Position)
+						throw new InvalidDataException($"Invalid VQA SN2J jump {jmp}.");
+
 					stream.Seek(jmp, SeekOrigin.Current);
+					if (stream.Position + 8 > end)
+						break;
+
 					type = stream.ReadASCII(4);
 					if (type == "SND2")
 					{
 						length = int2.Swap(stream.ReadUInt32());
+						if (length > end - stream.Position)
+							throw new InvalidDataException($"Invalid VQA SND2 chunk length {length}.");
+
 						stream.Seek(length, SeekOrigin.Current);
+						if (stream.Position + 8 > end)
+							break;
+
 						type = stream.ReadASCII(4);
 					}
 					else
@@ -316,6 +346,8 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				}
 
 				length = int2.Swap(stream.ReadUInt32());
+				if (length > end - stream.Position)
+					throw new InvalidDataException($"Invalid VQA `{type}` chunk length {length}.");
 
 				switch (type)
 				{

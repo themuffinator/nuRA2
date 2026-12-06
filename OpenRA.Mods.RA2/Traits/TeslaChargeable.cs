@@ -126,6 +126,10 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
+			if (activeChargers.Count == 0 && !capturedFromNeutral
+				&& poweredToken == Actor.InvalidConditionToken && overchargedToken == Actor.InvalidConditionToken)
+				return;
+
 			for (var i = activeChargers.Count - 1; i >= 0; i--)
 			{
 				var entry = activeChargers[i];

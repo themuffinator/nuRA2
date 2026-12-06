@@ -23,6 +23,7 @@ namespace OpenRA.Mods.RA2.Graphics
 		public int Ticks = 0;
 		readonly TintedCellsLayer layer;
 		readonly CPos location;
+		readonly IRenderable[] renderables;
 
 		public int Level { get; private set; }
 		public int ZOffset => layer.Info.ZOffset;
@@ -33,6 +34,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			this.layer = layer;
 			this.location = location;
 			CenteredLocation = centeredLocation;
+			renderables = [this];
 		}
 
 		public TintedCell(TintedCell src)
@@ -42,6 +44,7 @@ namespace OpenRA.Mods.RA2.Graphics
 			layer = src.layer;
 			location = src.location;
 			CenteredLocation = src.CenteredLocation;
+			renderables = [this];
 		}
 
 		public IRenderable WithZOffset(int newOffset) { return this; }
@@ -84,6 +87,11 @@ namespace OpenRA.Mods.RA2.Graphics
 			if (Level == 0 || screen == null || screen.Length < 4)
 				return;
 
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && alpha < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && alpha >= 253))
+				return;
+
 			Game.Renderer.WorldRgbaColorRenderer.FillRect(screen[0], screen[1], screen[2], screen[3], Color.FromArgb(alpha, layer.Info.Color));
 		}
 
@@ -104,6 +112,6 @@ namespace OpenRA.Mods.RA2.Graphics
 		public void RenderDebugGeometry(WorldRenderer wr) { }
 		public Rectangle ScreenBounds(WorldRenderer wr) { return Rectangle.Empty; }
 		public void Tick(World world) { }
-		IEnumerable<IRenderable> IEffect.Render(WorldRenderer r) { yield return this; }
+		IEnumerable<IRenderable> IEffect.Render(WorldRenderer r) { return renderables; }
 	}
 }

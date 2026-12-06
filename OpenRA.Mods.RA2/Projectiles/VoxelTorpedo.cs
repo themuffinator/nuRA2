@@ -122,6 +122,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		readonly WDist rangeLimit;
 		readonly bool lockOn;
 		readonly string trailPalette;
+		readonly string paletteName;
 
 		int ticks;
 		int ticksToNextTrail;
@@ -155,6 +156,10 @@ namespace OpenRA.Mods.RA2.Projectiles
 			trailPalette = info.TrailPalette;
 			if (info.TrailUsePlayerPalette)
 				trailPalette += args.SourceActor.Owner.InternalName;
+
+			paletteName = info.Palette;
+			if (paletteName != null && info.IsPlayerPalette)
+				paletteName += args.SourceActor.Owner.InternalName;
 
 			camera = new WRot(WAngle.Zero, info.CameraPitch - new WAngle(256), new WAngle(256));
 			lightSource = new WRot(WAngle.Zero, new WAngle(256) - info.LightPitch, info.LightYaw);
@@ -209,9 +214,9 @@ namespace OpenRA.Mods.RA2.Projectiles
 				shouldExplode = true;
 			}
 
-			if (Game.Renderer != null && !string.IsNullOrEmpty(info.TrailImage) && --ticksToNextTrail < 0)
+			if (Game.Renderer != null && !string.IsNullOrEmpty(info.TrailImage) && info.TrailSequences.Length > 0 && --ticksToNextTrail < 0)
 			{
-				var trailSeq = info.TrailSequences.Random(world.SharedRandom);
+				var trailSeq = info.TrailSequences.Random(Game.CosmeticRandom);
 				if (world.Map.Sequences.HasImage(info.TrailImage) && world.Map.Sequences.HasSequence(info.TrailImage, trailSeq))
 				{
 					var trailPos = pos - move / 2;
@@ -229,14 +234,17 @@ namespace OpenRA.Mods.RA2.Projectiles
 			distanceCovered += info.Speed;
 			var cell = world.Map.CellContaining(pos);
 			var newHorDist = (targetPosition - pos).HorizontalLength;
+			var outOfFuel = rangeLimit >= WDist.Zero && distanceCovered > rangeLimit;
 
 			shouldExplode |= newHorDist <= info.CloseEnough.Length
-				|| (info.ExplodeWhenEmpty && rangeLimit >= WDist.Zero && distanceCovered > rangeLimit)
+				|| (info.ExplodeWhenEmpty && outOfFuel)
 				|| !world.Map.Contains(cell)
 				|| (!string.IsNullOrEmpty(info.BoundToTerrainType) && world.Map.GetTerrainInfo(cell).Type != info.BoundToTerrainType);
 
 			if (shouldExplode)
 				Explode(world);
+			else if (outOfFuel)
+				world.AddFrameEndTask(w => w.Remove(this));
 		}
 
 		void Explode(World world)
@@ -263,10 +271,6 @@ namespace OpenRA.Mods.RA2.Projectiles
 			var world = args.SourceActor.World;
 			if (!world.FogObscures(pos))
 			{
-				var paletteName = info.Palette;
-				if (paletteName != null && info.IsPlayerPalette)
-					paletteName += args.SourceActor.Owner.InternalName;
-
 				yield return new ModelRenderable(
 					renderer,
 					components,

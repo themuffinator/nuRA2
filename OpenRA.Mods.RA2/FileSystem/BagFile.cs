@@ -10,9 +10,9 @@
 #endregion
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.FileFormats;
 using OpenRA.Primitives;
@@ -55,8 +55,8 @@ namespace OpenRA.Mods.Cnc.FileSystem
 				if (entry.Offset > s.Length || entry.Length > s.Length - entry.Offset)
 					return null;
 
-				var waveHeaderMemoryStream = new MemoryStream(60);
 				var channels = (ushort)((entry.Flags & 1) > 0 ? 2 : 1);
+				byte[] headerBytes;
 
 				if ((entry.Flags & 8) > 0)
 				{
@@ -64,17 +64,11 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					var headerSize = (uint)(channels * 4);
 					var chunkSize = entry.ChunkSize > entry.Length ? entry.Length : entry.ChunkSize;
 					if (chunkSize < headerSize || chunkSize > ushort.MaxValue)
-					{
-						waveHeaderMemoryStream.Dispose();
 						return null;
-					}
 
 					var rawSamplesPerChunk = 2u * (chunkSize / channels - 4) + 1;
 					if (rawSamplesPerChunk > ushort.MaxValue)
-					{
-						waveHeaderMemoryStream.Dispose();
 						return null;
-					}
 
 					var samplesPerChunk = (ushort)rawSamplesPerChunk;
 					var bytesPerSec = samplesPerChunk > 0
@@ -87,24 +81,26 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					if (remainder >= headerSize)
 						totalSamples += 2 * (remainder / channels - 4) + 1;
 
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("RIFF"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length + 52));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(20u));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)17));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(channels));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.SampleRate));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(bytesPerSec));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)chunkSize));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)4));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)2));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(samplesPerChunk));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fact"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(4u));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(totalSamples));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
+					headerBytes = new byte[60];
+					var h = headerBytes.AsSpan();
+					"RIFF"u8.CopyTo(h[0..4]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[4..8], entry.Length + 52);
+					"WAVE"u8.CopyTo(h[8..12]);
+					"fmt "u8.CopyTo(h[12..16]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[16..20], 20u);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[20..22], 17);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[22..24], channels);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[24..28], entry.SampleRate);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[28..32], bytesPerSec);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[32..34], (ushort)chunkSize);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[34..36], 4);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[36..38], 2);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[38..40], samplesPerChunk);
+					"fact"u8.CopyTo(h[40..44]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[44..48], 4u);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[48..52], totalSamples);
+					"data"u8.CopyTo(h[52..56]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[56..60], entry.Length);
 				}
 				else if ((entry.Flags & 2) > 0)
 				{
@@ -112,27 +108,26 @@ namespace OpenRA.Mods.Cnc.FileSystem
 					var blockAlign = (ushort)(2 * channels);
 					var byteRate = blockAlign * entry.SampleRate;
 
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("RIFF"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length + 36));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("WAVE"));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("fmt "));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(16u));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)1));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(channels));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.SampleRate));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(byteRate));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(blockAlign));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes((ushort)16));
-					waveHeaderMemoryStream.Write(Encoding.ASCII.GetBytes("data"));
-					waveHeaderMemoryStream.Write(BitConverter.GetBytes(entry.Length));
+					headerBytes = new byte[44];
+					var h = headerBytes.AsSpan();
+					"RIFF"u8.CopyTo(h[0..4]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[4..8], entry.Length + 36);
+					"WAVE"u8.CopyTo(h[8..12]);
+					"fmt "u8.CopyTo(h[12..16]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[16..20], 16u);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[20..22], 1);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[22..24], channels);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[24..28], entry.SampleRate);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[28..32], byteRate);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[32..34], blockAlign);
+					BinaryPrimitives.WriteUInt16LittleEndian(h[34..36], 16);
+					"data"u8.CopyTo(h[36..40]);
+					BinaryPrimitives.WriteUInt32LittleEndian(h[40..44], entry.Length);
 				}
 				else
-				{
-					waveHeaderMemoryStream.Dispose();
 					return null;
-				}
 
-				waveHeaderMemoryStream.Seek(0, SeekOrigin.Begin);
+				var waveHeaderMemoryStream = new MemoryStream(headerBytes, writable: false);
 
 				// Construct a merged stream
 				var waveStream = sharedFileHandle != null

@@ -278,7 +278,7 @@ namespace OpenRA.Mods.RA2.Traits
 			var targetPos = target.CenterPosition;
 			var launchOwner = self.Owner;
 			var launchModifiers = SnapshotFirepowerModifiers();
-			var isElite = experience != null && experience.Level >= 2;
+			var isElite = experience != null && experience.MaxLevel > 0 && experience.Level >= experience.MaxLevel;
 			var impactWeapon = isElite && Info.EliteImpactWeaponInfo != null
 				? Info.EliteImpactWeaponInfo
 				: Info.ImpactWeaponInfo;

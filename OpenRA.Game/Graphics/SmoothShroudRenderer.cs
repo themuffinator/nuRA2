@@ -31,6 +31,13 @@ namespace OpenRA.Graphics
 		readonly Renderer renderer;
 		IShader shader;
 		IVertexBuffer<RenderPostProcessPassVertex> vertexBuffer;
+		bool hasCachedStaticUniforms;
+		Size lastTileSize;
+		bool lastIsIsometric;
+		Size lastTextureSize;
+		Vector4 lastShroudColor;
+		Vector4 lastFogColor;
+		Vector4 lastSmoothParams;
 		bool disposed;
 
 		public SmoothShroudRenderer(Renderer renderer)
@@ -77,12 +84,45 @@ namespace OpenRA.Graphics
 			shader.SetVec("Scroll", scroll.X, scroll.Y);
 			shader.SetVec("WorldExtent", worldExtent.X, worldExtent.Y);
 			shader.SetVec("CellOrigin", cellOrigin.X, cellOrigin.Y);
-			shader.SetVec("TileSize", tileSize.Width, tileSize.Height);
-			shader.SetBool("IsIsometric", isIsometric);
-			shader.SetVec("InvTextureSize", 1f / visibilityTexture.Size.Width, 1f / visibilityTexture.Size.Height);
-			shader.SetVec("ShroudColor", shroudColor.X, shroudColor.Y, shroudColor.Z, shroudColor.W);
-			shader.SetVec("FogColor", fogColor.X, fogColor.Y, fogColor.Z, fogColor.W);
-			shader.SetVec("SmoothParams", smoothParams.X, smoothParams.Y, smoothParams.Z, smoothParams.W);
+
+			if (!hasCachedStaticUniforms || lastTileSize != tileSize)
+			{
+				shader.SetVec("TileSize", tileSize.Width, tileSize.Height);
+				lastTileSize = tileSize;
+			}
+
+			if (!hasCachedStaticUniforms || lastIsIsometric != isIsometric)
+			{
+				shader.SetBool("IsIsometric", isIsometric);
+				lastIsIsometric = isIsometric;
+			}
+
+			var texSize = visibilityTexture.Size;
+			if (!hasCachedStaticUniforms || lastTextureSize != texSize)
+			{
+				shader.SetVec("InvTextureSize", 1f / texSize.Width, 1f / texSize.Height);
+				lastTextureSize = texSize;
+			}
+
+			if (!hasCachedStaticUniforms || lastShroudColor != shroudColor)
+			{
+				shader.SetVec("ShroudColor", shroudColor.X, shroudColor.Y, shroudColor.Z, shroudColor.W);
+				lastShroudColor = shroudColor;
+			}
+
+			if (!hasCachedStaticUniforms || lastFogColor != fogColor)
+			{
+				shader.SetVec("FogColor", fogColor.X, fogColor.Y, fogColor.Z, fogColor.W);
+				lastFogColor = fogColor;
+			}
+
+			if (!hasCachedStaticUniforms || lastSmoothParams != smoothParams)
+			{
+				shader.SetVec("SmoothParams", smoothParams.X, smoothParams.Y, smoothParams.Z, smoothParams.W);
+				lastSmoothParams = smoothParams;
+			}
+
+			hasCachedStaticUniforms = true;
 
 			renderer.Context.SetBlendMode(BlendMode.Alpha);
 			renderer.Context.SetDepthWrite(false);
@@ -100,6 +140,7 @@ namespace OpenRA.Graphics
 			disposed = true;
 			vertexBuffer?.Dispose();
 			vertexBuffer = null;
+			shader?.Dispose();
 			shader = null;
 		}
 	}

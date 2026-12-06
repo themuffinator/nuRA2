@@ -112,12 +112,15 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 
 			if (!Info.InvalidTargets.IsEmpty && self.GetEnabledTargetTypes().Overlaps(Info.InvalidTargets))
+			{
+				damageTicks = Info.DamageInterval;
 				return;
+			}
 
 			var damage = (int)((long)level * Info.Damage / Info.DamageLevel);
 			if (armors != null)
 			{
-				decimal scaled = damage;
+				var scaled = (long)damage;
 				for (var i = 0; i < armors.Length; i++)
 				{
 					var armor = armors[i];
@@ -125,14 +128,17 @@ namespace OpenRA.Mods.RA2.Traits
 						continue;
 
 					if (Info.Versus.TryGetValue(armor.Info.Type, out var mod))
-						scaled *= mod / 100m;
+						scaled = scaled * mod / 100;
 				}
 
 				damage = (int)scaled;
 			}
 
 			if (damage <= 0)
+			{
+				damageTicks = Info.DamageInterval;
 				return;
+			}
 
 			var wasAlive = !self.IsDead;
 			var spawnCell = self.Location;

@@ -129,6 +129,63 @@ namespace OpenRA.Primitives
 					action(BinAt(row, col), item, bounds);
 		}
 
+		public readonly struct AtEnumerable : IEnumerable<T>
+		{
+			readonly Dictionary<T, Rectangle> bin;
+			readonly int2 location;
+
+			internal AtEnumerable(Dictionary<T, Rectangle> bin, int2 location)
+			{
+				this.bin = bin;
+				this.location = location;
+			}
+
+			public AtEnumerator GetEnumerator() => new(bin, location);
+			IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
+			IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+		}
+
+		public struct AtEnumerator : IEnumerator<T>
+		{
+			Dictionary<T, Rectangle>.Enumerator enumerator;
+			readonly int2 location;
+
+			internal AtEnumerator(Dictionary<T, Rectangle> bin, int2 location)
+			{
+				enumerator = bin.GetEnumerator();
+				this.location = location;
+				Current = default;
+			}
+
+			public T Current { get; private set; }
+			readonly object IEnumerator.Current => Current;
+
+			public bool MoveNext()
+			{
+				while (enumerator.MoveNext())
+				{
+					var kvp = enumerator.Current;
+					if (kvp.Value.Contains(location))
+					{
+						Current = kvp.Key;
+						return true;
+					}
+				}
+
+				return false;
+			}
+
+			public void Reset() => throw new NotSupportedException();
+			public void Dispose() => enumerator.Dispose();
+		}
+
+		public AtEnumerable AtFast(int2 location)
+		{
+			var col = (location.X / binSize).Clamp(0, cols - 1);
+			var row = (location.Y / binSize).Clamp(0, rows - 1);
+			return new AtEnumerable(BinAt(row, col), location);
+		}
+
 		public IEnumerable<T> At(int2 location)
 		{
 			var col = (location.X / binSize).Clamp(0, cols - 1);

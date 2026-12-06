@@ -71,6 +71,11 @@ namespace OpenRA.Mods.RA2.Traits.Render
 		readonly Animation frontWall;
 		readonly int maxFrame;
 
+		readonly List<IRenderable> renderablesBuffer = [];
+		readonly List<Rectangle> boundsBuffer = [];
+		Actor cachedPassenger;
+		IRender cachedVoxelRender;
+		IRender cachedSpriteRender;
 		int currentFrame;
 		int frameDelay;
 		bool targetRaised;
@@ -159,48 +164,77 @@ namespace OpenRA.Mods.RA2.Traits.Render
 			currentFrame += currentFrame < targetFrame ? 1 : -1;
 		}
 
+		void RefreshCachedPassenger()
+		{
+			var passenger = cargo.IsEmpty() ? null : cargo.Passengers.FirstOrDefault();
+			if (passenger == cachedPassenger)
+				return;
+
+			cachedPassenger = passenger;
+			if (passenger == null || passenger.IsDead || passenger.Disposed)
+			{
+				cachedVoxelRender = null;
+				cachedSpriteRender = null;
+				return;
+			}
+
+			cachedVoxelRender = passenger.TraitOrDefault<RenderVoxels>();
+			cachedSpriteRender = passenger.TraitOrDefault<WithSpriteBody>() == null
+				? passenger.TraitOrDefault<RenderSprites>()
+				: null;
+		}
+
 		IEnumerable<IRenderable> IRender.Render(Actor self, WorldRenderer wr)
 		{
 			if (IsTraitDisabled || cargo.IsEmpty())
-				yield break;
+			{
+				cachedPassenger = null;
+				cachedVoxelRender = null;
+				cachedSpriteRender = null;
+				return SpriteRenderable.None;
+			}
 
-			var passenger = cargo.Passengers.FirstOrDefault();
+			RefreshCachedPassenger();
+			var passenger = cachedPassenger;
 			if (passenger == null || passenger.IsDead || passenger.Disposed)
-				yield break;
+				return SpriteRenderable.None;
 
+			renderablesBuffer.Clear();
 			var depthBias = new WVec(0, Info.TankDepthBias, Info.TankDepthBias);
 			var desiredPos = self.CenterPosition + Info.TankOffset + depthBias;
 			var delta = desiredPos - passenger.CenterPosition;
 			var tankZOffset = Info.TankZOffset;
 
-			if (passenger.TraitOrDefault<RenderVoxels>() is IRender voxelRender)
+			if (cachedVoxelRender != null)
 			{
-				foreach (var r in voxelRender.Render(passenger, wr))
-					yield return r.OffsetBy(delta).WithZOffset(tankZOffset);
+				foreach (var r in cachedVoxelRender.Render(passenger, wr))
+					renderablesBuffer.Add(r.OffsetBy(delta).WithZOffset(tankZOffset));
 			}
 
 			// Also render transient muzzle flashes when the bunkered tank fires.
-			if (passenger.TraitOrDefault<WithSpriteBody>() == null && passenger.TraitOrDefault<RenderSprites>() is IRender spriteRender)
+			if (cachedSpriteRender != null)
 			{
-				foreach (var r in spriteRender.Render(passenger, wr))
-					yield return r.OffsetBy(delta).WithZOffset(tankZOffset + 64);
+				foreach (var r in cachedSpriteRender.Render(passenger, wr))
+					renderablesBuffer.Add(r.OffsetBy(delta).WithZOffset(tankZOffset + 64));
 			}
+
+			return renderablesBuffer.Count > 0 ? renderablesBuffer : SpriteRenderable.None;
 		}
 
 		IEnumerable<Rectangle> IRender.ScreenBounds(Actor self, WorldRenderer wr)
 		{
 			if (IsTraitDisabled || cargo.IsEmpty())
-				yield break;
+				return [];
 
-			var passenger = cargo.Passengers.FirstOrDefault();
-			if (passenger == null || passenger.IsDead || passenger.Disposed)
-				yield break;
+			RefreshCachedPassenger();
+			var passenger = cachedPassenger;
+			if (passenger == null || passenger.IsDead || passenger.Disposed || cachedVoxelRender == null)
+				return [];
 
-			if (passenger.TraitOrDefault<RenderVoxels>() is IRender voxelRender)
-			{
-				foreach (var rect in voxelRender.ScreenBounds(passenger, wr))
-					yield return rect;
-			}
+			boundsBuffer.Clear();
+			boundsBuffer.AddRange(cachedVoxelRender.ScreenBounds(passenger, wr));
+
+			return boundsBuffer;
 		}
 	}
 }

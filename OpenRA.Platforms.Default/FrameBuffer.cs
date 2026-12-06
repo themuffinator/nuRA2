@@ -79,7 +79,7 @@ namespace OpenRA.Platforms.Default
 		}
 
 		(int X, int Y, int Width, int Height) previousViewport;
-		public void Bind()
+		public void Bind(bool clear = true)
 		{
 			VerifyThreadAffinity();
 
@@ -95,13 +95,16 @@ namespace OpenRA.Platforms.Default
 				OpenGL.CheckGLError();
 			}
 
-			OpenGL.glClearColor(clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f);
-			OpenGL.CheckGLError();
-			var clearMask = hasDepthBuffer
-				? OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT
-				: OpenGL.GL_COLOR_BUFFER_BIT;
-			OpenGL.glClear(clearMask);
-			OpenGL.CheckGLError();
+			if (clear)
+			{
+				OpenGL.glClearColor(clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f);
+				OpenGL.CheckGLError();
+				var clearMask = hasDepthBuffer
+					? OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT
+					: OpenGL.GL_COLOR_BUFFER_BIT;
+				OpenGL.glClear(clearMask);
+				OpenGL.CheckGLError();
+			}
 		}
 
 		public void Unbind()

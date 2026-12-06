@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -931,20 +932,20 @@ namespace OpenRA.Mods.RA2.Maps
 			return destOffset;
 		}
 
-		static void UnpackLCW(byte[] src, byte[] dest, byte[] temp)
+		static void UnpackLCW(byte[] src, byte[] dest, int destCapacity, byte[] temp)
 		{
 			var srcOffset = 0;
 			var destOffset = 0;
 
-			while (destOffset < dest.Length && srcOffset + 4 <= src.Length)
+			while (destOffset < destCapacity && srcOffset + 4 <= src.Length)
 			{
 				var srcLength = BitConverter.ToUInt16(src, srcOffset);
 				var destLength = BitConverter.ToUInt16(src, srcOffset + 2);
 				srcOffset += 4;
-				if (srcLength == 0 || destLength == 0 || srcOffset + srcLength > src.Length || destOffset + destLength > dest.Length || destLength > temp.Length)
+				if (srcLength == 0 || destLength == 0 || srcOffset + srcLength > src.Length || destOffset + destLength > destCapacity || destLength > temp.Length)
 					break;
 
-				LCWCompression.DecodeInto(src, temp, srcOffset);
+				LCWCompression.DecodeInto(src, temp, srcOffset, srcLength: srcLength);
 				Array.Copy(temp, 0, dest, destOffset, destLength);
 				srcOffset += srcLength;
 				destOffset += destLength;
@@ -969,32 +970,41 @@ namespace OpenRA.Mods.RA2.Maps
 			if (cellsLong <= 0 || lzoPackSizeLong > 64 * 1024 * 1024)
 				throw new InvalidDataException($"Invalid IsoMapPack5 dimensions: {fullSize.X}x{fullSize.Y}.");
 
-			var isoMapPack = new byte[(int)lzoPackSizeLong];
-			var decodedBytes = UnpackLZO(data, isoMapPack);
-			var decodedCells = (int)Math.Min(cellsLong, decodedBytes / 11);
-
-			using var mf = new MemoryStream(isoMapPack, 0, decodedCells * 11, writable: false);
-			for (var i = 0; i < decodedCells; i++)
+			var lzoPackSize = (int)lzoPackSizeLong;
+			var isoMapPack = ArrayPool<byte>.Shared.Rent(lzoPackSize);
+			try
 			{
-				var rx = mf.ReadUInt16();
-				var ry = mf.ReadUInt16();
-				var tilenum = mf.ReadUInt16();
-				mf.ReadInt16(); // zero1
-				var subtile = mf.ReadUInt8();
-				var z = mf.ReadUInt8();
-				mf.ReadUInt8(); // zero2
+				Array.Clear(isoMapPack, 0, lzoPackSize);
+				var decodedBytes = UnpackLZO(data, isoMapPack);
+				var decodedCells = (int)Math.Min(cellsLong, decodedBytes / 11);
 
-				var mapCell = ToMPos(rx, ry, fullSize.X);
-				var cell = mapCell.ToCPos(gridType);
-
-				if (tiles.Contains(cell))
+				using var mf = new MemoryStream(isoMapPack, 0, decodedCells * 11, writable: false);
+				for (var i = 0; i < decodedCells; i++)
 				{
-					if (!terrainInfo.Templates.TryGetValue(tilenum, out var template) || !template.Contains(subtile))
-						tilenum = subtile = 0;
+					var rx = mf.ReadUInt16();
+					var ry = mf.ReadUInt16();
+					var tilenum = mf.ReadUInt16();
+					mf.ReadInt16(); // zero1
+					var subtile = mf.ReadUInt8();
+					var z = mf.ReadUInt8();
+					mf.ReadUInt8(); // zero2
 
-					tiles[cell] = new TerrainTile(tilenum, subtile);
-					height[cell] = z;
+					var mapCell = ToMPos(rx, ry, fullSize.X);
+					var cell = mapCell.ToCPos(gridType);
+
+					if (tiles.Contains(cell))
+					{
+						if (!terrainInfo.Templates.TryGetValue(tilenum, out var template) || !template.Contains(subtile))
+							tilenum = subtile = 0;
+
+						tiles[cell] = new TerrainTile(tilenum, subtile);
+						height[cell] = z;
+					}
 				}
+			}
+			finally
+			{
+				ArrayPool<byte>.Shared.Return(isoMapPack);
 			}
 		}
 
@@ -1016,121 +1026,132 @@ namespace OpenRA.Mods.RA2.Maps
 			if (overlaySection == null || !overlaySection.Any() || overlayDataSection == null || !overlayDataSection.Any())
 				return;
 
+			const int OverlayPackSize = 1 << 18;
 			var overlayCompressed = System.Convert.FromBase64String(string.Concat(overlaySection.Select(kvp => kvp.Value)));
-			var overlayPack = new byte[1 << 18];
-			var temp = new byte[1 << 18];
-			UnpackLCW(overlayCompressed, overlayPack, temp);
-
 			var overlayDataCompressed = System.Convert.FromBase64String(string.Concat(overlayDataSection.Select(kvp => kvp.Value)));
-			var overlayDataPack = new byte[1 << 18];
-			UnpackLCW(overlayDataCompressed, overlayDataPack, temp);
-
-			var overlayIndex = new CellLayer<int>(gridType, tiles.Size);
-			overlayIndex.Clear(-1);
-
-			for (var y = 0; y < fullSize.Y; y++)
+			var overlayPack = ArrayPool<byte>.Shared.Rent(OverlayPackSize);
+			var temp = ArrayPool<byte>.Shared.Rent(OverlayPackSize);
+			var overlayDataPack = ArrayPool<byte>.Shared.Rent(OverlayPackSize);
+			try
 			{
-				for (var x = fullSize.X * 2 - 2; x >= 0; x--)
+				Array.Clear(overlayPack, 0, OverlayPackSize);
+				Array.Clear(overlayDataPack, 0, OverlayPackSize);
+				UnpackLCW(overlayCompressed, overlayPack, OverlayPackSize, temp);
+				UnpackLCW(overlayDataCompressed, overlayDataPack, OverlayPackSize, temp);
+
+				var overlayIndex = new CellLayer<int>(gridType, tiles.Size);
+				overlayIndex.Clear(-1);
+
+				for (var y = 0; y < fullSize.Y; y++)
 				{
-					var dx = (ushort)x;
-					var dy = (ushort)(y * 2 + x % 2);
+					for (var x = fullSize.X * 2 - 2; x >= 0; x--)
+					{
+						var dx = (ushort)x;
+						var dy = (ushort)(y * 2 + x % 2);
 
-					var uv = ToMPos(dx, dy);
-					var rx = (ushort)((dx + dy) / 2 + 1);
-					var ry = (ushort)(dy - rx + fullSize.X + 1);
+						var uv = ToMPos(dx, dy);
+						var rx = (ushort)((dx + dy) / 2 + 1);
+						var ry = (ushort)(dy - rx + fullSize.X + 1);
 
-					if (!resources.Contains(uv))
+						if (!resources.Contains(uv))
+							continue;
+
+						overlayIndex[uv] = rx + 512 * ry;
+					}
+				}
+
+				var tl = new MPos(0, 0).ToCPos(gridType);
+				var br = new MPos(tiles.Size.Width - 1, tiles.Size.Height - 1).ToCPos(gridType);
+				var allCells = new CellRegion(gridType, tl, br);
+				var elevatedBridgeCells = new List<(CPos Cell, byte OverlayType, byte OverlayData)>();
+
+				foreach (var cell in allCells)
+				{
+					var idx = overlayIndex[cell];
+					if (idx < 0 || idx >= OverlayPackSize)
 						continue;
 
-					overlayIndex[uv] = rx + 512 * ry;
+					var overlayType = overlayPack[idx];
+					if (overlayType == 0xFF)
+						continue;
+
+					if (OverlayToActor.TryGetValue(overlayType, out var actorType))
+					{
+						if (string.IsNullOrEmpty(actorType))
+							continue;
+
+						if (!validActors.ContainsKey(actorType))
+						{
+							log?.Invoke($"Ignoring unsupported overlay actor `{actorType}` at {cell}");
+							continue;
+						}
+
+						if (OverlayShapes.TryGetValue(overlayType, out var shape))
+						{
+							// Only import the top-left cell of multi-celled overlays
+							var aboveCell = cell - new CVec(1, 0);
+							var aboveIdx = overlayIndex.Contains(aboveCell) ? overlayIndex[aboveCell] : -1;
+							var aboveType = aboveIdx >= 0 && aboveIdx < OverlayPackSize ? overlayPack[aboveIdx] : (byte)0xFF;
+							if (shape.Width > 1 && aboveType != 0xFF)
+								if (OverlayToActor.TryGetValue(aboveType, out var a) && a == actorType)
+									continue;
+
+							var leftCell = cell - new CVec(0, 1);
+							var leftIdx = overlayIndex.Contains(leftCell) ? overlayIndex[leftCell] : -1;
+							var leftType = leftIdx >= 0 && leftIdx < OverlayPackSize ? overlayPack[leftIdx] : (byte)0xFF;
+							if (shape.Height > 1 && leftType != 0xFF)
+								if (OverlayToActor.TryGetValue(leftType, out var a) && a == actorType)
+									continue;
+						}
+
+						var ar = new ActorReference(actorType)
+						{
+							new LocationInit(cell),
+							new OwnerInit("Neutral")
+						};
+
+						if (OverlayToHealth.TryGetValue(overlayType, out var damageState))
+						{
+							var healthVal = 100;
+							if (damageState == DamageState.Critical)
+								healthVal = 25;
+							else if (damageState == DamageState.Heavy)
+								healthVal = 50;
+							else if (damageState == DamageState.Medium)
+								healthVal = 75;
+
+							if (healthVal != 100)
+								ar.Add(new HealthInit(healthVal));
+						}
+
+						actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
+						previewActors.Add((cell, actorType));
+
+						if (overlayType is 0x18 or 0x19 or 0xED or 0xEE)
+							elevatedBridgeCells.Add((cell, overlayType, overlayDataPack[idx]));
+
+						continue;
+					}
+
+					var resourceType = OverlayToResourceType[overlayType];
+					if (resourceType != 0)
+					{
+						resources[cell] = new ResourceTile(resourceType, overlayDataPack[idx]);
+						continue;
+					}
+
+					log?.Invoke($"{cell} unknown overlay {overlayType}");
 				}
+
+				if (elevatedBridgeCells.Count > 0)
+					BuildElevatedBridgePlaceholders(actorNodes, ruleNodes, tiles, height, validActors, elevatedBridgeCells);
 			}
-
-			var tl = new MPos(0, 0).ToCPos(gridType);
-			var br = new MPos(tiles.Size.Width - 1, tiles.Size.Height - 1).ToCPos(gridType);
-			var allCells = new CellRegion(gridType, tl, br);
-			var elevatedBridgeCells = new List<(CPos Cell, byte OverlayType, byte OverlayData)>();
-
-			foreach (var cell in allCells)
+			finally
 			{
-				var idx = overlayIndex[cell];
-				if (idx < 0 || idx >= overlayPack.Length)
-					continue;
-
-				var overlayType = overlayPack[idx];
-				if (overlayType == 0xFF)
-					continue;
-
-				if (OverlayToActor.TryGetValue(overlayType, out var actorType))
-				{
-					if (string.IsNullOrEmpty(actorType))
-						continue;
-
-					if (!validActors.ContainsKey(actorType))
-					{
-						log?.Invoke($"Ignoring unsupported overlay actor `{actorType}` at {cell}");
-						continue;
-					}
-
-					if (OverlayShapes.TryGetValue(overlayType, out var shape))
-					{
-						// Only import the top-left cell of multi-celled overlays
-						var aboveCell = cell - new CVec(1, 0);
-						var aboveIdx = overlayIndex.Contains(aboveCell) ? overlayIndex[aboveCell] : -1;
-						var aboveType = aboveIdx >= 0 && aboveIdx < overlayPack.Length ? overlayPack[aboveIdx] : (byte)0xFF;
-						if (shape.Width > 1 && aboveType != 0xFF)
-							if (OverlayToActor.TryGetValue(aboveType, out var a) && a == actorType)
-								continue;
-
-						var leftCell = cell - new CVec(0, 1);
-						var leftIdx = overlayIndex.Contains(leftCell) ? overlayIndex[leftCell] : -1;
-						var leftType = leftIdx >= 0 && leftIdx < overlayPack.Length ? overlayPack[leftIdx] : (byte)0xFF;
-						if (shape.Height > 1 && leftType != 0xFF)
-							if (OverlayToActor.TryGetValue(leftType, out var a) && a == actorType)
-								continue;
-					}
-
-					var ar = new ActorReference(actorType)
-					{
-						new LocationInit(cell),
-						new OwnerInit("Neutral")
-					};
-
-					if (OverlayToHealth.TryGetValue(overlayType, out var damageState))
-					{
-						var healthVal = 100;
-						if (damageState == DamageState.Critical)
-							healthVal = 25;
-						else if (damageState == DamageState.Heavy)
-							healthVal = 50;
-						else if (damageState == DamageState.Medium)
-							healthVal = 75;
-
-						if (healthVal != 100)
-							ar.Add(new HealthInit(healthVal));
-					}
-
-					actorNodes.Add(new MiniYamlNode("Actor" + actorNodes.Count, ar.Save()));
-					previewActors.Add((cell, actorType));
-
-					if (overlayType is 0x18 or 0x19 or 0xED or 0xEE)
-						elevatedBridgeCells.Add((cell, overlayType, overlayDataPack[idx]));
-
-					continue;
-				}
-
-				var resourceType = OverlayToResourceType[overlayType];
-				if (resourceType != 0)
-				{
-					resources[cell] = new ResourceTile(resourceType, overlayDataPack[idx]);
-					continue;
-				}
-
-				log?.Invoke($"{cell} unknown overlay {overlayType}");
+				ArrayPool<byte>.Shared.Return(overlayPack);
+				ArrayPool<byte>.Shared.Return(temp);
+				ArrayPool<byte>.Shared.Return(overlayDataPack);
 			}
-
-			if (elevatedBridgeCells.Count > 0)
-				BuildElevatedBridgePlaceholders(actorNodes, ruleNodes, tiles, height, validActors, elevatedBridgeCells);
 		}
 
 		static void BuildElevatedBridgePlaceholders(

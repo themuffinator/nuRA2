@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Eluant;
 using Eluant.ObjectBinding;
 using OpenRA.Activities;
@@ -127,6 +128,12 @@ namespace OpenRA
 		IEnumerable<IRenderable> renderables;
 		WorldRenderer lastWorldRenderer;
 
+		[InlineArray(8)]
+		struct SeenTypes8
+		{
+			public Type Element0;
+		}
+
 		internal Actor(World world, string name, TypeDictionary initDict)
 		{
 			var singleInits = initDict.WithInterface<ISingleInstanceInit>();
@@ -135,7 +142,8 @@ namespace OpenRA
 				if (singleInits.Count <= 8)
 				{
 					var i = 0;
-					Span<Type> seen = new Type[singleInits.Count];
+					var seenStorage = default(SeenTypes8);
+					Span<Type> seen = seenStorage;
 					foreach (var si in singleInits)
 					{
 						var t = si.GetType();
@@ -355,6 +363,26 @@ namespace OpenRA
 			foreach (var modifier in renderModifiers)
 				bounds = modifier.ModifyScreenBounds(this, wr, bounds);
 			return bounds;
+		}
+
+		internal Rectangle UnionScreenBounds(WorldRenderer wr)
+		{
+			if (renderModifiers.Length > 0)
+				return ScreenBounds(wr).Union();
+
+			var union = Rectangle.Empty;
+			foreach (var render in renders)
+			{
+				foreach (var r in render.ScreenBounds(this, wr))
+				{
+					if (r.IsEmpty)
+						continue;
+
+					union = union.IsEmpty ? r : Rectangle.Union(union, r);
+				}
+			}
+
+			return union;
 		}
 
 		IEnumerable<Rectangle> Bounds(WorldRenderer wr)

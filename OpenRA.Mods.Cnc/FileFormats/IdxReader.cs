@@ -23,6 +23,9 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		{
 			s.Seek(0, SeekOrigin.Begin);
 
+			if (s.Length < 12)
+				throw new InvalidDataException("Truncated Idx file header.");
+
 			var id = s.ReadASCII(4);
 
 			if (id != "GABA")
@@ -34,8 +37,10 @@ namespace OpenRA.Mods.Cnc.FileFormats
 				throw new InvalidDataException($"Unable to load Idx file, did not find magic number 2, found {two} instead");
 
 			SoundCount = s.ReadInt32();
+			if (SoundCount < 0 || (long)SoundCount * 36 > s.Length - 12)
+				throw new InvalidDataException($"Invalid Idx sound count {SoundCount} for stream length {s.Length}.");
 
-			Entries = [];
+			Entries = new List<IdxEntry>(SoundCount);
 
 			for (var i = 0; i < SoundCount; i++)
 				Entries.Add(new IdxEntry(s));

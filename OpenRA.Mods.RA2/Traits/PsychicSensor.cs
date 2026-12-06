@@ -112,21 +112,29 @@ namespace OpenRA.Mods.RA2.Traits
 				if (self.Owner.RelationshipWith(actor.Owner) != PlayerRelationship.Enemy)
 					continue;
 
+				var activity = actor.CurrentActivity;
+				var hasAttackFollow = actor.Info.HasTraitInfo<AttackFollowInfo>();
+				if (activity == null && !hasAttackFollow)
+					continue;
+
 				WPos? threatTargetPos = null;
 
 				// 1. Inspect AttackFollow targets (works for player orders, AI bots, and auto-targeting even without targetLineColor)
-				foreach (var attackFollow in actor.TraitsImplementing<AttackFollow>())
+				if (hasAttackFollow)
 				{
-					threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.RequestedTarget)
-						?? TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.OpportunityTarget);
-					if (threatTargetPos != null)
-						break;
+					foreach (var attackFollow in actor.TraitsImplementing<AttackFollow>())
+					{
+						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.RequestedTarget)
+							?? TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.OpportunityTarget);
+						if (threatTargetPos != null)
+							break;
+					}
 				}
 
 				// 2. Inspect active Attack activities (covers non-turreted infantry AttackFrontal and child activities)
-				if (threatTargetPos == null && actor.CurrentActivity != null)
+				if (threatTargetPos == null && activity != null)
 				{
-					foreach (var attackActivity in actor.CurrentActivity.ActivitiesImplementing<Attack>())
+					foreach (var attackActivity in activity.ActivitiesImplementing<Attack>())
 					{
 						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackActivity.CurrentTarget);
 						if (threatTargetPos != null)
@@ -135,9 +143,9 @@ namespace OpenRA.Mods.RA2.Traits
 				}
 
 				// 3. Fall back to activity target line nodes (covers Demolition, Infiltrate, Capture, and queued attack orders)
-				if (threatTargetPos == null && actor.CurrentActivity != null)
+				if (threatTargetPos == null && activity != null)
 				{
-					foreach (var node in actor.CurrentActivity.TargetLineNodes(actor))
+					foreach (var node in activity.TargetLineNodes(actor))
 					{
 						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, node.Target);
 						if (threatTargetPos != null)

@@ -255,10 +255,15 @@ namespace OpenRA.Mods.RA2.Traits
 				if (visualBlinkTime > 0)
 					visualBlinkTime--;
 
-				if (Info.RevealOn.HasFlag(MirageRevealType.Move) && (lastPos == null || lastPos.Value != self.Location))
+				if (Info.RevealOn.HasFlag(MirageRevealType.Move))
 				{
-					Reveal();
-					lastPos = self.Location;
+					if (lastPos == null)
+						lastPos = self.Location;
+					else if (lastPos.Value != self.Location)
+					{
+						Reveal();
+						lastPos = self.Location;
+					}
 				}
 
 				if (Info.InfantryBlinkTicks > 0 && Info.InfantryBlinkRange > WDist.Zero && self.IsInWorld && --infantryScanTicks <= 0)

@@ -91,15 +91,20 @@ namespace OpenRA.Platforms.Default
 
 		public void SetData(T[] data, int length)
 		{
-			SetData(data, 0, 0, length);
+			SetDataInternal(data, 0, 0, length, orphanDynamic: true);
 		}
 
 		public void SetData(ref T[] data, int length)
 		{
-			SetData(data, 0, 0, length);
+			SetDataInternal(data, 0, 0, length, orphanDynamic: true);
 		}
 
 		public void SetData(T[] data, int offset, int start, int length)
+		{
+			SetDataInternal(data, offset, start, length, orphanDynamic: false);
+		}
+
+		void SetDataInternal(T[] data, int offset, int start, int length, bool orphanDynamic)
 		{
 			ArgumentNullException.ThrowIfNull(data);
 			if (length <= 0)
@@ -125,6 +130,15 @@ namespace OpenRA.Platforms.Default
 					}
 					else
 					{
+						if (isDynamic && orphanDynamic && start == 0)
+						{
+							// Orphan streaming scratch VBO storage before partial upload to avoid GPU pipeline sync stalls.
+							OpenGL.glBufferData(OpenGL.GL_ARRAY_BUFFER,
+								new IntPtr((nint)VertexSize * capacity),
+								IntPtr.Zero,
+								OpenGL.GL_DYNAMIC_DRAW);
+						}
+
 						OpenGL.glBufferSubData(OpenGL.GL_ARRAY_BUFFER,
 							new IntPtr((nint)VertexSize * start),
 							new IntPtr((nint)VertexSize * length),

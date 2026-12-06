@@ -140,7 +140,6 @@ namespace OpenRA.Mods.Cnc.Graphics
 		sealed class FinalizedModelRenderable : IFinalizedRenderable
 		{
 			readonly ModelRenderable model;
-			readonly ModelAnimation[] visibleModels;
 			readonly ModelRenderProxy renderProxy;
 			(Rectangle Bounds, Vector2 Z)? cachedScreen3DBounds;
 			bool renderStateCached;
@@ -153,26 +152,12 @@ namespace OpenRA.Mods.Cnc.Graphics
 			public FinalizedModelRenderable(WorldRenderer wr, ModelRenderable model)
 			{
 				this.model = model;
-				List<ModelAnimation> draw = null;
-				foreach (var v in model.models)
-				{
-					if (!v.IsVisible)
-						continue;
-
-					draw ??= [];
-					draw.Add(v);
-				}
-
-				if (draw == null)
-					return;
-
-				visibleModels = draw.ToArray();
 				var map = wr.World.Map;
 				var groundOrientation = map.TerrainOrientation(map.CellContaining(model.Pos));
 				var pxOrigin = wr.ScreenPosition(model.Pos);
 				var subpixelOffset = new Vector2(pxOrigin.X - MathF.Round(pxOrigin.X), pxOrigin.Y - MathF.Round(pxOrigin.Y));
 				renderProxy = model.renderer.RenderAsync(
-					wr, visibleModels, model.camera, model.scale, groundOrientation, model.lightSource,
+					wr, model.models, model.camera, model.scale, groundOrientation, model.lightSource,
 					model.lightAmbientColor, model.lightDiffuseColor,
 					model.Palette, model.normalsPalette, model.shadowPalette, subpixelOffset);
 			}
@@ -200,7 +185,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 					// HACK: We don't have enough texture channels to pass the depth data to the shader
 					// so for now just offset everything forward so that the back corner is rendered at pos.
-					origin -= new Vector3(0, 0, Screen3DBounds(wr).Z.X);
+					origin -= new Vector3(0, 0, renderProxy.MinZ);
 
 					// HACK: The previous hack isn't sufficient for the ramp type that is half flat and half
 					// sloped towards the camera. Offset it by another half cell to avoid clipping.
@@ -330,7 +315,7 @@ namespace OpenRA.Mods.Cnc.Graphics
 				if (cachedScreen3DBounds.HasValue)
 					return cachedScreen3DBounds.Value;
 
-				if (visibleModels == null || visibleModels.Length == 0)
+				if (renderProxy == null)
 				{
 					cachedScreen3DBounds = (Rectangle.Empty, Vector2.Zero);
 					return cachedScreen3DBounds.Value;
@@ -343,10 +328,14 @@ namespace OpenRA.Mods.Cnc.Graphics
 
 				var min = new Vector3(float.MaxValue);
 				var max = new Vector3(float.MinValue);
+				var anyVisible = false;
 
-				for (var m = 0; m < visibleModels.Length; m++)
+				foreach (var v in model.models)
 				{
-					var v = visibleModels[m];
+					if (!v.IsVisible)
+						continue;
+
+					anyVisible = true;
 					var bounds = v.Model.Bounds(v.FrameFunc());
 					var rotation = Util.MakeMatrix4x4(v.RotationFunc().AsMatrix());
 
@@ -359,7 +348,9 @@ namespace OpenRA.Mods.Cnc.Graphics
 					max = Vector3.Max(max, pxPos + bMax);
 				}
 
-				cachedScreen3DBounds = (Rectangle.FromLTRB((int)min.X, (int)min.Y, (int)max.X, (int)max.Y), new Vector2(min.Z, max.Z));
+				cachedScreen3DBounds = anyVisible
+					? (Rectangle.FromLTRB((int)min.X, (int)min.Y, (int)max.X, (int)max.Y), new Vector2(min.Z, max.Z))
+					: (Rectangle.Empty, Vector2.Zero);
 				return cachedScreen3DBounds.Value;
 			}
 		}

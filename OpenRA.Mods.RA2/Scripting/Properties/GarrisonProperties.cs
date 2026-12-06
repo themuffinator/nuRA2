@@ -41,6 +41,9 @@ namespace OpenRA.Mods.RA2.Scripting
 		[Desc("Immediately load an existing actor inside this garrisonable building.")]
 		public void LoadGarrisonOccupant(Actor a)
 		{
+			if (a == null || a.Disposed || a.IsDead)
+				throw new LuaException("LoadGarrisonOccupant requires a valid living actor.");
+
 			if (!a.IsIdle)
 				throw new LuaException("LoadGarrisonOccupant requires the occupant to be idle.");
 
@@ -48,7 +51,13 @@ namespace OpenRA.Mods.RA2.Scripting
 				throw new LuaException($"Actor '{a.Info.Name}' cannot garrison '{Self.Info.Name}'.");
 
 			if (a.IsInWorld)
-				Self.World.AddFrameEndTask(w => w.Remove(a));
+			{
+				Self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing && !a.Disposed && a.IsInWorld)
+						w.Remove(a);
+				});
+			}
 		}
 
 		[Desc("Evacuate all occupants from this garrisoned building.")]

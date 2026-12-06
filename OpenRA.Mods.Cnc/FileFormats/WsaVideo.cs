@@ -15,7 +15,7 @@ using OpenRA.Video;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
-	public class WsaVideo : IVideo
+	public class WsaVideo : IVideo, IDisposable
 	{
 		public ushort FrameCount { get; }
 		public byte Framerate => 15;
@@ -35,13 +35,19 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		readonly byte[] paletteBytes;
 		readonly uint[] frameOffsets;
 		readonly ushort totalFrameWidth;
+		readonly byte[] intermediateData;
+		readonly byte[] framePaletteIndexData;
 
-		byte[] previousFramePaletteIndexData;
-		byte[] currentFramePaletteIndexData;
+		byte[] rawFrameBuffer = [];
+		bool hasPreviousFrame;
+		bool disposed;
 
 		public WsaVideo(Stream stream, bool useFramePadding)
 		{
 			this.stream = stream;
+
+			if (stream.Length - stream.Position < 14)
+				throw new InvalidDataException("Invalid WSA header: stream is too short.");
 
 			FrameCount = stream.ReadUInt16();
 
@@ -54,13 +60,23 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			stream.ReadUInt16(); // delta (+37)
 			var flags = stream.ReadUInt16();
 
-			frameOffsets = new uint[FrameCount + 2];
+			if (Width == 0 || Height == 0)
+				throw new InvalidDataException($"Invalid WSA dimensions {Width}x{Height}.");
+
+			var offsetTableCount = FrameCount + 2;
+			if (stream.Length - stream.Position < offsetTableCount * 4L)
+				throw new InvalidDataException("Invalid WSA frame offset table (truncated).");
+
+			frameOffsets = new uint[offsetTableCount];
 			for (var i = 0; i < frameOffsets.Length; i++)
 				frameOffsets[i] = stream.ReadUInt32();
 
 			paletteBytes = new byte[1024];
 			if (flags == 1)
 			{
+				if (stream.Length - stream.Position < 768)
+					throw new InvalidDataException("Invalid WSA palette data (truncated).");
+
 				for (var i = 0; i < paletteBytes.Length;)
 				{
 					var r = (byte)(stream.ReadUInt8() << 2);
@@ -82,31 +98,51 @@ namespace OpenRA.Mods.Cnc.FileFormats
 					frameOffsets[i] += 768;
 			}
 
+			var pixelCount = Width * Height;
+			intermediateData = new byte[pixelCount];
+			framePaletteIndexData = new byte[pixelCount];
+
 			if (useFramePadding)
 			{
 				var frameSize = Exts.NextPowerOf2(Math.Max(Width, Height));
+				if (frameSize <= 0 || frameSize > ushort.MaxValue || (long)frameSize * frameSize * 4 > int.MaxValue)
+					throw new InvalidDataException($"Invalid WSA padded frame size {frameSize}.");
+
 				CurrentFrameData = new byte[frameSize * frameSize * 4];
 				totalFrameWidth = (ushort)frameSize;
 			}
 			else
 			{
-				CurrentFrameData = new byte[Width * Height * 4];
+				if ((long)pixelCount * 4 > int.MaxValue)
+					throw new InvalidDataException($"Invalid WSA frame size {Width}x{Height}.");
+
+				CurrentFrameData = new byte[pixelCount * 4];
 				totalFrameWidth = Width;
 			}
 
 			Reset();
 		}
 
+		public void Dispose()
+		{
+			if (disposed)
+				return;
+
+			disposed = true;
+			stream.Dispose();
+			GC.SuppressFinalize(this);
+		}
+
 		public void Reset()
 		{
 			CurrentFrameIndex = 0;
-			previousFramePaletteIndexData = null;
+			hasPreviousFrame = false;
 			LoadFrame();
 		}
 
 		public void AdvanceFrame()
 		{
-			previousFramePaletteIndexData = currentFramePaletteIndexData;
+			hasPreviousFrame = true;
 			CurrentFrameIndex++;
 			LoadFrame();
 		}
@@ -123,22 +159,20 @@ namespace OpenRA.Mods.Cnc.FileFormats
 
 			stream.Seek(startOffset, SeekOrigin.Begin);
 
-			var dataLength = endOffset - startOffset;
+			var dataLength = (int)(endOffset - startOffset);
+			if (rawFrameBuffer.Length < dataLength)
+				rawFrameBuffer = new byte[dataLength];
 
-			var rawData = stream.ReadBytes((int)dataLength);
-			var intermediateData = new byte[Width * Height];
+			stream.ReadBytes(rawFrameBuffer.AsSpan(0, dataLength));
 
 			// Format80 decompression
-			LCWCompression.DecodeInto(rawData, intermediateData);
+			LCWCompression.DecodeInto(rawFrameBuffer, intermediateData, 0, srcLength: dataLength);
 
 			// and Format40 decompression
-			currentFramePaletteIndexData = new byte[Width * Height];
-			if (previousFramePaletteIndexData == null)
-				Array.Clear(currentFramePaletteIndexData, 0, currentFramePaletteIndexData.Length);
-			else
-				Array.Copy(previousFramePaletteIndexData, currentFramePaletteIndexData, currentFramePaletteIndexData.Length);
+			if (!hasPreviousFrame)
+				Array.Clear(framePaletteIndexData, 0, framePaletteIndexData.Length);
 
-			XORDeltaCompression.DecodeInto(intermediateData, currentFramePaletteIndexData, 0);
+			XORDeltaCompression.DecodeInto(intermediateData, framePaletteIndexData, 0);
 
 			var c = 0;
 			var position = 0;
@@ -146,7 +180,7 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			{
 				for (var x = 0; x < Width; x++)
 				{
-					var colorIndex = currentFramePaletteIndexData[c++];
+					var colorIndex = framePaletteIndexData[c++];
 					CurrentFrameData[position++] = paletteBytes[colorIndex * 4];
 					CurrentFrameData[position++] = paletteBytes[colorIndex * 4 + 1];
 					CurrentFrameData[position++] = paletteBytes[colorIndex * 4 + 2];

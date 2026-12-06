@@ -108,8 +108,9 @@ namespace OpenRA.Graphics
 			}
 			else if (depthPass == SpriteRenderer.DepthPass.Translucent)
 			{
-				if ((TintModifiers & TintModifiers.ReplaceColor) != 0 && Alpha >= 0.99f
-					&& (sprite.BlendMode == BlendMode.None || sprite.BlendMode == BlendMode.Alpha))
+				if (Alpha >= 0.99f && (sprite.BlendMode == BlendMode.None || sprite.BlendMode == BlendMode.Alpha)
+					&& ((TintModifiers & TintModifiers.ReplaceColor) != 0
+						|| (sprite.Channel != TextureChannel.RGBA && Palette != null && !Palette.HasTranslucentEntries)))
 					return;
 			}
 

@@ -116,7 +116,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
-				&& self.World.Map.Sequences.Images.Contains(info.EffectImage)
+				&& self.World.Map.Sequences.HasImage(info.EffectImage)
 				&& self.World.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
 			{
 				self.World.AddFrameEndTask(w =>
@@ -128,15 +128,23 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 			var centerCell = self.World.Map.CellContaining(targetPos);
 			var protectedAny = false;
+			var killProbeDamage = new Damage(1, info.KillDamageTypes);
 			foreach (var actor in ActorsInFootprint(centerCell).OrderBy(a => a.ActorID))
 			{
 				if (actor.IsDead || actor.Disposed)
 					continue;
 
-				// Fry fleshy/organic units (both friendly and enemy, matching retail RA2)
+				if (actor.TraitOrDefault<TemporalErasable>() is { IsFrozen: true })
+					continue;
+
+				// Fry fleshy/organic units (both friendly and enemy, matching retail RA2), respecting invulnerability.
 				if (!info.KillTargetTypes.IsEmpty && actor.GetEnabledTargetTypes().Overlaps(info.KillTargetTypes))
 				{
-					actor.Kill(self, info.KillDamageTypes);
+					var dmgMod = Common.Util.ApplyPercentageModifiers(
+						100,
+						actor.TraitsImplementing<IDamageModifier>().Select(m => m.GetDamageModifier(self, killProbeDamage)));
+					if (dmgMod > 0)
+						actor.Kill(self, info.KillDamageTypes);
 					continue;
 				}
 

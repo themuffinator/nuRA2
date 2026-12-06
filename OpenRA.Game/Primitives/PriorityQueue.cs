@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace OpenRA.Primitives
 {
@@ -87,6 +88,15 @@ namespace OpenRA.Primitives
 		}
 
 		public bool Empty => level == 0;
+
+		public void Clear()
+		{
+			if (RuntimeHelpers.IsReferenceOrContainsReferences<T>() && (level > 0 || index > 0))
+				Array.Clear(items, 0, Math.Min(items.Length, Index(level, index)));
+
+			level = 0;
+			index = 0;
+		}
 
 		static int Index(int level, int index) { return (1 << level) - 1 + index; }
 

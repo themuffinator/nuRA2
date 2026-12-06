@@ -119,7 +119,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.EffectImage)
 				&& !string.IsNullOrEmpty(info.EffectSequence)
-				&& self.World.Map.Sequences.Images.Contains(info.EffectImage)
+				&& self.World.Map.Sequences.HasImage(info.EffectImage)
 				&& self.World.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
 			{
 				self.World.AddFrameEndTask(w =>

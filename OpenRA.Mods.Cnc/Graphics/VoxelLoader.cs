@@ -127,25 +127,19 @@ namespace OpenRA.Mods.Cnc.Graphics
 			var gridColor = scratchGridColor;
 			var gridNormal = scratchGridNormal;
 
-			for (var x = 0; x < sx; x++)
+			var voxels = l.Voxels;
+			if (voxels != null)
 			{
-				for (var y = 0; y < sy; y++)
+				for (var i = 0; i < voxels.Length; i++)
 				{
-					var col = l.VoxelMap[x, y];
-					if (col == null)
+					var v = voxels[i];
+					if (v.X >= sx || v.Y >= sy || v.Z >= sz)
 						continue;
 
-					var baseIdx = x * strideX + y * strideY;
-					foreach (var kv in col)
-					{
-						if (kv.Key >= sz)
-							continue;
-
-						var idx = baseIdx + kv.Key;
-						occupied[idx] = true;
-						gridColor[idx] = kv.Value.Color;
-						gridNormal[idx] = kv.Value.Normal;
-					}
+					var idx = v.X * strideX + v.Y * strideY + v.Z;
+					occupied[idx] = true;
+					gridColor[idx] = v.Color;
+					gridNormal[idx] = v.Normal;
 				}
 			}
 

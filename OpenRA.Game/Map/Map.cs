@@ -439,11 +439,10 @@ namespace OpenRA
 
 				if (header.TilesOffset > 0)
 				{
-					var offset = (int)header.TilesOffset;
-					if (offset + cellCount * 3L > binData.Length)
+					if (header.TilesOffset + cellCount * 3L > binData.Length)
 						throw new EndOfStreamException("Truncated map.bin tile data.");
 
-					var pos = offset;
+					var pos = (int)header.TilesOffset;
 					for (var i = 0; i < width; i++)
 					{
 						for (var j = 0; j < height; j++)
@@ -463,11 +462,10 @@ namespace OpenRA
 
 				if (header.ResourcesOffset > 0)
 				{
-					var offset = (int)header.ResourcesOffset;
-					if (offset + cellCount * 2L > binData.Length)
+					if (header.ResourcesOffset + cellCount * 2L > binData.Length)
 						throw new EndOfStreamException("Truncated map.bin resource data.");
 
-					var pos = offset;
+					var pos = (int)header.ResourcesOffset;
 					for (var i = 0; i < width; i++)
 					{
 						for (var j = 0; j < height; j++)
@@ -482,12 +480,11 @@ namespace OpenRA
 
 				if (header.HeightsOffset > 0)
 				{
-					var offset = (int)header.HeightsOffset;
-					if ((long)offset + cellCount > binData.Length)
+					if (header.HeightsOffset + cellCount > binData.Length)
 						throw new EndOfStreamException("Truncated map.bin height data.");
 
 					var maxHeight = Grid.MaximumTerrainHeight;
-					var pos = offset;
+					var pos = (int)header.HeightsOffset;
 					for (var i = 0; i < width; i++)
 						for (var j = 0; j < height; j++)
 							Height[new MPos(i, j)] = binData[pos++].Clamp((byte)0, maxHeight);
@@ -796,8 +793,12 @@ namespace OpenRA
 					toPackage.Update(filename, data);
 				else
 				{
-					var stream = Package.GetStream(filename);
-					if (stream == null || !Enumerable.SequenceEqual(data, stream.ReadAllBytes()))
+					byte[] existingData = null;
+					using (var stream = Package.GetStream(filename))
+						if (stream != null)
+							existingData = stream.ReadAllBytes();
+
+					if (existingData == null || !data.AsSpan().SequenceEqual(existingData))
 						toPackage.Update(filename, data);
 				}
 			}
@@ -1262,6 +1263,9 @@ namespace OpenRA
 
 		public byte ProjectedHeight(PPos puv)
 		{
+			if (!initializedCellProjection)
+				InitializeCellProjection();
+
 			return projectedHeight[(MPos)puv];
 		}
 

@@ -30,9 +30,8 @@ namespace OpenRA.Mods.Cnc.Installer
 				: FS.ResolveCaseInsensitivePath(Path.Combine(path, actionYaml.Value));
 
 			using (var source = File.OpenRead(sourcePath))
+			using (var mixFile = new MixLoader.MixFile(source, Path.GetFileName(sourcePath), actionYaml.Nodes.Select(e => e.Value.Value).ToArray()))
 			{
-				var mixFile = new MixLoader.MixFile(source, Path.GetFileName(sourcePath), actionYaml.Nodes.Select(e => e.Value.Value).ToArray());
-
 				foreach (var node in actionYaml.Nodes)
 				{
 					var targetPath = Platform.ResolvePath(node.Key);
@@ -45,6 +44,9 @@ namespace OpenRA.Mods.Cnc.Installer
 
 					using (var stream = mixFile.GetStream(node.Value.Value))
 					{
+						if (stream == null)
+							throw new FileNotFoundException($"File `{node.Value.Value}` not found in `{sourcePath}`.", node.Value.Value);
+
 						extracted.Add(targetPath);
 						Directory.CreateDirectory(Path.GetDirectoryName(targetPath));
 						var displayFilename = Path.GetFileName(Path.GetFileName(targetPath));

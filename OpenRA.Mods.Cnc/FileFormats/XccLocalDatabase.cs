@@ -9,6 +9,8 @@
  */
 #endregion
 
+using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,20 +23,40 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		public readonly string[] Entries;
 		public XccLocalDatabase(Stream s)
 		{
+			if (s.Length < 52)
+				throw new InvalidDataException("Truncated XCC local database header.");
+
 			// Skip unnecessary header data
 			s.Seek(48, SeekOrigin.Begin);
-			var reader = new BinaryReader(s);
-			var count = reader.ReadInt32();
-			Entries = new string[count];
-			var chars = new List<char>();
-			for (var i = 0; i < count; i++)
-			{
-				char c;
-				while ((c = reader.ReadChar()) != 0)
-					chars.Add(c);
+			var count = s.ReadInt32();
+			var remaining = s.Length - s.Position;
+			if (count < 0 || count > remaining)
+				throw new InvalidDataException($"Invalid XCC local database entry count {count}.");
 
-				Entries[i] = new string(chars.ToArray());
-				chars.Clear();
+			Entries = new string[count];
+			if (count == 0)
+				return;
+
+			var remainingBytes = (int)remaining;
+			var rented = ArrayPool<byte>.Shared.Rent(remainingBytes);
+			try
+			{
+				s.ReadBytes(rented.AsSpan(0, remainingBytes));
+				var data = rented.AsSpan(0, remainingBytes);
+				var offset = 0;
+				for (var i = 0; i < count; i++)
+				{
+					var nul = data[offset..].IndexOf((byte)0);
+					if (nul < 0)
+						throw new InvalidDataException("Truncated XCC local database entry.");
+
+					Entries[i] = Encoding.Latin1.GetString(data.Slice(offset, nul));
+					offset += nul + 1;
+				}
+			}
+			finally
+			{
+				ArrayPool<byte>.Shared.Return(rented);
 			}
 		}
 

@@ -90,11 +90,11 @@ namespace OpenRA.Mods.RA2.FileFormats
 						throw new InvalidDataException($"Invalid CSF value magic 0x{valueMagic:X8} for label `{label}`.");
 
 					var charCount = reader.ReadInt32();
-					var byteCount = checked(charCount * 2);
-					if (charCount < 0 || byteCount > stream.Length - stream.Position)
+					var byteCountLong = (long)charCount * 2;
+					if (charCount < 0 || byteCountLong > stream.Length - stream.Position)
 						throw new InvalidDataException($"Invalid CSF string length {charCount} for label `{label}`.");
 
-					var rawBytes = reader.ReadBytes(byteCount);
+					var rawBytes = reader.ReadBytes((int)byteCountLong);
 					for (var b = 0; b < rawBytes.Length; b++)
 						rawBytes[b] = (byte)~rawBytes[b];
 

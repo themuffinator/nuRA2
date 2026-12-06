@@ -11,7 +11,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -108,9 +107,17 @@ namespace OpenRA.Mods.Common.Traits.Render
 			}
 		}
 
+		readonly List<IRenderable> renderableBuffer = [];
+
 		IEnumerable<IRenderable> IRenderModifier.ModifyRender(Actor self, WorldRenderer wr, IEnumerable<IRenderable> r)
 		{
-			return r.Select(a => a.OffsetBy(WorldVisualOffset));
+			if (WorldVisualOffset == WVec.Zero)
+				return r;
+
+			renderableBuffer.Clear();
+			foreach (var a in r)
+				renderableBuffer.Add(a.OffsetBy(WorldVisualOffset));
+			return renderableBuffer;
 		}
 
 		IEnumerable<Rectangle> IRenderModifier.ModifyScreenBounds(Actor self, WorldRenderer wr, IEnumerable<Rectangle> bounds)

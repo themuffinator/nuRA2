@@ -94,7 +94,7 @@ namespace OpenRA.Mods.Common.Graphics
 				|| (depthPass == SpriteRenderer.DepthPass.Translucent && this.startColor.A >= 253 && this.endColor.A >= 253))
 				return;
 
-			var screenWidth = wr.ScreenVector(new WVec(1, 0, 0))[0];
+			var screenWidth = wr.ScreenVectorComponents(new WVec(1, 0, 0)).X;
 			var wcr = Game.Renderer.WorldRgbaColorRenderer;
 
 			var startColor = this.startColor;

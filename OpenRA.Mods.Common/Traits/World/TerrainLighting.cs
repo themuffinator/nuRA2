@@ -79,15 +79,11 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var token = nextLightSourceToken++;
 			var source = new LightSource(pos, map.CellContaining(pos), range, intensity, tint);
-			var bounds = Bounds(source);
 			lightSources.Add(token, source);
-			partitionedLightSources.Add(source, bounds);
-
-			if (CellChanged != null && source.Range.Length > 0)
+			if (source.Range.Length > 0)
 			{
-				var tileScale = Math.Max(1, map.Grid.TileScale);
-				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + tileScale - 1) / tileScale))
-					CellChanged(c.ToMPos(map));
+				partitionedLightSources.Add(source, Bounds(source));
+				NotifyCellsChanged(source);
 			}
 
 			return token;
@@ -99,12 +95,41 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			lightSources.Remove(token);
-			partitionedLightSources.Remove(source);
-			if (CellChanged != null && source.Range.Length > 0)
+			if (source.Range.Length > 0)
 			{
-				var tileScale = Math.Max(1, map.Grid.TileScale);
-				foreach (var c in map.FindTilesInCircle(source.Cell, (source.Range.Length + tileScale - 1) / tileScale))
+				partitionedLightSources.Remove(source);
+				NotifyCellsChanged(source);
+			}
+		}
+
+		void NotifyCellsChanged(LightSource source)
+		{
+			if (CellChanged == null || source.Range.Length <= 0)
+				return;
+
+			// Cell spacing along cell axes is 1024 WDist on both rectangular and isometric grids.
+			var radius = (source.Range.Length + 1023) / 1024;
+			if (radius <= map.Grid.MaximumTileSearchRange)
+			{
+				foreach (var c in map.FindTilesInCircle(source.Cell, radius))
 					CellChanged(c.ToMPos(map));
+				return;
+			}
+
+			var rangeSq = (long)source.Range.Length * source.Range.Length;
+			var halfRange = source.Range.Length;
+			var minX = source.Pos.X - halfRange;
+			var maxX = source.Pos.X + halfRange;
+			var minY = source.Pos.Y - halfRange;
+			var maxY = source.Pos.Y + halfRange;
+			foreach (var uv in map.AllCells.MapCoords)
+			{
+				var cellPos = map.CenterOfCell(uv.ToCPos(map));
+				if (cellPos.X < minX || cellPos.X > maxX || cellPos.Y < minY || cellPos.Y > maxY)
+					continue;
+
+				if ((source.Pos - cellPos).HorizontalLengthSquared <= rangeSq)
+					CellChanged(uv);
 			}
 		}
 
@@ -121,7 +146,7 @@ namespace OpenRA.Mods.Common.Traits
 			var intensity = info.Intensity + info.HeightStep * map.Height[uv];
 			if (lightSources.Count > 0)
 			{
-				foreach (var source in partitionedLightSources.At(new int2(pos.X, pos.Y)))
+				foreach (var source in partitionedLightSources.AtFast(new int2(pos.X, pos.Y)))
 				{
 					var range = source.Range.Length;
 					if (range <= 0)

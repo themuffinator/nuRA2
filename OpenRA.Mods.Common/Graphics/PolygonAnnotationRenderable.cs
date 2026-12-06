@@ -48,7 +48,14 @@ namespace OpenRA.Mods.Common.Graphics
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr) { return this; }
 		public void Render(WorldRenderer wr)
 		{
-			var verts = vertices.Select(v => wr.Viewport.WorldToViewPx(wr.ScreenPosition(v).AsVector3()).ToVector2()).ToArray();
+			var count = vertices.Length;
+			if (count == 0)
+				return;
+
+			var verts = count <= 128 ? stackalloc Vector2[count] : new Vector2[count];
+			for (var i = 0; i < count; i++)
+				verts[i] = wr.Viewport.WorldToViewPx(wr.ScreenPosition(vertices[i]).AsVector3()).ToVector2();
+
 			Game.Renderer.RgbaColorRenderer.DrawPolygon(verts, width, color);
 		}
 

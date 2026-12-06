@@ -740,10 +740,15 @@ namespace OpenRA.Platforms.Default
 					}
 					finally
 					{
-						// Detach AL_BUFFER BEFORE deleting soundSource; OpenAL forbids deleting a buffer still bound to a source.
-						AL10.alSourceStop(source);
-						AL10.alSourcei(source, AL10.AL_BUFFER, 0);
-						soundSource?.Dispose();
+						lock (syncObject)
+						{
+							isLoaded = false;
+
+							// Detach AL_BUFFER BEFORE deleting soundSource; OpenAL forbids deleting a buffer still bound to a source.
+							AL10.alSourceStop(source);
+							AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+							soundSource?.Dispose();
+						}
 					}
 				}
 				catch (OperationCanceledException)
@@ -756,10 +761,17 @@ namespace OpenRA.Platforms.Default
 				}
 				finally
 				{
-					AL10.alSourceStop(source);
-					AL10.alSourcei(source, AL10.AL_BUFFER, 0);
-					if (!silentDisposed)
-						silentSource.Dispose();
+					lock (syncObject)
+					{
+						isLoaded = false;
+						AL10.alSourceStop(source);
+						AL10.alSourcei(source, AL10.AL_BUFFER, 0);
+						if (!silentDisposed)
+						{
+							silentSource.Dispose();
+							silentDisposed = true;
+						}
+					}
 				}
 			});
 		}

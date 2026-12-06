@@ -60,13 +60,15 @@ namespace OpenRA.Graphics
 		public IRenderable[] Render(WPos pos, in WVec offset, int zOffset, PaletteReference palette)
 		{
 			var tintModifiers = CurrentSequence.IgnoreWorldTint ? TintModifiers.IgnoreWorldTint : TintModifiers.None;
-			var alpha = CurrentSequence.GetAlpha(CurrentFrame);
-			var (image, rotation) = CurrentSequence.GetSpriteWithRotation(CurrentFrame, facingFunc());
+			var currentFrame = CurrentFrame;
+			var facing = facingFunc();
+			var alpha = CurrentSequence.GetAlpha(currentFrame);
+			var (image, rotation) = CurrentSequence.GetSpriteWithRotation(currentFrame, facing);
 			var imageRenderable = new SpriteRenderable(
 				image, pos, offset, CurrentSequence.ZOffset + zOffset, palette,
 				CurrentSequence.Scale, alpha, Vector3.One, tintModifiers, IsDecoration, rotation);
 
-			var shadow = CurrentSequence.GetShadow(CurrentFrame, facingFunc());
+			var shadow = CurrentSequence.GetShadow(currentFrame, facing);
 			if (shadow != null)
 			{
 				var height = map.DistanceAboveTerrain(pos).Length;

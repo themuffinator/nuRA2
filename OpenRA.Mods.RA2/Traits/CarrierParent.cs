@@ -123,6 +123,8 @@ namespace OpenRA.Mods.RA2.Traits
 			SyncChildRank(carrierChildEntry);
 		}
 
+		int lastSyncedParentLevel = -1;
+
 		void SyncChildRank(CarrierChildEntry entry)
 		{
 			if (parentExperience == null || !entry.IsValid)
@@ -308,14 +310,19 @@ namespace OpenRA.Mods.RA2.Traits
 				}
 			}
 
+			var parentLevel = parentExperience?.Level ?? -1;
+			var syncRank = parentLevel != lastSyncedParentLevel;
 			for (var i = 0; i < childEntries.Length; i++)
 			{
 				var carrierChildEntry = childEntries[i];
 				if (carrierChildEntry.RearmTicks > 0)
 					carrierChildEntry.RearmTicks--;
 
-				SyncChildRank(carrierChildEntry);
+				if (syncRank)
+					SyncChildRank(carrierChildEntry);
 			}
+
+			lastSyncedParentLevel = parentLevel;
 		}
 	}
 }

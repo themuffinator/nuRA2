@@ -10,8 +10,11 @@
 #endregion
 
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace OpenRA.Mods.Cnc.FileFormats
 {
@@ -24,28 +27,55 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		{
 			s = stream;
 
+			var remainingLong = s.Length - s.Position;
+			if (remainingLong < 0 || remainingLong > int.MaxValue)
+				throw new InvalidDataException($"Invalid XCC global database length {remainingLong}.");
+
+			var remaining = (int)remainingLong;
 			var entries = new List<string>();
-			var chars = new char[32];
-			while (s.Peek() > -1)
+			if (remaining > 0)
 			{
-				var count = s.ReadInt32();
-				entries.Capacity += count;
-				for (var i = 0; i < count; i++)
+				var rented = ArrayPool<byte>.Shared.Rent(remaining);
+				try
 				{
-					// Read filename
-					byte c;
-					var charsIndex = 0;
-					while ((c = s.ReadUInt8()) != 0)
+					s.ReadBytes(rented.AsSpan(0, remaining));
+					var data = rented.AsSpan(0, remaining);
+					var offset = 0;
+					while (offset < remaining)
 					{
-						if (charsIndex >= chars.Length)
-							Array.Resize(ref chars, chars.Length * 2);
-						chars[charsIndex++] = (char)c;
+						if (remaining - offset < 4)
+							throw new InvalidDataException("Truncated XCC global database group count.");
+
+						var count = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(offset, 4));
+						offset += 4;
+
+						// Each entry requires at least 2 bytes (filename NUL + comment NUL).
+						if (count < 0 || (long)count * 2 > remaining - offset)
+							throw new InvalidDataException($"Invalid XCC global database entry count {count}.");
+
+						if (entries.Capacity < entries.Count + count)
+							entries.Capacity = entries.Count + count;
+
+						for (var i = 0; i < count; i++)
+						{
+							var nameEnd = data[offset..].IndexOf((byte)0);
+							if (nameEnd < 0)
+								throw new InvalidDataException("Truncated XCC global database filename.");
+
+							entries.Add(Encoding.Latin1.GetString(data.Slice(offset, nameEnd)));
+							offset += nameEnd + 1;
+
+							var commentEnd = data[offset..].IndexOf((byte)0);
+							if (commentEnd < 0)
+								throw new InvalidDataException("Truncated XCC global database comment.");
+
+							offset += commentEnd + 1;
+						}
 					}
-
-					entries.Add(new string(chars, 0, charsIndex));
-
-					// Skip comment
-					while (s.ReadUInt8() != 0) { }
+				}
+				finally
+				{
+					ArrayPool<byte>.Shared.Return(rented);
 				}
 			}
 

@@ -104,6 +104,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 			}
 
 			if (!string.IsNullOrEmpty(info.HitAnim) && !string.IsNullOrEmpty(info.HitAnimSequence)
+				&& args.SourceActor.World.Map.Sequences.HasImage(info.HitAnim)
 				&& args.SourceActor.World.Map.Sequences.HasSequence(info.HitAnim, info.HitAnimSequence))
 				hitanim = new Animation(args.SourceActor.World, info.HitAnim);
 		}

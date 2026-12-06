@@ -29,14 +29,16 @@ namespace OpenRA.Mods.Cnc.Traits
 		public readonly float ShadowDirection;
 		public readonly Vector3[] ProjectedShadowBounds;
 		public readonly float SpriteScale;
+		public readonly float MinZ;
 
-		public ModelRenderProxy(Sprite sprite, Sprite shadowSprite, Vector3[] projectedShadowBounds, float shadowDirection, float spriteScale = 1f)
+		public ModelRenderProxy(Sprite sprite, Sprite shadowSprite, Vector3[] projectedShadowBounds, float shadowDirection, float spriteScale = 1f, float minZ = 0f)
 		{
 			Sprite = sprite;
 			ShadowSprite = shadowSprite;
 			ProjectedShadowBounds = projectedShadowBounds;
 			ShadowDirection = shadowDirection;
 			SpriteScale = spriteScale;
+			MinZ = minZ;
 		}
 	}
 
@@ -193,13 +195,18 @@ namespace OpenRA.Mods.Cnc.Traits
 			var stl = new Vector2(float.MaxValue, float.MaxValue);
 			var sbr = new Vector2(float.MinValue, float.MinValue);
 			var hasShadow = false;
+			var scaleCameraTransform = scaleTransform * cameraTransform;
+			var minZ = float.MaxValue;
 
 			preparedModels.Clear();
 			foreach (var m in models)
 			{
+				if (!m.IsVisible)
+					continue;
+
 				// Convert screen offset back to world coords
-				var screenVec = wr.ScreenVector(m.OffsetFunc());
-				var offsetVec = Vector4.Transform(new Vector4(screenVec[0], screenVec[1], screenVec[2], screenVec[3]), invCameraTransform);
+				var sv = wr.ScreenVectorComponents(m.OffsetFunc());
+				var offsetVec = Vector4.Transform(new Vector4(sv, 1f), invCameraTransform);
 				var offsetTransform = Matrix4x4.CreateTranslation(offsetVec.X, offsetVec.Y, offsetVec.Z);
 
 				var rotations = Util.MakeMatrix4x4(m.RotationFunc().AsMatrix());
@@ -211,6 +218,9 @@ namespace OpenRA.Mods.Cnc.Traits
 				preparedModels.Add(new PreparedModel(m, rotations, worldTransform, frame));
 
 				var bounds = m.Model.Bounds(frame);
+				Util.TransformAABB(rotations * scaleCameraTransform, bounds, out var bMin, out _);
+				minZ = MathF.Min(minZ, sv.Z + bMin.Z);
+
 				Util.TransformAABB(worldTransform, bounds, out var worldMin, out var worldMax);
 
 				Span<float> worldBounds = [worldMin.X, worldMin.Y, worldMin.Z, worldMax.X, worldMax.Y, worldMax.Z];
@@ -288,13 +298,14 @@ namespace OpenRA.Mods.Cnc.Traits
 					screenCorners[j] = new Vector3(projected.X, projected.Y, 0);
 				}
 
-				// Shadows are rendered at twice the resolution to reduce artifacts
-				CalculateSpriteGeometry(stl, sbr, 2, out var shadowSpriteSize, out var shadowSpriteOffset);
+				// Shadows are rendered at twice the resolution to reduce artifacts, falling back to 1x if oversized.
+				var shadowScale = (sbr.X - stl.X) * 2f < sheetSize - 16 && (sbr.Y - stl.Y) * 2f < sheetSize - 16 ? 2 : 1;
+				CalculateSpriteGeometry(stl, sbr, shadowScale, out var shadowSpriteSize, out var shadowSpriteOffset);
 				shadowSprite = sheetBuilderForFrame.Allocate(shadowSpriteSize, 0, shadowSpriteOffset.ToVector3());
 				var ssb = shadowSprite.Bounds;
 				var shadowCenter = new Vector2(ssb.Left + ssb.Width / 2, ssb.Top + ssb.Height / 2);
 				var shadowTranslateMtx = Matrix4x4.CreateTranslation(shadowCenter.X - shadowSpriteOffset.X, sheetSize - (shadowCenter.Y - shadowSpriteOffset.Y), 0);
-				shadowCorrectionTransform = ShadowScaleFlipMtx * shadowTranslateMtx;
+				shadowCorrectionTransform = (shadowScale > 1 ? ShadowScaleFlipMtx : FlipMtx) * shadowTranslateMtx;
 			}
 
 			var tsNormals = tsNormalsPaletteName != null ? wr.Palette(tsNormalsPaletteName) : null;
@@ -384,7 +395,7 @@ namespace OpenRA.Mods.Cnc.Traits
 
 			var screenLightVector = Vector4.Transform(Vector4.Transform(ZVector, invShadowTransform), cameraTransform);
 			var shadowDirection = MathF.Abs(screenLightVector.Y) > 1e-6f ? -screenLightVector.Z / screenLightVector.Y : 0f;
-			return new ModelRenderProxy(sprite, shadowSprite, screenCorners, shadowDirection, 1f / voxelSupersample);
+			return new ModelRenderProxy(sprite, shadowSprite, screenCorners, shadowDirection, 1f / voxelSupersample, minZ);
 		}
 
 		List<RenderCommand> GetRenderCommandsForSheet(Sheet sheet)
@@ -493,6 +504,12 @@ namespace OpenRA.Mods.Cnc.Traits
 						shader.Bind();
 
 						Sheet lastDiffuseSheet = null;
+						var lastColorPalette = float.NaN;
+						var lastNormalsPalette = float.NaN;
+						var hasLightState = false;
+						ImmutableArray<float> lastAmbient = default;
+						ImmutableArray<float> lastDiffuse = default;
+
 						for (var i = 0; i < commands.Count; i++)
 						{
 							var cmd = commands[i];
@@ -503,11 +520,29 @@ namespace OpenRA.Mods.Cnc.Traits
 								shader.PrepareRender();
 							}
 
-							shader.SetVec("Palettes", cmd.ColorPaletteTextureIndex, cmd.NormalsPaletteTextureIndex);
+							if (cmd.ColorPaletteTextureIndex != lastColorPalette || cmd.NormalsPaletteTextureIndex != lastNormalsPalette)
+							{
+								lastColorPalette = cmd.ColorPaletteTextureIndex;
+								lastNormalsPalette = cmd.NormalsPaletteTextureIndex;
+								shader.SetVec("Palettes", lastColorPalette, lastNormalsPalette);
+							}
+
 							shader.SetMatrix("TransformMatrix", cmd.Transform);
 							shader.SetVec("LightDirection", cmd.LightDirection.X, cmd.LightDirection.Y, cmd.LightDirection.Z, cmd.LightDirection.W);
-							shader.SetVec("AmbientLight", cmd.AmbientLight.AsMemory(), 3);
-							shader.SetVec("DiffuseLight", cmd.DiffuseLight.AsMemory(), 3);
+
+							if (!hasLightState || !cmd.AmbientLight.Equals(lastAmbient))
+							{
+								lastAmbient = cmd.AmbientLight;
+								shader.SetVec("AmbientLight", lastAmbient.AsMemory(), 3);
+							}
+
+							if (!hasLightState || !cmd.DiffuseLight.Equals(lastDiffuse))
+							{
+								lastDiffuse = cmd.DiffuseLight;
+								shader.SetVec("DiffuseLight", lastDiffuse.AsMemory(), 3);
+							}
+
+							hasLightState = true;
 
 							renderer.DrawBoundPrimitives(cmd.RenderData.Start, cmd.RenderData.Count, PrimitiveType.TriangleList);
 						}
@@ -562,7 +597,7 @@ namespace OpenRA.Mods.Cnc.Traits
 			unmappedBuffers.Clear();
 			renderCommandsBySheet.Clear();
 			renderSheetOrder.Clear();
-			(shader as IDisposable)?.Dispose();
+			shader?.Dispose();
 			renderer.WorldRenderers = renderer.WorldRenderers.Where(r => r != this).ToArray();
 		}
 

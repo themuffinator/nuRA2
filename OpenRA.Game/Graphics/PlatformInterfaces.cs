@@ -154,7 +154,7 @@ namespace OpenRA
 		void Bind();
 	}
 
-	public interface IShader
+	public interface IShader : IDisposable
 	{
 		void SetBool(string name, bool value);
 		void SetVec(string name, float x);
@@ -194,7 +194,7 @@ namespace OpenRA
 
 	public interface IFrameBuffer : IDisposable
 	{
-		void Bind();
+		void Bind(bool clear = true);
 		void Unbind();
 		void EnableScissor(Rectangle rect);
 		void DisableScissor();

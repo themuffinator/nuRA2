@@ -64,7 +64,7 @@ namespace OpenRA.Mods.Common.Graphics
 			{
 				var screen = wr.Viewport.WorldToViewPx(bounds.Vertices[i]).ToVector3();
 				cr.DrawLine([screen + Offsets[3 * i].AsVector3(), screen, screen + Offsets[3 * i + 1].AsVector3()], 1, color, true);
-				cr.DrawLine([screen, screen + Offsets[3 * i + 2].AsVector3()], 1, color, true);
+				cr.DrawLine(screen, screen + Offsets[3 * i + 2].AsVector3(), 1, color);
 			}
 		}
 

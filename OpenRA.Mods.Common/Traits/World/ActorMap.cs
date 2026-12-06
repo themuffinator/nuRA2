@@ -29,7 +29,7 @@ namespace OpenRA.Mods.Common.Traits
 
 	public class ActorMap : IActorMap, ITick, INotifyCreated
 	{
-		sealed class InfluenceNode
+		internal sealed class InfluenceNode
 		{
 			public InfluenceNode Next;
 			public SubCell SubCell;
@@ -200,6 +200,7 @@ namespace OpenRA.Mods.Common.Traits
 		int nextTriggerId;
 
 		CellLayer<InfluenceNode>[] influence;
+		InfluenceNode freeInfluenceNodes;
 
 		// Index 0 is kept null as layer 0 is used for the ground layer.
 		public ICustomMovementLayer[] CustomMovementLayers = [null];
@@ -265,11 +266,11 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		struct ActorsAtEnumerator : IEnumerator<Actor>
+		internal struct ActorsAtEnumerator : IEnumerator<Actor>
 		{
 			InfluenceNode node;
 
-			public ActorsAtEnumerator(InfluenceNode node)
+			internal ActorsAtEnumerator(InfluenceNode node)
 			{
 				this.node = node;
 				Current = null;
@@ -293,17 +294,94 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		readonly struct ActorsAtEnumerable : IEnumerable<Actor>
+		internal readonly struct ActorsAtEnumerable : IEnumerable<Actor>
 		{
 			readonly InfluenceNode node;
-			public ActorsAtEnumerable(InfluenceNode node) { this.node = node; }
-			public IEnumerator<Actor> GetEnumerator() { return new ActorsAtEnumerator(node); }
-			IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
+			internal ActorsAtEnumerable(InfluenceNode node) { this.node = node; }
+			public ActorsAtEnumerator GetEnumerator() { return new ActorsAtEnumerator(node); }
+			IEnumerator<Actor> IEnumerable<Actor>.GetEnumerator() { return new ActorsAtEnumerator(node); }
+			IEnumerator IEnumerable.GetEnumerator() { return new ActorsAtEnumerator(node); }
+		}
+
+		internal struct ActorsAtSubCellEnumerator : IEnumerator<Actor>
+		{
+			InfluenceNode node;
+			readonly SubCell sub;
+			readonly bool always;
+
+			internal ActorsAtSubCellEnumerator(InfluenceNode node, SubCell sub)
+			{
+				this.node = node;
+				this.sub = sub;
+				always = sub == SubCell.FullCell || sub == SubCell.Any;
+				Current = null;
+			}
+
+			public void Reset() { throw new NotSupportedException(); }
+			public Actor Current { get; private set; }
+			readonly object IEnumerator.Current => Current;
+			public readonly void Dispose() { }
+			public bool MoveNext()
+			{
+				while (node != null)
+				{
+					var current = node;
+					node = node.Next;
+					if (current.SubCell == sub || current.SubCell == SubCell.FullCell || always)
+					{
+						Current = current.Actor;
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		internal readonly struct ActorsAtSubCellEnumerable : IEnumerable<Actor>
+		{
+			readonly InfluenceNode node;
+			readonly SubCell sub;
+			internal ActorsAtSubCellEnumerable(InfluenceNode node, SubCell sub)
+			{
+				this.node = node;
+				this.sub = sub;
+			}
+
+			public ActorsAtSubCellEnumerator GetEnumerator() { return new ActorsAtSubCellEnumerator(node, sub); }
+			IEnumerator<Actor> IEnumerable<Actor>.GetEnumerator() { return new ActorsAtSubCellEnumerator(node, sub); }
+			IEnumerator IEnumerable.GetEnumerator() { return new ActorsAtSubCellEnumerator(node, sub); }
 		}
 
 		CellLayer<InfluenceNode> GetInfluenceLayer(byte layer)
 		{
 			return layer < influence.Length ? influence[layer] : null;
+		}
+
+		internal ActorsAtEnumerable GetActorsAtFast(CPos a)
+		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return default;
+
+			var uv = a.ToMPos(map);
+			if (!layer.Contains(uv))
+				return default;
+
+			return new ActorsAtEnumerable(layer[uv]);
+		}
+
+		internal ActorsAtSubCellEnumerable GetActorsAtFast(CPos a, SubCell sub)
+		{
+			var layer = GetInfluenceLayer(a.Layer);
+			if (layer == null)
+				return default;
+
+			var uv = a.ToMPos(map);
+			if (!layer.Contains(uv))
+				return default;
+
+			return new ActorsAtSubCellEnumerable(layer[uv], sub);
 		}
 
 		public IEnumerable<Actor> GetActorsAt(CPos a)
@@ -481,7 +559,8 @@ namespace OpenRA.Mods.Common.Traits
 				if (!layer.Contains(uv))
 					continue;
 
-				layer[uv] = new InfluenceNode { Next = layer[uv], SubCell = c.SubCell, Actor = self };
+				var node = RentInfluenceNode(layer[uv], c.SubCell, self);
+				layer[uv] = node;
 
 				if (cellTriggerInfluence.TryGetValue(c.Cell, out var triggers))
 					foreach (var t in triggers)
@@ -515,15 +594,49 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
-		static void RemoveInfluenceInner(ref InfluenceNode influenceNode, Actor toRemove)
+		InfluenceNode RentInfluenceNode(InfluenceNode next, SubCell subCell, Actor actor)
 		{
-			if (influenceNode == null)
-				return;
+			var node = freeInfluenceNodes;
+			if (node != null)
+			{
+				freeInfluenceNodes = node.Next;
+				node.Next = next;
+				node.SubCell = subCell;
+				node.Actor = actor;
+				return node;
+			}
 
-			RemoveInfluenceInner(ref influenceNode.Next, toRemove);
+			return new InfluenceNode { Next = next, SubCell = subCell, Actor = actor };
+		}
 
-			if (influenceNode.Actor == toRemove)
-				influenceNode = influenceNode.Next;
+		void ReturnInfluenceNode(InfluenceNode node)
+		{
+			node.Actor = null;
+			node.Next = freeInfluenceNodes;
+			freeInfluenceNodes = node;
+		}
+
+		void RemoveInfluenceInner(ref InfluenceNode head, Actor toRemove)
+		{
+			InfluenceNode prev = null;
+			var current = head;
+			while (current != null)
+			{
+				var next = current.Next;
+				if (current.Actor == toRemove)
+				{
+					if (prev == null)
+						head = next;
+					else
+						prev.Next = next;
+
+					ReturnInfluenceNode(current);
+				}
+				else
+					prev = current;
+
+				current = next;
+			}
 		}
 
 		public void UpdateOccupiedCells(IOccupySpace ios)
@@ -695,8 +808,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void UpdatePosition(Actor a, IOccupySpace ios)
 		{
-			RemovePosition(a, ios);
-			AddPosition(a, ios);
+			removeActorPosition.Remove(a);
+			addActorPosition.Add(a);
 		}
 
 		int CellCoordToBinIndex(int cell)

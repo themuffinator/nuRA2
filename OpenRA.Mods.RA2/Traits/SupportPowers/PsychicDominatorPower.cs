@@ -128,7 +128,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			if (Game.Renderer != null
 				&& !string.IsNullOrEmpty(info.DefermentEffectImage)
 				&& !string.IsNullOrEmpty(info.DefermentEffectSequence)
-				&& world.Map.Sequences.Images.Contains(info.DefermentEffectImage)
+				&& world.Map.Sequences.HasImage(info.DefermentEffectImage)
 				&& world.Map.Sequences.HasSequence(info.DefermentEffectImage, info.DefermentEffectSequence))
 			{
 				world.AddFrameEndTask(w =>
@@ -175,7 +175,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (Game.Renderer != null
 					&& !string.IsNullOrEmpty(info.EffectImage)
 					&& !string.IsNullOrEmpty(info.EffectSequence)
-					&& world.Map.Sequences.Images.Contains(info.EffectImage)
+					&& world.Map.Sequences.HasImage(info.EffectImage)
 					&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
 				{
 					world.Add(new SpriteEffect(targetPos, world, info.EffectImage, info.EffectSequence, info.EffectPalette));

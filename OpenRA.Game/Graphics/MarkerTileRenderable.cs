@@ -9,7 +9,6 @@
  */
 #endregion
 
-using System.Linq;
 using OpenRA.Primitives;
 
 namespace OpenRA.Graphics
@@ -44,10 +43,14 @@ namespace OpenRA.Graphics
 			var map = wr.World.Map;
 			var r = map.Grid.Ramps[map.Ramp[pos]];
 			var wpos = map.CenterOfCell(pos) - new WVec(0, 0, r.CenterHeightOffset);
+			var corners = r.Corners;
 
-			var corners = r.Corners.Select(corner => wr.Viewport.WorldToViewPx(wr.Screen3DPosition(wpos + corner)).ToVector3()).ToList();
+			var c0 = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(wpos + corners[0])).ToVector3();
+			var c1 = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(wpos + corners[1])).ToVector3();
+			var c2 = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(wpos + corners[2])).ToVector3();
+			var c3 = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(wpos + corners[3])).ToVector3();
 
-			Game.Renderer.RgbaColorRenderer.FillRect(corners[0], corners[1], corners[2], corners[3], color);
+			Game.Renderer.RgbaColorRenderer.FillRect(c0, c1, c2, c3, color);
 		}
 
 		public void RenderDebugGeometry(WorldRenderer wr) { }

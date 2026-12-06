@@ -150,7 +150,8 @@ namespace OpenRA.Graphics
 				}
 			}
 
-			SheetBuilder.Current?.ReleaseBuffer();
+			foreach (var sheet in SheetBuilder.AllSheets)
+				sheet.ReleaseBuffer();
 
 			hardwareCursorsDoubled = graphicSettings.CursorDouble;
 			hardwareCursorWindowScale = Game.Renderer.NativeWindowScale;

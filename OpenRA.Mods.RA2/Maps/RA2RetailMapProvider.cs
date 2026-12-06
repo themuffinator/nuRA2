@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -185,12 +186,13 @@ namespace OpenRA.Mods.RA2.Maps
 		}
 	}
 
-	sealed class RA2RetailMapCollectionPackage : IReadOnlyPackage
+	sealed class RA2RetailMapCollectionPackage : IReadOnlyPackage, IMapPreviewPngProvider
 	{
 		readonly ModData modData;
 		readonly IReadOnlyPackage archive;
 		readonly IReadOnlyList<string> orderedKeys;
 		readonly Dictionary<string, (string ArchiveFilename, PktMapEntry Metadata)> entries;
+		readonly ConcurrentDictionary<string, byte[]> previewPngCache = new(StringComparer.OrdinalIgnoreCase);
 
 		public string Name { get; }
 		public IEnumerable<string> Contents => orderedKeys;
@@ -207,6 +209,23 @@ namespace OpenRA.Mods.RA2.Maps
 			this.archive = archive;
 			this.orderedKeys = orderedKeys;
 			this.entries = entries;
+		}
+
+		public bool TryGetCachedPreviewPng(string filename, out byte[] pngBytes)
+		{
+			if (string.IsNullOrEmpty(filename))
+			{
+				pngBytes = null;
+				return false;
+			}
+
+			return previewPngCache.TryGetValue(filename, out pngBytes);
+		}
+
+		internal void CachePreviewPng(string filename, byte[] pngBytes)
+		{
+			if (!string.IsNullOrEmpty(filename) && pngBytes != null && pngBytes.Length > 0)
+				previewPngCache.TryAdd(filename, pngBytes);
 		}
 
 		public bool Contains(string filename)
@@ -238,7 +257,7 @@ namespace OpenRA.Mods.RA2.Maps
 					RequireMultiplayerSpawns: true);
 
 				var converted = RA2MapConverter.Convert(modData, rawStream, entry.ArchiveFilename, options);
-				return new ConvertedRA2MapPackage(filename, converted);
+				return new ConvertedRA2MapPackage(this, filename, converted);
 			}
 			catch (Exception ex)
 			{
@@ -257,13 +276,15 @@ namespace OpenRA.Mods.RA2.Maps
 	{
 		static readonly string[] FileList = ["map.yaml", "map.bin", "map.png"];
 
+		readonly RA2RetailMapCollectionPackage parent;
 		readonly ConvertedRA2Map converted;
 
 		public string Name { get; }
 		public IEnumerable<string> Contents => FileList;
 
-		public ConvertedRA2MapPackage(string name, ConvertedRA2Map converted)
+		public ConvertedRA2MapPackage(RA2RetailMapCollectionPackage parent, string name, ConvertedRA2Map converted)
 		{
+			this.parent = parent;
 			Name = name;
 			this.converted = converted;
 		}
@@ -279,9 +300,19 @@ namespace OpenRA.Mods.RA2.Maps
 			{
 				"map.yaml" => new MemoryStream(converted.MapYamlBytes, writable: false),
 				"map.bin" => new MemoryStream(converted.MapBinBytes, writable: false),
-				"map.png" => new MemoryStream(converted.RenderPreviewPng(), writable: false),
+				"map.png" => GetPreviewPngStream(),
 				_ => null
 			};
+		}
+
+		MemoryStream GetPreviewPngStream()
+		{
+			if (parent != null && parent.TryGetCachedPreviewPng(Name, out var cached))
+				return new MemoryStream(cached, writable: false);
+
+			var pngBytes = converted.RenderPreviewPng();
+			parent?.CachePreviewPng(Name, pngBytes);
+			return new MemoryStream(pngBytes, writable: false);
 		}
 
 		public IReadOnlyPackage OpenPackage(string filename, FS context)

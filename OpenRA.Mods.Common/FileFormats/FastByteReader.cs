@@ -16,15 +16,17 @@ namespace OpenRA.Mods.Common.FileFormats
 	public class FastByteReader
 	{
 		readonly byte[] src;
+		readonly int end;
 		int offset;
 
-		public FastByteReader(byte[] src, int offset = 0)
+		public FastByteReader(byte[] src, int offset = 0, int length = -1)
 		{
 			this.src = src;
 			this.offset = offset;
+			end = length < 0 ? src.Length : Math.Min(src.Length, offset + length);
 		}
 
-		public bool Done() { return offset >= src.Length; }
+		public bool Done() { return offset >= end; }
 		public byte ReadByte() { return src[offset++]; }
 		public int ReadWord()
 		{
@@ -38,6 +40,6 @@ namespace OpenRA.Mods.Common.FileFormats
 			this.offset += count;
 		}
 
-		public int Remaining() { return src.Length - offset; }
+		public int Remaining() { return end - offset; }
 	}
 }

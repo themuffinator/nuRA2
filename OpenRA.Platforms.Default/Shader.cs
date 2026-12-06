@@ -212,43 +212,58 @@ namespace OpenRA.Platforms.Default
 		public void SetBool(string name, bool value)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
-			OpenGL.glUniform1i(uniformCache[name], value ? 1 : 0);
+			OpenGL.glUniform1i(loc, value ? 1 : 0);
 			OpenGL.CheckGLError();
 		}
 
 		public void SetVec(string name, float x)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
-			OpenGL.glUniform1f(uniformCache[name], x);
+			OpenGL.glUniform1f(loc, x);
 			OpenGL.CheckGLError();
 		}
 
 		public void SetVec(string name, float x, float y)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
-			OpenGL.glUniform2f(uniformCache[name], x, y);
+			OpenGL.glUniform2f(loc, x, y);
 			OpenGL.CheckGLError();
 		}
 
 		public void SetVec(string name, float x, float y, float z)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
-			OpenGL.glUniform3f(uniformCache[name], x, y, z);
+			OpenGL.glUniform3f(loc, x, y, z);
 			OpenGL.CheckGLError();
 		}
 
 		public void SetVec(string name, float x, float y, float z, float w)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
 			var vec = new Vector4(x, y, z, w);
 			unsafe
 			{
-				OpenGL.glUniform4fv(uniformCache[name], 1, new IntPtr(&vec));
+				OpenGL.glUniform4fv(loc, 1, new IntPtr(&vec));
 			}
 
 			OpenGL.CheckGLError();
@@ -257,8 +272,10 @@ namespace OpenRA.Platforms.Default
 		public void SetVec(string name, ReadOnlyMemory<float> vec, int length)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var param) || param < 0)
+				return;
+
 			OpenGL.BindProgram(program);
-			var param = uniformCache[name];
 			unsafe
 			{
 				fixed (float* pVec = vec.Span)
@@ -284,12 +301,15 @@ namespace OpenRA.Platforms.Default
 			if (mtx.Length != 16)
 				throw new InvalidDataException("Invalid 4x4 matrix");
 
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
 
 			unsafe
 			{
 				fixed (float* pMtx = mtx)
-					OpenGL.glUniformMatrix4fv(uniformCache[name], 1, false, new IntPtr(pMtx));
+					OpenGL.glUniformMatrix4fv(loc, 1, false, new IntPtr(pMtx));
 			}
 
 			OpenGL.CheckGLError();
@@ -298,11 +318,14 @@ namespace OpenRA.Platforms.Default
 		public void SetMatrix(string name, in Matrix4x4 mtx)
 		{
 			VerifyThreadAffinity();
+			if (!uniformCache.TryGetValue(name, out var loc) || loc < 0)
+				return;
+
 			OpenGL.BindProgram(program);
 			var m = mtx;
 			unsafe
 			{
-				OpenGL.glUniformMatrix4fv(uniformCache[name], 1, false, new IntPtr(&m));
+				OpenGL.glUniformMatrix4fv(loc, 1, false, new IntPtr(&m));
 			}
 
 			OpenGL.CheckGLError();

@@ -36,7 +36,7 @@ namespace OpenRA.Mods.Common.Graphics
 		public int ZOffset { get; }
 		public bool IsDecoration => true;
 
-		public IRenderable WithZOffset(int newOffset) { return new BeamRenderable(Pos, ZOffset, length, shape, width, color); }
+		public IRenderable WithZOffset(int newOffset) { return new BeamRenderable(Pos, newOffset, length, shape, width, color); }
 		public IRenderable OffsetBy(in WVec vec) { return new BeamRenderable(Pos + vec, ZOffset, length, shape, width, color); }
 		public IRenderable AsDecoration() { return this; }
 
@@ -66,7 +66,7 @@ namespace OpenRA.Mods.Common.Graphics
 			{
 				var start = wr.Screen3DPosition(Pos);
 				var end = wr.Screen3DPosition(Pos + length);
-				var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
+				var screenWidth = wr.ScreenVectorComponents(new WVec(width, WDist.Zero, WDist.Zero)).X;
 				Game.Renderer.WorldRgbaColorRenderer.DrawLine(start, end, screenWidth, color);
 			}
 		}

@@ -296,7 +296,7 @@ namespace OpenRA.Graphics
 				{
 					EnsureAuxiliaryBuffers(worldBufferSize, needBufferA: true, needBufferB: false);
 
-					auxBufferA.Bind();
+					auxBufferA.Bind(clear: false);
 					DrawFxaaPass(
 						worldBuffer.Texture,
 						Vector2.Zero,
@@ -376,7 +376,7 @@ namespace OpenRA.Graphics
 			}
 			else
 			{
-				auxBufferA.Bind();
+				auxBufferA.Bind(clear: false);
 				DrawSmaaBlendPass(
 					worldBuffer.Texture,
 					auxBufferB.Texture,
@@ -491,11 +491,11 @@ namespace OpenRA.Graphics
 			quadBuffer?.Dispose();
 			quadBuffer = null;
 
-			(fxaaShader as IDisposable)?.Dispose();
-			(smaaEdgeShader as IDisposable)?.Dispose();
-			(smaaWeightShader as IDisposable)?.Dispose();
-			(smaaBlendShader as IDisposable)?.Dispose();
-			(compositeShader as IDisposable)?.Dispose();
+			fxaaShader?.Dispose();
+			smaaEdgeShader?.Dispose();
+			smaaWeightShader?.Dispose();
+			smaaBlendShader?.Dispose();
+			compositeShader?.Dispose();
 			fxaaShader = null;
 			smaaEdgeShader = null;
 			smaaWeightShader = null;

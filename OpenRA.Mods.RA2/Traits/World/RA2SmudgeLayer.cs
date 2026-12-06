@@ -473,10 +473,31 @@ namespace OpenRA.Mods.RA2.Traits
 
 			// Retail CreateRandomBurn / CreateRandomCrater pass 1: all placeable smudge types.
 			// Note: retail forwards forceBig as ignoreBuildings to CanPlace.
+			// Cache the 4 standard footprints (1x1, 2x1, 1x2, 2x2) to avoid re-running CanPlace 10-12x on the same cell.
+			if (!CanPlace(cell, 1, 1, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding))
+				return false;
+
+			bool? can2x1 = null;
+			bool? can1x2 = null;
+			bool? can2x2 = null;
 			for (var i = 0; i < pool.Count; i++)
 			{
 				var entry = pool[i];
-				if (CanPlace(cell, entry.Definition.Width, entry.Definition.Height, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding))
+				var w = entry.Definition.Width;
+				var h = entry.Definition.Height;
+				bool canPlace;
+				if (w == 1 && h == 1)
+					canPlace = true;
+				else if (w == 2 && h == 1)
+					canPlace = can2x1 ??= CanPlace(cell, 2, 1, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding);
+				else if (w == 1 && h == 2)
+					canPlace = can1x2 ??= CanPlace(cell, 1, 2, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding);
+				else if (w == 2 && h == 2)
+					canPlace = can2x2 ??= CanPlace(cell, 2, 2, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding);
+				else
+					canPlace = CanPlace(cell, w, h, ignoreBuildings: forceBig, ignoredBuilding: ignoredBuilding);
+
+				if (canPlace)
 					candidateBuffer.Add(entry);
 			}
 
@@ -537,6 +558,7 @@ namespace OpenRA.Mods.RA2.Traits
 			var instance = new SmudgeInstance(origin, definition, sequence, isInitial: false);
 			RegisterInstance(instance);
 			dirtyOrigins.Add(origin);
+			lastRenderSyncTick = -1;
 		}
 
 		void RegisterInstance(SmudgeInstance instance)
@@ -606,6 +628,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			UnregisterInstance(instance);
 			dirtyOrigins.Add(instance.Origin);
+			lastRenderSyncTick = -1;
 		}
 
 		void OnCellChanged(CPos cell)
@@ -638,12 +661,15 @@ namespace OpenRA.Mods.RA2.Traits
 			return false;
 		}
 
+		int lastRenderSyncTick = -1;
+
 		void ITickRender.TickRender(WorldRenderer wr, Actor self)
 		{
 			if (render == null)
 				return;
 
-			if (lastRenderPlayer != world.RenderPlayer)
+			var renderPlayerChanged = lastRenderPlayer != world.RenderPlayer;
+			if (renderPlayerChanged)
 			{
 				lastRenderPlayer = world.RenderPlayer;
 
@@ -672,6 +698,11 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (dirtyOrigins.Count == 0)
 				return;
+
+			if (!renderPlayerChanged && lastRenderSyncTick == world.WorldTick)
+				return;
+
+			lastRenderSyncTick = world.WorldTick;
 
 			syncBuffer.Clear();
 			foreach (var origin in dirtyOrigins)

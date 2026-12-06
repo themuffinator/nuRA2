@@ -54,6 +54,8 @@ namespace OpenRA.Mods.RA2.Traits
 	{
 		readonly WithMindControlArcInfo info;
 		readonly List<(Actor Target, int ExpireTick)> captureFlashes = [];
+		readonly List<IRenderable> flashRenderables = [];
+		readonly List<IRenderable> selectedRenderables = [];
 		MindController mindController;
 		MindControllable mindControllable;
 		Cargo cargo;
@@ -72,20 +74,28 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void FlashCaptureArc(Actor self, Actor target)
 		{
-			if (info.CaptureFlashTicks <= 0 || target == null || target.IsDead || target.Disposed)
+			if (Game.Renderer == null || info.CaptureFlashTicks <= 0 || target == null || target.IsDead || target.Disposed)
 				return;
 
-			var expireTick = self.World.WorldTick + info.CaptureFlashTicks;
-			for (var i = 0; i < captureFlashes.Count; i++)
+			var worldTick = self.World.WorldTick;
+			var expireTick = worldTick + info.CaptureFlashTicks;
+			var updated = false;
+			for (var i = captureFlashes.Count - 1; i >= 0; i--)
 			{
-				if (captureFlashes[i].Target == target)
+				var entry = captureFlashes[i];
+				if (entry.Target == target)
 				{
 					captureFlashes[i] = (target, expireTick);
-					return;
+					updated = true;
+				}
+				else if (worldTick >= entry.ExpireTick || entry.Target == null || entry.Target.IsDead || entry.Target.Disposed)
+				{
+					captureFlashes.RemoveAt(i);
 				}
 			}
 
-			captureFlashes.Add((target, expireTick));
+			if (!updated)
+				captureFlashes.Add((target, expireTick));
 		}
 
 		void INotifySelected.Selected(Actor a) { }
@@ -108,8 +118,9 @@ namespace OpenRA.Mods.RA2.Traits
 		IEnumerable<IRenderable> IRenderAboveShroud.RenderAboveShroud(Actor self, WorldRenderer wr)
 		{
 			if (captureFlashes.Count == 0)
-				yield break;
+				return SpriteRenderable.None;
 
+			flashRenderables.Clear();
 			var worldTick = self.World.WorldTick;
 			var origin = ResolveVisibleAnchor(self);
 			for (var i = captureFlashes.Count - 1; i >= 0; i--)
@@ -127,22 +138,28 @@ namespace OpenRA.Mods.RA2.Traits
 				var remaining = expireTick - worldTick;
 				var alpha = System.Math.Clamp(info.Transparency * remaining / info.CaptureFlashTicks, 0, 255);
 				var color = Color.FromArgb(alpha, info.UsePlayerColor ? self.Owner.Color : info.Color);
-				yield return new ArcRenderable(
+				flashRenderables.Add(new ArcRenderable(
 					origin.CenterPosition + info.Offset,
 					target.CenterPosition + info.Offset,
-					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments));
 			}
+
+			return flashRenderables.Count > 0 ? flashRenderables : SpriteRenderable.None;
 		}
 
 		IEnumerable<IRenderable> IRenderAboveShroudWhenSelected.RenderAboveShroud(Actor self, WorldRenderer wr)
 		{
-			if (mindController != null && mindController.SlaveCount > 0)
-			{
-				foreach (var r in RenderControllerArcs(self, self, mindController, wr))
-					yield return r;
-			}
+			var hasOwnSlaves = mindController != null && mindController.SlaveCount > 0;
+			var hasMaster = mindControllable != null && mindControllable.Master != null;
+			var hasPassengers = cargo != null && cargo.PassengerCount > 0;
+			if (!hasOwnSlaves && !hasMaster && !hasPassengers)
+				return SpriteRenderable.None;
 
-			if (cargo != null)
+			selectedRenderables.Clear();
+			if (hasOwnSlaves)
+				AppendControllerArcs(self, self, mindController, wr, selectedRenderables);
+
+			if (hasPassengers)
 			{
 				foreach (var passenger in cargo.Passengers)
 				{
@@ -150,26 +167,27 @@ namespace OpenRA.Mods.RA2.Traits
 					if (passengerMc == null || passengerMc.SlaveCount == 0)
 						continue;
 
-					foreach (var r in RenderControllerArcs(self, self, passengerMc, wr))
-						yield return r;
+					AppendControllerArcs(self, self, passengerMc, wr, selectedRenderables);
 				}
 			}
 
-			if (mindControllable != null && mindControllable.Master != null)
+			if (hasMaster)
 			{
 				var masterAnchor = ResolveVisibleAnchor(mindControllable.Master);
 				if (masterAnchor != null && !wr.World.FogObscures(masterAnchor))
 				{
 					var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
-					yield return new ArcRenderable(
+					selectedRenderables.Add(new ArcRenderable(
 						masterAnchor.CenterPosition + info.Offset,
 						self.CenterPosition + info.Offset,
-						info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+						info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments));
 				}
 			}
+
+			return selectedRenderables.Count > 0 ? selectedRenderables : SpriteRenderable.None;
 		}
 
-		IEnumerable<IRenderable> RenderControllerArcs(Actor self, Actor origin, MindController controller, WorldRenderer wr)
+		void AppendControllerArcs(Actor self, Actor origin, MindController controller, WorldRenderer wr, List<IRenderable> output)
 		{
 			var color = Color.FromArgb(info.Transparency, info.UsePlayerColor ? self.Owner.Color : info.Color);
 			foreach (var s in controller.Slaves)
@@ -177,10 +195,10 @@ namespace OpenRA.Mods.RA2.Traits
 				if (s.IsDead || s.Disposed || !s.IsInWorld || wr.World.FogObscures(s))
 					continue;
 
-				yield return new ArcRenderable(
+				output.Add(new ArcRenderable(
 					origin.CenterPosition + info.Offset,
 					s.CenterPosition + info.Offset,
-					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments);
+					info.ZOffset, info.Angle, color, info.Width, info.QuantizedSegments));
 			}
 		}
 

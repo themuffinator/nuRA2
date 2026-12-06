@@ -74,8 +74,10 @@ namespace OpenRA.Mods.RA2.Traits
 		int burst;
 
 		AmmoPool ammoPool;
+		TemporalErasable temporal;
 		IFirepowerModifier[] firepowerModifiers;
 		IReloadModifier[] reloadModifiers;
+		int[] reloadModifierValues;
 		WithSpriteBody[] spriteBodies;
 
 		public PeriodicExplosion(Actor self, PeriodicExplosionInfo info)
@@ -91,8 +93,10 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			ammoPool = self.TraitsImplementing<AmmoPool>().FirstOrDefault(la => la.Info.Name == Info.AmmoPoolName);
+			temporal = self.TraitOrDefault<TemporalErasable>();
 			firepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
+			reloadModifierValues = reloadModifiers.Length > 0 ? new int[reloadModifiers.Length] : [];
 			if (!string.IsNullOrEmpty(info.AttackSequence))
 				spriteBodies = self.TraitsImplementing<WithSpriteBody>().Where(b => b.Info.Name == info.BodyName).ToArray();
 			base.Created(self);
@@ -115,15 +119,17 @@ namespace OpenRA.Mods.RA2.Traits
 			if (reloadModifiers == null || reloadModifiers.Length == 0)
 				return baseDelay;
 
-			var mods = new int[reloadModifiers.Length];
 			for (var i = 0; i < reloadModifiers.Length; i++)
-				mods[i] = reloadModifiers[i].GetReloadModifier();
+				reloadModifierValues[i] = reloadModifiers[i].GetReloadModifier();
 
-			return Util.ApplyPercentageModifiers(baseDelay, mods);
+			return Util.ApplyPercentageModifiers(baseDelay, reloadModifierValues);
 		}
 
 		void ITick.Tick(Actor self)
 		{
+			if (temporal?.IsFrozen == true)
+				return;
+
 			if (delayedActions.Count > 0)
 			{
 				for (var i = 0; i < delayedActions.Count; i++)

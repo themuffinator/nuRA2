@@ -18,7 +18,7 @@ using OpenRA.Support;
 
 namespace OpenRA.Graphics
 {
-	public class SpriteRenderer : Renderer.IBatchRenderer
+	public class SpriteRenderer : Renderer.IBatchRenderer, IDisposable
 	{
 		public enum DepthPass
 		{
@@ -377,6 +377,12 @@ namespace OpenRA.Graphics
 		public void EnablePixelArtScaling(bool enabled)
 		{
 			shader.SetBool("EnablePixelArtScaling", enabled);
+		}
+
+		public void Dispose()
+		{
+			shader.Dispose();
+			GC.SuppressFinalize(this);
 		}
 	}
 }

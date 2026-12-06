@@ -43,6 +43,8 @@ namespace OpenRA.Platforms.Default
 		public readonly int IndexBatchSize;
 		readonly object constructorMonitor = new();
 		readonly Thread renderThread;
+		Sdl2GraphicsContext innerContext;
+		BlendMode? cachedBlendMode;
 		volatile ExceptionDispatchInfo initException;
 		volatile ExceptionDispatchInfo messageException;
 		bool threadExited;
@@ -53,7 +55,6 @@ namespace OpenRA.Platforms.Default
 		Action doClearDepthBuffer;
 		Action doDisableDepthBuffer;
 		Action doEnableDepthBuffer;
-		Action<object> doSetDepthWrite;
 		Action doDisableScissor;
 		Action doPresent;
 		Func<string> getGLVersion;
@@ -63,11 +64,6 @@ namespace OpenRA.Platforms.Default
 		Func<object, object> getCreateEmptyVertexBuffer;
 		Func<object, object> getCreateVertexBuffer;
 		Func<object, IIndexBuffer> getCreateIndexBuffer;
-		Action<object> doDrawPrimitives;
-		Action<object> doDrawElements;
-		Action<object> doEnableScissor;
-		Action<object> doSetBlendMode;
-		Action<object> doSetVSync;
 
 		public ThreadedGraphicsContext(Sdl2GraphicsContext context, int vertexBatchSize, int indexBatchSize)
 		{
@@ -100,12 +96,12 @@ namespace OpenRA.Platforms.Default
 					try
 					{
 						context.InitializeOpenGL();
+						innerContext = context;
 
 						doClear = () => { context.Clear(); return null; };
 						doClearDepthBuffer = context.ClearDepthBuffer;
 						doDisableDepthBuffer = context.DisableDepthBuffer;
 						doEnableDepthBuffer = context.EnableDepthBuffer;
-						doSetDepthWrite = enabled => context.SetDepthWrite((bool)enabled);
 						doDisableScissor = context.DisableScissor;
 						doPresent = context.Present;
 						getGLVersion = () => context.GLVersion;
@@ -140,26 +136,6 @@ namespace OpenRA.Platforms.Default
 								return typeof(ThreadedVertexBuffer<>).MakeGenericType(type).GetConstructors()[0].Invoke([this, vertexBuffer]);
 							};
 						getCreateIndexBuffer = indices => new ThreadedIndexBuffer(this, context.CreateIndexBuffer((uint[])indices));
-						doDrawPrimitives =
-							tuple =>
-							{
-								var t = ((PrimitiveType, int, int))tuple;
-								context.DrawPrimitives(t.Item1, t.Item2, t.Item3);
-							};
-						doDrawElements =
-							tuple =>
-							{
-								var t = ((int, int))tuple;
-								context.DrawElements(t.Item1, t.Item2);
-							};
-						doEnableScissor =
-							tuple =>
-							{
-								var t = ((int, int, int, int))tuple;
-								context.EnableScissor(t.Item1, t.Item2, t.Item3, t.Item4);
-							};
-						doSetBlendMode = mode => context.SetBlendMode((BlendMode)mode);
-						doSetVSync = enabled => context.SetVSyncEnabled((bool)enabled);
 						initialized = true;
 					}
 					catch (Exception ex)
@@ -277,6 +253,26 @@ namespace OpenRA.Platforms.Default
 			}
 		}
 
+		enum MessageOp : byte
+		{
+			Delegate = 0,
+			DrawPrimitives,
+			DrawElements,
+			SetDepthWrite,
+			EnableScissor,
+			SetBlendMode,
+			SetVSync,
+			ShaderSetBool,
+			ShaderSetMatrixArray,
+			ShaderSetMatrix4x4,
+			ShaderSetTexture,
+			ShaderSetVec1,
+			ShaderSetVec2,
+			ShaderSetVec3,
+			ShaderSetVec4,
+			ShaderSetVecMem
+		}
+
 		sealed class Message
 		{
 			public Message(ThreadedGraphicsContext device)
@@ -286,6 +282,7 @@ namespace OpenRA.Platforms.Default
 
 			readonly AutoResetEvent completed = new(false);
 			readonly ThreadedGraphicsContext device;
+			MessageOp op;
 			volatile Action action;
 			volatile Action<object> actionWithParam;
 			volatile Func<object> func;
@@ -294,34 +291,226 @@ namespace OpenRA.Platforms.Default
 			volatile object result;
 			volatile ExceptionDispatchInfo edi;
 
+			// Typed payload fields to avoid heap boxing of ValueTuples/structs on hot render paths.
+			IShader shader;
+			string name;
+			int int0, int1, int2, int3;
+			float f0, f1, f2, f3;
+			Matrix4x4 matrix;
+			ReadOnlyMemory<float> floatMemory;
+
 			public void SetAction(Action method)
 			{
+				op = MessageOp.Delegate;
 				action = method;
 			}
 
 			public void SetAction(Action<object> method, object state)
 			{
+				op = MessageOp.Delegate;
 				actionWithParam = method;
 				param = state;
 			}
 
 			public void SetAction(Func<object> method)
 			{
+				op = MessageOp.Delegate;
 				func = method;
 			}
 
 			public void SetAction(Func<object, object> method, object state)
 			{
+				op = MessageOp.Delegate;
 				funcWithParam = method;
 				param = state;
 			}
 
+			public void SetDrawPrimitives(PrimitiveType type, int firstVertex, int numVertices)
+			{
+				op = MessageOp.DrawPrimitives;
+				int0 = (int)type;
+				int1 = firstVertex;
+				int2 = numVertices;
+			}
+
+			public void SetDrawElements(int numIndices, int offset)
+			{
+				op = MessageOp.DrawElements;
+				int0 = numIndices;
+				int1 = offset;
+			}
+
+			public void SetDepthWriteOp(bool enabled)
+			{
+				op = MessageOp.SetDepthWrite;
+				int0 = enabled ? 1 : 0;
+			}
+
+			public void SetEnableScissor(int left, int top, int width, int height)
+			{
+				op = MessageOp.EnableScissor;
+				int0 = left;
+				int1 = top;
+				int2 = width;
+				int3 = height;
+			}
+
+			public void SetBlendModeOp(BlendMode mode)
+			{
+				op = MessageOp.SetBlendMode;
+				int0 = (int)mode;
+			}
+
+			public void SetVSyncOp(bool enabled)
+			{
+				op = MessageOp.SetVSync;
+				int0 = enabled ? 1 : 0;
+			}
+
+			public void SetShaderBool(IShader target, string paramName, bool value)
+			{
+				op = MessageOp.ShaderSetBool;
+				shader = target;
+				name = paramName;
+				int0 = value ? 1 : 0;
+			}
+
+			public void SetShaderMatrix(IShader target, string paramName, float[] mtx)
+			{
+				op = MessageOp.ShaderSetMatrixArray;
+				shader = target;
+				name = paramName;
+				param = mtx;
+			}
+
+			public void SetShaderMatrix(IShader target, string paramName, in Matrix4x4 mtx)
+			{
+				op = MessageOp.ShaderSetMatrix4x4;
+				shader = target;
+				name = paramName;
+				matrix = mtx;
+			}
+
+			public void SetShaderTexture(IShader target, string paramName, ITexture texture)
+			{
+				op = MessageOp.ShaderSetTexture;
+				shader = target;
+				name = paramName;
+				param = texture;
+			}
+
+			public void SetShaderVec(IShader target, string paramName, float x)
+			{
+				op = MessageOp.ShaderSetVec1;
+				shader = target;
+				name = paramName;
+				f0 = x;
+			}
+
+			public void SetShaderVec(IShader target, string paramName, float x, float y)
+			{
+				op = MessageOp.ShaderSetVec2;
+				shader = target;
+				name = paramName;
+				f0 = x;
+				f1 = y;
+			}
+
+			public void SetShaderVec(IShader target, string paramName, float x, float y, float z)
+			{
+				op = MessageOp.ShaderSetVec3;
+				shader = target;
+				name = paramName;
+				f0 = x;
+				f1 = y;
+				f2 = z;
+			}
+
+			public void SetShaderVec(IShader target, string paramName, float x, float y, float z, float w)
+			{
+				op = MessageOp.ShaderSetVec4;
+				shader = target;
+				name = paramName;
+				f0 = x;
+				f1 = y;
+				f2 = z;
+				f3 = w;
+			}
+
+			public void SetShaderVec(IShader target, string paramName, ReadOnlyMemory<float> vec, int length)
+			{
+				op = MessageOp.ShaderSetVecMem;
+				shader = target;
+				name = paramName;
+				floatMemory = vec;
+				int0 = length;
+			}
+
 			public void Execute()
 			{
-				var wasPost = action != null || actionWithParam != null;
+				var wasPost = op != MessageOp.Delegate || action != null || actionWithParam != null;
 				try
 				{
-					if (action != null)
+					if (op != MessageOp.Delegate)
+					{
+						var currentOp = op;
+						op = MessageOp.Delegate;
+						switch (currentOp)
+						{
+							case MessageOp.DrawPrimitives:
+								device.innerContext.DrawPrimitives((PrimitiveType)int0, int1, int2);
+								break;
+							case MessageOp.DrawElements:
+								device.innerContext.DrawElements(int0, int1);
+								break;
+							case MessageOp.SetDepthWrite:
+								device.innerContext.SetDepthWrite(int0 != 0);
+								break;
+							case MessageOp.EnableScissor:
+								device.innerContext.EnableScissor(int0, int1, int2, int3);
+								break;
+							case MessageOp.SetBlendMode:
+								device.innerContext.SetBlendMode((BlendMode)int0);
+								break;
+							case MessageOp.SetVSync:
+								device.innerContext.SetVSyncEnabled(int0 != 0);
+								break;
+							case MessageOp.ShaderSetBool:
+								shader.SetBool(name, int0 != 0);
+								break;
+							case MessageOp.ShaderSetMatrixArray:
+								shader.SetMatrix(name, (float[])param);
+								break;
+							case MessageOp.ShaderSetMatrix4x4:
+								shader.SetMatrix(name, matrix);
+								break;
+							case MessageOp.ShaderSetTexture:
+								shader.SetTexture(name, (ITexture)param);
+								break;
+							case MessageOp.ShaderSetVec1:
+								shader.SetVec(name, f0);
+								break;
+							case MessageOp.ShaderSetVec2:
+								shader.SetVec(name, f0, f1);
+								break;
+							case MessageOp.ShaderSetVec3:
+								shader.SetVec(name, f0, f1, f2);
+								break;
+							case MessageOp.ShaderSetVec4:
+								shader.SetVec(name, f0, f1, f2, f3);
+								break;
+							case MessageOp.ShaderSetVecMem:
+								shader.SetVec(name, floatMemory, int0);
+								break;
+						}
+
+						shader = null;
+						name = null;
+						param = null;
+						floatMemory = default;
+						result = null;
+					}
+					else if (action != null)
 					{
 						action();
 						result = null;
@@ -356,6 +545,10 @@ namespace OpenRA.Platforms.Default
 						edi = null;
 					}
 
+					op = MessageOp.Delegate;
+					shader = null;
+					name = null;
+					floatMemory = default;
 					result = null;
 					param = null;
 					action = null;
@@ -588,12 +781,28 @@ namespace OpenRA.Platforms.Default
 
 		public void DrawPrimitives(PrimitiveType type, int firstVertex, int numVertices)
 		{
-			Post(doDrawPrimitives, (type, firstVertex, numVertices));
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.DrawPrimitives(type, firstVertex, numVertices);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetDrawPrimitives(type, firstVertex, numVertices);
+			QueueMessage(message);
 		}
 
 		public void DrawElements(int numIndices, int offset)
 		{
-			Post(doDrawElements, (numIndices, offset));
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.DrawElements(numIndices, offset);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetDrawElements(numIndices, offset);
+			QueueMessage(message);
 		}
 
 		public void EnableDepthBuffer()
@@ -603,12 +812,28 @@ namespace OpenRA.Platforms.Default
 
 		public void SetDepthWrite(bool enabled)
 		{
-			Post(doSetDepthWrite, enabled);
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.SetDepthWrite(enabled);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetDepthWriteOp(enabled);
+			QueueMessage(message);
 		}
 
 		public void EnableScissor(int left, int top, int width, int height)
 		{
-			Post(doEnableScissor, (left, top, width, height));
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.EnableScissor(left, top, width, height);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetEnableScissor(left, top, width, height);
+			QueueMessage(message);
 		}
 
 		public void Present()
@@ -618,12 +843,149 @@ namespace OpenRA.Platforms.Default
 
 		public void SetBlendMode(BlendMode mode)
 		{
-			Post(doSetBlendMode, mode);
+			if (cachedBlendMode == mode)
+				return;
+
+			cachedBlendMode = mode;
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.SetBlendMode(mode);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetBlendModeOp(mode);
+			QueueMessage(message);
 		}
 
 		public void SetVSyncEnabled(bool enabled)
 		{
-			Post(doSetVSync, enabled);
+			if (renderThread == Thread.CurrentThread)
+			{
+				innerContext.SetVSyncEnabled(enabled);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetVSyncOp(enabled);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderBool(IShader shader, string name, bool value)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetBool(name, value);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderBool(shader, name, value);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderMatrix(IShader shader, string name, float[] mtx)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetMatrix(name, mtx);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderMatrix(shader, name, mtx);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderMatrix(IShader shader, string name, in Matrix4x4 mtx)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetMatrix(name, mtx);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderMatrix(shader, name, mtx);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderTexture(IShader shader, string name, ITexture texture)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetTexture(name, texture);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderTexture(shader, name, texture);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderVec(IShader shader, string name, float x)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetVec(name, x);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderVec(shader, name, x);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderVec(IShader shader, string name, float x, float y)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetVec(name, x, y);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderVec(shader, name, x, y);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderVec(IShader shader, string name, float x, float y, float z)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetVec(name, x, y, z);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderVec(shader, name, x, y, z);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderVec(IShader shader, string name, float x, float y, float z, float w)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetVec(name, x, y, z, w);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderVec(shader, name, x, y, z, w);
+			QueueMessage(message);
+		}
+
+		internal void PostShaderVec(IShader shader, string name, ReadOnlyMemory<float> vec, int length)
+		{
+			if (renderThread == Thread.CurrentThread)
+			{
+				shader.SetVec(name, vec, length);
+				return;
+			}
+
+			var message = GetMessage();
+			message.SetShaderVec(shader, name, vec, length);
+			QueueMessage(message);
 		}
 
 		internal void Sync()
@@ -638,7 +1000,8 @@ namespace OpenRA.Platforms.Default
 	sealed class ThreadedFrameBuffer : IFrameBuffer
 	{
 		readonly ThreadedGraphicsContext device;
-		readonly Action bind;
+		readonly Action bindClear;
+		readonly Action bindNoClear;
 		readonly Action unbind;
 		readonly Action dispose;
 		readonly Action<object> enableScissor;
@@ -648,7 +1011,8 @@ namespace OpenRA.Platforms.Default
 		{
 			this.device = device;
 			Texture = frameBuffer.Texture;
-			bind = frameBuffer.Bind;
+			bindClear = () => frameBuffer.Bind(clear: true);
+			bindNoClear = () => frameBuffer.Bind(clear: false);
 			unbind = frameBuffer.Unbind;
 			dispose = frameBuffer.Dispose;
 
@@ -658,9 +1022,9 @@ namespace OpenRA.Platforms.Default
 
 		public ITexture Texture { get; }
 
-		public void Bind()
+		public void Bind(bool clear = true)
 		{
-			device.Post(bind);
+			device.Post(clear ? bindClear : bindNoClear);
 		}
 
 		public void Unbind()
@@ -1032,32 +1396,19 @@ namespace OpenRA.Platforms.Default
 	sealed class ThreadedShader : IShader
 	{
 		readonly ThreadedGraphicsContext device;
+		readonly IShader inner;
 		readonly Action prepareRender;
-		readonly Action<object> setBool;
-		readonly Action<object> setMatrix;
-		readonly Action<object> setMatrix4x4;
-		readonly Action<object> setTexture;
-		readonly Action<object> setVec1;
-		readonly Action<object> setVec2;
-		readonly Action<object> setVec3;
-		readonly Action<object> setVec4;
-		readonly Action<object> setVec5;
 		readonly Action bind;
+		readonly Action dispose;
+		bool disposePosted;
 
 		public ThreadedShader(ThreadedGraphicsContext device, IShader shader)
 		{
 			this.device = device;
+			inner = shader;
 			bind = shader.Bind;
 			prepareRender = shader.PrepareRender;
-			setBool = tuple => { var t = ((string, bool))tuple; shader.SetBool(t.Item1, t.Item2); };
-			setMatrix = tuple => { var t = ((string, float[]))tuple; shader.SetMatrix(t.Item1, t.Item2); };
-			setMatrix4x4 = tuple => { var t = ((string, Matrix4x4))tuple; shader.SetMatrix(t.Item1, t.Item2); };
-			setTexture = tuple => { var t = ((string, ITexture))tuple; shader.SetTexture(t.Item1, t.Item2); };
-			setVec1 = tuple => { var t = ((string, float))tuple; shader.SetVec(t.Item1, t.Item2); };
-			setVec2 = tuple => { var t = ((string, ReadOnlyMemory<float>, int))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3); };
-			setVec3 = tuple => { var t = ((string, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3); };
-			setVec4 = tuple => { var t = ((string, float, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3, t.Item4); };
-			setVec5 = tuple => { var t = ((string, float, float, float, float))tuple; shader.SetVec(t.Item1, t.Item2, t.Item3, t.Item4, t.Item5); };
+			dispose = shader.Dispose;
 		}
 
 		public void Bind()
@@ -1072,47 +1423,56 @@ namespace OpenRA.Platforms.Default
 
 		public void SetBool(string name, bool value)
 		{
-			device.Post(setBool, (name, value));
+			device.PostShaderBool(inner, name, value);
 		}
 
 		public void SetMatrix(string param, float[] mtx)
 		{
-			device.Post(setMatrix, (param, mtx));
+			device.PostShaderMatrix(inner, param, mtx);
 		}
 
 		public void SetMatrix(string param, in Matrix4x4 mtx)
 		{
-			device.Post(setMatrix4x4, (param, mtx));
+			device.PostShaderMatrix(inner, param, mtx);
 		}
 
 		public void SetTexture(string param, ITexture texture)
 		{
-			device.Post(setTexture, (param, texture));
+			device.PostShaderTexture(inner, param, texture);
 		}
 
 		public void SetVec(string name, float x)
 		{
-			device.Post(setVec1, (name, x));
+			device.PostShaderVec(inner, name, x);
 		}
 
 		public void SetVec(string name, ReadOnlyMemory<float> vec, int length)
 		{
-			device.Post(setVec2, (name, vec, length));
+			device.PostShaderVec(inner, name, vec, length);
 		}
 
 		public void SetVec(string name, float x, float y)
 		{
-			device.Post(setVec3, (name, x, y));
+			device.PostShaderVec(inner, name, x, y);
 		}
 
 		public void SetVec(string name, float x, float y, float z)
 		{
-			device.Post(setVec4, (name, x, y, z));
+			device.PostShaderVec(inner, name, x, y, z);
 		}
 
 		public void SetVec(string name, float x, float y, float z, float w)
 		{
-			device.Post(setVec5, (name, x, y, z, w));
+			device.PostShaderVec(inner, name, x, y, z, w);
+		}
+
+		public void Dispose()
+		{
+			if (disposePosted)
+				return;
+
+			disposePosted = true;
+			device.Post(dispose);
 		}
 	}
 }

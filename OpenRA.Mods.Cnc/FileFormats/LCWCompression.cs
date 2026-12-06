@@ -34,12 +34,15 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			}
 		}
 
-		public static int DecodeInto(byte[] src, byte[] dest, int srcOffset = 0, bool reverse = false)
+		public static int DecodeInto(byte[] src, byte[] dest, int srcOffset = 0, bool reverse = false, int srcLength = -1)
 		{
 			if (srcOffset < 0 || srcOffset > src.Length)
 				throw new InvalidDataException($"LCW source offset {srcOffset} is out of bounds for length {src.Length}.");
 
-			var ctx = new FastByteReader(src, srcOffset);
+			if (srcLength >= 0 && srcLength > src.Length - srcOffset)
+				throw new InvalidDataException($"LCW source slice ({srcOffset}+{srcLength}) exceeds length {src.Length}.");
+
+			var ctx = new FastByteReader(src, srcOffset, srcLength);
 			var destIndex = 0;
 			while (true)
 			{

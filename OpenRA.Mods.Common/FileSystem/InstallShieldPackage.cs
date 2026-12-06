@@ -38,6 +38,9 @@ namespace OpenRA.Mods.Common.FileSystem
 
 				try
 				{
+					if (s.Length - s.Position < 51)
+						throw new InvalidDataException("Truncated InstallShield package header.");
+
 					// Parse package header
 					s.ReadUInt32(); // signature
 					s.Position += 8;
@@ -49,6 +52,9 @@ namespace OpenRA.Mods.Common.FileSystem
 					s.Position += 4;
 					var dirCount = s.ReadUInt16();
 
+					if (tocAddress < 0 || tocAddress > s.Length)
+						throw new InvalidDataException($"Invalid InstallShield TOC address {tocAddress}.");
+
 					// Parse the directory list
 					s.Position = tocAddress;
 
@@ -57,14 +63,21 @@ namespace OpenRA.Mods.Common.FileSystem
 					var totalFileCount = 0;
 					for (var i = 0; i < dirCount; i++)
 					{
+						if (s.Length - s.Position < 6)
+							throw new InvalidDataException("Truncated InstallShield directory header.");
+
 						// Parse directory header
 						var fileCount = s.ReadUInt16();
 						var chunkSize = s.ReadUInt16();
 						var nameLength = s.ReadUInt16();
+						var skip = chunkSize - nameLength - 6;
+						if (skip < 0 || nameLength + skip > s.Length - s.Position)
+							throw new InvalidDataException($"Invalid InstallShield directory chunk size {chunkSize}.");
+
 						var dirName = s.ReadASCII(nameLength);
 
 						// Skip to the end of the chunk
-						s.Position += chunkSize - nameLength - 6;
+						s.Position += skip;
 						directories.Add(dirName, fileCount);
 						totalFileCount += fileCount;
 					}
@@ -87,12 +100,19 @@ namespace OpenRA.Mods.Common.FileSystem
 			uint accumulatedData = 0;
 			void ParseFile(string dirName)
 			{
+				if (s.Length - s.Position < 30)
+					throw new InvalidDataException("Truncated InstallShield file header.");
+
 				s.Position += 7;
 				var compressedSize = s.ReadUInt32();
 				s.Position += 12;
 				var chunkSize = s.ReadUInt16();
 				s.Position += 4;
 				var nameLength = s.ReadUInt8();
+				var skip = chunkSize - nameLength - 30;
+				if (skip < 0 || nameLength + skip > s.Length - s.Position)
+					throw new InvalidDataException($"Invalid InstallShield file chunk size {chunkSize}.");
+
 				var fileName = dirName + "\\" + s.ReadASCII(nameLength);
 
 				// Use index syntax to overwrite any duplicate entries with the last value
@@ -100,7 +120,7 @@ namespace OpenRA.Mods.Common.FileSystem
 				accumulatedData += compressedSize;
 
 				// Skip to the end of the chunk
-				s.Position += chunkSize - nameLength - 30;
+				s.Position += skip;
 			}
 
 			public Stream GetStream(string filename)
@@ -145,15 +165,16 @@ namespace OpenRA.Mods.Common.FileSystem
 
 		bool IPackageLoader.TryParsePackage(Stream s, string filename, FS context, out IReadOnlyPackage package)
 		{
+			package = null;
+			if (s.Length - s.Position < 4)
+				return false;
+
 			// Take a peek at the file signature
 			var signature = s.ReadUInt32();
 			s.Position -= 4;
 
 			if (signature != 0x8C655D13)
-			{
-				package = null;
 				return false;
-			}
 
 			package = new InstallShieldPackage(s, filename);
 			return true;

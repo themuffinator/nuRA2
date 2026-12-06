@@ -74,6 +74,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		readonly ModelAnimation[] components;
 		readonly WRot camera;
 		readonly WRot lightSource;
+		readonly string paletteName;
 
 		WVec velocity;
 
@@ -95,6 +96,9 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 			camera = new WRot(WAngle.Zero, info.CameraPitch - new WAngle(256), new WAngle(256));
 			lightSource = new WRot(WAngle.Zero, new WAngle(256) - info.LightPitch, info.LightYaw);
+			paletteName = info.Palette;
+			if (paletteName != null && info.IsPlayerPalette)
+				paletteName += args.SourceActor.Owner.InternalName;
 
 			var world = args.SourceActor.World;
 			renderer = world.WorldActor.TraitOrDefault<ModelRenderer>();
@@ -137,10 +141,6 @@ namespace OpenRA.Mods.RA2.Projectiles
 			var world = args.SourceActor.World;
 			if (!world.FogObscures(pos))
 			{
-				var paletteName = info.Palette;
-				if (paletteName != null && info.IsPlayerPalette)
-					paletteName += args.SourceActor.Owner.InternalName;
-
 				yield return new ModelRenderable(
 					renderer,
 					components,

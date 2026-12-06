@@ -578,7 +578,7 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
-			if (Info.AutoEvacuateOnCriticalDamage && !self.IsDead && IsTooDamagedToOccupy())
+			if (Info.AutoEvacuateOnCriticalDamage && !self.IsDead && !IsTemporallyFrozen() && IsTooDamagedToOccupy())
 				Evacuate();
 		}
 
@@ -631,13 +631,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (occupants.Count == 0)
 				return;
 
-			foreach (var unit in occupants)
-			{
-				if (!unit.Disposed)
-					unit.Dispose();
-			}
-
-			occupants.Clear();
+			DisposeOccupants();
 		}
 	}
 }

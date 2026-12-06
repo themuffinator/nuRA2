@@ -585,10 +585,27 @@ namespace OpenRA.Mods.RA2.Traits
 			if (bi != null)
 			{
 				var loc = self.Location;
-				foreach (var tile in bi.Tiles(miner.Location))
+				var topLeft = miner.Location;
+				var dims = bi.Dimensions;
+				if (loc.X < topLeft.X - 1 || loc.X > topLeft.X + dims.X || loc.Y < topLeft.Y - 1 || loc.Y > topLeft.Y + dims.Y)
+					return false;
+
+				var footprint = bi.Footprint;
+				for (var dy = 0; dy < dims.Y; dy++)
 				{
-					if (Math.Abs(loc.X - tile.X) <= 1 && Math.Abs(loc.Y - tile.Y) <= 1)
-						return true;
+					var tileY = topLeft.Y + dy;
+					if (Math.Abs(loc.Y - tileY) > 1)
+						continue;
+
+					for (var dx = 0; dx < dims.X; dx++)
+					{
+						var tileX = topLeft.X + dx;
+						if (Math.Abs(loc.X - tileX) > 1)
+							continue;
+
+						if (footprint.TryGetValue(new CVec(dx, dy), out var cellType) && cellType != FootprintCellType.Empty)
+							return true;
+					}
 				}
 
 				return false;
@@ -597,11 +614,29 @@ namespace OpenRA.Mods.RA2.Traits
 			return (self.CenterPosition - miner.CenterPosition).HorizontalLengthSquared <= 2560L * 2560L;
 		}
 
+		readonly List<SlaveWorker> siblingWorkersScratch = [];
+
 		bool TryFindResourceCell(Actor self, CPos origin, int scanRadius, out CPos bestCell)
 		{
 			bestCell = CPos.Zero;
 			if (resLayer == null || ParentMiner == null || mobile == null)
 				return false;
+
+			siblingWorkersScratch.Clear();
+			if (parentOwner != null)
+			{
+				var siblings = parentOwner.Slaves;
+				for (var i = 0; i < siblings.Count; i++)
+				{
+					var sibling = siblings[i];
+					if (sibling == self || sibling.IsDead || sibling.Disposed)
+						continue;
+
+					var worker = sibling.TraitOrDefault<SlaveWorker>();
+					if (worker != null)
+						siblingWorkersScratch.Add(worker);
+				}
+			}
 
 			var bestScore = int.MaxValue;
 			var found = false;
@@ -617,19 +652,9 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				var claimedBySiblings = 0;
-				if (parentOwner != null)
-				{
-					var siblings = parentOwner.Slaves;
-					for (var i = 0; i < siblings.Count; i++)
-					{
-						var sibling = siblings[i];
-						if (sibling == self || sibling.IsDead || sibling.Disposed)
-							continue;
-
-						if (sibling.TraitOrDefault<SlaveWorker>()?.IsTargetingResourceCell(cell) == true)
-							claimedBySiblings++;
-					}
-				}
+				for (var i = 0; i < siblingWorkersScratch.Count; i++)
+					if (siblingWorkersScratch[i].IsTargetingResourceCell(cell))
+						claimedBySiblings++;
 
 				var score = distSq + claimedBySiblings * 25 - (res.Density > 1 ? 1 : 0);
 				if (score >= bestScore)
@@ -646,6 +671,7 @@ namespace OpenRA.Mods.RA2.Traits
 				found = true;
 			}
 
+			siblingWorkersScratch.Clear();
 			return found;
 		}
 

@@ -199,6 +199,17 @@ namespace OpenRA.Graphics
 			}
 		}
 
+		public void DrawLine(ReadOnlySpan<Vector3> points, float width, Color color, bool connectSegments = false, BlendMode blendMode = BlendMode.Alpha)
+		{
+			if (!connectSegments)
+			{
+				for (var i = 1; i < points.Length; i++)
+					DrawLine(points[i - 1], points[i], width, color, blendMode);
+			}
+			else
+				DrawConnectedLine(points, width, color, false, blendMode);
+		}
+
 		public void DrawLine(IEnumerable<Vector3> points, float width, Color color, bool connectSegments = false, BlendMode blendMode = BlendMode.Alpha)
 		{
 			if (!connectSegments)

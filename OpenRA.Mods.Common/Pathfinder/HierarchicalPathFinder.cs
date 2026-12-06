@@ -744,13 +744,26 @@ namespace OpenRA.Mods.Common.Pathfinder
 				return;
 
 			var cellHasBlockingActor = false;
-			var actors = actorMap.GetActorsAt(cell);
-			foreach (var actor in actors)
+			if (actorMap is ActorMap concreteActorMap)
 			{
-				if (ActorIsBlocking(actor) && ActorCellIsBlocking(actor, cell))
+				foreach (var actor in concreteActorMap.GetActorsAtFast(cell))
 				{
-					cellHasBlockingActor = true;
-					break;
+					if (ActorIsBlocking(actor) && ActorCellIsBlocking(actor, cell))
+					{
+						cellHasBlockingActor = true;
+						break;
+					}
+				}
+			}
+			else
+			{
+				foreach (var actor in actorMap.GetActorsAt(cell))
+				{
+					if (ActorIsBlocking(actor) && ActorCellIsBlocking(actor, cell))
+					{
+						cellHasBlockingActor = true;
+						break;
+					}
 				}
 			}
 
@@ -1333,8 +1346,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 				// Expand the abstract search only if we have yet to get a route to the abstract cell.
 				if (info.Status != CellStatus.Closed)
 				{
-					abstractSearch.TargetPredicate = c => c == abstractCell;
-					if (!abstractSearch.ExpandToTarget())
+					if (!abstractSearch.ExpandToTarget(abstractCell))
 						throw new Exception(
 							"The abstract path should never be searched for an unreachable point. " +
 							$"Abstract cell {abstractCell} failed to route to abstract cell.");

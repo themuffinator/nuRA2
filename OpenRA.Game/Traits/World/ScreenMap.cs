@@ -229,7 +229,7 @@ namespace OpenRA.Traits
 					partitionedMouseActorBounds.Remove(a);
 				}
 
-				var screenBounds = a.ScreenBounds(worldRenderer).Union();
+				var screenBounds = a.UnionScreenBounds(worldRenderer);
 				if (!screenBounds.Size.IsEmpty)
 					partitionedRenderableActors[a] = screenBounds;
 				else

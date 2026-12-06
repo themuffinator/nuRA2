@@ -306,9 +306,9 @@ namespace OpenRA.Graphics
 			// the overhead of having to dispose and reload everything.
 			// Changing the DPI scale is rare, but if it does happen then there
 			// is a reasonable chance that it may happen again this session.
-			cachedSprites.Clear();
-			cachedPanelSprites.Clear();
-			cachedCollectionSheets.Clear();
+			cachedSprites?.Clear();
+			cachedPanelSprites?.Clear();
+			cachedCollectionSheets?.Clear();
 		}
 	}
 }

@@ -149,6 +149,7 @@ namespace OpenRA.Mods.Common.Traits
 		CellLayer<CellCache>[] blockingCache;
 
 		IActorMap actorMap;
+		ActorMap concreteActorMap;
 
 		public Locomotor(Actor self, LocomotorInfo info)
 		{
@@ -290,6 +291,56 @@ namespace OpenRA.Mods.Common.Traits
 					return false;
 			}
 
+			if (concreteActorMap != null)
+			{
+				if (subCell == SubCell.FullCell)
+				{
+					var fastActors = concreteActorMap.GetActorsAtFast(cell);
+					if (ignoreSelf)
+					{
+						var isBlocked = false;
+						foreach (var otherActor in fastActors)
+						{
+							if (actor == otherActor)
+								return true;
+
+							isBlocked = isBlocked || IsBlockedBy(actor, otherActor, ignoreActor, cell, check, cellFlag);
+						}
+
+						return !isBlocked;
+					}
+
+					foreach (var otherActor in fastActors)
+						if (IsBlockedBy(actor, otherActor, ignoreActor, cell, check, cellFlag))
+							return false;
+
+					return true;
+				}
+				else
+				{
+					var fastActors = concreteActorMap.GetActorsAtFast(cell, subCell);
+					if (ignoreSelf)
+					{
+						var isBlocked = false;
+						foreach (var otherActor in fastActors)
+						{
+							if (actor == otherActor)
+								return true;
+
+							isBlocked = isBlocked || IsBlockedBy(actor, otherActor, ignoreActor, cell, check, cellFlag);
+						}
+
+						return !isBlocked;
+					}
+
+					foreach (var otherActor in fastActors)
+						if (IsBlockedBy(actor, otherActor, ignoreActor, cell, check, cellFlag))
+							return false;
+
+					return true;
+				}
+			}
+
 			var otherActors = subCell == SubCell.FullCell ? world.ActorMap.GetActorsAt(cell) : world.ActorMap.GetActorsAt(cell, subCell);
 
 			if (ignoreSelf)
@@ -401,6 +452,7 @@ namespace OpenRA.Mods.Common.Traits
 		{
 			var map = w.Map;
 			actorMap = w.ActorMap;
+			concreteActorMap = actorMap as ActorMap;
 			map.CustomTerrain.CellEntryChanged += UpdateCellCost;
 			map.Tiles.CellEntryChanged += UpdateCellCost;
 			actorMap.CellUpdated += CellUpdated;
@@ -475,7 +527,8 @@ namespace OpenRA.Mods.Common.Traits
 
 		void CellUpdated(CPos cell)
 		{
-			if (cell.Layer < blockingCache.Length && blockingCache[cell.Layer] != null)
+			if (cell.Layer < blockingCache.Length && blockingCache[cell.Layer] != null
+				&& cellsCost[cell.Layer][cell] != PathGraph.MovementCostForUnreachableCell)
 				dirtyCells.Add(cell);
 		}
 
@@ -511,15 +564,14 @@ namespace OpenRA.Mods.Common.Traits
 			if (index != byte.MaxValue)
 				cost = terrainInfos[index].Cost;
 
-			if (CellCostChanged == null)
-				cache[cell] = cost;
-			else
-			{
-				var uv = cell.ToMPos(world.Map);
-				var oldCost = cache[uv];
-				cache[uv] = cost;
-				CellCostChanged(cell, oldCost, cost);
-			}
+			var uv = cell.ToMPos(world.Map);
+			var oldCost = cache[uv];
+			cache[uv] = cost;
+			if (oldCost == PathGraph.MovementCostForUnreachableCell && cost != PathGraph.MovementCostForUnreachableCell
+				&& cell.Layer < blockingCache.Length && blockingCache[cell.Layer] != null)
+				dirtyCells.Add(cell);
+
+			CellCostChanged?.Invoke(cell, oldCost, cost);
 		}
 
 		/// <remarks>This logic is replicated in <see cref="HierarchicalPathFinder.ActorIsBlocking"/> and
@@ -541,51 +593,67 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 			}
 
-			foreach (var actor in actorMap.GetActorsAt(cell))
+			if (concreteActorMap != null)
 			{
-				var actorImmovablePlayers = world.AllPlayersMask;
-				var actorCrushablePlayers = world.NoPlayersMask;
-
-				var crushables = actor.Crushables;
-				var mobile = actor.OccupiesSpace as Mobile;
-				var isMovable = mobile != null && !mobile.IsTraitDisabled && !mobile.IsTraitPaused && !mobile.IsImmovable;
-				var isMoving = isMovable && mobile.CurrentMovementTypes.HasMovementType(MovementType.Horizontal);
-
-				var isTransitOnly = actor.OccupiesSpace is Building building && building.TransitOnlyCells().Contains(cell);
-
-				if (isTransitOnly)
-					cellFlag |= CellFlag.HasTransitOnlyActor;
-
-				foreach (var crushable in crushables)
-				{
-					cellFlag |= CellFlag.HasCrushableActor;
-					actorCrushablePlayers = actorCrushablePlayers.Union(crushable.CrushableBy(actor, Info.Crushes));
-				}
-
-				if (isMoving)
-					cellFlag |= CellFlag.HasMovingActor;
-				else
-					cellFlag |= CellFlag.HasStationaryActor;
-
-				if (isMovable)
-				{
-					cellFlag |= CellFlag.HasMovableActor;
-					actorImmovablePlayers = actorImmovablePlayers.Except(actor.Owner.AlliedPlayersMask);
-				}
-
-				// PERF: Only perform ITemporaryBlocker trait look-up if mod/map rules contain any actors that are temporary blockers
-				if (world.RulesContainTemporaryBlocker)
-				{
-					// If there is a temporary blocker in this cell.
-					if (actor.TraitOrDefault<ITemporaryBlocker>() != null)
-						cellFlag |= CellFlag.HasTemporaryBlocker;
-				}
-
-				cellCrushablePlayers = cellCrushablePlayers.Intersect(actorCrushablePlayers);
-				cellImmovablePlayers = cellImmovablePlayers.Union(actorImmovablePlayers);
+				foreach (var actor in concreteActorMap.GetActorsAtFast(cell))
+					AccumulateCellBlocking(actor, cell, ref cellFlag, ref cellImmovablePlayers, ref cellCrushablePlayers);
+			}
+			else
+			{
+				foreach (var actor in actorMap.GetActorsAt(cell))
+					AccumulateCellBlocking(actor, cell, ref cellFlag, ref cellImmovablePlayers, ref cellCrushablePlayers);
 			}
 
 			cache[cell] = new CellCache(cellImmovablePlayers, cellFlag, cellCrushablePlayers);
+		}
+
+		void AccumulateCellBlocking(
+			Actor actor,
+			CPos cell,
+			ref CellFlag cellFlag,
+			ref LongBitSet<PlayerBitMask> cellImmovablePlayers,
+			ref LongBitSet<PlayerBitMask> cellCrushablePlayers)
+		{
+			var actorImmovablePlayers = world.AllPlayersMask;
+			var actorCrushablePlayers = world.NoPlayersMask;
+
+			var crushables = actor.Crushables;
+			var mobile = actor.OccupiesSpace as Mobile;
+			var isMovable = mobile != null && !mobile.IsTraitDisabled && !mobile.IsTraitPaused && !mobile.IsImmovable;
+			var isMoving = isMovable && mobile.CurrentMovementTypes.HasMovementType(MovementType.Horizontal);
+
+			var isTransitOnly = actor.OccupiesSpace is Building building && building.TransitOnlyCells().Contains(cell);
+
+			if (isTransitOnly)
+				cellFlag |= CellFlag.HasTransitOnlyActor;
+
+			foreach (var crushable in crushables)
+			{
+				cellFlag |= CellFlag.HasCrushableActor;
+				actorCrushablePlayers = actorCrushablePlayers.Union(crushable.CrushableBy(actor, Info.Crushes));
+			}
+
+			if (isMoving)
+				cellFlag |= CellFlag.HasMovingActor;
+			else
+				cellFlag |= CellFlag.HasStationaryActor;
+
+			if (isMovable)
+			{
+				cellFlag |= CellFlag.HasMovableActor;
+				actorImmovablePlayers = actorImmovablePlayers.Except(actor.Owner.AlliedPlayersMask);
+			}
+
+			// PERF: Only perform ITemporaryBlocker trait look-up if mod/map rules contain any actors that are temporary blockers
+			if (world.RulesContainTemporaryBlocker)
+			{
+				// If there is a temporary blocker in this cell.
+				if (actor.TraitOrDefault<ITemporaryBlocker>() != null)
+					cellFlag |= CellFlag.HasTemporaryBlocker;
+			}
+
+			cellCrushablePlayers = cellCrushablePlayers.Intersect(actorCrushablePlayers);
+			cellImmovablePlayers = cellImmovablePlayers.Union(actorImmovablePlayers);
 		}
 	}
 }

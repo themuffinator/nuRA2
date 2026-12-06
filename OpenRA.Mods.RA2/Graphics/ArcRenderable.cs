@@ -45,10 +45,15 @@ namespace OpenRA.Mods.RA2.Graphics
 
 		void IFinalizedRenderable.Render(WorldRenderer wr)
 		{
+			var depthPass = Game.Renderer.WorldSpriteRenderer.CurrentDepthPass;
+			if ((depthPass == SpriteRenderer.DepthPass.Opaque && color.A < 253)
+				|| (depthPass == SpriteRenderer.DepthPass.Translucent && color.A >= 253))
+				return;
+
 			if (segments <= 0)
 				return;
 
-			var screenWidth = wr.ScreenVector(new WVec(width, WDist.Zero, WDist.Zero))[0];
+			var screenWidth = wr.ScreenVectorComponents(new WVec(width, WDist.Zero, WDist.Zero)).X;
 			var renderer = Game.Renderer.WorldRgbaColorRenderer;
 			var prev = wr.Screen3DPosition(Pos);
 			for (var i = 1; i <= segments; i++)

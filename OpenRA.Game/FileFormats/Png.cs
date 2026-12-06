@@ -85,6 +85,43 @@ namespace OpenRA.FileFormats
 			return totalRead;
 		}
 
+		public void DrainRemaining()
+		{
+			if (eof)
+				return;
+
+			Span<byte> header = stackalloc byte[8];
+			while (true)
+			{
+				if (remainingInChunk > 0)
+				{
+					baseStream.Seek(remainingInChunk, SeekOrigin.Current);
+					remainingInChunk = 0;
+				}
+
+				// Skip trailing CRC of the current IDAT chunk and peek next chunk header.
+				baseStream.Seek(4, SeekOrigin.Current);
+				if (baseStream.ReadAtLeast(header, 8, throwOnEndOfStream: false) < 8)
+				{
+					eof = true;
+					return;
+				}
+
+				if (BinaryPrimitives.ReadUInt32BigEndian(header[4..]) == Png.ChunkIDAT)
+				{
+					remainingInChunk = BinaryPrimitives.ReadInt32BigEndian(header[..4]);
+					if (remainingInChunk < 0)
+						throw new InvalidDataException("Invalid PNG file - negative IDAT chunk length.");
+				}
+				else
+				{
+					baseStream.Seek(-8, SeekOrigin.Current);
+					eof = true;
+					return;
+				}
+			}
+		}
+
 		public override bool CanRead => true;
 		public override bool CanSeek => false;
 		public override bool CanWrite => false;
@@ -137,7 +174,7 @@ namespace OpenRA.FileFormats
 					throw new EndOfStreamException("Invalid PNG file - no end chunk found.");
 
 				var length = BinaryPrimitives.ReadInt32BigEndian(chunkHeader[..4]);
-				if (length < 0 || (s.CanSeek && length > s.Length - s.Position))
+				if (length < 0 || (s.CanSeek && length + 4L > s.Length - s.Position))
 					throw new InvalidDataException($"Invalid PNG chunk length {length}.");
 
 				var type = BinaryPrimitives.ReadUInt32BigEndian(chunkHeader[4..]);
@@ -151,6 +188,9 @@ namespace OpenRA.FileFormats
 					{
 						if (headerParsed)
 							throw new InvalidDataException("Invalid PNG file - duplicate header.");
+
+						if (length != 13)
+							throw new InvalidDataException($"Invalid PNG IHDR chunk length {length}.");
 
 #pragma warning disable CA2014 // Do not use stackalloc in loops
 						Span<byte> buffer = stackalloc byte[13];
@@ -293,7 +333,7 @@ namespace OpenRA.FileFormats
 					default:
 					{
 						// Skip unknown chunk + CRC.
-						s.Seek(length + 4, SeekOrigin.Current);
+						s.Seek((long)length + 4, SeekOrigin.Current);
 						break;
 					}
 				}
@@ -378,9 +418,10 @@ namespace OpenRA.FileFormats
 					prevLine = line;
 				}
 
-				// Drain remaining Zlib footer bytes if necessary.
+				// Drain remaining Zlib footer bytes and any trailing IDAT bytes + CRC.
 				Span<byte> drain = stackalloc byte[16];
 				while (ds.Read(drain) > 0) { }
+				idatStream.DrainRemaining();
 			}
 			finally
 			{
@@ -555,7 +596,7 @@ namespace OpenRA.FileFormats
 							palette.WriteByte(c.R);
 							palette.WriteByte(c.G);
 							palette.WriteByte(c.B);
-							alphaPalette |= c.A > 0;
+							alphaPalette |= c.A < 255;
 						}
 
 						WritePngChunk(output, ChunkPLTE, palette);

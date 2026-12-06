@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
@@ -113,6 +114,10 @@ namespace OpenRA.Mods.RA2.Traits
 		[VerifySync]
 		bool drainingCash;
 
+		TemporalErasable selfTemporal;
+		TemporalErasable drainingTemporal;
+		IDamageModifier[] drainingDamageModifiers;
+
 		public bool IsDraining => DrainingTarget != null && !IsTraitDisabled;
 
 		public FloatingDiscDrain(FloatingDiscDrainInfo info)
@@ -122,6 +127,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			attackAircraft = self.TraitOrDefault<AttackAircraft>();
+			selfTemporal = self.TraitOrDefault<TemporalErasable>();
 
 			var rs = self.TraitOrDefault<RenderSprites>();
 			if (rs != null && !string.IsNullOrEmpty(Info.BeamImage) && !string.IsNullOrEmpty(Info.BeamSequence)
@@ -156,7 +162,7 @@ namespace OpenRA.Mods.RA2.Traits
 			return false;
 		}
 
-		bool IsValidDrainTarget(Actor self, Actor victim)
+		bool IsValidDrainTarget(Actor self, Actor victim, bool checkOtherDrainers = true)
 		{
 			if (victim == null || victim.IsDead || victim.Disposed || !victim.IsInWorld)
 				return false;
@@ -168,16 +174,25 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!targetTypes.Overlaps(Info.DrainTargetTypes))
 				return false;
 
-			var temporal = victim.TraitOrDefault<TemporalErasable>();
+			var temporal = victim == DrainingTarget ? drainingTemporal : victim.TraitOrDefault<TemporalErasable>();
 			if (temporal != null && temporal.IsFrozen)
 				return false;
 
-			foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
-				if (mod.GetDamageModifier(self, ProbeDamage) <= 0)
-					return false;
+			if (victim == DrainingTarget && drainingDamageModifiers != null)
+			{
+				for (var i = 0; i < drainingDamageModifiers.Length; i++)
+					if (drainingDamageModifiers[i].GetDamageModifier(self, ProbeDamage) <= 0)
+						return false;
+			}
+			else
+			{
+				foreach (var mod in victim.TraitsImplementing<IDamageModifier>())
+					if (mod.GetDamageModifier(self, ProbeDamage) <= 0)
+						return false;
+			}
 
 			// Retail TechnoClass::Can_Fire (0x6FB884): only one Floating Disc may drain a building at a time.
-			if (IsBeingDrainedByOther(self.World, self, victim))
+			if (checkOtherDrainers && IsBeingDrainedByOther(self.World, self, victim))
 				return false;
 
 			return true;
@@ -228,6 +243,8 @@ namespace OpenRA.Mods.RA2.Traits
 			StopDrain(self);
 
 			DrainingTarget = victim;
+			drainingTemporal = victim.TraitOrDefault<TemporalErasable>();
+			drainingDamageModifiers = victim.TraitsImplementing<IDamageModifier>().ToArray();
 			cashDrainTicks = 0;
 			soundTicks = 0;
 
@@ -270,6 +287,8 @@ namespace OpenRA.Mods.RA2.Traits
 			var wasPowerPlant = drainingPowerPlant;
 
 			DrainingTarget = null;
+			drainingTemporal = null;
+			drainingDamageModifiers = null;
 			drainedPowerOwner = null;
 			drainingPowerPlant = false;
 			drainingCash = false;
@@ -371,14 +390,13 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
-			var selfTemporal = self.TraitOrDefault<TemporalErasable>();
 			if (selfTemporal != null && selfTemporal.IsFrozen)
 			{
 				StopDrain(self);
 				return;
 			}
 
-			if (!IsValidDrainTarget(self, DrainingTarget) || !IsWithinDrainDistance(self, DrainingTarget, Info.MaxDrainDistance))
+			if (!IsValidDrainTarget(self, DrainingTarget, checkOtherDrainers: false) || !IsWithinDrainDistance(self, DrainingTarget, Info.MaxDrainDistance))
 			{
 				StopDrain(self);
 				return;

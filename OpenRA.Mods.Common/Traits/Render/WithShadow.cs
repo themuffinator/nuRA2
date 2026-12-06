@@ -48,12 +48,26 @@ namespace OpenRA.Mods.Common.Traits.Render
 			shadowAlpha = sColor.W;
 		}
 
+		readonly List<IRenderable> inputRenderablesBuffer = [];
+		readonly List<IRenderable> resultRenderablesBuffer = [];
+		readonly List<Rectangle> inputBoundsBuffer = [];
+		readonly List<Rectangle> resultBoundsBuffer = [];
+
 		IEnumerable<IRenderable> IRenderModifier.ModifyRender(Actor self, WorldRenderer wr, IEnumerable<IRenderable> r)
 		{
 			if (IsTraitDisabled)
 				return r;
 
-			var renderables = r as List<IRenderable> ?? [.. r];
+			List<IRenderable> renderables;
+			if (r is List<IRenderable> existingList)
+				renderables = existingList;
+			else
+			{
+				inputRenderablesBuffer.Clear();
+				inputRenderablesBuffer.AddRange(r);
+				renderables = inputRenderablesBuffer;
+			}
+
 			if (renderables.Count == 0)
 				return renderables;
 
@@ -61,13 +75,13 @@ namespace OpenRA.Mods.Common.Traits.Render
 			var shadowOffset = info.Offset - new WVec(0, 0, height);
 			var zShift = height + info.ZOffset;
 
-			var result = new List<IRenderable>(renderables.Count * 2);
+			resultRenderablesBuffer.Clear();
 			for (var i = 0; i < renderables.Count; i++)
 			{
 				var s = renderables[i];
 				if (!s.IsDecoration && s is IModifyableRenderable ma)
 				{
-					result.Add(ma.WithTint(shadowColor, ma.TintModifiers | TintModifiers.ReplaceColor)
+					resultRenderablesBuffer.Add(ma.WithTint(shadowColor, ma.TintModifiers | TintModifiers.ReplaceColor)
 						.WithAlpha(shadowAlpha)
 						.OffsetBy(shadowOffset)
 						.WithZOffset(s.ZOffset + zShift)
@@ -75,8 +89,8 @@ namespace OpenRA.Mods.Common.Traits.Render
 				}
 			}
 
-			result.AddRange(renderables);
-			return result;
+			resultRenderablesBuffer.AddRange(renderables);
+			return resultRenderablesBuffer;
 		}
 
 		IEnumerable<Rectangle> IRenderModifier.ModifyScreenBounds(Actor self, WorldRenderer wr, IEnumerable<Rectangle> bounds)
@@ -84,21 +98,30 @@ namespace OpenRA.Mods.Common.Traits.Render
 			if (IsTraitDisabled)
 				return bounds;
 
-			var boundsList = bounds as List<Rectangle> ?? [.. bounds];
+			List<Rectangle> boundsList;
+			if (bounds is List<Rectangle> existingList)
+				boundsList = existingList;
+			else
+			{
+				inputBoundsBuffer.Clear();
+				inputBoundsBuffer.AddRange(bounds);
+				boundsList = inputBoundsBuffer;
+			}
+
 			if (boundsList.Count == 0)
 				return boundsList;
 
 			var height = self.World.Map.DistanceAboveTerrain(self.CenterPosition).Length;
 			var offset = wr.ScreenPxOffset(info.Offset - new WVec(0, 0, height));
-			var result = new List<Rectangle>(boundsList.Count * 2);
-			result.AddRange(boundsList);
+			resultBoundsBuffer.Clear();
+			resultBoundsBuffer.AddRange(boundsList);
 			for (var i = 0; i < boundsList.Count; i++)
 			{
 				var rect = boundsList[i];
-				result.Add(new Rectangle(rect.X + offset.X, rect.Y + offset.Y, rect.Width, rect.Height));
+				resultBoundsBuffer.Add(new Rectangle(rect.X + offset.X, rect.Y + offset.Y, rect.Width, rect.Height));
 			}
 
-			return result;
+			return resultBoundsBuffer;
 		}
 	}
 }

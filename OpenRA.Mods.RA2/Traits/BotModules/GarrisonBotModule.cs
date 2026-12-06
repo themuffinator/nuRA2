@@ -205,10 +205,10 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 				var unit = kv.Key;
 				var (building, assignedTick) = kv.Value;
 				var garrison = building != null && !building.IsDead && !building.Disposed ? building.TraitOrDefault<Garrisonable>() : null;
-				var orderDropped = world.WorldTick - assignedTick > 10 && unit.CurrentActivity is not EnterGarrison;
-				if (unit.IsDead || !unit.IsInWorld || unit.Owner != player
+				if (unit.IsDead || unit.Disposed || !unit.IsInWorld || unit.Owner != player
 					|| building == null || building.IsDead || !building.IsInWorld
-					|| garrison == null || !garrison.CanEnter(unit) || orderDropped)
+					|| garrison == null || !garrison.CanEnter(unit)
+					|| (world.WorldTick - assignedTick > 10 && unit.CurrentActivity is not EnterGarrison))
 					staleUnits.Add(unit);
 			}
 

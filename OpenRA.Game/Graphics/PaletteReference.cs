@@ -28,5 +28,6 @@ namespace OpenRA.Graphics
 		}
 
 		public bool HasColorShift => hardwarePalette.HasColorShift(Name);
+		public bool HasTranslucentEntries => hardwarePalette.HasTranslucentEntries(TextureIndex);
 	}
 }

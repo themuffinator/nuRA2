@@ -58,11 +58,12 @@ namespace OpenRA.Mods.Common.Graphics
 
 		public static void Draw(WorldRenderer wr, CPos[] region, Color color, float width, Color constrastColor, float constrastWidth)
 		{
-			if (width == 0 && constrastWidth == 0)
+			if ((width == 0 && constrastWidth == 0) || region.Length == 0)
 				return;
 
 			var map = wr.World.Map;
 			var cr = Game.Renderer.RgbaColorRenderer;
+			var regionSet = region.Length > 16 ? new System.Collections.Generic.HashSet<CPos>(region) : null;
 
 			foreach (var c in region)
 			{
@@ -80,7 +81,8 @@ namespace OpenRA.Mods.Common.Graphics
 				foreach (var (offset, cornerIndex) in Offset2CornerIndex)
 				{
 					// If the neighboring cell is part of the region, don't draw a border between the cells.
-					if (region.Contains(c + offset))
+					var neighbor = c + offset;
+					if (regionSet != null ? regionSet.Contains(neighbor) : region.Contains(neighbor))
 						continue;
 
 					var start = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(pos + corners[cornerIndex])).ToVector3();

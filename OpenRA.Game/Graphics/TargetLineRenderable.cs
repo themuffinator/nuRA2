@@ -49,13 +49,15 @@ namespace OpenRA.Graphics
 		public IFinalizedRenderable PrepareRender(WorldRenderer wr) { return this; }
 		public void Render(WorldRenderer wr)
 		{
-			if (!waypoints.Any())
+			using var enumerator = waypoints.GetEnumerator();
+			if (!enumerator.MoveNext())
 				return;
 
-			var first = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(waypoints.First())).ToVector3();
+			var first = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(enumerator.Current)).ToVector3();
 			var a = first;
-			foreach (var b in waypoints.Skip(1).Select(pos => wr.Viewport.WorldToViewPx(wr.Screen3DPosition(pos)).ToVector3()))
+			while (enumerator.MoveNext())
 			{
+				var b = wr.Viewport.WorldToViewPx(wr.Screen3DPosition(enumerator.Current)).ToVector3();
 				Game.Renderer.RgbaColorRenderer.DrawLine(a, b, width, color);
 				DrawTargetMarker(color, b, markerSize);
 				a = b;

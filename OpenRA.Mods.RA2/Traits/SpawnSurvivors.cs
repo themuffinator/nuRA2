@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Traits;
@@ -74,26 +75,30 @@ namespace OpenRA.Mods.RA2.Traits
 			Spawn(self);
 		}
 
-		static bool IsCellPassableForSurvivor(World w, Actor self, CPos cell, Locomotor locomotor)
+		static bool TryGetFreeSubCellForSurvivor(World w, Actor self, CPos cell, Locomotor locomotor, out SubCell subCell)
 		{
+			subCell = SubCell.Invalid;
 			if (!w.Map.Contains(cell))
 				return false;
 
-			if (locomotor == null)
-				return true;
-
-			if (locomotor.MovementCostForCell(cell) == short.MaxValue)
+			if (locomotor != null && locomotor.MovementCostForCell(cell) == short.MaxValue)
 				return false;
 
+			subCell = w.ActorMap.FreeSubCell(cell, SubCell.Any, blocker => blocker != self && !blocker.IsDead && !blocker.Disposed);
+			if (subCell != SubCell.Invalid)
+				return true;
+
+			// Fallback for non-subcell actors if no blocking buildings/vehicles occupy the cell
 			foreach (var blocker in w.ActorMap.GetActorsAt(cell))
 			{
 				if (blocker == self || blocker.IsDead || blocker.Disposed)
 					continue;
 
-				if (blocker.Info.HasTraitInfo<BuildingInfo>())
+				if (blocker.Info.HasTraitInfo<BuildingInfo>() || blocker.OccupiesSpace is Mobile)
 					return false;
 			}
 
+			subCell = SubCell.First;
 			return true;
 		}
 
@@ -137,18 +142,31 @@ namespace OpenRA.Mods.RA2.Traits
 						}
 					}
 
-					var validCells = candidateCells.Where(c => IsCellPassableForSurvivor(w, self, c, locomotor)).ToList();
+					var validSpawns = new List<(CPos Cell, SubCell SubCell)>();
+					for (var i = 0; i < candidateCells.Count; i++)
+					{
+						if (TryGetFreeSubCellForSurvivor(w, self, candidateCells[i], locomotor, out var sc))
+							validSpawns.Add((candidateCells[i], sc));
+					}
 
-					if (validCells.Count == 0 && locomotor != null)
-						validCells = adjacentCells.Where(c => IsCellPassableForSurvivor(w, self, c, locomotor)).ToList();
+					if (validSpawns.Count == 0 && locomotor != null)
+					{
+						for (var i = 0; i < adjacentCells.Count; i++)
+						{
+							if (TryGetFreeSubCellForSurvivor(w, self, adjacentCells[i], locomotor, out var sc))
+								validSpawns.Add((adjacentCells[i], sc));
+						}
+					}
 
-					if (validCells.Count == 0)
+					if (validSpawns.Count == 0)
 						continue;
 
+					var (spawnCell, spawnSubCell) = validSpawns.Random(w.SharedRandom);
 					var td = new TypeDictionary
 					{
 						new OwnerInit(owner),
-						new LocationInit(validCells.Random(w.SharedRandom))
+						new LocationInit(spawnCell),
+						new SubCellInit(spawnSubCell)
 					};
 
 					var unit = w.CreateActor(true, typeName, td);

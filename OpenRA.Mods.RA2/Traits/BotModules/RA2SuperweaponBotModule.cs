@@ -192,15 +192,16 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 			}
 		}
 
+		static readonly Damage ProbeDamage = new(1);
+
 		static bool IsActorProtectedFromSuperweapon(Actor actor, Actor source)
 		{
 			var temporal = actor.TraitOrDefault<TemporalErasable>();
 			if (temporal != null && temporal.IsFrozen)
 				return true;
 
-			var probe = new Damage(1);
 			foreach (var mod in actor.TraitsImplementing<IDamageModifier>())
-				if (mod.GetDamageModifier(source, probe) <= 0)
+				if (mod.GetDamageModifier(source, ProbeDamage) <= 0)
 					return true;
 
 			return false;

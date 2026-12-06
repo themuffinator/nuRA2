@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using OpenRA.Mods.Common.Traits;
-using OpenRA.Primitives;
 
 namespace OpenRA.Mods.Common.Pathfinder
 {
@@ -175,7 +174,30 @@ namespace OpenRA.Mods.Common.Pathfinder
 		readonly Func<CPos, bool, int> heuristic;
 		readonly int heuristicWeightPercentage;
 		readonly IRecorder recorder;
-		readonly IPriorityQueue<GraphConnection> openQueue;
+		readonly Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer> openQueue;
+
+		[ThreadStatic]
+		static Stack<Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer>> openQueuePool;
+
+		static Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer> RentOpenQueue()
+		{
+			var pool = openQueuePool;
+			if (pool != null && pool.TryPop(out var queue))
+				return queue;
+
+			return new Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer>(default);
+		}
+
+		static void ReturnOpenQueue(Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer> queue)
+		{
+			if (queue == null)
+				return;
+
+			queue.Clear();
+			var pool = openQueuePool ??= new Stack<Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer>>(8);
+			if (pool.Count < 16)
+				pool.Push(queue);
+		}
 
 		/// <summary>
 		/// Initialize a new search.
@@ -202,7 +224,7 @@ namespace OpenRA.Mods.Common.Pathfinder
 			this.heuristicWeightPercentage = heuristicWeightPercentage;
 			TargetPredicate = targetPredicate;
 			this.recorder = recorder;
-			openQueue = new Primitives.PriorityQueue<GraphConnection, GraphConnection.CostComparer>(default);
+			openQueue = RentOpenQueue();
 		}
 
 		void AddInitialCell(CPos location, Func<CPos, int> customCost)
@@ -319,6 +341,15 @@ namespace OpenRA.Mods.Common.Pathfinder
 			return false;
 		}
 
+		internal bool ExpandToTarget(CPos target)
+		{
+			while (CanExpand())
+				if (Expand() == target)
+					return true;
+
+			return false;
+		}
+
 		/// <summary>
 		/// Expands the path search over the whole search space.
 		/// Returns the cells that were visited during the search.
@@ -424,9 +455,16 @@ namespace OpenRA.Mods.Common.Pathfinder
 			return ret;
 		}
 
+		bool disposed;
+
 		public void Dispose()
 		{
+			if (disposed)
+				return;
+
+			disposed = true;
 			Graph.Dispose();
+			ReturnOpenQueue(openQueue);
 		}
 	}
 }

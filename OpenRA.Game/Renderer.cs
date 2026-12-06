@@ -68,7 +68,9 @@ namespace OpenRA
 		/// </summary>
 		public ITexture GetRenderBufferSnapshot()
 		{
-			var size = renderType == RenderType.World ? worldSheet.Size : Window.SurfaceSize.NextPowerOf2();
+			var size = renderType == RenderType.World
+				? worldSheet.Size
+				: (screenBuffer?.Texture.Size ?? new Size(Math.Max(1, Window.SurfaceSize.Width), Math.Max(1, Window.SurfaceSize.Height)).NextPowerOf2());
 			bufferSnapshot.SetDataFromReadBuffer(new Rectangle(int2.Zero, size));
 			return bufferSnapshot;
 		}
@@ -314,21 +316,23 @@ namespace OpenRA
 				lastWorldViewportSize = viewportSize;
 
 				// Downscale world rendering if needed to fit within the framebuffer
-				var vw = viewportSize.Width;
-				var vh = viewportSize.Height;
-				var bw = worldSheet.Size.Width;
-				var bh = worldSheet.Size.Height;
+				var vw = Math.Max(1, viewportSize.Width);
+				var vh = Math.Max(1, viewportSize.Height);
+				var bw = Math.Max(1, worldSheet.Size.Width);
+				var bh = Math.Max(1, worldSheet.Size.Height);
 				WorldDownscaleFactor = 1;
 				while (vw / WorldDownscaleFactor > bw || vh / WorldDownscaleFactor > bh)
 					WorldDownscaleFactor++;
 
 				// We need to add 1 to scroll in order to handle interpixel 0-0.99 fractionalOffset.
-				var s = new Size(vw / WorldDownscaleFactor + 1, vh / WorldDownscaleFactor + 1);
+				var scaledW = Math.Max(1, vw / WorldDownscaleFactor);
+				var scaledH = Math.Max(1, vh / WorldDownscaleFactor);
+				var s = new Size(Math.Min(bw, scaledW + 1), Math.Min(bh, scaledH + 1));
 				var fractionalOffset = centerLocation.ToVector2() - viewportLocation;
 
 				// If scaling by an integer factor (including 1:1) we must round the offset
 				// to an integer number of screen-space pixels to preserve sharp pixel edges
-				var renderScale = screenSprite.Size.X / (s.Width - 1f);
+				var renderScale = screenSprite.Size.X / Math.Max(1f, s.Width - 1f);
 				if (float.IsInteger(renderScale))
 					fractionalOffset = Vector2.Round(fractionalOffset * renderScale) / renderScale;
 
@@ -365,8 +369,8 @@ namespace OpenRA
 
 					// We added 1 to worldSprite now we need to subtract.
 					var bufferScale = new Vector3(
-						screenSprite.Bounds.Width / scale / (worldSprite.Size.X - 1),
-						-screenSprite.Bounds.Height / scale / (worldSprite.Size.Y - 1),
+						screenSprite.Bounds.Width / scale / Math.Max(1f, worldSprite.Size.X - 1),
+						-screenSprite.Bounds.Height / scale / Math.Max(1f, worldSprite.Size.Y - 1),
 						1f);
 
 					SpriteRenderer.EnablePixelArtScaling(true);
@@ -676,6 +680,8 @@ namespace OpenRA
 			}
 
 			worldAntiAliasingRenderer?.Dispose();
+			WorldSpriteRenderer?.Dispose();
+			SpriteRenderer?.Dispose();
 			worldBuffer?.Dispose();
 			screenBuffer?.Dispose();
 			bufferSnapshot?.Dispose();
