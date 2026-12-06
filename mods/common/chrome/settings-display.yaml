@@ -86,6 +86,25 @@ Container@DISPLAY_PANEL:
 									Font: Regular
 				Container@ROW:
 					Width: PARENT_WIDTH - 24
+					Height: 50
+					Children:
+						Container@SUPERWEAPON_TIMERS_DROPDOWN_CONTAINER:
+							X: 10
+							Width: PARENT_WIDTH / 2 - 20
+							Children:
+								Label@SUPERWEAPON_TIMERS:
+									Width: PARENT_WIDTH
+									Height: 20
+									Text: label-superweapon-timers-dropdown-container.label
+								DropDownButton@SUPERWEAPON_TIMERS_DROPDOWN:
+									Y: 25
+									Width: PARENT_WIDTH
+									Height: 25
+									Font: Regular
+									TooltipText: label-superweapon-timers-dropdown-container.tooltip
+									TooltipContainer: SETTINGS_TOOLTIP_CONTAINER
+				Container@ROW:
+					Width: PARENT_WIDTH - 24
 					Height: 20
 					Children:
 						Container@CURSORDOUBLE_CHECKBOX_CONTAINER:

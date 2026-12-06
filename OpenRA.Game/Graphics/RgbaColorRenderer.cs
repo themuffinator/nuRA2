@@ -298,5 +298,65 @@ namespace OpenRA.Graphics
 				DrawLine(new Vector3(xc - dx, y, z), new Vector3(xc + dx, y, z), 1, color, blendMode);
 			}
 		}
+
+		public void FillCircle(in Vector3 center, float radius, Color color, int segments = 48, BlendMode blendMode = BlendMode.Alpha)
+		{
+			if (radius <= 0f)
+				return;
+
+			var stepCount = Math.Max(6, (segments + 1) & ~1);
+			var angleStep = 2f * MathF.PI / stepCount;
+			var cv = Util.PremultiplyAlpha(color).ToVector4();
+			var centerOffset = center + Offset;
+
+			for (var i = 0; i < stepCount; i += 2)
+			{
+				var (sin0, cos0) = MathF.SinCos(i * angleStep);
+				var (sin1, cos1) = MathF.SinCos((i + 1) * angleStep);
+				var (sin2, cos2) = MathF.SinCos((i + 2) * angleStep);
+
+				vertices[0] = new Vertex(centerOffset, cv.X, cv.Y, cv.Z, cv.W, 0);
+				vertices[1] = new Vertex(new Vector3(centerOffset.X + radius * cos0, centerOffset.Y + radius * sin0, centerOffset.Z), cv.X, cv.Y, cv.Z, cv.W, 0);
+				vertices[2] = new Vertex(new Vector3(centerOffset.X + radius * cos1, centerOffset.Y + radius * sin1, centerOffset.Z), cv.X, cv.Y, cv.Z, cv.W, 0);
+				vertices[3] = new Vertex(new Vector3(centerOffset.X + radius * cos2, centerOffset.Y + radius * sin2, centerOffset.Z), cv.X, cv.Y, cv.Z, cv.W, 0);
+				parent.DrawRGBAQuad(vertices, blendMode);
+			}
+		}
+
+		public void FillRing(in Vector3 center, float innerRadius, float outerRadius, float startAngle, float sweepAngle, Color color,
+			int segments = 48, BlendMode blendMode = BlendMode.Alpha)
+		{
+			FillRing(center, innerRadius, outerRadius, startAngle, sweepAngle, color, color, segments, blendMode);
+		}
+
+		public void FillRing(in Vector3 center, float innerRadius, float outerRadius, float startAngle, float sweepAngle,
+			Color innerColor, Color outerColor, int segments = 48, BlendMode blendMode = BlendMode.Alpha)
+		{
+			var clampedInner = Math.Max(0f, innerRadius);
+			var clampedSweep = Math.Clamp(sweepAngle, -2f * MathF.PI, 2f * MathF.PI);
+			if (outerRadius <= clampedInner || outerRadius <= 0f || MathF.Abs(clampedSweep) <= 1e-4f)
+				return;
+
+			var stepCount = Math.Max(1, (int)MathF.Ceiling(Math.Max(6, segments) * MathF.Abs(clampedSweep) / (2f * MathF.PI)));
+			var angleStep = clampedSweep / stepCount;
+			var ic = Util.PremultiplyAlpha(innerColor).ToVector4();
+			var oc = Util.PremultiplyAlpha(outerColor).ToVector4();
+			var centerOffset = center + Offset;
+
+			var (prevSin, prevCos) = MathF.SinCos(startAngle);
+			for (var i = 1; i <= stepCount; i++)
+			{
+				var (sin, cos) = MathF.SinCos(startAngle + i * angleStep);
+
+				vertices[0] = new Vertex(new Vector3(centerOffset.X + clampedInner * prevCos, centerOffset.Y + clampedInner * prevSin, centerOffset.Z), ic.X, ic.Y, ic.Z, ic.W, 0);
+				vertices[1] = new Vertex(new Vector3(centerOffset.X + outerRadius * prevCos, centerOffset.Y + outerRadius * prevSin, centerOffset.Z), oc.X, oc.Y, oc.Z, oc.W, 0);
+				vertices[2] = new Vertex(new Vector3(centerOffset.X + outerRadius * cos, centerOffset.Y + outerRadius * sin, centerOffset.Z), oc.X, oc.Y, oc.Z, oc.W, 0);
+				vertices[3] = new Vertex(new Vector3(centerOffset.X + clampedInner * cos, centerOffset.Y + clampedInner * sin, centerOffset.Z), ic.X, ic.Y, ic.Z, ic.W, 0);
+				parent.DrawRGBAQuad(vertices, blendMode);
+
+				prevSin = sin;
+				prevCos = cos;
+			}
+		}
 	}
 }

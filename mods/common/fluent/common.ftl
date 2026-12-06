@@ -372,6 +372,14 @@ options-target-lines =
     .manual = Manual
     .disabled = Disabled
 
+options-superweapon-timers =
+    .circular = Circular Icons
+    .classic = Classic Text
+
+support-power-timer-ready = READY
+support-power-timer-ready-tooltip = { $player }: { $support-power } (Ready)
+support-power-timer-paused-tooltip = { $player }: { $support-power } ({ $time } - Paused)
+
 checkbox-frame-limiter = Enable Frame Limiter ({ $fps } FPS)
 
 options-antialiasing =

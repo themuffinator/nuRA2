@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -22,21 +23,100 @@ namespace OpenRA.Mods.Common.Widgets
 {
 	public class SupportPowerTimerWidget : Widget
 	{
+		const float TwoPi = 2f * MathF.PI;
+		const float StartAngle = -MathF.PI / 2f;
+		const int RingSegments = 48;
+		const int IconSegments = 32;
+
 		[FluentReference("player", "support-power", "time")]
 		const string Format = "support-power-timer";
+
+		[FluentReference]
+		const string ReadyLabelKey = "support-power-timer-ready";
+
+		[FluentReference("player", "support-power")]
+		const string ReadyTooltipFormat = "support-power-timer-ready-tooltip";
+
+		[FluentReference("player", "support-power", "time")]
+		const string PausedTooltipFormat = "support-power-timer-paused-tooltip";
 
 		public readonly string Font = "Bold";
 		public readonly TextAlign Align = TextAlign.Left;
 		public readonly TimerOrder Order = TimerOrder.Descending;
 
-		readonly SpriteFont font;
+		public readonly string CircularFont = "TinyBold";
+		public readonly float CircularOuterRadius = 18f;
+		public readonly float CircularRingThickness = 4f;
+		public readonly int CircularHorizontalSpacing = 12;
+		public readonly int CircularVerticalSpacing = 8;
+		public readonly float IconCropFraction = 0.80f;
+		public readonly float IconVerticalBias = -0.10f;
+		public readonly string TooltipContainer = null;
+		public readonly string TooltipTemplate = "SIMPLE_TOOLTIP";
+
+		readonly World world;
+		readonly WorldRenderer worldRenderer;
 		readonly IEnumerable<SupportPowerInstance> powers;
 		readonly Color bgDark, bgLight;
+		readonly Dictionary<(string Image, string Sequence), Sprite> iconCache = [];
+		readonly Lazy<TooltipContainerWidget> tooltipContainer;
+		readonly Lazy<LabelWidget> missionTextWidget;
+		readonly string readyLabel;
+
+		SpriteFont font;
+		SpriteFont circularFont;
+
 		(string Text, Color Color)[] texts;
+		CircularTimerEntry[] circularEntries = [];
+		CircularTimerSlot[] circularSlots = [];
+		Rectangle eventBounds = Rectangle.Empty;
+
+		int hoveredIndex = -1;
+		int tooltipToken;
+		string currentTooltipText = "";
+
+		public override Rectangle EventBounds => eventBounds;
+
+		public readonly record struct CircularTimerSlot(Vector2 Center, Rectangle HitBounds);
+
+		readonly struct CircularTimerEntry
+		{
+			public readonly string LabelText;
+			public readonly string TooltipText;
+			public readonly Color OwnerColor;
+			public readonly float Progress;
+			public readonly bool Ready;
+			public readonly bool Active;
+			public readonly Sprite IconSprite;
+			public readonly PaletteReference IconPalette;
+
+			public CircularTimerEntry(
+				string labelText,
+				string tooltipText,
+				Color ownerColor,
+				float progress,
+				bool ready,
+				bool active,
+				Sprite iconSprite,
+				PaletteReference iconPalette)
+			{
+				LabelText = labelText;
+				TooltipText = tooltipText;
+				OwnerColor = ownerColor;
+				Progress = progress;
+				Ready = ready;
+				Active = active;
+				IconSprite = iconSprite;
+				IconPalette = iconPalette;
+			}
+		}
 
 		[ObjectCreator.UseCtor]
-		public SupportPowerTimerWidget(World world)
+		public SupportPowerTimerWidget(World world, WorldRenderer worldRenderer)
 		{
+			this.world = world;
+			this.worldRenderer = worldRenderer;
+
 			powers = world.ActorsWithTrait<SupportPowerManager>()
 				.Where(p => !p.Actor.IsDead && !p.Actor.Owner.NonCombatant)
 				.SelectMany(s => s.Trait.Powers.Values)
@@ -44,17 +124,116 @@ namespace OpenRA.Mods.Common.Widgets
 
 			bgDark = ChromeMetrics.Get<Color>("TextContrastColorDark");
 			bgLight = ChromeMetrics.Get<Color>("TextContrastColorLight");
-			font = Game.Renderer.Fonts[Font];
+			readyLabel = FluentProvider.GetMessage(ReadyLabelKey);
+
+			tooltipContainer = Exts.Lazy(() =>
+				string.IsNullOrEmpty(TooltipContainer) ? null : Ui.Root.GetOrNull<TooltipContainerWidget>(TooltipContainer));
+			missionTextWidget = Exts.Lazy(() => Ui.Root.GetOrNull<LabelWidget>("MISSION_TEXT"));
 		}
+
+		public override void Initialize(WidgetArgs args)
+		{
+			base.Initialize(args);
+			font = Game.Renderer.Fonts[Font];
+			circularFont = Game.Renderer.Fonts[CircularFont];
+		}
+
+		public static float CalculateProgress(int remainingTicks, int totalTicks, bool ready)
+		{
+			if (ready)
+				return 1f;
+
+			if (totalTicks <= 0)
+				return 0f;
+
+			return Math.Clamp(1f - remainingTicks / (float)totalTicks, 0f, 1f);
+		}
+
+		public static CircularTimerSlot[] ComputeCircularLayout(
+			int count,
+			int areaLeft,
+			int areaTop,
+			int areaWidth,
+			float outerRadius,
+			int horizontalSpacing,
+			int verticalSpacing,
+			int labelHeight)
+		{
+			if (count <= 0)
+				return [];
+
+			var radius = Math.Max(6f, outerRadius);
+			var diameter = (int)MathF.Ceiling(radius * 2f);
+			var itemStrideX = diameter + Math.Max(0, horizontalSpacing);
+			var itemHeight = diameter + 2 + Math.Max(0, labelHeight);
+			var itemStrideY = itemHeight + Math.Max(0, verticalSpacing);
+			var usableWidth = Math.Max(diameter, areaWidth);
+			var maxPerRow = Math.Max(1, (usableWidth + Math.Max(0, horizontalSpacing)) / Math.Max(1, itemStrideX));
+
+			var slots = new CircularTimerSlot[count];
+			var index = 0;
+			for (var row = 0; index < count; row++)
+			{
+				var rowCount = Math.Min(maxPerRow, count - index);
+				var rowWidth = rowCount * diameter + (rowCount - 1) * Math.Max(0, horizontalSpacing);
+				var rowStartX = areaLeft + (usableWidth - rowWidth) / 2f + radius;
+				var centerY = areaTop + row * itemStrideY + radius + 1f;
+
+				for (var col = 0; col < rowCount; col++)
+				{
+					var centerX = rowStartX + col * itemStrideX;
+					var hitRect = new Rectangle(
+						(int)MathF.Floor(centerX - radius - 2f),
+						(int)MathF.Floor(centerY - radius - 2f),
+						diameter + 4,
+						itemHeight + 4);
+					slots[index++] = new CircularTimerSlot(new Vector2(centerX, centerY), hitRect);
+				}
+			}
+
+			return slots;
+		}
+
+		static bool UseCircularStyle => Game.Settings?.Game.SuperweaponTimers == SuperweaponTimerStyle.Circular;
+
+		public override bool EventBoundsContains(int2 location)
+		{
+			if (!UseCircularStyle || circularSlots.Length == 0 || !eventBounds.Contains(location))
+				return false;
+
+			for (var i = 0; i < circularSlots.Length; i++)
+				if (circularSlots[i].HitBounds.Contains(location))
+					return true;
+
+			return false;
+		}
+
+		public override string GetCursor(int2 pos) => null;
 
 		public override void Tick()
 		{
+			font ??= Game.Renderer.Fonts[Font];
+			circularFont ??= Game.Renderer.Fonts[CircularFont];
+
 			var displayedPowers = powers.Where(p =>
 			{
 				var owner = p.Instances[0].Self.Owner;
 				var viewer = owner.World.RenderPlayer ?? owner.World.LocalPlayer;
 				return viewer == null || p.Info.DisplayTimerRelationships.HasRelationship(owner.RelationshipWith(viewer));
 			});
+
+			if (UseCircularStyle)
+			{
+				texts = null;
+				UpdateCircularEntries(displayedPowers);
+				UpdateTooltip();
+				return;
+			}
+
+			ClearTooltip();
+			circularEntries = [];
+			circularSlots = [];
+			eventBounds = Rectangle.Empty;
 
 			texts = displayedPowers.Select(p =>
 			{
@@ -71,10 +250,191 @@ namespace OpenRA.Mods.Common.Widgets
 			}).ToArray();
 		}
 
+		void UpdateCircularEntries(IEnumerable<SupportPowerInstance> displayedPowers)
+		{
+			var ordered = displayedPowers
+				.OrderBy(p => p.RemainingTicks)
+				.ThenBy(p => p.Info.SupportPowerPaletteOrder)
+				.ThenBy(p => p.Instances[0].Self.Owner.InternalName, StringComparer.Ordinal)
+				.ThenBy(p => p.Key, StringComparer.Ordinal)
+				.ToList();
+
+			if (ordered.Count == 0)
+			{
+				circularEntries = [];
+				circularSlots = [];
+				eventBounds = Rectangle.Empty;
+				return;
+			}
+
+			circularEntries = new CircularTimerEntry[ordered.Count];
+			for (var i = 0; i < ordered.Count; i++)
+			{
+				var p = ordered[i];
+				var self = p.Instances[0].Self;
+				var ownerName = self.Owner.ResolvedPlayerName;
+				var time = WidgetUtils.FormatTime(p.RemainingTicks, false, self.World.Timestep);
+				var labelText = p.Ready ? readyLabel : time;
+				string tooltipText;
+				if (p.Ready)
+				{
+					tooltipText = FluentProvider.GetMessage(ReadyTooltipFormat,
+						"player", ownerName,
+						"support-power", p.Name);
+				}
+				else if (!p.Active)
+				{
+					tooltipText = FluentProvider.GetMessage(PausedTooltipFormat,
+						"player", ownerName,
+						"support-power", p.Name,
+						"time", time);
+				}
+				else
+				{
+					tooltipText = FluentProvider.GetMessage(Format,
+						"player", ownerName,
+						"support-power", p.Name,
+						"time", time);
+				}
+
+				var iconSprite = TryGetIconSprite(p.Info);
+				var iconPalette = iconSprite != null && worldRenderer != null
+					? worldRenderer.Palette(p.Info.IconPalette)
+					: null;
+
+				circularEntries[i] = new CircularTimerEntry(
+					labelText,
+					tooltipText,
+					self.OwnerColor(),
+					CalculateProgress(p.RemainingTicks, p.TotalTicks, p.Ready),
+					p.Ready,
+					p.Active,
+					iconSprite,
+					iconPalette);
+			}
+
+			var rb = RenderBounds;
+			var areaWidth = rb.Width > 0 ? rb.Width : Math.Max(1, Game.Renderer.Resolution.Width - rb.X * 2);
+			var areaTop = rb.Y;
+			var missionText = missionTextWidget.Value;
+			if (missionText != null && missionText.IsVisible() && !string.IsNullOrWhiteSpace(missionText.GetText()))
+				areaTop = Math.Max(areaTop, missionText.RenderBounds.Bottom + 4);
+
+			var labelHeight = circularFont.Measure("0:00").Y;
+			circularSlots = ComputeCircularLayout(
+				circularEntries.Length,
+				rb.X,
+				areaTop,
+				areaWidth,
+				CircularOuterRadius,
+				CircularHorizontalSpacing,
+				CircularVerticalSpacing,
+				labelHeight);
+
+			var union = circularSlots[0].HitBounds;
+			for (var i = 1; i < circularSlots.Length; i++)
+				union = Rectangle.Union(union, circularSlots[i].HitBounds);
+
+			eventBounds = union;
+		}
+
+		Sprite TryGetIconSprite(SupportPowerInfo info)
+		{
+			if (info == null || string.IsNullOrEmpty(info.IconImage) || string.IsNullOrEmpty(info.Icon))
+				return null;
+
+			var key = (info.IconImage, info.Icon);
+			if (iconCache.TryGetValue(key, out var cached))
+				return cached;
+
+			Sprite sprite = null;
+			if (world.Map.Sequences.HasSequence(info.IconImage, info.Icon))
+			{
+				var anim = new Animation(world, info.IconImage);
+				anim.Play(info.Icon);
+				sprite = anim.Image;
+			}
+
+			iconCache[key] = sprite;
+			return sprite;
+		}
+
+		void UpdateTooltip()
+		{
+			var tc = tooltipContainer.Value;
+			if (tc == null)
+				return;
+
+			if (Ui.MouseOverWidget != this || circularSlots.Length == 0)
+			{
+				ClearTooltip();
+				return;
+			}
+
+			var mousePos = Viewport.LastMousePos;
+			var hitIndex = -1;
+			for (var i = 0; i < circularSlots.Length; i++)
+			{
+				if (circularSlots[i].HitBounds.Contains(mousePos))
+				{
+					hitIndex = i;
+					break;
+				}
+			}
+
+			if (hitIndex < 0)
+			{
+				ClearTooltip();
+				return;
+			}
+
+			currentTooltipText = circularEntries[hitIndex].TooltipText;
+			if (hoveredIndex != hitIndex)
+			{
+				if (hoveredIndex >= 0)
+					tc.RemoveTooltip(tooltipToken);
+
+				hoveredIndex = hitIndex;
+				tooltipToken = tc.SetTooltip(TooltipTemplate, new WidgetArgs { { "getText", () => currentTooltipText } });
+			}
+		}
+
+		void ClearTooltip()
+		{
+			if (hoveredIndex < 0)
+				return;
+
+			tooltipContainer.Value?.RemoveTooltip(tooltipToken);
+			hoveredIndex = -1;
+			currentTooltipText = "";
+		}
+
+		public override void MouseExited()
+		{
+			ClearTooltip();
+		}
+
+		public override void Removed()
+		{
+			ClearTooltip();
+			base.Removed();
+		}
+
 		public override void Draw()
 		{
-			if (!IsVisible() || texts == null)
+			if (!IsVisible())
 				return;
+
+			if (UseCircularStyle)
+			{
+				DrawCircular();
+				return;
+			}
+
+			if (texts == null)
+				return;
+
+			font ??= Game.Renderer.Fonts[Font];
 
 			var y = 0;
 			foreach (var t in texts)
@@ -91,6 +451,130 @@ namespace OpenRA.Mods.Common.Widgets
 				font.DrawTextWithShadow(t.Text, location, t.Color, bgDark, bgLight, 1);
 				y += (font.Measure(t.Text).Y + 5) * (int)Order;
 			}
+		}
+
+		void DrawCircular()
+		{
+			if (circularEntries.Length == 0 || circularSlots.Length != circularEntries.Length)
+				return;
+
+			circularFont ??= Game.Renderer.Fonts[CircularFont];
+
+			var colorRenderer = Game.Renderer.RgbaColorRenderer;
+			var spriteRenderer = Game.Renderer.SpriteRenderer;
+			var outerR = Math.Max(6f, CircularOuterRadius);
+			var ringThickness = Math.Clamp(CircularRingThickness, 2f, outerR - 3f);
+			var innerR = outerR - ringThickness;
+			var iconR = innerR - 0.3f;
+			var pulse = 0.5f + 0.5f * MathF.Sin(Game.LocalTick * 0.18f);
+
+			for (var i = 0; i < circularEntries.Length; i++)
+			{
+				var entry = circularEntries[i];
+				var slot = circularSlots[i];
+				var center = new Vector3(slot.Center.X, slot.Center.Y, 0f);
+				var spriteCenter = new Vector3(slot.Center.X + 0.5f, slot.Center.Y + 0.5f, 0f);
+
+				// Subtle ready glow behind the medallion
+				if (entry.Ready)
+				{
+					var glowAlpha = (byte)(35 + (int)(85 * pulse));
+					var glowColor = Color.FromArgb(glowAlpha, LerpColor(entry.OwnerColor, Color.White, 0.25f));
+					colorRenderer.FillRing(center, outerR, outerR + 3.5f, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
+				}
+
+				// Soft dark circular backdrop with 1px anti-aliased edge
+				var backdropColor = Color.FromArgb(185, 8, 10, 14);
+				colorRenderer.FillCircle(center, outerR + 1.0f, backdropColor, RingSegments);
+				colorRenderer.FillRing(center, outerR + 1.0f, outerR + 2.0f, 0f, TwoPi, backdropColor, Color.FromArgb(0, backdropColor), RingSegments);
+
+				// Circularly masked superweapon icon in the middle
+				if (entry.IconSprite != null)
+				{
+					Game.Renderer.EnableAntialiasingFilter();
+					var iconTint = !entry.Active && !entry.Ready ? new Vector3(0.55f, 0.55f, 0.6f) : Vector3.One;
+					spriteRenderer.DrawCircularSprite(
+						entry.IconSprite,
+						entry.IconPalette,
+						spriteCenter,
+						iconR,
+						IconSegments,
+						1f,
+						iconTint,
+						IconCropFraction,
+						IconVerticalBias);
+					Game.Renderer.DisableAntialiasingFilter();
+				}
+
+				// Smooth dark inner bezel to anti-alias icon edge and separate ring
+				var bezelColor = Color.FromArgb(225, 6, 8, 12);
+				colorRenderer.FillRing(center, Math.Max(0f, iconR - 1.0f), innerR, 0f, TwoPi, Color.FromArgb(0, bezelColor), bezelColor, RingSegments);
+				colorRenderer.FillRing(center, innerR, innerR + 0.6f, 0f, TwoPi, bezelColor, RingSegments);
+
+				// Progress track (subtly tinted with player color)
+				var trackInnerR = innerR + 0.6f;
+				var trackColor = Color.FromArgb(
+					145,
+					(byte)(18 + entry.OwnerColor.R / 5),
+					(byte)(20 + entry.OwnerColor.G / 5),
+					(byte)(24 + entry.OwnerColor.B / 5));
+				colorRenderer.FillRing(center, trackInnerR, outerR, 0f, TwoPi, trackColor, RingSegments);
+
+				// Filled progress arc in player color (sweeps clockwise from 12 o'clock)
+				if (entry.Ready)
+				{
+					var innerArc = LerpColor(entry.OwnerColor, Color.White, 0.20f + 0.35f * pulse);
+					var outerArc = LerpColor(entry.OwnerColor, Color.White, 0.08f + 0.25f * pulse);
+					colorRenderer.FillRing(center, trackInnerR, outerR, StartAngle, TwoPi, innerArc, outerArc, RingSegments);
+				}
+				else if (entry.Progress > 0f)
+				{
+					var baseColor = entry.Active
+						? entry.OwnerColor
+						: LerpColor(entry.OwnerColor, Color.FromArgb(145, 145, 150), 0.45f);
+					var innerArc = ScaleColor(baseColor, 0.85f);
+					var outerArc = LerpColor(baseColor, Color.White, 0.18f);
+					colorRenderer.FillRing(center, trackInnerR, outerR, StartAngle, entry.Progress * TwoPi, innerArc, outerArc, RingSegments);
+				}
+
+				// Crisp outer bezel rim for contrast against bright or busy terrain
+				colorRenderer.FillRing(center, outerR, outerR + 0.9f, 0f, TwoPi, Color.FromArgb(215, 6, 8, 12), RingSegments);
+
+				// Compact countdown text directly below the circle
+				var textSize = circularFont.Measure(entry.LabelText);
+				var textPos = new Vector2(
+					MathF.Round(slot.Center.X - textSize.X / 2f),
+					MathF.Round(slot.Center.Y + outerR + 2f));
+
+				Color labelColor;
+				if (entry.Ready)
+					labelColor = LerpColor(entry.OwnerColor, Color.White, 0.45f + 0.45f * pulse);
+				else if (!entry.Active)
+					labelColor = Color.FromArgb(255, 255, 115, 115);
+				else
+					labelColor = Color.White;
+
+				circularFont.DrawTextWithContrast(entry.LabelText, textPos, labelColor, Color.Black, 1);
+			}
+		}
+
+		static Color LerpColor(Color a, Color b, float t)
+		{
+			t = Math.Clamp(t, 0f, 1f);
+			return Color.FromArgb(
+				(byte)(a.A + (b.A - a.A) * t),
+				(byte)(a.R + (b.R - a.R) * t),
+				(byte)(a.G + (b.G - a.G) * t),
+				(byte)(a.B + (b.B - a.B) * t));
+		}
+
+		static Color ScaleColor(Color c, float factor)
+		{
+			return Color.FromArgb(
+				c.A,
+				(byte)Math.Clamp((int)(c.R * factor), 0, 255),
+				(byte)Math.Clamp((int)(c.G * factor), 0, 255),
+				(byte)Math.Clamp((int)(c.B * factor), 0, 255));
 		}
 
 		public enum TimerOrder { Ascending = -1, Descending = 1 }

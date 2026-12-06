@@ -97,6 +97,12 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		[FluentReference]
 		const string AntiAliasingSMAADesc = "options-antialiasing-desc.smaa";
 
+		[FluentReference]
+		const string SuperweaponTimersCircular = "options-superweapon-timers.circular";
+
+		[FluentReference]
+		const string SuperweaponTimersClassic = "options-superweapon-timers.classic";
+
 		static readonly FrozenSet<Size> CommonResolutions = new Size[]
 		{
 			new(1024, 720),   // OpenRA minimum
@@ -183,6 +189,19 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					return FluentProvider.GetMessage(AntiAliasingSMAADesc);
 				default:
 					return "";
+			}
+		}
+
+		public static string GetSuperweaponTimerStyleName(SuperweaponTimerStyle style)
+		{
+			switch (style)
+			{
+				case SuperweaponTimerStyle.Circular:
+					return FluentProvider.GetMessage(SuperweaponTimersCircular);
+				case SuperweaponTimerStyle.Classic:
+					return FluentProvider.GetMessage(SuperweaponTimersClassic);
+				default:
+					return style.ToString();
 			}
 		}
 
@@ -296,6 +315,14 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				: gameSettings.TargetLines == TargetLinesType.Manual
 					? manual
 					: disabled;
+
+			var superweaponTimersDropDown = panel.GetOrNull<DropDownButtonWidget>("SUPERWEAPON_TIMERS_DROPDOWN");
+			if (superweaponTimersDropDown != null)
+			{
+				var superweaponTimersLabel = new CachedTransform<SuperweaponTimerStyle, string>(GetSuperweaponTimerStyleName);
+				superweaponTimersDropDown.OnMouseDown = _ => ShowSuperweaponTimersDropdown(superweaponTimersDropDown, gameSettings);
+				superweaponTimersDropDown.GetText = () => superweaponTimersLabel.Update(gameSettings.SuperweaponTimers);
+			}
 
 			var battlefieldCameraDropDown = panel.Get<DropDownButtonWidget>("BATTLEFIELD_CAMERA_DROPDOWN");
 			var battlefieldCameraLabel = new CachedTransform<WorldViewport, string>(vs => GetViewportSizeName(modData, vs));
@@ -444,6 +471,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				ApplyDisplayModeLive(graphicSettings, viewportSizes, scrollPanel);
 
 				gameSettings.TextNotificationPoolFilters = defaultGameSettings.TextNotificationPoolFilters;
+				gameSettings.SuperweaponTimers = defaultGameSettings.SuperweaponTimers;
 			};
 		}
 
@@ -748,6 +776,28 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			}
 
 			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, modes, SetupItem);
+		}
+
+		static void ShowSuperweaponTimersDropdown(DropDownButtonWidget dropdown, GameSettings gameSettings)
+		{
+			var styles = new[]
+			{
+				SuperweaponTimerStyle.Circular,
+				SuperweaponTimerStyle.Classic
+			};
+
+			ScrollItemWidget SetupItem(SuperweaponTimerStyle style, ScrollItemWidget itemTemplate)
+			{
+				var item = ScrollItemWidget.Setup(itemTemplate,
+					() => gameSettings.SuperweaponTimers == style,
+					() => gameSettings.SuperweaponTimers = style);
+
+				var label = GetSuperweaponTimerStyleName(style);
+				item.Get<LabelWidget>("LABEL").GetText = () => label;
+				return item;
+			}
+
+			dropdown.ShowDropDown("LABEL_DROPDOWN_TEMPLATE", 500, styles, SetupItem);
 		}
 
 		static void ShowTargetLinesDropdown(DropDownButtonWidget dropdown, GameSettings gameSettings)

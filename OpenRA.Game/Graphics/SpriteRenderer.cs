@@ -290,6 +290,90 @@ namespace OpenRA.Graphics
 			TrackQuad(s.BlendMode);
 		}
 
+		public void DrawCircularSprite(Sprite s, PaletteReference pal, in Vector3 center, float radius, int segments = 32,
+			float alpha = 1f, Vector3? tint = null, float cropFraction = 1f, float verticalBias = 0f)
+		{
+			if (s == null || radius <= 0f)
+				return;
+
+			var paletteTextureIndex = ResolveTextureIndex(s, pal);
+			var effectiveTint = tint ?? Vector3.One;
+			var stepCount = Math.Max(6, (segments + 1) & ~1);
+			var angleStep = 2f * MathF.PI / stepCount;
+
+			var uSpan = s.Right - s.Left;
+			var vSpan = s.Bottom - s.Top;
+			var boundsW = Math.Abs(s.Bounds.Width);
+			var boundsH = Math.Abs(s.Bounds.Height);
+			var minSide = Math.Min(boundsW, boundsH) * Math.Clamp(cropFraction, 0.1f, 1f);
+			var uHalf = boundsW > 0 ? 0.5f * uSpan * (minSide / boundsW) : 0.5f * uSpan;
+			var vHalf = boundsH > 0 ? 0.5f * vSpan * (minSide / boundsH) : 0.5f * vSpan;
+			var uCenter = 0.5f * (s.Left + s.Right);
+			var vMin = Math.Min(s.Top, s.Bottom) + MathF.Abs(vHalf);
+			var vMax = Math.Max(s.Top, s.Bottom) - MathF.Abs(vHalf);
+			var vCenter = vMin <= vMax
+				? Math.Clamp(0.5f * (s.Top + s.Bottom) + verticalBias * vSpan, vMin, vMax)
+				: 0.5f * (s.Top + s.Bottom);
+
+			var ss = s as SpriteWithSecondaryData;
+			var suCenter = 0f;
+			var svCenter = 0f;
+			var suHalf = 0f;
+			var svHalf = 0f;
+			if (ss != null)
+			{
+				var suSpan = ss.SecondaryRight - ss.SecondaryLeft;
+				var svSpan = ss.SecondaryBottom - ss.SecondaryTop;
+				var sBoundsW = Math.Abs(ss.SecondaryBounds.Width);
+				var sBoundsH = Math.Abs(ss.SecondaryBounds.Height);
+				var sMinSide = Math.Min(sBoundsW, sBoundsH) * Math.Clamp(cropFraction, 0.1f, 1f);
+				suHalf = sBoundsW > 0 ? 0.5f * suSpan * (sMinSide / sBoundsW) : 0.5f * suSpan;
+				svHalf = sBoundsH > 0 ? 0.5f * svSpan * (sMinSide / sBoundsH) : 0.5f * svSpan;
+				suCenter = 0.5f * (ss.SecondaryLeft + ss.SecondaryRight);
+				var svMin = Math.Min(ss.SecondaryTop, ss.SecondaryBottom) + MathF.Abs(svHalf);
+				var svMax = Math.Max(ss.SecondaryTop, ss.SecondaryBottom) - MathF.Abs(svHalf);
+				svCenter = svMin <= svMax
+					? Math.Clamp(0.5f * (ss.SecondaryTop + ss.SecondaryBottom) + verticalBias * svSpan, svMin, svMax)
+					: 0.5f * (ss.SecondaryTop + ss.SecondaryBottom);
+			}
+
+			var baseAttribC = s.Channel == TextureChannel.RGBA ? 0x02 : ((byte)s.Channel) << 1 | 0x01;
+			if (ss != null)
+				baseAttribC |= ((byte)ss.SecondaryChannel) << 4 | 0x08;
+			baseAttribC |= (paletteTextureIndex & 0xFFFF) << 16;
+
+			for (var i = 0; i < stepCount; i += 2)
+			{
+				var samplers = SetRenderStateForSprite(s);
+				var attribC = baseAttribC | (samplers.X << 6);
+				if (ss != null)
+					attribC |= samplers.Y << 9;
+
+				var uAttribC = (uint)attribC;
+				var a0 = i * angleStep;
+				var a1 = (i + 1) * angleStep;
+				var a2 = (i + 2) * angleStep;
+
+				var (sin0, cos0) = MathF.SinCos(a0);
+				var (sin1, cos1) = MathF.SinCos(a1);
+				var (sin2, cos2) = MathF.SinCos(a2);
+
+				var p0 = new Vector3(center.X + radius * cos0, center.Y + radius * sin0, center.Z);
+				var p1 = new Vector3(center.X + radius * cos1, center.Y + radius * sin1, center.Z);
+				var p2 = new Vector3(center.X + radius * cos2, center.Y + radius * sin2, center.Z);
+
+				vertices[vertexCount] = new Vertex(center, uCenter, vCenter, suCenter, svCenter, uAttribC, effectiveTint, alpha);
+				vertices[vertexCount + 1] = new Vertex(p0, uCenter + uHalf * cos0, vCenter + vHalf * sin0,
+					suCenter + suHalf * cos0, svCenter + svHalf * sin0, uAttribC, effectiveTint, alpha);
+				vertices[vertexCount + 2] = new Vertex(p1, uCenter + uHalf * cos1, vCenter + vHalf * sin1,
+					suCenter + suHalf * cos1, svCenter + svHalf * sin1, uAttribC, effectiveTint, alpha);
+				vertices[vertexCount + 3] = new Vertex(p2, uCenter + uHalf * cos2, vCenter + vHalf * sin2,
+					suCenter + suHalf * cos2, svCenter + svHalf * sin2, uAttribC, effectiveTint, alpha);
+
+				TrackQuad(s.BlendMode);
+			}
+		}
+
 		public void DrawVertexBuffer(IVertexBuffer<Vertex> buffer, IIndexBuffer indices, int start, int length, IEnumerable<Sheet> sheets, BlendMode blendMode)
 		{
 			var i = 0;

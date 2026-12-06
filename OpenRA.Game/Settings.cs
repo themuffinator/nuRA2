@@ -25,6 +25,7 @@ namespace OpenRA
 	public enum MouseScrollType { Disabled, Standard, Inverted, Joystick }
 	public enum StatusBarsType { Standard, DamageShow, AlwaysShow }
 	public enum TargetLinesType { Disabled, Manual, Automatic }
+	public enum SuperweaponTimerStyle { Circular, Classic }
 
 	public enum MouseActionType { Contextual, ConfirmOrder, GlobalCommand, SupportPower, PlaceBuilding }
 
@@ -354,6 +355,7 @@ namespace OpenRA
 
 		public StatusBarsType StatusBars = StatusBarsType.Standard;
 		public TargetLinesType TargetLines = TargetLinesType.Manual;
+		public SuperweaponTimerStyle SuperweaponTimers = SuperweaponTimerStyle.Circular;
 		public bool UsePlayerStanceColors = false;
 
 		public bool AllowDownloading = true;

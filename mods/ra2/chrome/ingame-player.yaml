@@ -15,7 +15,9 @@ Container@PLAYER_WIDGETS:
 		SupportPowerTimer@SUPPORT_POWER_TIMER:
 			X: 10
 			Y: 10
+			Width: WINDOW_WIDTH - 254
 			Order: Descending
+			TooltipContainer: TOOLTIP_CONTAINER
 		Image@COMMAND_BAR_BACKGROUND:
 			Logic: AddFactionSuffixLogic
 			X: 5

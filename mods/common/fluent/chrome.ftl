@@ -609,6 +609,10 @@ checkbox-hide-replay-chat-container = Hide Chat in Replays
 label-target-lines-dropdown-container = Target Lines:
 label-status-bar-dropdown-container-bars = Status Bars:
 
+label-superweapon-timers-dropdown-container =
+    .label = Superweapon Timers:
+    .tooltip = Show active superweapon timers as compact circular gauges across the top of the screen, or as classic text lines
+
 checkbox-player-stance-colors-container =
     .label = Player Relationship Colors
     .tooltip = Change player colors based on relationship (own, enemy, ally, neutral)
