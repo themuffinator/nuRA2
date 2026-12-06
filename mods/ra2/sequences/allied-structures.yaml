@@ -860,7 +860,8 @@ gacsph:
 	Inherits: ^Structure
 	Defaults:
 		Filename: ggcsph.shp
-		Offset: -15, -50, 50
+		Offset: -15, -50, 54
+		DepthSpriteOffset: -30, 0
 	idle:
 		Filename: ggcsph.shp
 		TilesetFilenames:
