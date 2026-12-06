@@ -258,7 +258,7 @@ yarefn:
 	RevealsShroud:
 		Range: 6c0
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, DrainCash, ImmuneToRadiation
+		TargetTypes: Ground, C4, DetonateAttack, Structure, SpyInfiltrate, Refinery, ImmuneToRadiation
 	SlaveMiner:
 		SlaveActor: slav
 		MobileActor: smin
@@ -815,6 +815,7 @@ natbnk:
 		RequiresCondition: !build-incomplete
 	WithTankBunker:
 		RequiresCondition: !build-incomplete
+	BunkerDamageRedirect:
 	DamageMultiplier@BUNKERED:
 		Modifier: 75
 		RequiresCondition: tank-bunkered

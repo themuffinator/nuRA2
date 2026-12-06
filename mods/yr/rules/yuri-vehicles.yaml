@@ -480,7 +480,7 @@ disk:
 	Buildable:
 		Queue: Vehicle
 		BuildAtProductionType: Vehicle
-		Prerequisites: yatech, ~yaweap, ~techlevel.9
+		Prerequisites: yatech, ~yaweap, ~techlevel.9, ~!mode.meatgrinder, ~!mode.navalwar
 		BuildPaletteOrder: 80
 		Description: actor-disk.description
 	Valued:
@@ -501,8 +501,8 @@ disk:
 		Type: Light
 	Aircraft:
 		CruiseAltitude: 5600
-		Speed: 168
-		TurnSpeed: 24
+		Speed: 75
+		TurnSpeed: 128
 		AltitudeVelocity: 60
 		CanHover: true
 		CanForceLand: false
@@ -515,7 +515,7 @@ disk:
 	AmbientSound@HOVER:
 		SoundFiles: vflolo2a.wav, vflolo2b.wav
 		Interval: 0
-		RequiresCondition: airborne
+		RequiresCondition: airborne && !temporal-frozen
 	GrantConditionOnDamageState@HEAVY:
 		Condition: damaged-heavy
 		ValidDamageStates: Heavy, Critical
@@ -530,6 +530,8 @@ disk:
 	RevealsShroud:
 		Range: 9c0
 		Type: CenterPosition
+	AutoTarget:
+		RequiresCondition: !draining
 	AttackAircraft:
 		Voice: Attack
 		FacingTolerance: 512
@@ -537,12 +539,12 @@ disk:
 	Armament@primary:
 		Name: primary
 		Weapon: DiskLaser
-		LocalOffset: 0,0,75
+		LocalOffset: 0,0,300
 		RequiresCondition: !rank-elite
 	Armament@primary-elite:
 		Name: primary
 		Weapon: DiskLaserE
-		LocalOffset: 0,0,75
+		LocalOffset: 0,0,300
 		RequiresCondition: rank-elite
 	Armament@drain:
 		Name: secondary
@@ -550,6 +552,8 @@ disk:
 		LocalOffset: 0,0,-128
 	FloatingDiscDrain:
 		ArmamentNames: secondary
+		DrainTargetTypes: Drainable
+		DrainingCondition: draining
 		BeamImage: diskray
 		BeamSequence: idle
 		BeamPalette: effect
@@ -564,6 +568,7 @@ disk:
 	WithVoxelSpinningOverlay:
 		Sequence: turret
 		SpinSpeed: 16
+		PauseOnCondition: temporal-frozen
 	VoiceAnnouncement:
 		Voice: Build
 		OneShot: true
@@ -580,8 +585,8 @@ diskhusk:
 	Tooltip:
 		Name: actor-disk.name
 	Aircraft:
-		TurnSpeed: 24
-		Speed: 100
+		TurnSpeed: 64
+		Speed: 40
 	FallsToEarth:
 		Explosion: FloatingDiscCrash
 		CrashExplosion: KirovCrashBurst

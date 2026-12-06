@@ -17,6 +17,11 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.Common.Warheads
 {
+	public interface IDamageTargetRedirector
+	{
+		Actor RedirectDamageTarget(Actor self, Actor firedBy, BitSet<DamageType> damageTypes);
+	}
+
 	public abstract class DamageWarhead : Warhead
 	{
 		[Desc("How much (raw) damage to deal.")]
@@ -99,6 +104,17 @@ namespace OpenRA.Mods.Common.Warheads
 
 		protected virtual void InflictDamage(Actor victim, Actor firedBy, HitShape shape, WarheadArgs args)
 		{
+			foreach (var redirector in victim.TraitsImplementing<IDamageTargetRedirector>())
+			{
+				var redirected = redirector.RedirectDamageTarget(victim, firedBy, DamageTypes);
+				if (redirected != null && redirected != victim)
+				{
+					victim = redirected;
+					shape = redirected.TraitOrDefault<HitShape>() ?? shape;
+					break;
+				}
+			}
+
 			var damage = (decimal)Damage;
 			var modifiers = args.DamageModifiers;
 			if (modifiers != null)

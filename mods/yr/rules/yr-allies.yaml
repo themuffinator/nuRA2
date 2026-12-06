@@ -236,7 +236,7 @@ garobo:
 		RequiresCondition: !build-incomplete
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
+		TargetTypes: Ground, C4, DetonateAttack, Structure
 
 bfrt:
 	WithMoveSound:

@@ -525,7 +525,7 @@ naindp:
 		Prerequisite: industrialplant
 		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	Targetable:
-		TargetTypes: Ground, C4, DetonateAttack, Structure, DrainDisable
+		TargetTypes: Ground, C4, DetonateAttack, Structure
 
 naradr:
 	GrantConditionOnPowerState@LOWPOWER:

@@ -107,16 +107,52 @@ namespace OpenRA.Test
 			var yrSeqs = MiniYaml.Load(yrModData.DefaultFileSystem, yrModData.Manifest.Sequences, null)
 				.ToDictionary(n => n.Key, n => n.Value);
 
-			// 1. Floating Disc continuous drain trait, InstantHit hover-over drain, DiskLaser outer glow, 4-frame diskray
+			// 1. Floating Disc continuous drain trait, InstantHit hover-over drain, retail DiskLaser ring projectile, 4-frame diskray
 			var disk = yrRules.Actors["disk"];
 			Assert.That(disk.HasTraitInfo<FloatingDiscDrainInfo>(), Is.True);
+			var diskAir = disk.TraitInfo<AircraftInfo>();
+			Assert.That(diskAir.Speed, Is.EqualTo(75), "Retail JumpjetSpeed=16 scales to 75 WDist/tick (matching JumpjetSpeed=30 -> 140)");
+			Assert.That(diskAir.TurnSpeed.Angle, Is.GreaterThanOrEqualTo(100), "Retail ROT=100 / JumpJetTurnRate=100 pivots on the spot");
 			var diskDrain = yrRules.Weapons["diskdrain"];
 			Assert.That(diskDrain.ReloadDelay, Is.EqualTo(30), "Retail DrainMoneyFrameDelay = 30");
 			Assert.That(diskDrain.Range, Is.LessThanOrEqualTo(new WDist(768)), "Disc must hover directly over target building to drain");
 			Assert.That(diskDrain.Projectile, Is.InstanceOf<InstantHitInfo>(), "DiskDrain must not draw a green LaserZap beam");
-			var diskLaserProj = (LaserZapInfo)yrRules.Weapons["disklaser"].Projectile;
+			var diskLaserWeapon = yrRules.Weapons["disklaser"];
+			Assert.That(
+				diskLaserWeapon.Report.IsDefaultOrEmpty,
+				Is.True,
+				"DiskLaser firing audio plays at ring convergence via DiskLaser.FireSound, not at charge start");
+			var diskLaserProj = (DiskLaserInfo)diskLaserWeapon.Projectile;
 			Assert.That(diskLaserProj.SecondaryBeam, Is.True, "DiskLaser must render retail inner + outer magenta glow");
+			Assert.That(diskLaserProj.RingRadius, Is.EqualTo(new WDist(860)), "DiskLaser rim radius hugs the saucer rim cleanly");
+			Assert.That(diskLaserProj.ChargeUpSound, Is.EqualTo("vfloat1a.wav"), "Retail DiskLaserChargeUp = FloatingDiscChargeUp");
+			Assert.That(diskLaserProj.FireSound, Is.EqualTo("vfloatta.wav"), "Retail DiskLaser.Report = FloatingDiscAttack");
+			var diskLaserDam = diskLaserWeapon.Warheads.OfType<OpenRA.Mods.Common.Warheads.SpreadDamageWarhead>().Single();
+			Assert.That(diskLaserDam.DamageTypes.Contains("RadiationDeath"), Is.True, "Retail DiskWH InfDeath=7 is RadiationDeath");
+			Assert.That(diskLaserDam.DamageTypes.Contains("PenetratesBunker"), Is.True, "Retail DiskWH has PenetratesBunker=yes");
+			Assert.That(diskLaserDam.DamageTypes.Contains("ElectroDeath"), Is.False);
+			Assert.That(yrRules.Actors["natbnk"].HasTraitInfo<BunkerDamageRedirectInfo>(), Is.True);
 			Assert.That(yrSeqs["diskray"].ToDictionary()["idle"].ToDictionary()["Length"].Value, Is.EqualTo("4"));
+
+			// Retail rulesmd.ini v1.001 Drainable=yes structure roster (exact 13 buildings)
+			var retailDrainable = new[]
+			{
+				"gapowr", "napowr", "nanrct", "yapowr", "garefn", "narefn",
+				"nasam", "atesla", "gtgcan", "naflak", "tesla", "yaggun", "yapsyt"
+			};
+			foreach (var name in retailDrainable)
+			{
+				var tts = yrRules.Actors[name].TraitInfos<TargetableInfo>().SelectMany(t => t.TargetTypes).ToArray();
+				Assert.That(tts, Does.Contain("Drainable"), $"Retail Drainable=yes structure {name} must have Drainable target type.");
+			}
+
+			foreach (var nonDrainable in new[] { "yarefn", "garobo", "naindp", "gapill", "nalasr", "natbnk" })
+			{
+				var tts = yrRules.Actors[nonDrainable].TraitInfos<TargetableInfo>().SelectMany(t => t.TargetTypes).ToArray();
+				Assert.That(tts, Does.Not.Contain("Drainable"), $"Non-Drainable structure {nonDrainable} must take DiskLaser fire, not drain.");
+				Assert.That(tts, Does.Not.Contain("DrainDisable"));
+				Assert.That(tts, Does.Not.Contain("DrainCash"));
+			}
 
 			// 2. Yuri building animations across all Yuri structures
 			var yacnst = yrRules.Actors["yacnst"];
@@ -239,9 +275,10 @@ namespace OpenRA.Test
 			Assert.That(alliesPower.PowerOutageRemainingTicks, Is.EqualTo(0), "Power outage must end immediately when Disc stops draining.");
 
 			// 2. Drain Allied Refinery -> steals 30 credits immediately and another 30 credits after 30 ticks
+			// Note: with retail JumpjetSpeed=16 (Speed 75), flying 8 cells takes ~110 ticks.
 			YuriParitySim.IssueOrder(new Order("Attack", disk, Target.FromActor(refinery), false));
 			var startedRefineryDrain = false;
-			for (var t = 0; t < 160; t++)
+			for (var t = 0; t < 240; t++)
 			{
 				sim.Tick(1);
 				if (drain.DrainingTarget == refinery)
@@ -254,13 +291,28 @@ namespace OpenRA.Test
 			Assert.That(startedRefineryDrain, Is.True, "Disc must fly over and start draining Refinery.");
 			var cashAfterStart = yuriRes.Cash;
 			Assert.That(cashAfterStart, Is.EqualTo(yuriCash0 + 30), "First drain pulse steals 30 credits.");
+
+			// Retail exclusivity (0x6FB884): a second Disc ordered onto the same Refinery must NOT double-drain it.
+			var disk2 = sim.Spawn("disk", sim.Yuri, sim.Cell(18, 11), altitude: 5600);
+			var drain2 = disk2.Trait<FloatingDiscDrain>();
+			YuriParitySim.IssueOrder(new Order("Attack", disk2, Target.FromActor(refinery), false));
 			sim.Tick(31);
-			Assert.That(yuriRes.Cash, Is.EqualTo(cashAfterStart + 30), "Continuous drain steals 30 credits every 30 ticks.");
+			Assert.That(drain2.IsDraining, Is.False, "Second Disc must not simultaneously drain an already-drained Refinery.");
+			Assert.That(yuriRes.Cash, Is.EqualTo(cashAfterStart + 30), "Continuous drain steals 30 credits every 30 ticks (never 60 from stacking).");
+
+			// Retail auto-target suppression while draining (0x6E9D1C / 0x4D5685): nearby enemy tank must NOT break drain or get shot by AutoTarget.
+			var passerby = sim.Spawn("ltnk", sim.Allies, sim.Cell(18, 13));
+			passerby.Trait<AutoTarget>().SetStance(passerby, UnitStance.HoldFire);
+			var passerbyHp0 = passerby.Trait<IHealth>().HP;
+			sim.Tick(35);
+			Assert.That(drain.DrainingTarget, Is.EqualTo(refinery), "Draining Disc must stay locked on Refinery despite nearby enemy.");
+			Assert.That(passerby.Trait<IHealth>().HP, Is.EqualTo(passerbyHp0), "Draining Disc must not auto-fire DiskLaser at nearby enemies.");
+			disk2.Dispose();
 
 			// 3. Drain Psychic Tower -> disables tower and immediately frees its mind-controlled tank
 			YuriParitySim.IssueOrder(new Order("Attack", disk, Target.FromActor(tower), false));
 			var startedTowerDrain = false;
-			for (var t = 0; t < 180; t++)
+			for (var t = 0; t < 320; t++)
 			{
 				sim.Tick(1);
 				if (drain.DrainingTarget == tower)
@@ -273,6 +325,52 @@ namespace OpenRA.Test
 			Assert.That(startedTowerDrain, Is.True, "Disc must fly over and drain Psychic Tower.");
 			sim.Tick(2);
 			Assert.That(slaveTank.Owner, Is.EqualTo(sim.Soviets), "Draining Psychic Tower must immediately free its mind-controlled units.");
+
+			// 4. Manual Attack order on passerby breaks drain and fires DiskLaser ring charge-up (~16 ticks before impact)
+			var diskLaserShooter = sim.Spawn("disk", sim.Yuri, sim.Cell(15, 13), altitude: 5600);
+			YuriParitySim.IssueOrder(new Order("Attack", diskLaserShooter, Target.FromActor(passerby), false));
+			sim.Tick(6);
+			Assert.That(passerby.Trait<IHealth>().HP, Is.EqualTo(passerbyHp0), "DiskLaser must charge up around rim before delivering impact.");
+			sim.Tick(18);
+			Assert.That(passerby.Trait<IHealth>().HP, Is.LessThan(passerbyHp0), "DiskLaser must deal damage once twin rim arcs converge.");
+
+			// 5. PenetratesBunker=yes: DiskLaser shooting occupied Yuri Tank Bunker damages the tank inside, leaving bunker walls unharmed
+			var bunker = sim.Spawn("natbnk", sim.Allies, sim.Cell(6, 18));
+			var bunkeredTank = sim.Spawn("ltnk", sim.Allies, sim.Cell(6, 20));
+			bunkeredTank.Trait<AutoTarget>().SetStance(bunkeredTank, UnitStance.HoldFire);
+			bunker.Trait<Cargo>().Load(bunker, bunkeredTank);
+			var bunkerHp0 = bunker.Trait<IHealth>().HP;
+			var tankHp0 = bunkeredTank.Trait<IHealth>().HP;
+			var bunkerShooter = sim.Spawn("disk", sim.Yuri, sim.Cell(6, 15), altitude: 5600);
+			YuriParitySim.IssueOrder(new Order("Attack", bunkerShooter, Target.FromActor(bunker), false));
+			sim.Tick(28);
+			Assert.That(bunker.Trait<IHealth>().HP, Is.EqualTo(bunkerHp0), "DiskWH PenetratesBunker=yes must deal 0 damage to occupied Tank Bunker walls.");
+			Assert.That(bunkeredTank.Trait<IHealth>().HP, Is.LessThan(tankHp0), "DiskWH PenetratesBunker=yes must damage the tank inside the bunker directly.");
+
+			// 6. DiskLaser charge cancellation: killing the Disc mid-charge cancels the beam so 0 damage is dealt
+			var cancelTarget = sim.Spawn("ltnk", sim.Allies, sim.Cell(24, 18));
+			cancelTarget.Trait<AutoTarget>().SetStance(cancelTarget, UnitStance.HoldFire);
+			var cancelTargetHp0 = cancelTarget.Trait<IHealth>().HP;
+			var doomedDisc = sim.Spawn("disk", sim.Yuri, sim.Cell(24, 15), altitude: 5600);
+			YuriParitySim.IssueOrder(new Order("Attack", doomedDisc, Target.FromActor(cancelTarget), false));
+			sim.Tick(6);
+			doomedDisc.Kill(sim.Allies.PlayerActor);
+			sim.Tick(20);
+			Assert.That(cancelTarget.Trait<IHealth>().HP, Is.EqualTo(cancelTargetHp0), "Killing Disc during ring charge-up must cancel DiskLaser impact.");
+
+			// 7. FireWhileMoving=no: a Disc ordered to Move across an enemy Power Plant must not start a drive-by drain mid-flight
+			var flyer = sim.Spawn("disk", sim.Yuri, sim.Cell(8, 10), altitude: 5600);
+			var flyerDrain = flyer.Trait<FloatingDiscDrain>();
+			YuriParitySim.IssueOrder(new Order("Move", flyer, Target.FromCell(sim.World, sim.Cell(15, 10)), false));
+			var drainedWhileMoving = false;
+			for (var t = 0; t < 120; t++)
+			{
+				sim.Tick(1);
+				if (flyerDrain.IsDraining)
+					drainedWhileMoving = true;
+			}
+
+			Assert.That(drainedWhileMoving, Is.False, "Disc flying over enemy Power Plant on a Move order must not trigger drive-by drain (FireWhileMoving=no).");
 		}
 
 		[TestCase(TestName = "Yuri Parity Sim: Yuri Prime building MC, immediate single-pulse deploy, Genetic Mutator delay, and Boomer surfacing")]
@@ -447,7 +545,7 @@ PlayerReference@Multi2:
 				var headlessActorSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 				{
 					"world", "player", "mpspawn",
-					"gapowr", "garefn", "yapsyt", "yagntc", "yagrnd",
+					"gapowr", "garefn", "yapsyt", "yagntc", "yagrnd", "natbnk",
 					"e1", "ltnk", "yuri", "yuripr", "brute",
 					"disk", "diskhusk", "bsub", "dmisl", "cmisl"
 				};

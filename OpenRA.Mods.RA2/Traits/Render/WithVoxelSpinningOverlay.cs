@@ -20,7 +20,8 @@ using OpenRA.Traits;
 namespace OpenRA.Mods.RA2.Traits
 {
 	[Desc("Renders a secondary voxel sequence (such as the Floating Disc spinning upper turret) that rotates continuously around the actor's local Z axis.")]
-	public class WithVoxelSpinningOverlayInfo : ConditionalTraitInfo, IRenderActorPreviewVoxelsInfo, Requires<RenderVoxelsInfo>, Requires<BodyOrientationInfo>
+	public class WithVoxelSpinningOverlayInfo : PausableConditionalTraitInfo,
+		IRenderActorPreviewVoxelsInfo, Requires<RenderVoxelsInfo>, Requires<BodyOrientationInfo>
 	{
 		[Desc("Voxel sequence name to render.")]
 		public readonly string Sequence = "turret";
@@ -50,7 +51,7 @@ namespace OpenRA.Mods.RA2.Traits
 		}
 	}
 
-	public class WithVoxelSpinningOverlay : ConditionalTrait<WithVoxelSpinningOverlayInfo>, ITick
+	public class WithVoxelSpinningOverlay : PausableConditionalTrait<WithVoxelSpinningOverlayInfo>, ITick
 	{
 		readonly BodyOrientation body;
 		WAngle spinYaw;
@@ -73,7 +74,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || IsTraitPaused)
 				return;
 
 			spinYaw += Info.SpinSpeed;

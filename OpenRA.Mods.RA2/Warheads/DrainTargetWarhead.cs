@@ -69,6 +69,9 @@ namespace OpenRA.Mods.RA2.Warheads
 				if (mod.GetDamageModifier(firedBy, probe) <= 0)
 					return;
 
+			if (FloatingDiscDrain.IsBeingDrainedByOther(victim.World, firedBy, victim))
+				return;
+
 			// Delegate to continuous FloatingDiscDrain link when present so the Disc maintains a persistent beam,
 			// instant blackout/disable revocation on departure, and exact 30-tick cash drain without double-stealing.
 			var discDrain = firedBy.TraitOrDefault<FloatingDiscDrain>();

@@ -49,9 +49,6 @@
 	ExternalCondition@DISKDISABLED:
 		Condition: disk-disabled
 		SourceCap: 1
-	WithColoredOverlay@DISKDISABLED:
-		RequiresCondition: disk-disabled
-		Color: A040FF60
 
 ^SupportBuilding:
 	Inherits@FORCESHIELD: ^ForceShieldable
@@ -71,9 +68,6 @@
 	ExternalCondition@DISKDISABLED:
 		Condition: disk-disabled
 		SourceCap: 1
-	WithColoredOverlay@DISKDISABLED:
-		RequiresCondition: disk-disabled
-		Color: A040FF60
 
 ^GarrisonableCivBuilding:
 	WithGarrisonPipsDecoration:

@@ -453,10 +453,13 @@ MagneShake:
 DiskLaser:
 	ReloadDelay: 80
 	Range: 7c0
-	Report: vfloatta.wav
 	ValidTargets: Ground, Air, Water, Structure
-	InvalidTargets: Drainable, DrainDisable, DrainCash, Wall
-	Projectile: LaserZap
+	InvalidTargets: Drainable, Wall
+	Projectile: DiskLaser
+		RingRadius: 0c860
+		RingStepDelay: 2
+		RingWidth: 0c064
+		RingSecondaryWidth: 0c128
 		Width: 0c085
 		Duration: 15
 		Color: D800B8
@@ -464,12 +467,15 @@ DiskLaser:
 		SecondaryBeamWidth: 0c170
 		SecondaryBeamColor: 500058
 		ZOffset: 2047
+		SecondaryBeamZOffset: 2046
+		ChargeUpSound: vfloat1a.wav
+		FireSound: vfloatta.wav
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 42, 43
 		Falloff: 100, 100, 0
 		Damage: 90
 		ValidTargets: Ground, Air, Water, Structure
-		InvalidTargets: Drainable, DrainDisable, DrainCash, Wall
+		InvalidTargets: Drainable, Wall
 		Versus:
 			None: 100
 			Flak: 100
@@ -482,7 +488,7 @@ DiskLaser:
 			Concrete: 100
 			Drone: 100
 			Rocket: 100
-		DamageTypes: ElectroDeath
+		DamageTypes: RadiationDeath, PenetratesBunker
 	Warhead@2Eff: CreateEffect
 		Explosions: large_twlt, large_explosion, medium_explosion
 		ValidTargets: Ground, Air
@@ -499,7 +505,7 @@ DiskLaserE:
 DiskDrain:
 	ReloadDelay: 30
 	Range: 0c640
-	ValidTargets: Drainable, DrainDisable, DrainCash
+	ValidTargets: Drainable
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Drain: DrainTarget
@@ -507,7 +513,8 @@ DiskDrain:
 		PowerOutageDuration: 35
 		DefenseDisableCondition: disk-disabled
 		DefenseDisableDuration: 40
-		ValidTargets: Drainable, DrainDisable, DrainCash
+		ValidTargets: Drainable
+		ValidRelationships: Enemy, Neutral
 	Warhead@2Eff: CreateEffect
 		Image: diskray
 		Explosions: idle

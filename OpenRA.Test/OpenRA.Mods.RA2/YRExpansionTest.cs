@@ -687,17 +687,17 @@ namespace OpenRA.Test
 				Assert.That(prereqs, Does.Contain("warfactory"), $"{factory} must provide the `warfactory` prerequisite.");
 			}
 
-			// 2. DrainDisable + disk-disabled on garobo/naindp, SpyInfiltrate on yarefn.
-			foreach (var drained in new[] { "garobo", "naindp" })
+			// 2. Retail YR v1.001: garobo & naindp go offline on low power (not directly Drainable by Disc); yarefn supports Spy cash infiltration.
+			foreach (var poweredSupport in new[] { "garobo", "naindp" })
 			{
 				Assert.That(
-					yrRules.Actors[drained].TraitInfos<ExternalConditionInfo>().Any(e => e.Condition == "disk-disabled"),
+					yrRules.Actors[poweredSupport].TraitInfos<ExternalConditionInfo>().Any(e => e.Condition == "disk-disabled"),
 					Is.True,
-					$"{drained} must define ExternalCondition for `disk-disabled`.");
-				var targetTypes = yrRules.Actors[drained].TraitInfos<TargetableInfo>()
+					$"{poweredSupport} must define ExternalCondition for `disk-disabled`.");
+				var targetTypes = yrRules.Actors[poweredSupport].TraitInfos<TargetableInfo>()
 					.SelectMany(t => t.TargetTypes)
 					.ToArray();
-				Assert.That(targetTypes, Does.Contain("DrainDisable"), $"{drained} must include DrainDisable target type.");
+				Assert.That(targetTypes, Does.Not.Contain("DrainDisable"), $"{poweredSupport} is not directly Drainable in retail rulesmd.ini.");
 			}
 
 			Assert.That(

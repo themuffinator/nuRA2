@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Primitives;
@@ -77,6 +78,10 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Voice phrase played when ordered to drain an enemy building (retail VoiceSecondaryWeaponAttack = FloatingDiscSteal).")]
 		public readonly string DrainVoice = "Action";
 
+		[GrantedConditionReference]
+		[Desc("Condition granted to the Disc while actively draining a building (suppresses auto-target and opportunity fire like retail IsDraining).")]
+		public readonly string DrainingCondition = "draining";
+
 		public override object Create(ActorInitializer init) { return new FloatingDiscDrain(this); }
 	}
 
@@ -88,8 +93,10 @@ namespace OpenRA.Mods.RA2.Traits
 		Animation beamAnim;
 		AttackAircraft attackAircraft;
 		int disabledToken = Actor.InvalidConditionToken;
+		int drainingConditionToken = Actor.InvalidConditionToken;
 		ExternalCondition disabledExternalCondition;
 		Player drainedPowerOwner;
+		ISound activeDrainSound;
 
 		[VerifySync]
 		public Actor DrainingTarget { get; private set; }
@@ -135,6 +142,20 @@ namespace OpenRA.Mods.RA2.Traits
 			base.Created(self);
 		}
 
+		public static bool IsBeingDrainedByOther(World world, Actor self, Actor victim)
+		{
+			if (victim == null)
+				return false;
+
+			foreach (var other in world.ActorsWithTrait<FloatingDiscDrain>())
+			{
+				if (other.Actor != self && other.Trait.IsDraining && other.Trait.DrainingTarget == victim)
+					return true;
+			}
+
+			return false;
+		}
+
 		bool IsValidDrainTarget(Actor self, Actor victim)
 		{
 			if (victim == null || victim.IsDead || victim.Disposed || !victim.IsInWorld)
@@ -155,7 +176,23 @@ namespace OpenRA.Mods.RA2.Traits
 				if (mod.GetDamageModifier(self, ProbeDamage) <= 0)
 					return false;
 
+			// Retail TechnoClass::Can_Fire (0x6FB884): only one Floating Disc may drain a building at a time.
+			if (IsBeingDrainedByOther(self.World, self, victim))
+				return false;
+
 			return true;
+		}
+
+		bool IsMovingPastTarget(Actor self, Actor victim)
+		{
+			if (self.CurrentActivity == null)
+				return false;
+
+			if (attackAircraft != null && attackAircraft.RequestedTarget.Type == TargetType.Actor
+				&& attackAircraft.RequestedTarget.Actor == victim)
+				return false;
+
+			return self.CurrentActivity is Fly;
 		}
 
 		static bool IsPowerPlant(Actor victim)
@@ -182,7 +219,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void BeginOrRefreshDrain(Actor self, Actor victim)
 		{
-			if (IsTraitDisabled || self.IsDead || self.Disposed || !IsValidDrainTarget(self, victim))
+			if (IsTraitDisabled || self.IsDead || self.Disposed || IsMovingPastTarget(self, victim) || !IsValidDrainTarget(self, victim))
 				return;
 
 			if (DrainingTarget == victim)
@@ -193,6 +230,9 @@ namespace OpenRA.Mods.RA2.Traits
 			DrainingTarget = victim;
 			cashDrainTicks = 0;
 			soundTicks = 0;
+
+			if (drainingConditionToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.DrainingCondition))
+				drainingConditionToken = self.GrantCondition(Info.DrainingCondition);
 
 			var targetTypes = victim.GetEnabledTargetTypes();
 			drainingPowerPlant = IsPowerPlant(victim);
@@ -235,6 +275,15 @@ namespace OpenRA.Mods.RA2.Traits
 			drainingCash = false;
 			cashDrainTicks = 0;
 			soundTicks = 0;
+
+			if (activeDrainSound != null)
+			{
+				Game.Sound.StopSound(activeDrainSound);
+				activeDrainSound = null;
+			}
+
+			if (drainingConditionToken != Actor.InvalidConditionToken && !self.Disposed)
+				drainingConditionToken = self.RevokeCondition(drainingConditionToken);
 
 			if (disabledToken != Actor.InvalidConditionToken && disabledExternalCondition != null
 				&& previousTarget != null && !previousTarget.Disposed)
@@ -291,7 +340,13 @@ namespace OpenRA.Mods.RA2.Traits
 			if (self.World.Disposing || Info.DrainLoopSounds.Length == 0)
 				return;
 
-			Game.Sound.Play(SoundType.World, Info.DrainLoopSounds.Random(Game.CosmeticRandom), self.CenterPosition);
+			if (activeDrainSound != null)
+			{
+				Game.Sound.StopSound(activeDrainSound);
+				activeDrainSound = null;
+			}
+
+			activeDrainSound = Game.Sound.Play(SoundType.World, Info.DrainLoopSounds.Random(Game.CosmeticRandom), self.CenterPosition);
 		}
 
 		void INotifyAttack.PreparingAttack(Actor self, in Target target, Armament a, Barrel barrel) { }
