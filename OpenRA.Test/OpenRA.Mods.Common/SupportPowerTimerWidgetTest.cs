@@ -78,21 +78,21 @@ namespace OpenRA.Test
 			Assert.That(SupportPowerTimerWidget.CalculateProgress(-50, 1000, false), Is.EqualTo(1f).Within(1e-5f));
 		}
 
-		[TestCase(TestName = "ComputeCircularLayout centers single and stacked timers cleanly across the top")]
-		public void ComputeCircularLayoutCentersAndStacksWithoutOverlap()
+		[TestCase(TestName = "ComputeCircularLayout left-aligns single and stacked timers cleanly across the top")]
+		public void ComputeCircularLayoutLeftAlignsAndStacksWithoutOverlap()
 		{
-			Assert.That(SupportPowerTimerWidget.ComputeCircularLayout(0, 10, 8, 1026, 18f, 12, 8, 10), Is.Empty);
+			Assert.That(SupportPowerTimerWidget.ComputeCircularLayout(0, 10, 10, 1026, 18f, 12, 8, 10), Is.Empty);
 
-			// Single timer centered over [10, 1036] -> center X = 523
-			var single = SupportPowerTimerWidget.ComputeCircularLayout(1, 10, 8, 1026, 18f, 12, 8, 10);
+			// Single timer left-aligned at areaLeft + radius -> center X = 10 + 18 = 28
+			var single = SupportPowerTimerWidget.ComputeCircularLayout(1, 10, 10, 1026, 18f, 12, 8, 10);
 			Assert.That(single.Length, Is.EqualTo(1));
-			Assert.That(single[0].Center.X, Is.EqualTo(523f).Within(0.5f));
-			Assert.That(single[0].Center.Y, Is.EqualTo(27f).Within(0.5f));
+			Assert.That(single[0].Center.X, Is.EqualTo(28f).Within(0.5f));
+			Assert.That(single[0].Center.Y, Is.EqualTo(29f).Within(0.5f));
 
-			// 4 stacked timers: symmetric around center X = 523, non-overlapping, compact height
-			var four = SupportPowerTimerWidget.ComputeCircularLayout(4, 10, 8, 1026, 18f, 12, 8, 10);
+			// 4 stacked timers: left-aligned starting at X = 28, non-overlapping, compact height
+			var four = SupportPowerTimerWidget.ComputeCircularLayout(4, 10, 10, 1026, 18f, 12, 8, 10);
 			Assert.That(four.Length, Is.EqualTo(4));
-			Assert.That((four[0].Center.X + four[3].Center.X) / 2f, Is.EqualTo(523f).Within(0.5f));
+			Assert.That(four[0].Center.X, Is.EqualTo(28f).Within(0.5f));
 			for (var i = 1; i < four.Length; i++)
 			{
 				Assert.That(four[i].Center.Y, Is.EqualTo(four[0].Center.Y));
@@ -100,16 +100,15 @@ namespace OpenRA.Test
 				Assert.That(four[i].HitBounds.IntersectsWith(four[i - 1].HitBounds), Is.False);
 			}
 
-			// Verify compact, unobtrusive total vertical footprint (< 60px)
+			// Verify compact, unobtrusive total vertical footprint (< 65px)
 			Assert.That(four[0].HitBounds.Bottom, Is.LessThan(65));
 		}
 
-		[TestCase(TestName = "ComputeCircularLayout wraps excess timers into centered rows within playable width")]
+		[TestCase(TestName = "ComputeCircularLayout wraps excess timers into left-aligned rows within playable width")]
 		public void ComputeCircularLayoutWrapsWithinAvailableWidth()
 		{
-			// Narrow area: width 180 fits 3 gauges per row (3 * 36 + 2 * 12 = 132 <= 180, 4 * 36 + 3 * 12 = 180 -> fits 4)
 			// With width 160 -> fits 3 per row, so 5 timers become row 0 (3) + row 1 (2)
-			var slots = SupportPowerTimerWidget.ComputeCircularLayout(5, 10, 8, 160, 18f, 12, 8, 10);
+			var slots = SupportPowerTimerWidget.ComputeCircularLayout(5, 10, 10, 160, 18f, 12, 8, 10);
 			Assert.That(slots.Length, Is.EqualTo(5));
 
 			// First 3 on row 0, last 2 on row 1
@@ -117,8 +116,8 @@ namespace OpenRA.Test
 			Assert.That(slots[3].Center.Y, Is.GreaterThan(slots[0].Center.Y));
 			Assert.That(slots[3].Center.Y, Is.EqualTo(slots[4].Center.Y));
 
-			// Row 1 is also centered horizontally around 10 + 160 / 2 = 90
-			Assert.That((slots[3].Center.X + slots[4].Center.X) / 2f, Is.EqualTo(90f).Within(0.5f));
+			// Row 1 is also left-aligned with row 0 (X = 10 + 18 = 28)
+			Assert.That(slots[3].Center.X, Is.EqualTo(slots[0].Center.X).Within(0.5f));
 
 			// None of the slots spill outside [10, 170]
 			foreach (var slot in slots)

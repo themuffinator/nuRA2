@@ -25,8 +25,9 @@ namespace OpenRA.Mods.Common.Widgets
 	{
 		const float TwoPi = 2f * MathF.PI;
 		const float StartAngle = -MathF.PI / 2f;
-		const int RingSegments = 48;
-		const int IconSegments = 32;
+		const int RingSegments = 40;
+		const int IconSegments = 28;
+		const float EdgeFeather = 0.75f;
 
 		[FluentReference("player", "support-power", "time")]
 		const string Format = "support-power-timer";
@@ -157,7 +158,8 @@ namespace OpenRA.Mods.Common.Widgets
 			float outerRadius,
 			int horizontalSpacing,
 			int verticalSpacing,
-			int labelHeight)
+			int labelHeight,
+			TextAlign align = TextAlign.Left)
 		{
 			if (count <= 0)
 				return [];
@@ -176,7 +178,12 @@ namespace OpenRA.Mods.Common.Widgets
 			{
 				var rowCount = Math.Min(maxPerRow, count - index);
 				var rowWidth = rowCount * diameter + (rowCount - 1) * Math.Max(0, horizontalSpacing);
-				var rowStartX = areaLeft + (usableWidth - rowWidth) / 2f + radius;
+				var rowStartX = align switch
+				{
+					TextAlign.Center => areaLeft + (usableWidth - rowWidth) / 2f + radius,
+					TextAlign.Right => areaLeft + usableWidth - rowWidth + radius,
+					_ => areaLeft + radius
+				};
 				var centerY = areaTop + row * itemStrideY + radius + 1f;
 
 				for (var col = 0; col < rowCount; col++)
@@ -316,9 +323,12 @@ namespace OpenRA.Mods.Common.Widgets
 			var rb = RenderBounds;
 			var areaWidth = rb.Width > 0 ? rb.Width : Math.Max(1, Game.Renderer.Resolution.Width - rb.X * 2);
 			var areaTop = rb.Y;
-			var missionText = missionTextWidget.Value;
-			if (missionText != null && missionText.IsVisible() && !string.IsNullOrWhiteSpace(missionText.GetText()))
-				areaTop = Math.Max(areaTop, missionText.RenderBounds.Bottom + 4);
+			if (Align == TextAlign.Center)
+			{
+				var missionText = missionTextWidget.Value;
+				if (missionText != null && missionText.IsVisible() && !string.IsNullOrWhiteSpace(missionText.GetText()))
+					areaTop = Math.Max(areaTop, missionText.RenderBounds.Bottom + 4);
+			}
 
 			var labelHeight = circularFont.Measure("0:00").Y;
 			circularSlots = ComputeCircularLayout(
@@ -329,7 +339,8 @@ namespace OpenRA.Mods.Common.Widgets
 				CircularOuterRadius,
 				CircularHorizontalSpacing,
 				CircularVerticalSpacing,
-				labelHeight);
+				labelHeight,
+				Align);
 
 			var union = circularSlots[0].HitBounds;
 			for (var i = 1; i < circularSlots.Length; i++)
@@ -465,54 +476,71 @@ namespace OpenRA.Mods.Common.Widgets
 			var outerR = Math.Max(6f, CircularOuterRadius);
 			var ringThickness = Math.Clamp(CircularRingThickness, 2f, outerR - 3f);
 			var innerR = outerR - ringThickness;
-			var iconR = innerR - 0.3f;
+			var iconR = innerR - 0.25f;
+			var trackInnerR = innerR + 0.55f;
 			var pulse = 0.5f + 0.5f * MathF.Sin(Game.LocalTick * 0.18f);
+			var backdropColor = Color.FromArgb(185, 8, 10, 14);
+			var backdropClear = Color.FromArgb(0, 8, 10, 14);
+			var bezelColor = Color.FromArgb(220, 6, 8, 12);
+			var bezelClear = Color.FromArgb(0, 6, 8, 12);
+			var rimColor = Color.FromArgb(215, 6, 8, 12);
+			var rimClear = Color.FromArgb(0, 6, 8, 12);
 
+			// Pass 1: Backdrops and ready halos (single RGBA batch)
 			for (var i = 0; i < circularEntries.Length; i++)
 			{
 				var entry = circularEntries[i];
 				var slot = circularSlots[i];
 				var center = new Vector3(slot.Center.X, slot.Center.Y, 0f);
-				var spriteCenter = new Vector3(slot.Center.X + 0.5f, slot.Center.Y + 0.5f, 0f);
 
-				// Subtle ready glow behind the medallion
 				if (entry.Ready)
 				{
 					var glowAlpha = (byte)(35 + (int)(85 * pulse));
 					var glowColor = Color.FromArgb(glowAlpha, LerpColor(entry.OwnerColor, Color.White, 0.25f));
-					colorRenderer.FillRing(center, outerR, outerR + 3.5f, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
+					colorRenderer.FillRing(center, outerR + 0.5f, outerR + 4.0f, 0f, TwoPi, glowColor, Color.FromArgb(0, glowColor), RingSegments);
 				}
 
-				// Soft dark circular backdrop with 1px anti-aliased edge
-				var backdropColor = Color.FromArgb(185, 8, 10, 14);
-				colorRenderer.FillCircle(center, outerR + 1.0f, backdropColor, RingSegments);
-				colorRenderer.FillRing(center, outerR + 1.0f, outerR + 2.0f, 0f, TwoPi, backdropColor, Color.FromArgb(0, backdropColor), RingSegments);
+				colorRenderer.FillCircle(center, outerR + 0.8f, backdropColor, RingSegments);
+				colorRenderer.FillRing(center, outerR + 0.8f, outerR + 2.0f, 0f, TwoPi, backdropColor, backdropClear, RingSegments);
+			}
 
-				// Circularly masked superweapon icon in the middle
-				if (entry.IconSprite != null)
-				{
-					Game.Renderer.EnableAntialiasingFilter();
-					var iconTint = !entry.Active && !entry.Ready ? new Vector3(0.55f, 0.55f, 0.6f) : Vector3.One;
-					spriteRenderer.DrawCircularSprite(
-						entry.IconSprite,
-						entry.IconPalette,
-						spriteCenter,
-						iconR,
-						IconSegments,
-						1f,
-						iconTint,
-						IconCropFraction,
-						IconVerticalBias);
-					Game.Renderer.DisableAntialiasingFilter();
-				}
+			// Pass 2: Circularly masked superweapon icons (single filtered sprite batch)
+			Game.Renderer.EnableAntialiasingFilter();
+			for (var i = 0; i < circularEntries.Length; i++)
+			{
+				var entry = circularEntries[i];
+				if (entry.IconSprite == null)
+					continue;
 
-				// Smooth dark inner bezel to anti-alias icon edge and separate ring
-				var bezelColor = Color.FromArgb(225, 6, 8, 12);
-				colorRenderer.FillRing(center, Math.Max(0f, iconR - 1.0f), innerR, 0f, TwoPi, Color.FromArgb(0, bezelColor), bezelColor, RingSegments);
-				colorRenderer.FillRing(center, innerR, innerR + 0.6f, 0f, TwoPi, bezelColor, RingSegments);
+				var slot = circularSlots[i];
+				var spriteCenter = new Vector3(slot.Center.X + 0.5f, slot.Center.Y + 0.5f, 0f);
+				var iconTint = !entry.Active && !entry.Ready ? new Vector3(0.55f, 0.55f, 0.6f) : Vector3.One;
+				spriteRenderer.DrawCircularSprite(
+					entry.IconSprite,
+					entry.IconPalette,
+					spriteCenter,
+					iconR,
+					IconSegments,
+					1f,
+					iconTint,
+					IconCropFraction,
+					IconVerticalBias);
+			}
+
+			Game.Renderer.DisableAntialiasingFilter();
+
+			// Pass 3: Anti-aliased inner bezels, tracks, player-colored progress arcs, and outer rims (single RGBA batch)
+			for (var i = 0; i < circularEntries.Length; i++)
+			{
+				var entry = circularEntries[i];
+				var slot = circularSlots[i];
+				var center = new Vector3(slot.Center.X, slot.Center.Y, 0f);
+
+				// Softly anti-aliased inner bezel over the icon edge
+				colorRenderer.FillRing(center, Math.Max(0f, iconR - 1.1f), innerR, 0f, TwoPi, bezelClear, bezelColor, RingSegments);
+				colorRenderer.FillRing(center, innerR, trackInnerR, 0f, TwoPi, bezelColor, RingSegments);
 
 				// Progress track (subtly tinted with player color)
-				var trackInnerR = innerR + 0.6f;
 				var trackColor = Color.FromArgb(
 					145,
 					(byte)(18 + entry.OwnerColor.R / 5),
@@ -520,12 +548,12 @@ namespace OpenRA.Mods.Common.Widgets
 					(byte)(24 + entry.OwnerColor.B / 5));
 				colorRenderer.FillRing(center, trackInnerR, outerR, 0f, TwoPi, trackColor, RingSegments);
 
-				// Filled progress arc in player color (sweeps clockwise from 12 o'clock)
+				// Filled progress arc with sub-pixel feathered inner and outer edges
 				if (entry.Ready)
 				{
 					var innerArc = LerpColor(entry.OwnerColor, Color.White, 0.20f + 0.35f * pulse);
 					var outerArc = LerpColor(entry.OwnerColor, Color.White, 0.08f + 0.25f * pulse);
-					colorRenderer.FillRing(center, trackInnerR, outerR, StartAngle, TwoPi, innerArc, outerArc, RingSegments);
+					DrawAntialiasedArc(colorRenderer, center, trackInnerR, outerR, StartAngle, TwoPi, innerArc, outerArc);
 				}
 				else if (entry.Progress > 0f)
 				{
@@ -534,13 +562,19 @@ namespace OpenRA.Mods.Common.Widgets
 						: LerpColor(entry.OwnerColor, Color.FromArgb(145, 145, 150), 0.45f);
 					var innerArc = ScaleColor(baseColor, 0.85f);
 					var outerArc = LerpColor(baseColor, Color.White, 0.18f);
-					colorRenderer.FillRing(center, trackInnerR, outerR, StartAngle, entry.Progress * TwoPi, innerArc, outerArc, RingSegments);
+					DrawAntialiasedArc(colorRenderer, center, trackInnerR, outerR, StartAngle, entry.Progress * TwoPi, innerArc, outerArc);
 				}
 
-				// Crisp outer bezel rim for contrast against bright or busy terrain
-				colorRenderer.FillRing(center, outerR, outerR + 0.9f, 0f, TwoPi, Color.FromArgb(215, 6, 8, 12), RingSegments);
+				// Anti-aliased outer bezel rim for crisp contrast on any terrain
+				colorRenderer.FillRing(center, outerR - 0.3f, outerR + 0.55f, 0f, TwoPi, rimColor, RingSegments);
+				colorRenderer.FillRing(center, outerR + 0.55f, outerR + 0.55f + EdgeFeather, 0f, TwoPi, rimColor, rimClear, RingSegments);
+			}
 
-				// Compact countdown text directly below the circle
+			// Pass 4: Countdown labels (single font batch)
+			for (var i = 0; i < circularEntries.Length; i++)
+			{
+				var entry = circularEntries[i];
+				var slot = circularSlots[i];
 				var textSize = circularFont.Measure(entry.LabelText);
 				var textPos = new Vector2(
 					MathF.Round(slot.Center.X - textSize.X / 2f),
@@ -556,6 +590,25 @@ namespace OpenRA.Mods.Common.Widgets
 
 				circularFont.DrawTextWithContrast(entry.LabelText, textPos, labelColor, Color.Black, 1);
 			}
+		}
+
+		static void DrawAntialiasedArc(
+			RgbaColorRenderer colorRenderer,
+			in Vector3 center,
+			float innerRadius,
+			float outerRadius,
+			float startAngle,
+			float sweepAngle,
+			Color innerColor,
+			Color outerColor)
+		{
+			var feather = Math.Min(EdgeFeather, (outerRadius - innerRadius) * 0.25f);
+			var coreInner = innerRadius + feather;
+			var coreOuter = outerRadius - feather;
+
+			colorRenderer.FillRing(center, innerRadius, coreInner, startAngle, sweepAngle, Color.FromArgb(0, innerColor), innerColor, RingSegments);
+			colorRenderer.FillRing(center, coreInner, coreOuter, startAngle, sweepAngle, innerColor, outerColor, RingSegments);
+			colorRenderer.FillRing(center, coreOuter, outerRadius, startAngle, sweepAngle, outerColor, Color.FromArgb(0, outerColor), RingSegments);
 		}
 
 		static Color LerpColor(Color a, Color b, float t)
