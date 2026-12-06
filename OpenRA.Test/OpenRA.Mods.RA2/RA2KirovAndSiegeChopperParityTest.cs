@@ -185,21 +185,29 @@ namespace OpenRA.Test
 			Assert.That(eliteEffect.ImpactSounds, Does.Contain("vkirbo2a.wav"));
 			Assert.That(eliteEffect.ImpactSounds, Does.Contain("vkirbo2b.wav"));
 
-			// Retail-speed plunging Kirov husk crash with nose-down dive, roll, mid-air fireballs, one-shot KirovDie, and 250-dmg multi-explosion ground detonation
+			// Retail RA2/YR Kirov husk crash: no mid-air pop or fireballs, stays level (TiltCrashJumpjet=no),
+			// spins slowly in yaw (JumpjetTurnRate=2 -> ~5 WAngle/tick), descends at Climb+Crash (6+12=18 -> Velocity 80, ~70 ticks),
+			// trails damaged smallsmoke, plays KirovDie, and detonates with retail 250-dmg BlimpHE TWLT070 + KirovCrash on impact
+			Assert.That(ra2Zep.TraitInfoOrDefault<FireWarheadsOnDeathInfo>(), Is.Null,
+				"Retail ZEP UnitClass::Crash triggers no mid-air pop explosion when HP hits zero.");
+
 			var huskFall = ra2Husk.TraitInfo<FallsToEarthInfo>();
-			Assert.That(huskFall.Velocity.Length, Is.EqualTo(54));
-			Assert.That(huskFall.MaximumSpinSpeed, Is.EqualTo(WAngle.Zero));
-			Assert.That(huskFall.TargetPitch, Is.EqualTo(new WAngle(-112)));
-			Assert.That(huskFall.PitchSpeed.Angle, Is.GreaterThan(0));
-			Assert.That(huskFall.TargetRoll.Angle, Is.GreaterThan(0));
+			Assert.That(huskFall.Velocity.Length, Is.EqualTo(80));
+			Assert.That(huskFall.MaximumSpinSpeed, Is.EqualTo(new WAngle(5)));
+			Assert.That(huskFall.TargetPitch, Is.EqualTo(WAngle.Zero), "Retail ZEP has TiltCrashJumpjet=no and must stay level while crashing.");
+			Assert.That(huskFall.PitchSpeed, Is.EqualTo(WAngle.Zero));
+			Assert.That(huskFall.TargetRoll, Is.EqualTo(WAngle.Zero), "Retail ZEP has TiltCrashJumpjet=no and must not roll while crashing.");
+			Assert.That(huskFall.RollSpeed, Is.EqualTo(WAngle.Zero));
 			Assert.That(huskFall.Moves, Is.True);
 			Assert.That(huskFall.Explosion, Is.EqualTo("KirovExplode"));
-			Assert.That(huskFall.CrashExplosion, Is.EqualTo("KirovCrashBurst"));
-			Assert.That(huskFall.CrashExplosionInterval, Is.GreaterThan(0));
+			Assert.That(huskFall.CrashExplosion, Is.Null, "Retail ZEP does not spawn periodic mid-air fireball bursts while crashing.");
 			Assert.That(huskFall.CrashSounds, Does.Contain("vkirdiea.wav"));
-			Assert.That(ra2Husk.TraitInfos<LeavesTrailsInfo>().Count, Is.GreaterThanOrEqualTo(2));
-			Assert.That(ra2Husk.TraitInfos<LeavesTrailsInfo>().All(t => t.Offsets.All(o => o.Z > 0)), Is.True,
-				"Kirov crash smoke and flames must offset above hull centerline so they are not occluded behind the voxel.");
+			var huskTrails = ra2Husk.TraitInfos<LeavesTrailsInfo>().ToArray();
+			Assert.That(huskTrails.Length, Is.EqualTo(1));
+			Assert.That(huskTrails[0].Image, Is.EqualTo("smallsmoke"),
+				"Retail ZEP crash trail uses SmallGreySSys (smallsmoke), not largefire building flames.");
+			Assert.That(huskTrails[0].Offsets.All(o => o.Z > 0), Is.True,
+				"Kirov crash smoke must offset above hull centerline so it is not occluded behind the voxel.");
 
 			var kirovExplode = ra2Rules.Weapons["kirovexplode"];
 			var kirovCrashDam = kirovExplode.Warheads.OfType<SpreadDamageWarhead>().First();
@@ -209,16 +217,14 @@ namespace OpenRA.Test
 			Assert.That(kirovCrashDam.ValidTargets.Contains("Wall"), Is.True);
 
 			var kirovCrashEffects = kirovExplode.Warheads.OfType<CreateEffectWarhead>().ToArray();
-			Assert.That(kirovCrashEffects.Length, Is.GreaterThanOrEqualTo(5),
-				"KirovExplode must trigger multi-layered ground fireballs plus water splash.");
+			Assert.That(kirovCrashEffects.Length, Is.EqualTo(2),
+				"KirovExplode must trigger retail BlimpHE TWLT070 on ground and huge_watersplash on water.");
 			Assert.That(kirovCrashEffects.All(e => !e.ImpactActors), Is.True,
 				"KirovExplode visual warheads must set ImpactActors: false so actors underneath never suppress the explosion.");
 			Assert.That(kirovCrashEffects.Any(e => e.ImpactSounds.Contains("vkircraa.wav")), Is.True);
-			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("verylarge_twlt")), Is.True);
 			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("large_twlt")), Is.True);
-			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("verylarge_clsn")), Is.True);
 			Assert.That(kirovCrashEffects.Any(e => e.Explosions.Contains("huge_watersplash") && e.ValidTargets.Contains("Water")), Is.True);
-			Assert.That(kirovExplode.Warheads.OfType<ShakeScreenWarhead>().Any(), Is.True);
+			Assert.That(kirovExplode.Warheads.OfType<ShakeScreenWarhead>().Any(), Is.False);
 
 			var apocCrash = ra2Rules.Weapons["apocexplode"].Warheads.OfType<CreateEffectWarhead>().First();
 			var planeCrash = ra2Rules.Weapons["planeexplode"].Warheads.OfType<CreateEffectWarhead>().First();
@@ -358,7 +364,7 @@ namespace OpenRA.Test
 			Assert.That(bombTarget.IsDead || bombTarget.Trait<IHealth>().HP < initialBldHp, Is.True,
 				"Kirov VoxelGravityBomb must impact and damage target ground structure.");
 
-			// Destroy Kirov in mid-air -> spawns plunging zephusk that pitches nose-down, rolls, and detonates with 250-dmg BlimpHE blast on ground impact
+			// Destroy Kirov in mid-air -> spawns level spinning zephusk that descends at retail Climb+Crash speed and detonates with 250-dmg BlimpHE blast on ground impact
 			kirov.Kill(bombTarget);
 			sim.Tick(2);
 			var husk = sim.World.Actors.FirstOrDefault(a => a.Info.Name == "zephusk" && !a.IsDead);
@@ -366,27 +372,38 @@ namespace OpenRA.Test
 
 			var huskAircraft = husk.Trait<Aircraft>();
 			var startPos = husk.CenterPosition;
-			var sawNosePitch = false;
-			var sawRoll = false;
+			var initialFacing = huskAircraft.Facing;
+			var prevFacing = initialFacing;
+			var sawLevelCrashOnly = true;
+			var sawSlowYawSpin = false;
+			var maxYawStep = 0;
 			var impactTick = -1;
 			Actor crashVictim = null;
 			var victimInitialHp = 0;
-			for (var t = 1; t <= 160; t++)
+			for (var t = 1; t <= 120; t++)
 			{
 				if (!husk.IsDead && crashVictim == null
 					&& sim.World.Map.DistanceAboveTerrain(husk.CenterPosition).Length <= 600)
 				{
 					crashVictim = sim.Spawn("gapowr", sim.Allies, sim.World.Map.CellContaining(husk.CenterPosition));
 					victimInitialHp = crashVictim.Trait<IHealth>().HP;
+					prevFacing = huskAircraft.Facing;
 				}
 
 				sim.Tick(1);
 				if (!husk.IsDead)
 				{
-					if (huskAircraft.Pitch != WAngle.Zero)
-						sawNosePitch = true;
-					if (huskAircraft.Roll != WAngle.Zero)
-						sawRoll = true;
+					if (huskAircraft.Pitch != WAngle.Zero || huskAircraft.Roll != WAngle.Zero)
+						sawLevelCrashOnly = false;
+
+					var delta = (huskAircraft.Facing - prevFacing).Angle;
+					if (delta > 512)
+						delta = 1024 - delta;
+					if (delta > 0)
+						sawSlowYawSpin = true;
+					if (delta > maxYawStep)
+						maxYawStep = delta;
+					prevFacing = huskAircraft.Facing;
 				}
 				else
 				{
@@ -395,12 +412,13 @@ namespace OpenRA.Test
 				}
 			}
 
-			Assert.That(sawNosePitch, Is.True, "Crashing zephusk must pitch nose-down while plunging.");
-			Assert.That(sawRoll, Is.True, "Crashing zephusk must roll/list while plunging.");
-			Assert.That(impactTick, Is.InRange(1, 130), "Crashing zephusk must reach ground impact in retail timeframe (~104 ticks from cruise altitude).");
+			Assert.That(sawLevelCrashOnly, Is.True, "Crashing zephusk must remain level (Pitch=0, Roll=0; retail TiltCrashJumpjet=no).");
+			Assert.That(sawSlowYawSpin, Is.True, "Crashing zephusk must spin slowly in yaw (retail JumpjetLocomotionClass::Process_Crashing).");
+			Assert.That(maxYawStep, Is.InRange(1, 5), "Crashing zephusk yaw spin rate must be clamped to retail JumpjetTurnRate=2 (~5 WAngle/tick).");
+			Assert.That(impactTick, Is.InRange(1, 85), "Crashing zephusk must reach ground impact in retail timeframe (~70 ticks / 2.78s from cruise altitude).");
 			Assert.That((husk.CenterPosition - startPos).HorizontalLength, Is.GreaterThan(0),
-				"Crashing zephusk must drift forward while plunging nose-down.");
-			Assert.That(crashVictim, Is.Not.Null, "Victim must have been spawned beneath the plunging Kirov before ground impact.");
+				"Crashing zephusk must drift forward gently while spiraling down.");
+			Assert.That(crashVictim, Is.Not.Null, "Victim must have been spawned beneath the crashing Kirov before ground impact.");
 			Assert.That(crashVictim.IsDead || crashVictim.Trait<IHealth>().HP <= victimInitialHp - 150, Is.True,
 				"Kirov ground crash explosion must deal full retail BlimpHE splash damage to ground targets beneath impact.");
 		}

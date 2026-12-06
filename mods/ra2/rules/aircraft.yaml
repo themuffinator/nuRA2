@@ -210,9 +210,6 @@ zep:
 	RenderSprites:
 	RenderVoxels:
 	WithVoxelBody:
-	FireWarheadsOnDeath:
-		Weapon: KirovDeathPop
-		EmptyWeapon: KirovDeathPop
 	VoiceAnnouncement:
 		Voice: Build
 		OneShot: true
@@ -233,33 +230,17 @@ zephusk:
 		Speed: 12
 	FallsToEarth:
 		Explosion: KirovExplode
-		CrashExplosion: KirovCrashBurst
-		CrashExplosionInterval: 9
-		CrashExplosionRadius: 640
-		CrashExplosionZOffset: 448
-		MaximumSpinSpeed: 0
-		TargetPitch: -112
-		PitchSpeed: 2
-		TargetRoll: 52
-		RollSpeed: 1
-		RandomizeRollDirection: true
+		MaximumSpinSpeed: 5
 		Moves: true
-		Velocity: 54
+		Velocity: 80
 		CrashSounds: vkirdiea.wav
 	LeavesTrails@CRASHSMOKE:
-		Image: largesmoke
-		Type: CenterPosition
-		TrailWhileStationary: true
-		StationaryInterval: 2
-		MovingInterval: 2
-		Offsets: 384,0,512, 0,0,512, -384,0,512
-	LeavesTrails@CRASHFIRE:
-		Image: largefire
+		Image: smallsmoke
 		Type: CenterPosition
 		TrailWhileStationary: true
 		StationaryInterval: 4
 		MovingInterval: 4
-		Offsets: 320,128,480, -192,-128,480
+		Offsets: 0,0,512
 	RevealsShroud:
 		Range: 8c0
 		Type: CenterPosition

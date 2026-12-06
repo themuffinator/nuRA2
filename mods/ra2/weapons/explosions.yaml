@@ -63,17 +63,6 @@ BuildingExplode:
 	Warhead@1Eff: CreateEffect
 		Explosions: building, large_bang, large_brnl, verylarge_clsn, large_tumu
 
-KirovDeathPop:
-	Warhead@1Eff: CreateEffect
-		Explosions: large_twlt, large_bang
-		ValidTargets: Ground, Water, Air
-		ImpactActors: false
-	Warhead@2Eff: CreateEffect
-		Explosions: medium_twlt, medium_brnl
-		Inaccuracy: 512
-		ValidTargets: Ground, Water, Air
-		ImpactActors: false
-
 KirovCrashBurst:
 	Warhead@1Eff: CreateEffect
 		Explosions: medium_twlt, large_bang, large_brnl, medium_explosion
@@ -106,38 +95,16 @@ KirovExplode:
 			Drone: 100
 			Rocket: 100
 		DamageTypes: Prone70Percent, TriggerProne, ExplosionDeath
-	Warhead@2EffCore: CreateEffect
-		Explosions: verylarge_twlt
+	Warhead@2Eff: CreateEffect
+		Explosions: large_twlt
 		ImpactSounds: vkircraa.wav
 		ValidTargets: Ground, Air
 		ImpactActors: false
-	Warhead@3EffClusterA: CreateEffect
-		Explosions: large_twlt, large_bang, large_brnl
-		Inaccuracy: 512
-		ValidTargets: Ground, Air
-		ImpactActors: false
-	Warhead@4EffClusterB: CreateEffect
-		Explosions: verylarge_clsn, large_tumu, large_twlt
-		Inaccuracy: 768
-		Delay: 3
-		ImpactSounds: gexpapoa.wav
-		ValidTargets: Ground, Air
-		ImpactActors: false
-	Warhead@5EffClusterC: CreateEffect
-		Explosions: large_bang, large_brnl, large_tumu
-		Inaccuracy: 960
-		Delay: 6
-		ValidTargets: Ground, Air
-		ImpactActors: false
-	Warhead@6EffWater: CreateEffect
+	Warhead@3EffWater: CreateEffect
 		Explosions: huge_watersplash
 		ImpactSounds: gexpwala.wav
 		ValidTargets: Water
 		ImpactActors: false
-	Warhead@8Shake: ShakeScreen
-		Duration: 18
-		Intensity: 4
-		Multiplier: 1,1
 
 ApocExplode:
 	Inherits: UnitExplode

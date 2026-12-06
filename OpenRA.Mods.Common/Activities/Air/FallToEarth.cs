@@ -70,8 +70,14 @@ namespace OpenRA.Mods.Common.Activities
 
 			if (acceleration != 0)
 			{
-				if (!info.MaximumSpinSpeed.HasValue || Math.Abs(spin) < info.MaximumSpinSpeed.Value.Angle)
+				if (!info.MaximumSpinSpeed.HasValue)
 					spin += 4 * acceleration; // TODO: Possibly unhardcode this
+				else
+				{
+					var maxSpin = info.MaximumSpinSpeed.Value.Angle;
+					if (Math.Abs(spin) < maxSpin)
+						spin = Math.Clamp(spin + 4 * acceleration, -maxSpin, maxSpin);
+				}
 
 				// Allow for negative spin values and convert from facing to angle units
 				aircraft.Facing = new WAngle(aircraft.Facing.Angle + spin);
