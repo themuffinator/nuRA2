@@ -979,7 +979,7 @@ namespace OpenRA.Test
 			Assert.That(target.IsDead || target.Trait<Health>().HP < hpBefore, Is.True, "Lightning strikes must damage targets after Deferment");
 		}
 
-		[TestCase(TestName = "Simulation: Urban garrisoning claims building, evacuates on critical damage, clears on radiation and Attack Dog")]
+		[TestCase(TestName = "Simulation: Urban garrisoning claims building, resists radiation inside, evacuates on critical damage or destruction")]
 		public void Sim_Garrison_EnterEvacuateRadiationAndDogClear()
 		{
 			using var sim = new HeadlessSim(modData, headlessMapDir);
@@ -1000,15 +1000,20 @@ namespace OpenRA.Test
 			Assert.That(building.Owner, Is.EqualTo(sim.Allies));
 			Assert.That(gi1.IsInWorld, Is.False);
 
-			// Radiation clears occupants from garrisoned building
+			// Retail parity: radiation on a garrisoned building does NOT kill or evict occupants inside
 			var radLayer = sim.World.WorldActor.Trait<TintedCellsLayer>();
 			radLayer.IncreaseLevel(b1Cell, 500, 500);
+			sim.Tick(4);
+			Assert.That(garrison.OccupantCount, Is.EqualTo(2), "Retail RA2/YR radiation must not kill occupants inside a garrisoned building");
+			Assert.That(gi1.IsDead || gi2.IsDead, Is.False);
+
+			// Manual evacuation returns occupants alive and reverts building to Neutral
+			garrison.Evacuate();
 			sim.Tick(2);
-			Assert.That(garrison.OccupantCount, Is.EqualTo(0), "Radiation on a garrisoned building must kill/clear its occupants");
-			Assert.That(gi1.IsDead && gi2.IsDead, Is.True);
+			Assert.That(garrison.OccupantCount, Is.EqualTo(0));
 			Assert.That(building.Owner, Is.EqualTo(sim.Neutral), "Abandoned garrison must revert to Neutral");
 
-			// Re-garrison a fresh building to verify Attack Dog clearing
+			// Re-garrison a fresh building to verify KillOccupants API (e.g. custom mod Assaulter)
 			var building2 = sim.Spawn("sim_garrison", sim.Neutral, sim.Cell(9, 10));
 			var gi3 = sim.Spawn("sim_gi", sim.Allies, sim.Cell(8, 10));
 			var dog = sim.Spawn("sim_dog", sim.Soviets, sim.Cell(10, 10));
@@ -1018,7 +1023,6 @@ namespace OpenRA.Test
 			sim.Tick(2);
 			Assert.That(garrison2.OccupantCount, Is.EqualTo(1));
 
-			// Enemy Attack Dog clears garrison
 			garrison2.KillOccupants(dog, new BitSet<DamageType>("BulletDeath"));
 			sim.Tick(2);
 			Assert.That(garrison2.OccupantCount, Is.EqualTo(0));

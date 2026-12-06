@@ -39,8 +39,8 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Sound played when an occupant enters the building.")]
 		public readonly string EnterSound = "ugarris.wav";
 
-		[Desc("Sound played when occupants evacuate the building.")]
-		public readonly string ExitSound = "ugarris.wav";
+		[Desc("Sound played when occupants evacuate the building (retail leaves BuildingAbandonedSound unset).")]
+		public readonly string ExitSound = null;
 
 		[CursorReference]
 		[Desc("Cursor shown when hovering the occupied building to evacuate it.")]
@@ -54,7 +54,13 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Voice played when evacuating the garrison.")]
 		public readonly string EvacuateVoice = "Move";
 
-		[Desc("Damage states that prevent new occupants from entering and automatically evacuate current occupants.")]
+		[Desc("Health percentage at or below which new occupants cannot enter (retail ConditionRed = 25%).")]
+		public readonly int RedHealthPercent = 25;
+
+		[Desc("Auto-evacuate occupants when HP drops to or below RedHealthPercent (true for civilian buildings, false for Battle Bunkers).")]
+		public readonly bool AutoEvacuateOnCriticalDamage = true;
+
+		[Desc("Damage states that prevent new occupants from entering and (when AutoEvacuateOnCriticalDamage is true) automatically evacuate current occupants.")]
 		public readonly DamageState EvacuateDamageStates = DamageState.Critical;
 
 		[Desc("Damage types that clear (kill) occupants inside without destroying the structure.")]
@@ -63,8 +69,8 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Name of the TintedCellsLayer (radiation) that clears occupants inside when active on/adjacent to the structure.")]
 		public readonly string RadiationLayerName = "radioactivity";
 
-		[Desc("Minimum radiation level required to clear garrisoned occupants.")]
-		public readonly int RadiationClearThreshold = 1;
+		[Desc("Minimum radiation level to clear occupants (0 = disabled, matching retail RA2/YR where radiation does not hurt garrisoned infantry).")]
+		public readonly int RadiationClearThreshold = 0;
 
 		[Desc("Damage types inflicted on occupants cleared by radiation cells.")]
 		public readonly BitSet<DamageType> RadiationClearDamageTypes = new("RadiationDeath");
@@ -82,7 +88,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 	public class Garrisonable : ConditionalTrait<GarrisonableInfo>, ISync, ITick,
 		IIssueOrder, IResolveOrder, IIssueDeployOrder, IOrderVoice,
-		INotifyDamage, INotifyKilled, INotifyOwnerChanged, INotifyActorDisposing
+		INotifyDamage, INotifyKilled, INotifySold, INotifyOwnerChanged, INotifyActorDisposing
 	{
 		public const string EvacuateOrderID = "EvacuateGarrison";
 
@@ -91,12 +97,14 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly List<Actor> occupants = [];
 		readonly Queue<Player> expectedOwners = new();
 		IHealth health;
+		TemporalErasable temporalErasable;
 		INotifyGarrisonChanged[] notifyGarrisonChanged;
 		TintedCellsLayer radiationLayer;
 		Player originalOwner;
 		Player occupantOwner;
 		Player pendingOwner;
 		int garrisonedToken = Actor.InvalidConditionToken;
+		bool isSelling;
 
 		[VerifySync]
 		public int OccupantCount => occupants.Count;
@@ -115,6 +123,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			health = self.TraitOrDefault<IHealth>();
+			temporalErasable = self.TraitOrDefault<TemporalErasable>();
 			notifyGarrisonChanged = self.TraitsImplementing<INotifyGarrisonChanged>().ToArray();
 			if (!string.IsNullOrEmpty(Info.RadiationLayerName))
 				radiationLayer = self.World.WorldActor.TraitsImplementing<TintedCellsLayer>()
@@ -124,10 +133,29 @@ namespace OpenRA.Mods.RA2.Traits
 			base.Created(self);
 		}
 
+		bool IsTemporallyFrozen()
+		{
+			return temporalErasable != null && temporalErasable.IsFrozen;
+		}
+
 		void ITick.Tick(Actor self)
 		{
 			if (occupants.Count == 0 || self.IsDead || self.Disposed)
 				return;
+
+			// If the occupying player has been defeated/surrendered, clear occupants and restore neutral ownership.
+			if (occupantOwner != null && occupantOwner.WinState == WinState.Lost)
+			{
+				KillOccupants(self.World.WorldActor, default, playAbandonedNotification: false);
+				return;
+			}
+
+			// Retail BuildingClass::UpdateGarrisonOwner evacuates civilian buildings at red HP (<= 25%).
+			if (Info.AutoEvacuateOnCriticalDamage && !IsTemporallyFrozen() && IsTooDamagedToOccupy())
+			{
+				Evacuate();
+				return;
+			}
 
 			// Evict any occupant whose ownership diverged (e.g. mind control revoked while inside)
 			if (occupantOwner != null)
@@ -157,7 +185,7 @@ namespace OpenRA.Mods.RA2.Traits
 						{
 							unit.TraitOrDefault<Garrisoner>()?.OnExitedGarrison(unit);
 							if (!unit.IsDead)
-								QueueEvacuateUnit(unit, adjacentCells, spawnPos);
+								QueueEvacuateUnit(unit, adjacentCells, spawnPos, forceExitOnFootprint: false);
 						}
 					}
 
@@ -172,7 +200,7 @@ namespace OpenRA.Mods.RA2.Traits
 			if (radiationLayer == null || Info.RadiationClearThreshold <= 0 || !radiationLayer.HasActiveCells)
 				return;
 
-			// Clear occupants when deployed Desolator or Nuclear radiation blankets the building
+			// Optional mod-configured radiation clear (disabled by default for retail RA2/YR parity)
 			foreach (var kv in self.OccupiesSpace.OccupiedCells())
 			{
 				if (radiationLayer.GetLevel(kv.Cell) >= Info.RadiationClearThreshold)
@@ -185,12 +213,23 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public bool IsTooDamagedToOccupy()
 		{
-			return health != null && Info.EvacuateDamageStates.HasFlag(health.DamageState);
+			if (health == null)
+				return false;
+
+			if (Info.RedHealthPercent > 0 && health.MaxHP > 0 && health.HP * 100L <= health.MaxHP * (long)Info.RedHealthPercent)
+				return true;
+
+			return Info.EvacuateDamageStates.HasFlag(health.DamageState);
 		}
 
 		public bool CanTargetForGarrison(Actor unit)
 		{
-			if (IsTraitDisabled || self.IsDead || self.Disposed || unit == null || unit.IsDead || unit.Disposed)
+			if (IsTraitDisabled || isSelling || IsTemporallyFrozen() || self.IsDead || self.Disposed || unit == null || unit.IsDead || unit.Disposed)
+				return false;
+
+			// Retail BuildingClass::CanBeOccupiedBy rejects mind-controlled infantry.
+			var mc = unit.TraitOrDefault<MindControllable>();
+			if (mc != null && mc.Master != null)
 				return false;
 
 			if (occupants.Count == 0)
@@ -221,7 +260,8 @@ namespace OpenRA.Mods.RA2.Traits
 			if (!CanEnter(unit))
 				return false;
 
-			if (occupants.Count == 0)
+			var wasEmpty = occupants.Count == 0;
+			if (wasEmpty)
 			{
 				originalOwner ??= self.Owner;
 				occupantOwner = unit.Owner;
@@ -237,6 +277,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 				if (!string.IsNullOrEmpty(Info.GarrisonedNotification))
 					Game.Sound.PlayNotification(self.World.Map.Rules, unit.Owner, "Speech", Info.GarrisonedNotification, unit.Owner.Faction.InternalName);
+
+				if (!string.IsNullOrEmpty(Info.EnterSound))
+					Game.Sound.PlayToPlayer(SoundType.World, unit.Owner, Info.EnterSound, self.CenterPosition);
 			}
 
 			occupants.Add(unit);
@@ -250,23 +293,33 @@ namespace OpenRA.Mods.RA2.Traits
 			foreach (var n in notifyGarrisonChanged)
 				n.OnOccupantEntered(self, unit);
 
-			if (!string.IsNullOrEmpty(Info.EnterSound))
-				Game.Sound.Play(SoundType.World, Info.EnterSound, self.CenterPosition);
-
 			return true;
 		}
 
 		public void Evacuate()
 		{
+			Evacuate(forceExitOnFootprint: false, playAbandonedNotification: true);
+		}
+
+		public void Evacuate(bool forceExitOnFootprint, bool playAbandonedNotification)
+		{
 			if (occupants.Count == 0)
 				return;
+
+			var adjacentCells = GetAdjacentPerimeterCells();
+
+			// Retail BuildingClass::EmptyOccupants: if no adjacent perimeter cell is passable and exit is not forced
+			// (e.g. normal evacuate, red HP, or destroyed while completely walled in), occupants die inside.
+			if (!forceExitOnFootprint && !HasAnyPassableExitCell(occupants[0], adjacentCells))
+			{
+				KillOccupants(self, default, playAbandonedNotification);
+				return;
+			}
 
 			var exiting = occupants.ToArray();
 			occupants.Clear();
 
-			var adjacentCells = Util.AdjacentCells(self.World, Target.FromActor(self)).ToList();
 			var spawnPos = self.CenterPosition;
-
 			var previousOwner = occupantOwner ?? self.Owner;
 
 			foreach (var unit in exiting)
@@ -283,19 +336,52 @@ namespace OpenRA.Mods.RA2.Traits
 				if (unit.IsDead)
 					continue;
 
-				QueueEvacuateUnit(unit, adjacentCells, spawnPos);
+				QueueEvacuateUnit(unit, adjacentCells, spawnPos, forceExitOnFootprint);
 			}
 
 			ResetEmptyState();
 
-			if (!self.World.Disposing && !string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
+			if (playAbandonedNotification && !self.World.Disposing && !string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
 				Game.Sound.PlayNotification(self.World.Map.Rules, previousOwner, "Speech", Info.AbandonedNotification, previousOwner.Faction.InternalName);
 
 			if (!self.World.Disposing && !string.IsNullOrEmpty(Info.ExitSound))
 				Game.Sound.Play(SoundType.World, Info.ExitSound, self.CenterPosition);
 		}
 
-		void QueueEvacuateUnit(Actor unit, List<CPos> adjacentCells, WPos spawnPos)
+		List<CPos> GetAdjacentPerimeterCells()
+		{
+			var occupied = self.OccupiesSpace.OccupiedCells().Select(c => c.Cell).ToList();
+			if (occupied.Count == 0)
+				return [];
+
+			var occupiedSet = new HashSet<CPos>(occupied);
+			var result = new List<CPos>();
+			foreach (var cell in Util.ExpandFootprint(occupied, true))
+			{
+				if (!occupiedSet.Contains(cell) && self.World.Map.Contains(cell))
+					result.Add(cell);
+			}
+
+			return result;
+		}
+
+		bool HasAnyPassableExitCell(Actor sampleUnit, List<CPos> adjacentCells)
+		{
+			var pos = sampleUnit.TraitOrDefault<IPositionable>();
+			if (pos == null)
+				return adjacentCells.Count > 0;
+
+			for (var i = 0; i < adjacentCells.Count; i++)
+			{
+				var cell = adjacentCells[i];
+				if (self.World.Map.Contains(cell) && pos.CanEnterCell(cell, null, BlockedByActor.Immovable))
+					return true;
+			}
+
+			return false;
+		}
+
+		void QueueEvacuateUnit(Actor unit, List<CPos> adjacentCells, WPos spawnPos, bool forceExitOnFootprint)
 		{
 			var pos = unit.TraitOrDefault<IPositionable>();
 			self.World.AddFrameEndTask(w =>
@@ -306,8 +392,14 @@ namespace OpenRA.Mods.RA2.Traits
 				unit.CancelActivity();
 
 				// Choose exit subcell at FrameEnd after earlier evacuees are added to ActorMap so occupants never stack on the same subcell
-				var exitLocation = ChooseExitSubCell(pos, adjacentCells);
-				if (pos != null && exitLocation != null)
+				var exitLocation = ChooseExitSubCell(pos, adjacentCells, forceExitOnFootprint);
+				if (exitLocation == null)
+				{
+					unit.Kill(self);
+					return;
+				}
+
+				if (pos != null)
 				{
 					pos.SetPosition(unit, exitLocation.Value.Cell, exitLocation.Value.SubCell);
 					pos.SetCenterPosition(unit, spawnPos);
@@ -323,9 +415,15 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void KillOccupants(Actor attacker, BitSet<DamageType> damageTypes)
 		{
+			KillOccupants(attacker, damageTypes, playAbandonedNotification: true);
+		}
+
+		public void KillOccupants(Actor attacker, BitSet<DamageType> damageTypes, bool playAbandonedNotification)
+		{
 			if (occupants.Count == 0)
 				return;
 
+			var previousOwner = occupantOwner ?? self.Owner;
 			var victims = occupants.ToArray();
 			occupants.Clear();
 
@@ -345,6 +443,9 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 
 			ResetEmptyState();
+
+			if (playAbandonedNotification && !self.World.Disposing && !string.IsNullOrEmpty(Info.AbandonedNotification) && previousOwner != null)
+				Game.Sound.PlayNotification(self.World.Map.Rules, previousOwner, "Speech", Info.AbandonedNotification, previousOwner.Faction.InternalName);
 		}
 
 		public void DisposeOccupants()
@@ -389,37 +490,45 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		(CPos Cell, SubCell SubCell)? ChooseExitSubCell(IPositionable pos, List<CPos> adjacentCells)
+		(CPos Cell, SubCell SubCell)? ChooseExitSubCell(IPositionable pos, List<CPos> adjacentCells, bool forceExitOnFootprint)
 		{
 			if (pos == null)
 				return null;
 
 			foreach (var c in adjacentCells.Shuffle(self.World.SharedRandom))
 			{
+				if (!self.World.Map.Contains(c))
+					continue;
+
 				var sub = pos.GetAvailableSubCell(c);
 				if (sub != SubCell.Invalid)
 					return (c, sub);
 			}
 
-			// Fallback: search a wider ring around the building if all adjacent tiles are occupied
-			foreach (var c in self.World.Map.FindTilesInAnnulus(self.Location, 1, 10))
+			// Second pass on adjacent perimeter cells: allow sharing a passable perimeter cell if all subcells are busy
+			foreach (var c in adjacentCells.Shuffle(self.World.SharedRandom))
 			{
-				var sub = pos.GetAvailableSubCell(c);
-				if (sub != SubCell.Invalid)
-					return (c, sub);
+				if (self.World.Map.Contains(c) && pos.CanEnterCell(c, null, BlockedByActor.Immovable))
+					return (c, SubCell.Any);
 			}
 
-			// Last-resort fallback: prefer a passable adjacent cell if available
-			for (var i = 0; i < adjacentCells.Count; i++)
+			// Retail EmptyOccupants(arg, force=true) (used when selling): fall back onto the building's own footprint cells
+			if (forceExitOnFootprint)
 			{
-				if (pos.CanEnterCell(adjacentCells[i], null, BlockedByActor.None))
-					return (adjacentCells[i], SubCell.Any);
+				foreach (var kv in self.OccupiesSpace.OccupiedCells())
+				{
+					var sub = pos.GetAvailableSubCell(kv.Cell, SubCell.Any, ignoreActor: self);
+					if (sub != SubCell.Invalid)
+						return (kv.Cell, sub);
+				}
+
+				return (self.Location, SubCell.Any);
 			}
 
-			return adjacentCells.Count > 0 ? (adjacentCells[0], SubCell.Any) : (self.Location, SubCell.Any);
+			return null;
 		}
 
-		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled || occupants.Count == 0 ? [] : orders;
+		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled || isSelling || IsTemporallyFrozen() || occupants.Count == 0 ? [] : orders;
 
 		Order IIssueOrder.IssueOrder(Actor self, IOrderTargeter order, in Target target, bool queued)
 		{
@@ -431,7 +540,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		Order IIssueDeployOrder.IssueDeployOrder(Actor self, bool queued)
 		{
-			if (IsTraitDisabled || occupants.Count == 0)
+			if (IsTraitDisabled || isSelling || IsTemporallyFrozen() || occupants.Count == 0)
 				return null;
 
 			return new Order(EvacuateOrderID, self, queued);
@@ -439,12 +548,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 		bool IIssueDeployOrder.CanIssueDeployOrder(Actor self, bool queued)
 		{
-			return !IsTraitDisabled && occupants.Count > 0;
+			return !IsTraitDisabled && !isSelling && !IsTemporallyFrozen() && occupants.Count > 0;
 		}
 
 		void IResolveOrder.ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString != EvacuateOrderID || IsTraitDisabled || occupants.Count == 0)
+			if (order.OrderString != EvacuateOrderID || IsTraitDisabled || isSelling || IsTemporallyFrozen() || occupants.Count == 0)
 				return;
 
 			Evacuate();
@@ -452,7 +561,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		string IOrderVoice.VoicePhraseForOrder(Actor self, Order order)
 		{
-			if (order.OrderString != EvacuateOrderID || occupants.Count == 0)
+			if (order.OrderString != EvacuateOrderID || isSelling || IsTemporallyFrozen() || occupants.Count == 0)
 				return null;
 
 			return Info.EvacuateVoice;
@@ -469,13 +578,30 @@ namespace OpenRA.Mods.RA2.Traits
 				return;
 			}
 
-			if (!self.IsDead && IsTooDamagedToOccupy())
+			if (Info.AutoEvacuateOnCriticalDamage && !self.IsDead && IsTooDamagedToOccupy())
 				Evacuate();
 		}
 
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
-			KillOccupants(e.Attacker, e.Damage.DamageTypes);
+			// Retail BuildingClass::ReceiveDamage case 4 calls EmptyOccupants(0, 0) when a garrisoned building is destroyed,
+			// allowing occupants to evacuate alive if a passable perimeter cell exists (or die if completely surrounded).
+			Evacuate(forceExitOnFootprint: false, playAbandonedNotification: false);
+		}
+
+		void INotifySold.Selling(Actor self)
+		{
+			isSelling = true;
+
+			// Retail BuildingClass::Sell calls EmptyOccupants(0, 1) so occupants always evacuate cleanly.
+			Evacuate(forceExitOnFootprint: true, playAbandonedNotification: false);
+		}
+
+		void INotifySold.Sold(Actor self)
+		{
+			isSelling = true;
+			if (occupants.Count > 0)
+				Evacuate(forceExitOnFootprint: true, playAbandonedNotification: false);
 		}
 
 		void INotifyOwnerChanged.OnOwnerChanged(Actor self, Player oldOwner, Player newOwner)

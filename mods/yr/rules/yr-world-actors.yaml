@@ -111,6 +111,8 @@ cabunk03:
 		MaxOccupants: 8
 	SpawnActorOnDeath:
 		Actor: cabunk03.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -31, 23, 16, 31, 9, 35, -30, 29, 23, 18, 27, 13, 26, 9, 20, 30
 
 cabunk03.rubble:
 	Inherits: ^Rubble
@@ -141,6 +143,8 @@ cabunk04:
 		MaxOccupants: 8
 	SpawnActorOnDeath:
 		Actor: cabunk04.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -14, 35, -13, 34, -31, 25, -37, 15, -11, 26, -17, 23, -30, 25, -36, 15
 
 cabunk04.rubble:
 	Inherits: ^Rubble
@@ -169,6 +173,8 @@ camorr01:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: camorr01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -26, 37, -48, 4, -75, 9, -44, 53, -76, -34, 60, 17, 39, 3, -25, 62, 76, -32, -57, 19
 
 camorr01.rubble:
 	Inherits: ^Rubble
@@ -197,6 +203,8 @@ camorr02:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: camorr02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -28, 22, -51, 23, -35, 52, -62, -15, -2, 12, 48, 8, 59, 25, 38, -23, 25, 2, 14, 48
 
 camorr02.rubble:
 	Inherits: ^Rubble
@@ -225,6 +233,8 @@ camorr03:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: camorr03.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -63, 12, -12, 41, -13, 1, -33, 9, -31, 49, 43, 7, 66, 15, 43, 44, 14, 35, 47, 23
 
 camorr03.rubble:
 	Inherits: ^Rubble
@@ -253,6 +263,8 @@ camorr04:
 		Height: 180
 	SpawnActorOnDeath:
 		Actor: camorr04.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -53, 48, -70, -88, -49, -60, -15, -30, -49, -7, 14, -65, 38, -55, 57, -13, 56, 23, 67, -88
 
 camorr04.rubble:
 	Inherits: ^Rubble
@@ -281,6 +293,8 @@ camorr05:
 		Height: 105
 	SpawnActorOnDeath:
 		Actor: camorr05.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 camorr05.rubble:
 	Inherits: ^Rubble
@@ -309,6 +323,8 @@ camorr06:
 		Height: 105
 	SpawnActorOnDeath:
 		Actor: camorr06.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -12, 46, -36, 14, 56, 5, -65, 31, -23, 55, 64, 31, 37, 15, -67, 0, -44, 47, 72, 14
 
 camorr06.rubble:
 	Inherits: ^Rubble
@@ -337,6 +353,8 @@ camorr07:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: camorr07.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -55, 11, -11, 21, -31, 3, -23, 46, 57, -19, 23, 19, 7, -23, -44, 36, 21, 46, -57, -2
 
 camorr07.rubble:
 	Inherits: ^Rubble
@@ -365,6 +383,8 @@ camorr08:
 		Height: 105
 	SpawnActorOnDeath:
 		Actor: camorr08.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 16, -17, 26, -10, -63, -28, -48, 11, -37, 15, -6, 56, -6, 26, -41, 37, -63, -14, 61, 31
 
 camorr08.rubble:
 	Inherits: ^Rubble
@@ -393,6 +413,8 @@ camorr09:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: camorr09.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -34, 46, -51, 2, -17, 24, -36, 11, -15, 53, 14, 21, 34, 9, 52, 6, 5, 28, 60, -3
 
 camorr09.rubble:
 	Inherits: ^Rubble
@@ -421,6 +443,8 @@ camorr10:
 		Height: 195
 	SpawnActorOnDeath:
 		Actor: camorr10.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -10, 0, -21, -60, -12, -45, 22, -62, 28, -9, 13, -50, -10, -106, 10, -105, -16, 26, -27, -51
 
 camorr10.rubble:
 	Inherits: ^Rubble
@@ -449,6 +473,8 @@ cala01:
 		Height: 105
 	SpawnActorOnDeath:
 		Actor: cala01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 14, 63, -66, 31, -9, 26, -43, 46, -37, 13, 0, -55, 10, -1, -56, 39, 18, -41, -20, 57
 
 cala01.rubble:
 	Inherits: ^Rubble
@@ -533,6 +559,8 @@ cala04:
 		Height: 45
 	SpawnActorOnDeath:
 		Actor: cala04.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 cala04.rubble:
 	Inherits: ^Rubble
@@ -561,6 +589,8 @@ cala05:
 		Height: 45
 	SpawnActorOnDeath:
 		Actor: cala05.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 cala05.rubble:
 	Inherits: ^Rubble
@@ -589,6 +619,8 @@ cala06:
 		Height: 135
 	SpawnActorOnDeath:
 		Actor: cala06.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -19, -13, 10, -5, -24, 7, 5, -70, -23, 30, 6, 39, 14, 25, -6, -10, 2, -83, 22, -110
 
 cala06.rubble:
 	Inherits: ^Rubble
@@ -617,6 +649,8 @@ cala07:
 		Height: 105
 	SpawnActorOnDeath:
 		Actor: cala07.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -11, 68, 11, 67, 24, 61, -26, 21, -59, 5, 7, -27, 0, -57, 55, 4, -49, 46, 5, 64
 
 cala07.rubble:
 	Inherits: ^Rubble
@@ -645,6 +679,8 @@ cala08:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: cala08.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 cala08.rubble:
 	Inherits: ^Rubble
@@ -673,6 +709,8 @@ cala09:
 		Height: 60
 	SpawnActorOnDeath:
 		Actor: cala09.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 0, 56, -53, 28, -20, 51, -21, -6, -39, 46, 61, 32, 31, 46, 13, 59, -49, 40, -51, 9
 
 cala09.rubble:
 	Inherits: ^Rubble
@@ -813,6 +851,8 @@ cala14:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: cala14.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 11, 68, -26, 57, -71, 35, -56, 42, -35, 53, -71, 35, 11, 68, 56, 42, -26, 57, 35, 53
 
 cala14.rubble:
 	Inherits: ^Rubble
@@ -841,6 +881,8 @@ cala15:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: cala15.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -9, 69, 26, 58, 72, 35, 36, 52, 12, 65, 26, 58, -9, 69, 72, 35, 12, 65, 36, 52
 
 cala15.rubble:
 	Inherits: ^Rubble
@@ -869,6 +911,8 @@ calond01:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: calond01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -64, -10, -34, 42, -50, 14, -10, 24, 17, -5, 22, 25, -30, 11, -52, 29, -24, 23, -38, 1
 
 calond01.rubble:
 	Inherits: ^Rubble
@@ -925,6 +969,8 @@ calond03:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: calond03.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 17, 18, -51, -14, 33, -26, -64, 19, -32, 41, 31, 1, -38, 0, -64, -24, -5, 29, -4, -6
 
 calond03.rubble:
 	Inherits: ^Rubble
@@ -953,6 +999,8 @@ calond04:
 		Height: 90
 	SpawnActorOnDeath:
 		Actor: calond04.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 6, 78, -113, 25, 71, 105, 153, 49, 145, 77, -53, 68, 36, 93, 36, -2, 89, 106, -29, 83
 
 calond04.rubble:
 	Inherits: ^Rubble
@@ -977,6 +1025,8 @@ calond05:
 		Height: 210
 	SpawnActorOnDeath:
 		Actor: calond05.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -7, -2, 16, -14, -9, -26, 17, -40, -17, -59, 16, -65, -19, -120, -5, -122, 9, -116, 5, -134
 
 calond05.rubble:
 	Inherits: ^Rubble
@@ -1001,6 +1051,8 @@ calond06:
 		Height: 165
 	SpawnActorOnDeath:
 		Actor: calond06.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 4, 38, -52, 60, -90, 3, -85, -45, -24, 0, 65, 51, 84, -44, 47, 18, -68, 9, 27, 61
 
 calond06.rubble:
 	Inherits: ^Rubble
@@ -1057,6 +1109,8 @@ caegyp02:
 		Height: 60
 	SpawnActorOnDeath:
 		Actor: caegyp02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 caegyp02.rubble:
 	Inherits: ^Rubble
@@ -1197,6 +1251,8 @@ casanf01:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -42, 28, 15, 26, -43, -28, -58, -12, -23, 4, 16, -11, -1, 34, -69, 6, 44, 12, -16, 43
 
 casanf01.rubble:
 	Inherits: ^Rubble
@@ -1225,6 +1281,8 @@ casanf02:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 46, 14, -49, -29, -5, 56, -69, 6, 78, 21, -39, 1, -57, -10, 29, 46, -23, 29, -47, 30
 
 casanf02.rubble:
 	Inherits: ^Rubble
@@ -1253,6 +1311,8 @@ casanf03:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf03.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -42, 28, 15, 26, -43, -28, -58, -12, -23, 4, 16, -11, -1, 34, -69, 6, 44, 12, -16, 43
 
 casanf03.rubble:
 	Inherits: ^Rubble
@@ -1298,6 +1358,8 @@ casanf05:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf05.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 casanf05.rubble:
 	Inherits: ^Rubble
@@ -1326,6 +1388,8 @@ casanf06:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf06.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 56, 10, 45, -25, -28, -19, -14, 27, 50, 41, 70, 7, 1, -4, -43, 14, 33, 44, 34, 1
 
 casanf06.rubble:
 	Inherits: ^Rubble
@@ -1354,6 +1418,8 @@ casanf07:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf07.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 56, 10, 45, -25, -28, -19, -14, 27, 50, 41, 70, 7, 1, -4, -43, 14, 33, 44, 34, 1
 
 casanf07.rubble:
 	Inherits: ^Rubble
@@ -1382,6 +1448,8 @@ casanf08:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casanf08.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 43, -27, -84, 24, -1, 59, 42, 38, -52, 13, 40, -4, 65, 32, 16, 28, 64, 7, 28, 2
 
 casanf08.rubble:
 	Inherits: ^Rubble
@@ -1552,6 +1620,8 @@ casanf17:
 		Height: 60
 	SpawnActorOnDeath:
 		Actor: casanf17.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 casanf17.rubble:
 	Inherits: ^Rubble
@@ -1580,6 +1650,8 @@ casanf18:
 		Height: 45
 	SpawnActorOnDeath:
 		Actor: casanf18.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 6, 29, -62, 59, -116, 59, 41, 6, -28, 41, -130, 64, 40, 23, -86, 70, -62, 73, 17, 26
 
 casanf18.rubble:
 	Inherits: ^Rubble
@@ -1608,6 +1680,8 @@ caseat01:
 		Height: 195
 	SpawnActorOnDeath:
 		Actor: caseat01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 2, -120, 14, 19, 1, -25, -23, -127, -13, 21, -8, 2, 14, 0, 24, -129, 3, 22, -3, -80
 
 caseat01.rubble:
 	Inherits: ^Rubble
@@ -1636,6 +1710,8 @@ caseat02:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: caseat02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 81, 64, 66, 4, 73, 38, 25, 9, -5, 6, -66, 3, -100, 23, -41, 31, 94, -9, -94, -7
 
 caseat02.rubble:
 	Inherits: ^Rubble
@@ -1692,6 +1768,8 @@ casydn02:
 		Height: 75
 	SpawnActorOnDeath:
 		Actor: casydn02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -55, 39, 3, 54, -30, 50, 69, 27, -76, 40, -62, 34, 45, 46, 27, 42, -68, 27, -14, 58
 
 casydn02.rubble:
 	Inherits: ^Rubble
@@ -1720,6 +1798,8 @@ casydn03:
 		Height: 120
 	SpawnActorOnDeath:
 		Actor: casydn03.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 12, 95, -36, 72, 15, 97, 33, 106, -60, 62, 0, 90, -27, 76, 5, 93, -64, 60, 34, 107
 
 casydn03.rubble:
 	Inherits: ^Rubble
@@ -2026,6 +2106,8 @@ catran01:
 		Height: 75
 	SpawnActorOnDeath:
 		Actor: catran01.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: -7, 5, 3, 22, -28, 14, -19, 2, -18, 29, -8, 20, -39, 17, -5, 34, -19, 10, -44, 14
 
 catran01.rubble:
 	Inherits: ^Rubble
@@ -2054,6 +2136,8 @@ catran02:
 		Height: 75
 	SpawnActorOnDeath:
 		Actor: catran02.rubble
+	AttackGarrison:
+		MuzzlePixelOffsets: 15, 26, -2, 34, 40, 14, 21, 10, -2, 18, 35, 7, 14, 18, 0, 26, 46, 14, 20, 20
 
 catran02.rubble:
 	Inherits: ^Rubble
@@ -2194,6 +2278,8 @@ yapppt:
 		Height: 75
 	FireWarheadsOnDeath:
 		Weapon: KirovExplode
+	AttackGarrison:
+		MuzzlePixelOffsets: 82, -7, -3, 41, -27, -34, 66, 51, 29, 8, 43, 68, 99, 21, -41, 6, 15, 54, 5, -19
 
 yacomd:
 	Inherits: ^CivBuilding

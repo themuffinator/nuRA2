@@ -409,6 +409,8 @@ camov02:
 	WithIdleOverlay:
 	IsometricSelectable:
 		Height: 60
+	AttackGarrison:
+		MuzzlePixelOffsets: 14, 41, -17, 35, -3, 40, -33, 25, 25, 36
 
 pole01:
 	Inherits: ^TelephonePole
@@ -540,6 +542,8 @@ carus07:
 		HP: 1000
 	IsometricSelectable:
 		Height: 15
+	AttackGarrison:
+		MuzzlePixelOffsets: -2, -2, 1, 1, 0, 2, 2, -1, -1, 3, 0, 2, 1, 2, -2, 3, 5, 3, 3, -5
 
 cakrmw:
 	Inherits: ^Wall

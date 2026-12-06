@@ -557,7 +557,6 @@
 	Garrisonable:
 		MaxOccupants: 10
 		GarrisonedCondition: garrisoned
-		ClearDamageTypes: RadiationDeath
 	WithGarrisonAnimation:
 		RequiresCondition: garrisoned
 	RevealsShroud@garrisoned:
@@ -576,6 +575,7 @@
 	WithGarrisonPipsDecoration:
 		Position: BottomLeft
 		Margin: 6, 4
+		ValidRelationships: Ally, Neutral, Enemy
 		RequiresSelection: false
 		RequiresCondition: garrisoned
 		EmptySequence: pip-person-empty

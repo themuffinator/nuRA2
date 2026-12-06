@@ -48,6 +48,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Uniform scale multiplier applied when rendering garrison pips.")]
 		public readonly float Scale = 1f;
 
+		[Desc("Show garrison capacity pips to all players (including enemies), matching retail RA2/YR.")]
+		public readonly bool ShowToAllPlayers = true;
+
 		public override object Create(ActorInitializer init) { return new WithGarrisonPipsDecoration(init.Self, this); }
 	}
 
@@ -76,6 +79,14 @@ namespace OpenRA.Mods.RA2.Traits
 				return sequence;
 
 			return Info.FullSequence;
+		}
+
+		protected override bool ShouldRender(Actor self)
+		{
+			if (Info.ShowToAllPlayers)
+				return !self.World.FogObscures(self);
+
+			return base.ShouldRender(self);
 		}
 
 		protected override IEnumerable<IRenderable> RenderDecoration(Actor self, WorldRenderer wr, int2 screenPos)

@@ -454,16 +454,18 @@ nabnkr:
 	Garrisonable:
 		MaxOccupants: 5
 		GarrisonedCondition: garrisoned
-		ClearDamageTypes: RadiationDeath
+		AutoEvacuateOnCriticalDamage: false
+		AbandonedNotification:
 		RequiresCondition: !build-incomplete
 	WithGarrisonAnimation:
-		RequiresCondition: garrisoned
-	DamageMultiplier@GARRISONED:
-		Modifier: 80
 		RequiresCondition: garrisoned
 	AttackGarrison:
 		Armaments: garrison
 		Voice: Attack
+		DamageMultiplier: 120
+		RofMultiplier: 120
+		OccupyWeaponRange: 5c0
+		MuzzlePixelOffsets: 5, 18, -14, 15, 21, 9, -21, 10, 11, 17
 		RequiresCondition: garrisoned
 		PauseOnCondition: disk-disabled || temporal-frozen
 	AutoTarget:
@@ -471,6 +473,7 @@ nabnkr:
 	WithGarrisonPipsDecoration:
 		Position: BottomLeft
 		Margin: 6, 4
+		ValidRelationships: Ally, Neutral, Enemy
 		RequiresSelection: false
 		RequiresCondition: garrisoned
 		EmptySequence: pip-person-empty

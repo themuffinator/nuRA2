@@ -49,16 +49,19 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new Garrisoner(this); }
 	}
 
-	public class Garrisoner : ConditionalTrait<GarrisonerInfo>, IIssueOrder, IResolveOrder, IOrderVoice, IAttackerRedirect
+	public class Garrisoner : ConditionalTrait<GarrisonerInfo>, IIssueOrder, IResolveOrder, IOrderVoice, IAttackerRedirect, IRangeBonus
 	{
 		public const string EnterOrderID = "EnterGarrison";
 
 		readonly IOrderTargeter[] orders;
 		int garrisonConditionToken = Actor.InvalidConditionToken;
+		WDist garrisonRangeBonus = WDist.Zero;
 
 		public Actor GarrisonBuilding { get; private set; }
 
 		Actor IAttackerRedirect.RedirectAttacker(Actor self) => GarrisonBuilding;
+
+		WDist IRangeBonus.GetRangeBonus() => GarrisonBuilding != null ? garrisonRangeBonus : WDist.Zero;
 
 		public Garrisoner(GarrisonerInfo info)
 			: base(info)
@@ -69,6 +72,7 @@ namespace OpenRA.Mods.RA2.Traits
 		internal void OnEnteredGarrison(Actor self, Actor building)
 		{
 			GarrisonBuilding = building;
+			garrisonRangeBonus = ComputeGarrisonRangeBonus(self, building);
 
 			if (garrisonConditionToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.GarrisonCondition))
 				garrisonConditionToken = self.GrantCondition(Info.GarrisonCondition);
@@ -77,9 +81,26 @@ namespace OpenRA.Mods.RA2.Traits
 		internal void OnExitedGarrison(Actor self)
 		{
 			GarrisonBuilding = null;
+			garrisonRangeBonus = WDist.Zero;
 
 			if (garrisonConditionToken != Actor.InvalidConditionToken)
 				garrisonConditionToken = self.RevokeCondition(garrisonConditionToken);
+		}
+
+		static WDist ComputeGarrisonRangeBonus(Actor self, Actor building)
+		{
+			var attackGarrison = building?.TraitOrDefault<AttackGarrison>();
+			if (attackGarrison == null || attackGarrison.Info.OccupyWeaponRange <= WDist.Zero)
+				return WDist.Zero;
+
+			var targetRange = attackGarrison.GetRetailOccupyRange(building);
+			foreach (var arm in self.TraitsImplementing<Armament>())
+			{
+				if (attackGarrison.Info.Armaments.Contains(arm.Info.Name))
+					return new WDist(targetRange.Length - arm.Weapon.Range.Length);
+			}
+
+			return WDist.Zero;
 		}
 
 		IEnumerable<IOrderTargeter> IIssueOrder.Orders => IsTraitDisabled ? [] : orders;
@@ -162,6 +183,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 			public override bool CanTargetFrozenActor(Actor self, FrozenActor target, TargetModifiers modifiers, ref string cursor)
 			{
+				var mc = self.TraitOrDefault<MindControllable>();
+				if (mc != null && mc.Master != null)
+					return false;
+
 				var garrisonable = target.Info.TraitInfoOrDefault<GarrisonableInfo>();
 				if (garrisonable == null)
 					return false;

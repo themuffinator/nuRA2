@@ -74,7 +74,12 @@
 		SourceCap: 1
 
 ^GarrisonableCivBuilding:
+	AttackGarrison:
+		DamageMultiplier: 120
+		RofMultiplier: 120
+		OccupyWeaponRange: 5c0
 	WithGarrisonPipsDecoration:
+		ValidRelationships: Ally, Neutral, Enemy
 		CustomPipSequences:
 			blue: pip-person-blue
 			yellow: pip-person-yellow

@@ -41,7 +41,13 @@ namespace OpenRA.Mods.RA2.Traits.Render
 
 		void ApplyGarrisonSequence(Actor self)
 		{
-			if (!string.IsNullOrEmpty(Info.Sequence) && wsb.DefaultAnimation.HasSequence(Info.Sequence))
+			if (string.IsNullOrEmpty(Info.Sequence))
+				return;
+
+			var seq = wsb.NormalizeSequence(self, Info.Sequence);
+			if (wsb.DefaultAnimation.HasSequence(seq))
+				wsb.PlayCustomAnimationRepeating(self, seq);
+			else if (wsb.DefaultAnimation.HasSequence(Info.Sequence))
 				wsb.PlayCustomAnimationRepeating(self, Info.Sequence);
 		}
 

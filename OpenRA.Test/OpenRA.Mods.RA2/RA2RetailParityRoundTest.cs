@@ -246,10 +246,11 @@ namespace OpenRA.Test
 			Assert.That(ra2Rules.Actors["cleg"].TraitInfo<ChronoTeleportInfo>().MaxPhaseDelay, Is.EqualTo(750));
 			Assert.That(ra2Rules.Actors["ccomand"].TraitInfo<DemolitionInfo>().RequiresCondition?.ToString(), Is.EqualTo("!chronodisable"));
 
-			// Garrison clearing: Mirage FlameDeath does NOT clear garrisons; Desolator RadiationDeath DOES
+			// Retail garrison parity: neither FlameDeath nor RadiationDeath clears occupants inside garrisoned buildings
 			var civBld = ra2Rules.Actors["cahse07"].TraitInfo<GarrisonableInfo>();
 			Assert.That(civBld.ClearDamageTypes.Contains("FlameDeath"), Is.False);
-			Assert.That(civBld.ClearDamageTypes.Contains("RadiationDeath"), Is.True);
+			Assert.That(civBld.ClearDamageTypes.Contains("RadiationDeath"), Is.False);
+			Assert.That(civBld.RadiationClearThreshold, Is.EqualTo(0));
 
 			// Ship Parasiteable SuppressionThreshold=250
 			Assert.That(ra2Rules.Actors["dest"].TraitInfo<ParasiteableInfo>().SuppressionThreshold, Is.EqualTo(250));
