@@ -21,6 +21,8 @@
 			LocalYaw: -128
 			TopLeft: -512, -512
 			BottomRight: 512, 512
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^1x2Shape:
 	HitShape:
@@ -29,6 +31,8 @@
 			LocalYaw: -128
 			TopLeft: -512, -1024
 			BottomRight: 512, 1024
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^1x3Shape:
 	HitShape:
@@ -37,6 +41,8 @@
 			LocalYaw: -128
 			TopLeft: -512, -1536
 			BottomRight: 512, 1536
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^1x4Shape:
 	HitShape:
@@ -45,6 +51,8 @@
 			LocalYaw: -128
 			TopLeft: -512, -2048
 			BottomRight: 512, 2048
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^2x1Shape:
 	HitShape:
@@ -53,6 +61,8 @@
 			LocalYaw: -128
 			TopLeft: -1024, -512
 			BottomRight: 1024, 512
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^2x2Shape:
 	HitShape:
@@ -61,6 +71,8 @@
 			LocalYaw: -128
 			TopLeft: -1024, -1024
 			BottomRight: 1024, 1024
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^2x3Shape:
 	HitShape:
@@ -69,6 +81,8 @@
 			LocalYaw: -128
 			TopLeft: -1024, -1536
 			BottomRight: 1024, 1536
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^2x5Shape:
 	HitShape:
@@ -77,6 +91,8 @@
 			LocalYaw: -128
 			TopLeft: -1024, -2560
 			BottomRight: 1024, 2560
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^2x6Shape:
 	HitShape:
@@ -85,6 +101,8 @@
 			LocalYaw: -128
 			TopLeft: -1024, -3072
 			BottomRight: 1024, 3072
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^3x1Shape:
 	HitShape:
@@ -93,6 +111,8 @@
 			LocalYaw: -128
 			TopLeft: -1536, -512
 			BottomRight: 1536, 512
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^3x2Shape:
 	HitShape:
@@ -101,6 +121,8 @@
 			LocalYaw: -128
 			TopLeft: -1536, -1024
 			BottomRight: 1536, 1024
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^3x3Shape:
 	HitShape:
@@ -109,6 +131,8 @@
 			LocalYaw: -128
 			TopLeft: -1536, -1536
 			BottomRight: 1536, 1536
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^3x4Shape:
 	HitShape:
@@ -117,6 +141,8 @@
 			LocalYaw: -128
 			TopLeft: -1536, -2048
 			BottomRight: 1536, 2048
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^3x5Shape:
 	HitShape:
@@ -125,6 +151,8 @@
 			LocalYaw: -128
 			TopLeft: -1536, -2560
 			BottomRight: 1536, 2560
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^4x2Shape:
 	HitShape:
@@ -133,6 +161,8 @@
 			LocalYaw: -128
 			TopLeft: -2048, -1024
 			BottomRight: 2048, 1024
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^4x3Shape:
 	HitShape:
@@ -141,6 +171,8 @@
 			LocalYaw: -128
 			TopLeft: -2048, -1536
 			BottomRight: 2048, 1536
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^4x4Shape:
 	HitShape:
@@ -149,6 +181,8 @@
 			LocalYaw: -128
 			TopLeft: -2048, -2048
 			BottomRight: 2048, 2048
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^5x3Shape:
 	HitShape:
@@ -157,6 +191,8 @@
 			LocalYaw: -128
 			TopLeft: -2560, -1536
 			BottomRight: 2560, 1536
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^5x4Shape:
 	HitShape:
@@ -165,6 +201,8 @@
 			LocalYaw: -128
 			TopLeft: -2560, -2048
 			BottomRight: 2560, 2048
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^6x4Shape:
 	HitShape:
@@ -173,6 +211,8 @@
 			LocalYaw: -128
 			TopLeft: -3072, -2048
 			BottomRight: 3072, 2048
+			VerticalTopOffset: 1024
+			VerticalBottomOffset: -256
 
 ^PlayerHandicaps:
 	HandicapFirepowerMultiplier:
@@ -720,6 +760,8 @@
 	HitShape:
 		Type: Circle
 			Radius: 128
+			VerticalTopOffset: 384
+			VerticalBottomOffset: -64
 	Armor:
 		Type: None
 	RevealsShroud:
@@ -1012,6 +1054,11 @@
 		TurnSpeed: 20
 		Locomotor: wheeled
 		TerrainOrientationAdjustmentMargin: 256
+	HitShape:
+		Type: Circle
+			Radius: 426
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -128
 	SelectionDecorations:
 	Selectable:
 		Bounds: 772, 1544
@@ -1124,6 +1171,11 @@
 		CanHover: True
 		VTOL: true
 		CanSlide: True
+	HitShape:
+		Type: Circle
+			Radius: 426
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -512
 	HiddenUnderFog:
 		Type: CenterPosition
 	ActorLostNotification:
@@ -1255,6 +1307,11 @@
 		Voice: Move
 		Locomotor: naval
 		TurnSpeed: 20
+	HitShape:
+		Type: Circle
+			Radius: 426
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -128
 	LeavesTrails:
 		Image: wake
 		Palette: effect50alpha
@@ -1375,6 +1432,10 @@
 	Health:
 		HP: 200
 	HitShape:
+		Type: Circle
+			Radius: 426
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -128
 	Armor:
 		Type: Wood
 	MapEditorData:

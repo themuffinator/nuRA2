@@ -382,6 +382,8 @@ lobrdg_r_sw:
 	HitShape:
 		Type: Circle
 			Radius: 1280
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -512
 	FireWarheadsOnDeath:
 		Weapon: BridgeExplode
 	ShakeOnDeath:

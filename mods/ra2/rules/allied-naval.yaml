@@ -336,6 +336,10 @@ dlph:
 		CloseEnough: 3c512
 		RepairActors: gayard, nayard
 	HitShape:
+		Type: Circle
+			Radius: 426
+			VerticalTopOffset: 512
+			VerticalBottomOffset: -128
 	OwnerLostAction:
 		Action: Kill
 

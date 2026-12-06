@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Traits;
 
@@ -71,6 +72,8 @@ namespace OpenRA.Mods.RA2.Traits
 		int stage2Token = Actor.InvalidConditionToken;
 		int stage3Token = Actor.InvalidConditionToken;
 		GainsExperience experience;
+		Armament[] armaments;
+		IReloadModifier[] reloadModifiers;
 
 		public GatlingWeapon(GatlingWeaponInfo info)
 			: base(info)
@@ -81,6 +84,8 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			experience = self.TraitOrDefault<GainsExperience>();
+			armaments = self.TraitsImplementing<Armament>().ToArray();
+			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 			base.Created(self);
 		}
 
@@ -93,10 +98,44 @@ namespace OpenRA.Mods.RA2.Traits
 			if (IsTraitDisabled)
 				return;
 
+			var previousStage = CurrentStage;
 			var maxHeat = IsElite ? Info.EliteMaxHeat : Info.MaxHeat;
 			ticksSinceLastShot = 0;
 			Heat = Math.Min(maxHeat, Heat + Info.HeatPerShot);
 			UpdateStage(self);
+
+			if (CurrentStage != previousStage && a != null)
+				CarryOverFireDelay(a);
+		}
+
+		void CarryOverFireDelay(Armament firedArmament)
+		{
+			var nextDelay = 0;
+			if (firedArmament.Burst > 1 && firedArmament.Weapon.BurstDelays.Length > 0)
+			{
+				var burstDelays = firedArmament.Weapon.BurstDelays;
+				nextDelay = burstDelays.Length == 1
+					? burstDelays[0]
+					: burstDelays[Math.Clamp(firedArmament.Weapon.Burst - firedArmament.Burst, 0, burstDelays.Length - 1)];
+			}
+
+			foreach (var arm in armaments)
+			{
+				if (arm == firedArmament || arm.IsTraitDisabled || arm.Info.Name != firedArmament.Info.Name)
+					continue;
+
+				var delay = nextDelay;
+				if (delay <= 0)
+				{
+					var reload = (decimal)arm.Weapon.ReloadDelay;
+					for (var i = 0; i < reloadModifiers.Length; i++)
+						reload = reload * reloadModifiers[i].GetReloadModifier() / 100M;
+
+					delay = Math.Max(1, (int)reload);
+				}
+
+				arm.SetMinimumFireDelay(delay);
+			}
 		}
 
 		void ITick.Tick(Actor self)

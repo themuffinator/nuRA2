@@ -171,7 +171,10 @@ namespace OpenRA.Mods.Common.Traits
 			if (!CanAttack(self, target))
 				return;
 
-			foreach (var a in Armaments)
+			// Snapshot currently enabled armaments so mid-attack condition changes
+			// (e.g., Gatling stage ramp-up or rank-up to Elite) cannot double-fire a replacement armament on the same tick.
+			var enabledArmaments = Armaments.Where(a => !a.IsTraitDisabled).ToArray();
+			foreach (var a in enabledArmaments)
 				a.CheckFire(self, facing, target);
 		}
 

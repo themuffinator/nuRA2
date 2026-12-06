@@ -93,6 +93,8 @@ namespace OpenRA.Mods.Common.Warheads
 
 				if (DamagePerOccupiedCell && victim.OccupiesSpace is Building building)
 				{
+					var impactCell = firedBy.World.Map.CellContaining(pos);
+					var withinBuildingHeight = pos.Z <= victim.CenterPosition.Z + 1024 && pos.Z >= victim.CenterPosition.Z - 256;
 					var tileCount = 0;
 					var totalFalloff = 0;
 					var closestCellDistance = int.MaxValue;
@@ -100,7 +102,9 @@ namespace OpenRA.Mods.Common.Warheads
 					foreach (var cell in building.Info.Tiles(building.TopLeft))
 					{
 						tileCount++;
-						var cellDist = (firedBy.World.Map.CenterOfCell(cell) - pos).HorizontalLength;
+						var cellDist = cell == impactCell && withinBuildingHeight
+							? 0
+							: (firedBy.World.Map.CenterOfCell(cell) - pos).HorizontalLength;
 						if (cellDist > maxRange)
 							continue;
 

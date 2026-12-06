@@ -910,7 +910,7 @@ namespace OpenRA.Mods.Common.Projectiles
 
 			// Move the missile
 			var lastPos = pos;
-			if (info.AllowSnapping && state != States.Freefall && relTarDist < move.Length)
+			if (info.AllowSnapping && state != States.Freefall && (relTarDist < move.Length || (ticks > info.Arm && relTarDist < info.CloseEnough.Length)))
 				pos = targetPosition + offset;
 			else
 				pos += move;

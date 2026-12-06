@@ -12,6 +12,7 @@ BlimpBomb:
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 2c0, 2c1
 		Falloff: 100, 50, 0
+		DamagePerOccupiedCell: true
 		Damage: 250
 		ValidTargets: Building, Ground, Water, Wall
 		Versus:
@@ -50,7 +51,8 @@ RepairBullet:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 213
+		Range: 0, 64, 65
+		Falloff: 100, 100, 0
 		Damage: -50
 		ValidRelationships: Ally
 		ValidTargets: Repair

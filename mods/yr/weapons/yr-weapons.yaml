@@ -10,7 +10,8 @@ PsychicJab:
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 25
 		InvalidTargets: Wall
 		Versus:
@@ -64,7 +65,8 @@ BrutePunch:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 100
 		Versus:
 			None: 100
@@ -88,7 +90,8 @@ BruteSmash:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 100
 		ValidTargets: Vehicle, Wall
 		Versus:
@@ -115,7 +118,8 @@ Virusgun:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 125
 		ValidTargets: Infantry
 		Versus:
@@ -161,7 +165,8 @@ SlaveShovel:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 30
 		Versus:
 			None: 100
@@ -227,7 +232,6 @@ LasherCannon:
 	Projectile: Bullet
 		Speed: 1024
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
 		Damage: 65
 		Versus:
 			None: 25
@@ -272,7 +276,8 @@ AGGattling1:
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 25
 		InvalidTargets: Wall
 		Versus:
@@ -433,7 +438,8 @@ MagneShake:
 		Color: C060FF
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 80
 		ValidTargets: Structure
 		Versus:
@@ -459,7 +465,8 @@ DiskLaser:
 		SecondaryBeamColor: 500058
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 90
 		ValidTargets: Ground, Air, Water, Structure
 		InvalidTargets: Drainable, DrainDisable, DrainCash, Wall
@@ -513,6 +520,7 @@ FloatingDiscCrash:
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 2c0, 2c1
 		Falloff: 100, 50, 0
+		DamagePerOccupiedCell: true
 		Damage: 25
 		ValidTargets: Ground, Water, Wall
 		Versus:
@@ -684,7 +692,8 @@ GuardianMissile:
 		VerticalRateOfTurn: 120
 		RangeLimit: 16c0
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 40
 		ValidTargets: Ground, Water, Air, Vehicle, Structure
 		Versus:
@@ -717,7 +726,6 @@ Robogun:
 	Projectile: Bullet
 		Speed: 1024
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
 		Damage: 65
 		Versus:
 			None: 25
@@ -740,7 +748,8 @@ BorisAKM:
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 65
 		InvalidTargets: Wall, Structure
 		Versus:
@@ -802,7 +811,8 @@ BorisMigMissile:
 		CruiseAltitude: 1536
 		RangeLimit: 12c0
 	Warhead@1Dam: SpreadDamage
-		Spread: 512
+		Range: 0, 64, 65
+		Falloff: 100, 100, 0
 		Damage: 750
 		ValidTargets: Structure, Ground, Water, Wall
 		Versus:
@@ -837,7 +847,8 @@ SiegeChopperCannon:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 35
 		ValidTargets: Ground, Water, Air
 		Versus:
@@ -886,6 +897,7 @@ SiegeChopper160mm:
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 25, 0
+		DamagePerOccupiedCell: true
 		Damage: 90
 		ValidTargets: Building, Ground, Water, Wall
 		Versus:
@@ -940,7 +952,8 @@ TanyaVehicleC4:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 2500
 		ValidTargets: Vehicle
 		Versus:
@@ -972,7 +985,8 @@ LunarLaser:
 		Color: 60E0FF
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 25
 		InvalidTargets: Wall
 		Versus:
@@ -1080,6 +1094,8 @@ MammothTusk:
 HoverMissile:
 	Warhead@1Dam: SpreadDamage
 		Versus:
+			Flak: 100
+			Plate: 100
 			Medium: 70
 
 SquidPunch:
@@ -1269,6 +1285,7 @@ CRNuke:
 demobomb:
 	Warhead@1Dam_impact: SpreadDamage
 		Damage: 300
+		Falloff: 100, 10, 0
 
 DoublePistols:
 	ReloadDelay: 5

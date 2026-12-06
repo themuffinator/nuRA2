@@ -63,7 +63,6 @@ CoilBolt:
 	Range: 7c0
 	Report: btesat1a.wav
 	Warhead@1Dam: SpreadDamage
-		Spread: 42
 		Damage: 200
 
 OPCoilBolt:
@@ -85,7 +84,6 @@ EiffelBolt:
 		Colors: FFFF54, FFFF54, FFFFFF
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 42
 		Damage: 2000
 
 TankBolt:
@@ -206,7 +204,8 @@ PrismShot:
 		UsePlayerColor: true
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 42
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 120
 		Versus:
 			None: 200
@@ -251,6 +250,8 @@ Comet:
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
 		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 100
 		ValidRelationships: Enemy, Neutral
 		InvalidTargets: Wall
@@ -324,7 +325,8 @@ RadBeamWeapon:
 		WaveLength: 384
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 42
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 125
 		InvalidTargets: Structure, Wall, ImmuneToRadiation
 		Versus:
@@ -409,6 +411,7 @@ LightningStorm:
 		Delay: 56
 		Range: 0, 2c0, 2c1
 		Falloff: 100, 50, 0
+		DamagePerOccupiedCell: true
 		Damage: 250
 		ValidTargets: Ground, Water, Wall
 		AffectsParent: true

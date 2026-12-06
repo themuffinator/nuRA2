@@ -349,16 +349,17 @@ namespace OpenRA.Test
 				"Kirov must self-heal when below 50% HP.");
 
 			// Attack enemy building with VoxelGravityBomb
-			var initialBldHp = targetBld.Trait<IHealth>().HP;
-			ParitySim.IssueOrder(new Order("Attack", kirov, Target.FromActor(targetBld), false));
-			for (var i = 0; i < 200 && !targetBld.IsDead && targetBld.Trait<IHealth>().HP == initialBldHp; i++)
+			var bombTarget = sim.Spawn("gapowr", sim.Allies, sim.Cell(14, 13));
+			var initialBldHp = bombTarget.Trait<IHealth>().HP;
+			ParitySim.IssueOrder(new Order("Attack", kirov, Target.FromActor(bombTarget), false));
+			for (var i = 0; i < 200 && !bombTarget.IsDead && bombTarget.Trait<IHealth>().HP == initialBldHp; i++)
 				sim.Tick(1);
 
-			Assert.That(targetBld.IsDead || targetBld.Trait<IHealth>().HP < initialBldHp, Is.True,
+			Assert.That(bombTarget.IsDead || bombTarget.Trait<IHealth>().HP < initialBldHp, Is.True,
 				"Kirov VoxelGravityBomb must impact and damage target ground structure.");
 
 			// Destroy Kirov in mid-air -> spawns plunging zephusk that pitches nose-down, rolls, and detonates with 250-dmg BlimpHE blast on ground impact
-			kirov.Kill(targetBld);
+			kirov.Kill(bombTarget);
 			sim.Tick(2);
 			var husk = sim.World.Actors.FirstOrDefault(a => a.Info.Name == "zephusk" && !a.IsDead);
 			Assert.That(husk, Is.Not.Null, "Destroyed airborne Kirov must spawn zephusk.");
@@ -554,6 +555,7 @@ PlayerReference@Multi1:
 				{
 					"world", "player", "mpspawn",
 					"gapowr", "napowr", "nairon",
+					"e1", "e2",
 					"zep", "zephusk", "schp", "schphusk"
 				};
 

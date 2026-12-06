@@ -8,7 +8,8 @@
 		LaunchAngle: 128
 		Speed: 341
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 20, 0
 		Damage: 20
 		InvalidTargets: Wall
 		Versus:
@@ -40,7 +41,8 @@
 		Speed: 100c0
 		Inaccuracy: 128
 	Warhead@1Dam: SpreadDamage
-		Spread: 120
+		Range: 0, 1c0, 1c1
+		Falloff: 100, 10, 0
 		ValidTargets: Air, Aircraft
 		Versus:
 			Light: 80
@@ -61,7 +63,8 @@
 		Shadow: true
 		LaunchAngle: 62
 	Warhead@1Dam: SpreadDamage
-		Spread: 128
+		Range: 0, 0c307, 0c308
+		Falloff: 100, 50, 0
 		DamageTypes: Prone50Percent, TriggerProne, ExplosionDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: medium_clsn
@@ -97,7 +100,8 @@
 	Inherits: ^Missile
 	ValidTargets: Air
 	Warhead@1Dam: SpreadDamage
-		Spread: 120
+		Range: 0, 0c307, 0c308
+		Falloff: 100, 100, 0
 		Damage: 75
 		ValidTargets: Air, Aircraft
 		Versus:
@@ -130,7 +134,8 @@
 	Projectile: InstantHit
 		Blockable: true
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 20
 		InvalidTargets: Wall
 		Versus:
@@ -160,7 +165,8 @@
 	Projectile: ElectricBolt
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
-		Spread: 120
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 50
 		Versus:
 			None: 100

@@ -8,7 +8,9 @@ GrandCannonWeapon:
 		Blockable: false
 		Speed: 682
 	Warhead@1Dam: SpreadDamage
-		Spread: 2c0
+		Range: 0, 2c0, 2c1
+		Falloff: 100, 20, 0
+		DamagePerOccupiedCell: true
 		Damage: 150
 		Versus:
 			None: 100
@@ -39,6 +41,8 @@ sabot:
 		Speed: 1024
 	Warhead@1Dam: SpreadDamage
 		Spread: 42
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 150
 		Versus:
 			None: 2
@@ -83,7 +87,8 @@ MirageGun:
 	Projectile: Bullet
 		Speed: 100c0
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
+		Range: 0, 42, 43
+		Falloff: 100, 100, 0
 		Damage: 100
 		Versus:
 			None: 100
@@ -133,6 +138,8 @@ MirageGunE:
 	Projectile: Bullet
 		Speed: 682
 	Warhead@1Dam: SpreadDamage
+		Range: 0, 0c512, 0c513
+		Falloff: 100, 50, 0
 		Damage: 50
 		Versus:
 			None: 100
@@ -247,6 +254,7 @@ MirageGunE:
 	Warhead@1Dam: SpreadDamage
 		Damage: 100
 		Versus:
+			Plate: 25
 			Wood: 100
 			Steel: 100
 			Concrete: 70
@@ -281,9 +289,9 @@ MirageGunE:
 		Blockable: false
 		Speed: 682
 	Warhead@1Dam: SpreadDamage
-		-Spread:
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 25, 0
+		DamagePerOccupiedCell: true
 		Damage: 60
 		Versus:
 			None: 100

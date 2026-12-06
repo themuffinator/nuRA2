@@ -126,7 +126,9 @@ namespace OpenRA
 			// Don't loop infinite
 			for (var i = 0; i <= 10 && selected.RandomFactionMembers.Count > 0; i++)
 			{
-				var faction = selected.RandomFactionMembers.Random(playerRandom);
+				// Sort deterministically: FrozenSet<string> iteration order varies per process due to randomized string hashing.
+				var members = selected.RandomFactionMembers.OrderBy(f => f, StringComparer.Ordinal).ToArray();
+				var faction = members.Random(playerRandom);
 				selected = selectableFactions.FirstOrDefault(f => f.InternalName == faction);
 
 				if (selected == null)

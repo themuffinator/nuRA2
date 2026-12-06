@@ -468,6 +468,12 @@ namespace OpenRA.Mods.Common.Traits
 
 		public virtual bool IsReloading => FireDelay > 0 || IsTraitDisabled;
 
+		public void SetMinimumFireDelay(int delay)
+		{
+			if (delay > FireDelay)
+				FireDelay = delay;
+		}
+
 		public WVec MuzzleOffset(Actor self, Barrel b)
 		{
 			return CalculateMuzzleOffset(self, b);

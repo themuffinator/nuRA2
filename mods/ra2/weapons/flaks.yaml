@@ -2,7 +2,6 @@ FlakGuyGun:
 	Inherits: ^Flak
 	ReloadDelay: 20
 	Warhead@1Dam: SpreadDamage
-		-Spread:
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 20, 0
 		DamageTypes: Prone100Percent, TriggerProne, ExplosionDeath
@@ -35,7 +34,6 @@ FlakGuyAAGun:
 	Range: 8c0
 	ValidTargets: Air
 	Warhead@1Dam: SpreadDamage
-		-Spread:
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 20, 0
 		DamageTypes: ExplosionDeath
@@ -52,7 +50,6 @@ FlakTrackGun:
 	ReloadDelay: 40
 	ValidTargets: Ground, Water
 	Warhead@1Dam: SpreadDamage
-		-Spread:
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 20, 0
 		Damage: 25
@@ -84,7 +81,6 @@ FlakWeapon:
 	Range: 12c0
 	Report: bflaatta.wav, bflaattb.wav, bflaattc.wav, bflaattd.wav
 	Warhead@1Dam: SpreadDamage
-		-Spread:
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 10, 0
 		Damage: 40

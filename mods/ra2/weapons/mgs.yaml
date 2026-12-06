@@ -119,7 +119,6 @@ awp:
 	Projectile: Bullet
 		Speed: 6c682
 	Warhead@1Dam: SpreadDamage
-		Spread: 42
 		Damage: 125
 		DamageTypes: BulletDeath
 
@@ -195,7 +194,6 @@ AlliedOccupyW:
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
-		Spread: 64
 		Damage: 30
 		Versus:
 			None: 100
