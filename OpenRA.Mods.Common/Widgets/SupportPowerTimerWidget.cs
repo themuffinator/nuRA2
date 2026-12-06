@@ -50,8 +50,8 @@ namespace OpenRA.Mods.Common.Widgets
 		public readonly float CircularRingThickness = 4f;
 		public readonly int CircularHorizontalSpacing = 12;
 		public readonly int CircularVerticalSpacing = 8;
-		public readonly float IconCropFraction = 0.80f;
-		public readonly float IconVerticalBias = -0.10f;
+		public readonly float IconCropFraction = 0.72f;
+		public readonly float IconVerticalBias = -0.15f;
 		public readonly string TooltipContainer = null;
 		public readonly string TooltipTemplate = "SIMPLE_TOOLTIP";
 
