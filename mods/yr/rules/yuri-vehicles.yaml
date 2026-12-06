@@ -338,6 +338,9 @@ tele:
 	Inherits@MC: ^MindControllable
 	-FirepowerMultiplier@VETERAN:
 	-FirepowerMultiplier@ELITE:
+	DamageMultiplier@ELITE:
+		RequiresCondition: rank-elite
+		Modifier: 44
 	Buildable:
 		Queue: Vehicle
 		Prerequisites: napsis, ~yaweap, ~techlevel.6
@@ -365,9 +368,15 @@ tele:
 		Range: 10c0
 	AutoTarget:
 		InitialStance: ReturnFire
+		RequiresCondition: !magnetron-holding
 	Turreted:
 		TurnSpeed: 28
 		Offset: -100,0,0
+	MagnetronController:
+		HoldingCondition: magnetron-holding
+		BeamMuzzleOffset: 340,0,520
+		BeamColor: FFC8FF
+		SecondaryAttackVoice: AttackSecondary
 	AttackTurreted:
 		Voice: Attack
 	Armament@primary:

@@ -217,12 +217,34 @@
 	RangeBonus@TANKBUNKER:
 		RequiresCondition: in-tank-bunker
 		Bonus: 2c0
+	MagnetronLiftable:
+	Targetable@MAGNETRON:
+		TargetTypes: MagnetronTarget
+		RequiresCondition: !magnetron-lifted && !invulnerability && !chronodisable
+	BlocksActorActions@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+	RejectsOrders@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+	SpeedMultiplier@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+		Modifier: 0
 
 ^Ship:
 	Inherits@MACHINESHOP: ^MachineShopRepairable
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard
+	MagnetronLiftable:
+	Targetable@MAGNETRON:
+		TargetTypes: MagnetronTarget
+		RequiresCondition: !magnetron-lifted && !invulnerability && !chronodisable
+	BlocksActorActions@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+	RejectsOrders@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+	SpeedMultiplier@MAGNETRON:
+		RequiresCondition: magnetron-lifted
+		Modifier: 0
 
 ^Aircraft:
 	Inherits@MACHINESHOP: ^MachineShopRepairable
@@ -247,13 +269,6 @@ crate:
 		ValidFactions: yuri
 		Prerequisites: ~!mode.navalwar
 		Units: caos
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-tele:
-		SelectionShares: 3
-		ValidFactions: yuri
-		Prerequisites: ~!mode.navalwar, ~!mode.meatgrinder
-		Units: tele
 		Sound: gcrafree.wav
 		Notification: ReinforcementsArrived
 	GiveUnitCrateAction@yuri-smin:

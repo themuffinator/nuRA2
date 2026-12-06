@@ -390,9 +390,11 @@ namespace OpenRA.Test
 			var startDist = (enemyTank.CenterPosition - magnetron.CenterPosition).HorizontalLength;
 
 			YRHeadlessSim.FireWeaponAt(sim.World.Map.Rules.Weapons["magneticbeam"], magnetron, enemyTank);
-			sim.Tick(2);
+			sim.Tick(20);
 			var afterDist = (enemyTank.CenterPosition - magnetron.CenterPosition).HorizontalLength;
 			Assert.That(afterDist, Is.LessThan(startDist), "Magnetron beam should pull enemy vehicles closer.");
+			Assert.That(enemyTank.CenterPosition.Z, Is.GreaterThan(sim.World.Map.CenterOfCell(enemyTank.Location).Z),
+				"Magnetron beam should levitate enemy vehicles into the air.");
 
 			var virus = sim.Spawn("virus", sim.Yuri, sim.Cell(4, 10));
 			var targetInf = sim.Spawn("e1", sim.Allies, sim.Cell(8, 10));

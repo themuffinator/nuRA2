@@ -2180,9 +2180,35 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 		{
 			// Magnetrons default to ReturnFire stance; actively task idle Magnetrons onto high-value armor or structures.
 			var rangeSq = WDist.FromCells(16).LengthSquared;
+			var minLiftRangeSq = WDist.FromCells(3).LengthSquared;
+			var selfCrushGuardSq = new WDist(2560).LengthSquared;
 			for (var i = 0; i < ownMagnetrons.Count; i++)
 			{
 				var mag = ownMagnetrons[i];
+				var controller = mag.TraitOrDefault<MagnetronController>();
+				if (controller != null && controller.IsHoldingTarget)
+				{
+					var held = controller.HeldTarget;
+					if (held != null && !held.IsDead && !held.Disposed && held.IsInWorld)
+					{
+						var heldCell = world.Map.CellContaining(held.CenterPosition);
+						var heldMobile = held.TraitOrDefault<Mobile>();
+						var overLethalCell = world.Map.Contains(heldCell)
+							&& ((heldMobile != null && !heldMobile.CanEnterCell(heldCell, ignoreActor: held, check: BlockedByActor.None))
+								|| world.ActorMap.GetActorsAt(heldCell).Any(a =>
+									a != held && a != mag && !a.IsDead && a.Owner.RelationshipWith(player) == PlayerRelationship.Enemy
+									&& (a.Info.HasTraitInfo<BuildingInfo>() || a.GetEnabledTargetTypes().Contains("Vehicle"))));
+
+						var tooCloseToSelf = (held.CenterPosition - mag.CenterPosition).HorizontalLengthSquared <= selfCrushGuardSq;
+						if (overLethalCell || tooCloseToSelf)
+						{
+							bot.QueueOrder(new Order("Stop", mag, false) { SuppressVisualFeedback = true });
+						}
+					}
+
+					continue;
+				}
+
 				Actor bestTarget = null;
 				var bestScore = int.MinValue;
 
@@ -2192,8 +2218,12 @@ namespace OpenRA.Mods.RA2.Traits.BotModules
 					if (target.IsDead || !target.IsInWorld)
 						continue;
 
+					var liftable = target.TraitOrDefault<MagnetronLiftable>();
+					if (liftable == null || !liftable.CanBeLiftedBy(target, mag))
+						continue;
+
 					var distSq = (target.CenterPosition - mag.CenterPosition).HorizontalLengthSquared;
-					if (distSq > rangeSq)
+					if (distSq > rangeSq || distSq < minLiftRangeSq)
 						continue;
 
 					var cost = target.Info.TraitInfoOrDefault<ValuedInfo>()?.Cost ?? 500;

@@ -412,48 +412,51 @@ MagneticBeam:
 	Range: 12c0
 	MinRange: 3c0
 	Report: vmagatta.wav
-	ValidTargets: Vehicle
-	Projectile: LaserZap
-		Width: 0c080
-		Duration: 15
-		Color: A040FF
+	ValidTargets: MagnetronTarget
+	Projectile: MagneticBeam
+		VisualOwnedByController: true
+		Color: FFC8FF
 		ZOffset: 2047
 	Warhead@1Pull: MagnetronPull
-		PullStep: 1c0
-		StopDistance: 2c0
-		DropDamage: 65
-		WaterDropDamage: 2500
-		ValidTargets: Vehicle
-		DamageTypes: ExplosionDeath
+		ValidTargets: MagnetronTarget
+		ValidRelationships: Ally, Neutral, Enemy
 
 MagneticBeamE:
 	Inherits: MagneticBeam
-	Range: 10c0
-	Warhead@1Pull: MagnetronPull
-		DropDamage: 100
+	Range: 12c0
 
 MagneShake:
 	ReloadDelay: 110
 	Range: 10c0
-	Report: vmagatta.wav
-	ValidTargets: Structure
-	Projectile: LaserZap
-		Width: 0c096
-		Duration: 18
-		Color: C060FF
+	Report: vmagat2a.wav
+	ValidTargets: Structure, Wall
+	Projectile: MagneticBeam
+		Duration: 20
+		Width: 0c072
+		Color: FFC8FF
+		Amplitude: 144
+		Wavelength: 1024
 		ZOffset: 2047
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 42, 43
 		Falloff: 100, 100, 0
 		Damage: 80
-		ValidTargets: Structure
+		ValidTargets: Structure, Wall
 		Versus:
+			None: 0
+			Flak: 0
+			Plate: 0
+			Light: 0
+			Medium: 100
+			Heavy: 0
 			Wood: 100
 			Steel: 100
 			Concrete: 100
+			Drone: 0
+			Rocket: 0
 		DamageTypes: ExplosionDeath
 	Warhead@2Eff: CreateEffect
-		Explosions: medium_clsn
+		Explosions: piffpiff
 
 DiskLaser:
 	ReloadDelay: 80

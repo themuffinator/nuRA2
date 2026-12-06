@@ -198,6 +198,7 @@ MagnetronVoice:
 		Select: vmagsea, vmagseb, vmagsec, vmagsed, vmagsee
 		Move: vmagmoa, vmagmob, vmagmoc, vmagmod, vmagmoe
 		Attack: vmagata, vmagatb, vmagatc, vmagatd, vmagate, vmagatf
+		AttackSecondary: vmagatc, vmagate, vmagatf
 
 MastermindVoice:
 	DefaultVariant: .wav
