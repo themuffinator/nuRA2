@@ -614,6 +614,19 @@ namespace OpenRA.Mods.Common.Graphics
 				for (var i = 0; i < index.Length; i++)
 				{
 					var shadow = allSprites[index[i] + shadowDelta];
+					if (shadow != null && depthSprite != null)
+					{
+						// Ground shadows lie flat on the terrain (ZRamp = 1) rather than following the structure's
+						// vertical isometric depth wedge (which otherwise clips shadows cast past the footprint edge).
+						shadow = new Sprite(
+							shadow.Sheet,
+							shadow.Bounds,
+							1f,
+							new Vector3(shadow.Offset.X, shadow.Offset.Y, shadow.Offset.Y + 0.5f),
+							shadow.Channel,
+							shadow.BlendMode);
+					}
+
 					shadowSprites[i] = shadow;
 					var sb = OffsetSpriteBounds(shadow);
 					if (!sb.IsEmpty)
