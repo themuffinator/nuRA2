@@ -112,6 +112,7 @@ namespace OpenRA.Mods.RA2.Traits
 		readonly MissileSlot[] slots;
 
 		IFacing facing;
+		BodyOrientation bodyOrientation;
 		GainsExperience experience;
 		IReloadModifier[] reloadModifiers;
 		IFirepowerModifier[] firepowerModifiers;
@@ -165,6 +166,7 @@ namespace OpenRA.Mods.RA2.Traits
 		protected override void Created(Actor self)
 		{
 			facing = self.TraitOrDefault<IFacing>();
+			bodyOrientation = self.TraitOrDefault<BodyOrientation>();
 			experience = self.TraitOrDefault<GainsExperience>();
 			reloadModifiers = self.TraitsImplementing<IReloadModifier>().ToArray();
 			firepowerModifiers = self.TraitsImplementing<IFirepowerModifier>().ToArray();
@@ -269,7 +271,10 @@ namespace OpenRA.Mods.RA2.Traits
 				nextOffsetIndex = (nextOffsetIndex + 1) % Info.LaunchOffsets.Length;
 			}
 
-			var spawnPos = self.CenterPosition + localOffset.Rotate(WRot.FromYaw(launcherFacing));
+			var worldLocal = bodyOrientation != null
+				? bodyOrientation.LocalToWorld(localOffset)
+				: new WVec(localOffset.Y, -localOffset.X, localOffset.Z);
+			var spawnPos = self.CenterPosition + worldLocal.Rotate(WRot.FromYaw(launcherFacing));
 			var targetPos = target.CenterPosition;
 			var launchOwner = self.Owner;
 			var launchModifiers = SnapshotFirepowerModifiers();

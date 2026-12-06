@@ -474,6 +474,21 @@ smokey2:
 		Filename: smokey2.shp
 		Length: *
 
+v3takoff:
+	idle:
+		Filename: v3takoff.shp
+		Length: *
+		Tick: 67
+		Alpha: 0.5
+		ZOffset: 1024
+
+v3trail:
+	idle:
+		Filename: v3trail.shp
+		Length: *
+		Tick: 33
+		ZOffset: 512
+
 120mm:
 	idle:
 		Filename: 120mm.shp

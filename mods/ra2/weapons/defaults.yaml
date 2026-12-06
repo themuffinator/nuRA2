@@ -81,19 +81,20 @@
 	Report: bpatatta.wav
 	Projectile: Missile
 		Blockable: false
-		Shadow: true
+		Shadow: false
 		Image: DRAGON
 		Palette: ra
-		ContrailLength: 8
+		ContrailLength: 16
 		ContrailStartWidth: 24
-		CruiseAltitude: 4352
-		VerticalRateOfTurn: 220
-		HorizontalRateOfTurn: 220
-		MinimumLaunchAngle: 255
-		MaximumLaunchAngle: 255
+		ContrailStartColor: D8D8FF
+		CruiseAltitude: 0
+		VerticalRateOfTurn: 160
+		HorizontalRateOfTurn: 160
+		MinimumLaunchAngle: 0
+		MaximumLaunchAngle: 192
 		Speed: 100
 		RangeLimit: 14c409
-		TerrainHeightAware: true
+		TerrainHeightAware: false
 		AllowSnapping: true
 
 ^AAMissile:

@@ -87,7 +87,7 @@ bsub:
 		MaxMissiles: 2
 		RegenTicks: 80
 		ArmamentNames: secondary
-		LaunchOffsets: 128,128,640, 128,-128,640
+		LaunchOffsets: 0,0,-160, -280,0,-160
 		LaunchSound: vbooat1a.wav
 		LoadedCondition: loaded
 		PreparingCondition: launching-missiles
@@ -110,16 +110,27 @@ dmisl:
 cmisl:
 	Inherits: dmisl
 	Aircraft:
+		TurnSpeed: 16
 		Speed: 205
 	SpawnedBallisticMissile:
 		Speed: 205
-		Acceleration: 4
+		Acceleration: 10
 		PauseTicks: 20
 		TiltTicks: 100
+		PitchInitial: 256
+		PitchFinal: 256
+		PitchTurnRate: 16
+		VerticalRaise: true
+		RaiseRate: 4
 		CruiseAltitude: 3072
+		BodyLength: 512
 		LazyCurve: false
+		TakeoffImage: v3takoff
+		TrailImage: v3trail
+		TrailInterval: 3
 	RenderVoxels:
 		Image: bsubmisl
+		Palette: player
 
 yhvr:
 	Inherits: lcrf

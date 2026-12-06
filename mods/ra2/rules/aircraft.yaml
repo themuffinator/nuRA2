@@ -761,7 +761,7 @@ v3rocket:
 		IdleBehavior: None
 		Repulsable: false
 		TakeOffOnCreation: false
-		TurnSpeed: 60
+		TurnSpeed: 12
 		Speed: 154
 	Targetable@airborne:
 		TargetTypes: Air, Missile
@@ -769,15 +769,25 @@ v3rocket:
 	-Targetable@ground:
 	SpawnedBallisticMissile:
 		Speed: 154
-		Acceleration: 2
+		Acceleration: 4
 		PauseTicks: 0
 		TiltTicks: 60
+		PitchInitial: 54
+		PitchFinal: 128
+		PitchTurnRate: 8
 		CruiseAltitude: 3072
+		BodyLength: 1024
 		LazyCurve: true
+		TakeoffImage: v3takoff
+		TrailImage: v3trail
+		TrailInterval: 3
 	FireWarheadsOnDeath:
 		Weapon: V3AmmunitionExplode
 		EmptyWeapon: V3AmmunitionExplode
+	RenderVoxels:
+		Palette: player
 	WithVoxelBody:
+		ShowShadow: false
 	RenderSprites:
 	HitShape:
 
@@ -788,11 +798,19 @@ dmisl:
 	-RevealsShroud:
 	Aircraft:
 		CruiseAltitude: 3072
+		TurnSpeed: 16
 		Speed: 205
 	SpawnedBallisticMissile:
 		Speed: 205
-		Acceleration: 3
+		Acceleration: 8
 		PauseTicks: 20
 		TiltTicks: 60
+		PitchInitial: 0
+		PitchFinal: 128
+		PitchTurnRate: 13
 		CruiseAltitude: 3072
+		BodyLength: 512
 		LazyCurve: false
+		TakeoffImage: v3takoff
+		TrailImage: v3trail
+		TrailInterval: 3

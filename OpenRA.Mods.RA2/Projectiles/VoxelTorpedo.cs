@@ -132,7 +132,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 		WPos pos;
 
 		[VerifySync]
-		WAngle facing;
+		public WAngle Facing { get; private set; }
 
 		public VoxelTorpedo(VoxelTorpedoInfo info, ProjectileArgs args)
 		{
@@ -144,8 +144,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 			pos = new WPos(args.Source.X, args.Source.Y, args.Source.Z - dat.Length);
 			targetPosition = args.PassiveTarget;
 
-			var toTarget = targetPosition - pos;
-			facing = toTarget.HorizontalLengthSquared != 0 ? toTarget.Yaw : args.Facing;
+			Facing = args.Facing;
 
 			var limit = info.RangeLimit != WDist.Zero ? info.RangeLimit : args.Weapon.Range;
 			rangeLimit = new WDist(System.Math.Max(0, OpenRA.Mods.Common.Util.ApplyPercentageModifiers(limit.Length, args.RangeModifiers) + args.RangeBonus.Length));
@@ -165,7 +164,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 			if (renderer != null && modelCache != null && !string.IsNullOrEmpty(info.Image) && modelCache.HasModelSequence(info.Image, info.Sequence))
 			{
 				var model = modelCache.GetModelSequence(info.Image, info.Sequence);
-				components = [new ModelAnimation(model, () => WVec.Zero, () => WRot.FromYaw(facing), () => false, () => 0, info.Shadow)];
+				components = [new ModelAnimation(model, () => WVec.Zero, () => WRot.FromYaw(Facing), () => false, () => 0, info.Shadow)];
 			}
 		}
 
@@ -185,10 +184,10 @@ namespace OpenRA.Mods.RA2.Projectiles
 			var relTarHorDist = tarDistVec.HorizontalLength;
 
 			if (lockOn && tarDistVec.HorizontalLengthSquared != 0)
-				facing = OpenRA.Mods.Common.Util.TickFacing(facing, tarDistVec.Yaw, info.HorizontalRateOfTurn);
+				Facing = OpenRA.Mods.Common.Util.TickFacing(Facing, tarDistVec.Yaw, info.HorizontalRateOfTurn);
 
 			var speed = info.Speed.Length;
-			var move = new WVec(0, -speed, 0).Rotate(WRot.FromYaw(facing));
+			var move = new WVec(0, -speed, 0).Rotate(WRot.FromYaw(Facing));
 			var lastPos = pos;
 
 			if (info.AllowSnapping && relTarHorDist <= speed)
@@ -216,7 +215,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 				if (world.Map.Sequences.HasImage(info.TrailImage) && world.Map.Sequences.HasSequence(info.TrailImage, trailSeq))
 				{
 					var trailPos = pos - move / 2;
-					var trailFacing = facing;
+					var trailFacing = Facing;
 					world.AddFrameEndTask(w =>
 					{
 						if (!w.Disposing)
@@ -249,7 +248,7 @@ namespace OpenRA.Mods.RA2.Projectiles
 
 			var warheadArgs = new WarheadArgs(args)
 			{
-				ImpactOrientation = WRot.FromYaw(facing),
+				ImpactOrientation = WRot.FromYaw(Facing),
 				ImpactPosition = pos,
 			};
 

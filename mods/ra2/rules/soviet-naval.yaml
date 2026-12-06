@@ -377,7 +377,7 @@ dred:
 		EliteImpactWeapon: DredEliteImpact
 		MaxMissiles: 2
 		RegenTicks: 80
-		LaunchOffsets: 256,256,768, 256,-256,768
+		LaunchOffsets: 96,176,368, 96,-176,368
 		LaunchSound: vdreatta.wav
 		LoadedCondition: loaded
 	AttackFrontal:

@@ -238,7 +238,7 @@ namespace OpenRA.Mods.Common.Projectiles
 		WDist distanceCovered;
 		readonly WDist rangeLimit;
 
-		WAngle renderFacing;
+		public WAngle RenderFacing { get; private set; }
 
 		[VerifySync]
 		int hFacing;
@@ -264,7 +264,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			maxLaunchAngle = info.MaximumLaunchAngle;
 
 			// Make sure the projectile on being spawned is approximately looking at the correct direction.
-			renderFacing = args.Facing;
+			RenderFacing = args.Facing;
 
 			var world = args.SourceActor.World;
 
@@ -283,10 +283,11 @@ namespace OpenRA.Mods.Common.Projectiles
 			velocity = new WVec(0, -speed, 0)
 				.Rotate(new WRot(WAngle.FromFacing(vFacing), WAngle.Zero, WAngle.Zero))
 				.Rotate(new WRot(WAngle.Zero, WAngle.Zero, WAngle.FromFacing(hFacing)));
+			RenderFacing = ComputeRenderFacing(world, velocity, args.Facing);
 
 			if (!string.IsNullOrEmpty(info.Image))
 			{
-				anim = new Animation(world, info.Image, () => renderFacing);
+				anim = new Animation(world, info.Image, () => RenderFacing);
 				anim.PlayRepeating(info.Sequences.Random(world.SharedRandom));
 			}
 
@@ -309,6 +310,23 @@ namespace OpenRA.Mods.Common.Projectiles
 			var sColor = info.ShadowColor.ToVector4();
 			shadowColor = sColor.AsVector3();
 			shadowAlpha = sColor.W;
+		}
+
+		static WAngle ComputeRenderFacing(World world, in WVec move, WAngle fallback)
+		{
+			var tileSize = world.Map.Rules.TerrainInfo.TileSize;
+			var sx = (long)move.X * tileSize.Width;
+			var sy = (long)(move.Y - move.Z) * tileSize.Height;
+			if (sx == 0 && sy == 0)
+				return fallback;
+
+			while (System.Math.Abs(sx) > 32768 || System.Math.Abs(sy) > 32768)
+			{
+				sx >>= 1;
+				sy >>= 1;
+			}
+
+			return new WVec((int)sx, (int)sy, 0).Yaw;
 		}
 
 		static int LoopRadius(int speed, int rot)
@@ -636,7 +654,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			// and coming in at predClfDist at exactly zero vertical facing
 			if (info.TerrainHeightAware && diffClfMslHgt >= 0 && !allowPassBy)
 				desiredVFacing = IncreaseAltitude(predClfDist, diffClfMslHgt, relTarHorDist, vFacing);
-			else if (relTarHorDist <= 3 * loopRadius || state == States.Hitting)
+			else if (info.CruiseAltitude == WDist.Zero || relTarHorDist <= 3 * loopRadius || state == States.Hitting)
 			{
 				// No longer travel at cruise altitude
 				state = States.Hitting;
@@ -906,7 +924,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			else
 				move = HomingTick(world, tarDistVec, relTarHorDist);
 
-			renderFacing = new WVec(move.X, move.Y - move.Z, 0).Yaw;
+			RenderFacing = ComputeRenderFacing(world, move, RenderFacing);
 
 			// Move the missile
 			var lastPos = pos;
@@ -926,7 +944,7 @@ namespace OpenRA.Mods.Common.Projectiles
 			// Create the sprite trail effect
 			if (!string.IsNullOrEmpty(info.TrailImage) && --ticksToNextSmoke < 0 && (state != States.Freefall || info.TrailWhenDeactivated))
 			{
-				world.AddFrameEndTask(w => w.Add(new SpriteEffect(pos - 3 * move / 2, renderFacing, w,
+				world.AddFrameEndTask(w => w.Add(new SpriteEffect(pos - 3 * move / 2, RenderFacing, w,
 					info.TrailImage, info.TrailSequences.Random(world.SharedRandom), trailPalette)));
 
 				ticksToNextSmoke = info.TrailInterval;

@@ -572,6 +572,7 @@ BoomerTorpedo:
 	ValidTargets: Water, Underwater
 	Projectile: VoxelTorpedo
 		Image: subt
+		IsPlayerPalette: false
 		Speed: 160
 		HorizontalRateOfTurn: 48
 		Arm: 2
@@ -686,10 +687,10 @@ GuardianMissile:
 	Projectile: Missile
 		Speed: 280
 		MinimumLaunchAngle: 0
-		MaximumLaunchAngle: 64
-		CruiseAltitude: 1536
-		HorizontalRateOfTurn: 60
-		VerticalRateOfTurn: 120
+		MaximumLaunchAngle: 192
+		CruiseAltitude: 0
+		HorizontalRateOfTurn: 128
+		VerticalRateOfTurn: 128
 		RangeLimit: 16c0
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 42, 43
@@ -715,6 +716,8 @@ GuardianMissile:
 GuardianMissileE:
 	Inherits: GuardianMissile
 	ReloadDelay: 20
+	Projectile: Missile
+		Speed: 340
 	Warhead@1Dam: SpreadDamage
 		Damage: 50
 
@@ -808,7 +811,9 @@ BorisMigMissile:
 		Speed: 380
 		MinimumLaunchAngle: -255
 		MaximumLaunchAngle: 64
-		CruiseAltitude: 1536
+		CruiseAltitude: 0
+		HorizontalRateOfTurn: 200
+		VerticalRateOfTurn: 200
 		RangeLimit: 12c0
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 64, 65

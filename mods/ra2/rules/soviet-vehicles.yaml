@@ -549,7 +549,7 @@ v3:
 		EliteImpactWeapon: V3EliteImpact
 		MaxMissiles: 1
 		RegenTicks: 400
-		LaunchOffsets: -160,0,512
+		LaunchOffsets: -480,0,400
 		LaunchSound: vv3latta.wav
 		LoadedCondition: loaded
 	AttackFrontal:

@@ -1779,7 +1779,6 @@ V3AmmunitionExplode:
 RedEye2:
 	Projectile: Missile
 		-Image:
-		-TrailImage:
 	-Warhead@2Eff:
 	-Warhead@3EffWater:
 Medusa:
