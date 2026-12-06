@@ -215,7 +215,7 @@ namespace OpenRA.Test
 			{
 				"world", "player", "mpspawn",
 				"e1", "e2", "init", "yuri", "cleg", "tany", "htnk", "mtnk", "zep", "gawall",
-				"cahse07", "cafrmb", "canewy01", "nabnkr"
+				"cahse07", "cafrmb", "canewy01", "nabnkr", "napowr", "gapowr", "gacnst", "yarefn", "smin", "slav"
 			};
 
 			nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
@@ -954,6 +954,242 @@ namespace OpenRA.Test
 			Assert.That(con1.IsDead || con2.IsDead, Is.False,
 				"C4 blowing up an occupied Battle Bunker must evacuate occupants alive.");
 			Assert.That(con1.IsInWorld && con2.IsInWorld, Is.True);
+		}
+
+		[TestCase(TestName = "Rules (RA2 & YR): All garrisonable buildings and Battle Bunkers auto-target structures and occupy weapons target buildings/yarefn")]
+		public void Rules_GarrisonedBuildingsTargetStructuresAndDeployedSlaveMiner()
+		{
+			foreach (var (label, rules) in new[] { ("RA2", ra2ModData.DefaultRules), ("YR", yrModData.DefaultRules) })
+			{
+				var structureTargetType = new BitSet<TargetableType>("Structure");
+				var checkedBuildings = 0;
+
+				foreach (var kv in rules.Actors)
+				{
+					var info = kv.Value;
+					if (kv.Key.StartsWith('^') || !info.HasTraitInfo<AttackGarrisonInfo>())
+						continue;
+
+					checkedBuildings++;
+					Assert.That(info.HasTraitInfo<AutoTargetInfo>(), Is.True,
+						$"{label} garrisonable building '{kv.Key}' must have AutoTarget.");
+					var targetsStructures = info.TraitInfos<AutoTargetPriorityInfo>()
+						.Any(p => p.ValidTargets.Overlaps(structureTargetType) && !p.InvalidTargets.Overlaps(structureTargetType));
+					Assert.That(targetsStructures, Is.True,
+						$"{label} garrisonable building '{kv.Key}' must have an AutoTargetPriority covering Structure.");
+				}
+
+				Assert.That(checkedBuildings, Is.GreaterThan(50), $"{label} should have >50 garrisonable buildings.");
+			}
+
+			var yrRules = yrModData.DefaultRules;
+			var yarefnTargetTypes = yrRules.Actors["yarefn"].TraitInfos<TargetableInfo>()
+				.First(t => t.RequiresCondition == null).TargetTypes;
+			var napowrTargetTypes = yrRules.Actors["napowr"].TraitInfos<TargetableInfo>()
+				.First(t => t.RequiresCondition == null).TargetTypes;
+			Assert.That(yarefnTargetTypes.Contains("Ground") && yarefnTargetTypes.Contains("Structure"), Is.True,
+				"Deployed Slave Miner (yarefn) must expose Ground and Structure target types.");
+
+			foreach (var weaponName in new[] { "AlliedOccupyW", "AlliedOccupyWE", "SovietOccupyW", "SovietOccupyWE", "YuriOccupyW", "YuriOccupyWE" })
+			{
+				var w = yrRules.Weapons[weaponName.ToLowerInvariant()];
+				Assert.That(w.IsValidTarget(napowrTargetTypes), Is.True, $"{weaponName} must be valid against regular buildings (napowr).");
+				Assert.That(w.IsValidTarget(yarefnTargetTypes), Is.True, $"{weaponName} must be valid against deployed Slave Miners (yarefn).");
+			}
+		}
+
+		[TestCase(TestName = "Simulation (RA2 & YR): Garrisoned buildings & Battle Bunkers attack buildings and deployed Slave Miners")]
+		public void Sim_GarrisonAttacksBuildingsAndDeployedSlaveMiner()
+		{
+			// 0. Classic RA2: Garrisoned civilian building vs enemy Power Plant (napowr) and enemy garrisoned building
+			using (var ra2Sim = new GarrisonSim(ra2ModData, ra2MapDir))
+			{
+				var ra2House = ra2Sim.Spawn("cahse07", ra2Sim.Neutral, ra2Sim.Cell(14, 16));
+				var ra2Gi = ra2Sim.Spawn("e1", ra2Sim.Allies, ra2Sim.Cell(13, 16));
+				ra2Sim.GarrisonImmediately(ra2House, ra2Gi);
+
+				var ra2PowerPlant = ra2Sim.Spawn("napowr", ra2Sim.Soviets, ra2Sim.Cell(16, 16));
+				ra2Sim.Tick(1);
+				AssertCanIssueManualAttack(ra2House, ra2PowerPlant, "attack",
+					"Classic RA2 garrisoned building must allow manual Attack order on enemy Power Plant.");
+
+				var ra2PpHpBefore = ra2PowerPlant.Trait<Health>().HP;
+				ra2Sim.Tick(25);
+				Assert.That(ra2PowerPlant.Trait<Health>().HP, Is.LessThan(ra2PpHpBefore),
+					"Classic RA2 garrisoned building must auto-target and damage an enemy Power Plant.");
+				var ra2PpDmg = ra2PpHpBefore - ra2PowerPlant.Trait<Health>().HP;
+				Assert.That(ra2PpDmg % 22, Is.EqualTo(0),
+					$"Classic RA2 GI vs Wood Power Plant must deal multiples of 22 dmg (got {ra2PpDmg}).");
+			}
+
+			using var sim = new GarrisonSim(yrModData, yrMapDir);
+
+			// 1. Garrisoned civilian building (Allied GI) vs Enemy Power Plant, edge-of-range 4x4 ConYard, Enemy Garrisoned Building, and Deployed Slave Miner
+			var house = sim.Spawn("cahse07", sim.Neutral, sim.Cell(14, 16));
+			var gi = sim.Spawn("e1", sim.Allies, sim.Cell(13, 16));
+			sim.GarrisonImmediately(house, gi);
+
+			var attack = house.Trait<AttackGarrison>();
+			var autoTarget = house.Trait<AutoTarget>();
+			Assert.That(autoTarget.Stance, Is.EqualTo(UnitStance.Defend));
+
+			// 1a. Enemy Power Plant (napowr, Wood armor): manual Attack cursor, AutoTarget, exact damage (30 * 1.2 * 75% = 27)
+			var powerPlant = sim.Spawn("napowr", sim.Soviets, sim.Cell(16, 16));
+			sim.Tick(1);
+			AssertCanIssueManualAttack(house, powerPlant, "attack",
+				"Garrisoned building must allow manual Attack order on enemy Power Plant.");
+
+			var ppHpBefore = powerPlant.Trait<Health>().HP;
+			sim.Tick(25);
+			Assert.That(powerPlant.Trait<Health>().HP, Is.LessThan(ppHpBefore),
+				"Garrisoned building in Defend stance must auto-target and damage an enemy Power Plant.");
+			var ppDmgPerShot = ppHpBefore - powerPlant.Trait<Health>().HP;
+			Assert.That(ppDmgPerShot % 27, Is.EqualTo(0),
+				$"Garrisoned YR GI vs Wood Power Plant must deal multiples of 27 dmg (got {ppDmgPerShot}).");
+
+			sim.World.AddFrameEndTask(w => w.Remove(powerPlant));
+			sim.Tick(2);
+
+			// 1b. Edge-of-range large building (4x4 gacnst): center > 6c0 away, nearest footprint cell within 6c0
+			var conYard = sim.Spawn("gacnst", sim.Soviets, sim.Cell(14, 24));
+			sim.Tick(1);
+			var centerDist = (conYard.CenterPosition - house.CenterPosition).HorizontalLength;
+			Assert.That(centerDist, Is.GreaterThan(WDist.FromCells(6).Length),
+				"Test setup: 4x4 ConYard center must be beyond 6c0 to verify footprint-edge targeting.");
+			AssertCanIssueManualAttack(house, conYard, "attack",
+				"Garrisoned building must allow manual Attack on a large building whose edge cell is within range.");
+
+			var cyHpBefore = conYard.Trait<Health>().HP;
+			sim.Tick(25);
+			Assert.That(conYard.Trait<Health>().HP, Is.LessThan(cyHpBefore),
+				"Garrisoned building must auto-target and damage a large building whose footprint edge is within 6c0.");
+
+			sim.World.AddFrameEndTask(w => w.Remove(conYard));
+			sim.Tick(2);
+
+			// 1c. Enemy Deployed Slave Miner (yarefn, Medium armor): manual Attack cursor, AutoTarget, exact damage (30 * 1.2 * 25% = 9), threat redirect
+			var slaveMine = sim.Spawn("yarefn", sim.Yuri, sim.Cell(16, 16));
+			sim.Tick(1);
+			AssertCanIssueManualAttack(house, slaveMine, "attack",
+				"Garrisoned building must allow manual Attack order on enemy deployed Slave Miner (yarefn).");
+
+			var smHpBefore = slaveMine.Trait<Health>().HP;
+			sim.Tick(25);
+			Assert.That(slaveMine.Trait<Health>().HP, Is.LessThan(smHpBefore),
+				"Garrisoned building in Defend stance must auto-target and damage an enemy deployed Slave Miner (yarefn).");
+			var smDmg = smHpBefore - slaveMine.Trait<Health>().HP;
+			Assert.That(smDmg % 9, Is.EqualTo(0),
+				$"Garrisoned YR GI vs Medium yarefn must deal multiples of 9 dmg (got {smDmg}).");
+			Assert.That(slaveMine.Trait<SlaveMiner>().CurrentThreat, Is.EqualTo(house),
+				"Deployed Slave Miner damaged by a garrisoned building must resolve threat to the containing building.");
+
+			// Explicit manual Attack order on deployed Slave Miner also works & deals damage in HoldFire stance
+			autoTarget.SetStance(house, UnitStance.HoldFire);
+			house.CancelActivity();
+			sim.Tick(15);
+			var smHpManualBefore = slaveMine.Trait<Health>().HP;
+			((IResolveOrder)attack).ResolveOrder(house, new Order("Attack", house, Target.FromActor(slaveMine), false));
+			sim.Tick(15);
+			Assert.That(slaveMine.Trait<Health>().HP, Is.LessThan(smHpManualBefore),
+				"Explicit manual Attack order from garrisoned building onto deployed Slave Miner (yarefn) must fire and deal damage.");
+
+			sim.World.AddFrameEndTask(w =>
+			{
+				w.Remove(slaveMine);
+				slaveMine.Dispose();
+			});
+			sim.Tick(2);
+
+			// 1d. Garrisoned building attacking another enemy garrisoned building (both manual Attack and AutoTarget)
+			var enemyHouse = sim.Spawn("cahse07", sim.Neutral, sim.Cell(14, 20));
+			var enemyConscript = sim.Spawn("e2", sim.Soviets, sim.Cell(13, 20));
+			sim.GarrisonImmediately(enemyHouse, enemyConscript);
+			AssertCanIssueManualAttack(house, enemyHouse, "attack",
+				"Garrisoned building must allow manual Attack order on an enemy garrisoned building.");
+
+			var ehHpBefore = enemyHouse.Trait<Health>().HP;
+			((IResolveOrder)attack).ResolveOrder(house, new Order("Attack", house, Target.FromActor(enemyHouse), false));
+			sim.Tick(15);
+			Assert.That(enemyHouse.Trait<Health>().HP, Is.LessThan(ehHpBefore),
+				"Garrisoned building must damage another enemy garrisoned building via manual Attack order.");
+
+			// Verify AutoTarget also engages enemy garrisoned building once returned to Defend stance
+			house.CancelActivity();
+			autoTarget.SetStance(house, UnitStance.Defend);
+			var ehHpAutoBefore = enemyHouse.Trait<Health>().HP;
+			sim.Tick(25);
+			Assert.That(enemyHouse.Trait<Health>().HP, Is.LessThan(ehHpAutoBefore),
+				"Garrisoned building in Defend stance must auto-target and damage another enemy garrisoned building.");
+
+			// 1e. Yuri Initiate (YuriOccupyW) in a garrisoned building attacking an enemy deployed Slave Miner (yarefn) and enemy Power Plant
+			var yuriHouse = sim.Spawn("cahse07", sim.Neutral, sim.Cell(14, 34));
+			var initiate = sim.Spawn("init", sim.Yuri, sim.Cell(13, 34));
+			sim.GarrisonImmediately(yuriHouse, initiate);
+
+			var alliedSlaveMine = sim.Spawn("yarefn", sim.Allies, sim.Cell(16, 34));
+			sim.Tick(1);
+			AssertCanIssueManualAttack(yuriHouse, alliedSlaveMine, "attack",
+				"Yuri Initiate garrisoned building must allow manual Attack order on enemy deployed Slave Miner.");
+
+			var asmHpBefore = alliedSlaveMine.Trait<Health>().HP;
+			sim.Tick(25);
+			Assert.That(alliedSlaveMine.Trait<Health>().HP, Is.LessThan(asmHpBefore),
+				"Yuri Initiate garrisoned building must auto-target and damage an enemy deployed Slave Miner.");
+
+			// 1f. Live-deployed Slave Miner (smin -> yarefn) attacked by Soviet Battle Bunker (nabnkr) with Conscript (6 dmg/shot vs Medium)
+			var bunker = sim.Spawn("nabnkr", sim.Soviets, sim.Cell(24, 16));
+			var conscript = sim.Spawn("e2", sim.Soviets, sim.Cell(23, 16));
+			sim.GarrisonImmediately(bunker, conscript);
+
+			var mobileMiner = sim.Spawn("smin", sim.Yuri, sim.Cell(26, 16));
+			mobileMiner.Trait<Transforms>().DeployTransform(false);
+			sim.Tick(35);
+			var deployedMiner = sim.World.Actors.FirstOrDefault(a => a.Info.Name == "yarefn" && a.Owner == sim.Yuri && !a.IsDead);
+			Assert.That(deployedMiner, Is.Not.Null, "Mobile Slave Miner (smin) must deploy into yarefn.");
+			AssertCanIssueManualAttack(bunker, deployedMiner, "attack",
+				"Soviet Battle Bunker must allow manual Attack order on live-deployed Slave Miner.");
+
+			var dmHpBefore = deployedMiner.Trait<Health>().HP;
+			sim.Tick(35);
+			Assert.That(deployedMiner.Trait<Health>().HP, Is.LessThan(dmHpBefore),
+				"Soviet Battle Bunker must auto-target and damage a live-deployed Slave Miner (yarefn).");
+			var dmDmg = dmHpBefore - deployedMiner.Trait<Health>().HP;
+			Assert.That(dmDmg % 6, Is.EqualTo(0),
+				$"Battle Bunker Conscript vs Medium yarefn must deal multiples of 6 dmg (got {dmDmg}).");
+
+			// Finishing off yarefn from a Battle Bunker liberates Slaves to the Bunker's owner (Soviets)
+			var dmHealth = deployedMiner.Trait<Health>();
+			dmHealth.InflictDamage(deployedMiner, bunker, new Damage(dmHealth.HP - 4), true);
+			sim.Tick(25);
+			Assert.That(deployedMiner.IsDead, Is.True, "Battle Bunker must be able to destroy the deployed Slave Miner.");
+			var freedSlaves = sim.World.Actors.Count(a => a.Info.Name == "slav" && a.Owner == sim.Soviets && !a.IsDead);
+			Assert.That(freedSlaves, Is.GreaterThan(0),
+				"Destroying a deployed Slave Miner with a garrisoned Battle Bunker must liberate its Slaves to the bunker owner.");
+		}
+
+		static void AssertCanIssueManualAttack(Actor attacker, Actor target, string expectedCursor, string message)
+		{
+			var targetObj = Target.FromActor(target);
+			var modifiers = TargetModifiers.None;
+			string cursor = null;
+			var matched = false;
+			foreach (var issue in attacker.TraitsImplementing<IIssueOrder>())
+			{
+				foreach (var orderTargeter in issue.Orders)
+				{
+					if (orderTargeter.OrderID == "Attack" && orderTargeter.CanTarget(attacker, targetObj, ref modifiers, ref cursor))
+					{
+						matched = true;
+						break;
+					}
+				}
+
+				if (matched)
+					break;
+			}
+
+			Assert.That(matched, Is.True, message);
+			Assert.That(cursor, Is.EqualTo(expectedCursor), $"{message} (unexpected cursor '{cursor}').");
 		}
 	}
 }

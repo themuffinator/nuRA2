@@ -320,9 +320,10 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public void NotifyUnderAttack(Actor self, Actor attacker)
 		{
-			if (SlaveMinerHelper.IsValidGroundThreat(self, attacker, Info.DefenseRange))
+			var resolved = SlaveMinerHelper.ResolveThreatActor(attacker);
+			if (SlaveMinerHelper.IsValidGroundThreat(self, resolved, Info.DefenseRange))
 			{
-				currentThreat = attacker;
+				currentThreat = resolved;
 				threatTicks = Info.DefenseTimeoutTicks;
 			}
 		}

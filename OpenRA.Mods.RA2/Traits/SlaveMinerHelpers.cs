@@ -448,6 +448,28 @@ namespace OpenRA.Mods.RA2.Traits
 			return found;
 		}
 
+		public static Actor ResolveThreatActor(Actor attacker)
+		{
+			if (attacker == null || attacker.Disposed)
+				return null;
+
+			if (!attacker.IsInWorld)
+			{
+				var passenger = attacker.TraitOrDefault<Passenger>();
+				if (passenger != null && passenger.Transport != null)
+					return passenger.Transport;
+
+				foreach (var redirect in attacker.TraitsImplementing<IAttackerRedirect>())
+				{
+					var redirected = redirect.RedirectAttacker(attacker);
+					if (redirected != null && redirected.IsInWorld && !redirected.IsDead)
+						return redirected;
+				}
+			}
+
+			return attacker;
+		}
+
 		public static bool IsValidGroundThreat(Actor ownerActor, Actor candidate, WDist maxRange)
 		{
 			if (ownerActor == null || ownerActor.OccupiesSpace == null || ownerActor.Owner == null
