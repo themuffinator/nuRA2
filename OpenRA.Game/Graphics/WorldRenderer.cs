@@ -148,21 +148,26 @@ namespace OpenRA.Graphics
 			palette.SetColorShift(name, hueOffset, satOffset, valueModifier, minHue, maxHue);
 		}
 
-		bool IsOutsideTopMapEdge(Actor actor)
+		bool IsOutsideMapBounds(Actor actor)
 		{
 			var map = World.Map;
+			if (map.Contains(actor.Location))
+				return false;
+
 			var pos = actor.CenterPosition;
-			var groundUv = map.CellContaining(new WPos(pos.X, pos.Y, 0)).ToMPos(map);
-			return groundUv.V < map.Bounds.Top;
+			var groundPos = pos.Z != 0
+				? new WPos(pos.X, pos.Y, pos.Z - map.DistanceAboveTerrain(pos).Length)
+				: pos;
+			return !map.Contains(map.ProjectedCellCovering(groundPos));
 		}
 
 		// PERF: Avoid LINQ.
 		void GenerateRenderables()
 		{
-			var filterTopCordon = World.Type != WorldType.Editor;
+			var filterCordon = World.Type != WorldType.Editor;
 			foreach (var actor in onScreenActors)
 			{
-				if (filterTopCordon && IsOutsideTopMapEdge(actor))
+				if (filterCordon && IsOutsideMapBounds(actor))
 					continue;
 
 				renderablesBuffer.AddRange(actor.Render(this));
@@ -325,15 +330,14 @@ namespace OpenRA.Graphics
 
 			Game.Renderer.Flush();
 
-			// Keep terrain cleanly clipped to the playable top border, but allow in-bounds tall
-			// buildings, units, and airborne actors to extend naturally above the top edge without
-			// culling their tops. Out-of-bounds top-cordon actors are filtered in GenerateRenderables
-			// and shroud remains active above the top edge via clamped border visibility.
-			if (World.Type != WorldType.Editor && bounds.Top > 0 && bounds.Bottom > 0)
-			{
+			// Keep terrain cleanly clipped to the playable map border on all four sides,
+			// then disable the map-bounds scissor so in-bounds tall buildings, wide structures,
+			// units, and airborne actors extending past any edge are never culled.
+			// Out-of-bounds cordon actors are filtered in GenerateRenderables and shroud
+			// remains active outside all four edges via clamped border visibility.
+			var scissorReleasedAfterTerrain = World.Type != WorldType.Editor;
+			if (scissorReleasedAfterTerrain)
 				Game.Renderer.DisableScissor();
-				Game.Renderer.EnableScissor(Rectangle.FromLTRB(bounds.Left, 0, bounds.Right, bounds.Bottom));
-			}
 
 			if (enableDepthBuffer)
 			{
@@ -374,7 +378,8 @@ namespace OpenRA.Graphics
 			if (enableDepthBuffer)
 				Game.Renderer.Context.DisableDepthBuffer();
 
-			Game.Renderer.DisableScissor();
+			if (!scissorReleasedAfterTerrain)
+				Game.Renderer.DisableScissor();
 
 			// HACK: Keep old grouping behaviour without per-frame LINQ GroupBy allocations
 			if (preparedOverlayRenderables.Count == 1)

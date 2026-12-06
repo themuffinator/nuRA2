@@ -604,18 +604,42 @@ namespace OpenRA.Mods.Common.Traits
 					MarkDirty(neighborPuv);
 			}
 
-			if (world.Type != WorldType.Editor && puv.V == map.Bounds.Top)
+			if (world.Type != WorldType.Editor)
 			{
-				for (var v = 0; v < map.Bounds.Top; v++)
+				if (puv.V == map.Bounds.Top)
 				{
-					for (var du = -1; du <= 1; du++)
-					{
-						var topPuv = new PPos(puv.U + du, v);
-						if (tileInfos.Contains((MPos)topPuv))
-							MarkDirty(topPuv);
-					}
+					for (var v = 0; v < map.Bounds.Top; v++)
+						for (var du = -1; du <= 1; du++)
+							MarkDirtyIfValid(new PPos(puv.U + du, v));
+				}
+
+				if (puv.V == map.Bounds.Bottom - 1)
+				{
+					for (var v = map.Bounds.Bottom; v < map.MapSize.Height; v++)
+						for (var du = -1; du <= 1; du++)
+							MarkDirtyIfValid(new PPos(puv.U + du, v));
+				}
+
+				if (puv.U == map.Bounds.Left)
+				{
+					for (var u = 0; u < map.Bounds.Left; u++)
+						for (var dv = -2; dv <= 2; dv++)
+							MarkDirtyIfValid(new PPos(u, puv.V + dv));
+				}
+
+				if (puv.U == map.Bounds.Right - 1)
+				{
+					for (var u = map.Bounds.Right; u < map.MapSize.Width; u++)
+						for (var dv = -2; dv <= 2; dv++)
+							MarkDirtyIfValid(new PPos(u, puv.V + dv));
 				}
 			}
+		}
+
+		void MarkDirtyIfValid(PPos puv)
+		{
+			if (tileInfos.Contains((MPos)puv))
+				MarkDirty(puv);
 		}
 
 		(Sprite Sprite, float Scale, float Alpha) GetSprite((Sprite, float, float)[] sprites, Edges edges, int variant)

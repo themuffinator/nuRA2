@@ -103,8 +103,9 @@ namespace OpenRA.Mods.Common.Traits
 		public const float CoverRatePerSecond = 6.5f;
 
 		// Radius around a border cell within which out-of-bounds texels are mirrored
-		// to match the 6x6 Gaussian kernel support in glsl/shroud.frag.
-		const int BorderClampRadius = 4;
+		// to cover the 6x6 Gaussian kernel support in glsl/shroud.frag plus sprites
+		// extending past the left, right, and bottom playable map edges.
+		const int BorderClampRadius = 6;
 
 		// Extended upward radius for the top border so tall buildings and airborne units
 		// extending above the top playable edge stay seamlessly synchronized with shroud changes.
