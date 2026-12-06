@@ -185,6 +185,109 @@ namespace OpenRA.Test
 			Assert.That(frag, Does.Contain("out vec4 fragColor;"));
 		}
 
+		[TestCase(
+			MapGridType.RectangularIsometric, 16, 32, 2, 4, 12, 24,
+			TestName = "SmoothShroudField clamps out-of-bounds texels to isometric map edges without edge shroud bleed")]
+		[TestCase(
+			MapGridType.Rectangular, 16, 16, 2, 2, 12, 12,
+			TestName = "SmoothShroudField clamps out-of-bounds texels to rectangular map edges without edge shroud bleed")]
+		public void FieldClampsOutOfBoundsToMapEdges(MapGridType gridType, int mapW, int mapH, int bLeft, int bTop, int bW, int bH)
+		{
+			var layout = SmoothShroudGridLayout.Create(gridType, new Size(mapW, mapH));
+			var field = new SmoothShroudField(layout);
+			var bounds = new Rectangle(bLeft, bTop, bW, bH);
+			var clampRect = new Rectangle(bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+
+			// Verify TexelToPPos round-trips every map cell cleanly
+			for (var v = 0; v < mapH; v++)
+			{
+				for (var u = 0; u < mapW; u++)
+				{
+					var uv = new MPos(u, v);
+					Assert.That(layout.TryGetTexel(uv, out var tx, out var ty), Is.True);
+					Assert.That(layout.TexelToPPos(tx, ty), Is.EqualTo((PPos)uv));
+				}
+			}
+
+			// 1. Fully explored map: EVERY texel (including out-of-bounds cordon and padding) must have 0 shroud
+			field.SnapAllClamped(bounds, puv => bounds.Contains(puv.U, puv.V)
+				? Shroud.CellVisibility.Explored | Shroud.CellVisibility.Visible
+				: Shroud.CellVisibility.Hidden);
+
+			for (var ty = 0; ty < layout.TextureHeight; ty++)
+			{
+				for (var tx = 0; tx < layout.TextureWidth; tx++)
+				{
+					var offset = 4 * (ty * layout.TextureWidth + tx);
+					Assert.That(field.TextureBytes[offset + 2], Is.EqualTo(0),
+						$"Fully explored map must have zero shroud bleed at texel ({tx},{ty})");
+				}
+			}
+
+			// 2. Unexplored map: revealing a single border corner dynamically clears its clamped out-of-bounds padding too
+			field.SnapAllClamped(bounds, _ => Shroud.CellVisibility.Hidden);
+			var topLeftEdge = new MPos(bounds.Left, bounds.Top);
+			field.SetCellTargetClamped(topLeftEdge, bounds, Shroud.CellVisibility.Explored | Shroud.CellVisibility.Visible);
+			Assert.That(field.HasActiveTransitions, Is.True);
+
+			for (var step = 0; step < 8; step++)
+				field.AdvanceTransitions(0.05f, out _);
+
+			Assert.That(field.HasActiveTransitions, Is.False);
+			AssertTexelBytes(field, topLeftEdge, expectedShroud: 0, expectedFog: 0);
+
+			// Out-of-bounds texels within Gaussian radius whose clamped cell is topLeftEdge must also be 0 shroud
+			layout.TryGetTexel(topLeftEdge, out var tlx, out var tly);
+			var checkedClampedNeighbors = 0;
+			for (var dy = -3; dy <= 3; dy++)
+			{
+				for (var dx = -3; dx <= 3; dx++)
+				{
+					var ntx = tlx + dx;
+					var nty = tly + dy;
+					if ((uint)ntx >= (uint)layout.TextureWidth || (uint)nty >= (uint)layout.TextureHeight)
+						continue;
+
+					var npuv = layout.TexelToPPos(ntx, nty);
+					if (!bounds.Contains(npuv.U, npuv.V) && npuv.Clamp(clampRect) == (PPos)topLeftEdge)
+					{
+						var offset = 4 * (nty * layout.TextureWidth + ntx);
+						Assert.That(field.TextureBytes[offset + 2], Is.EqualTo(0),
+							$"Clamped out-of-bounds texel ({ntx},{nty}) must reveal with edge cell {topLeftEdge}");
+						checkedClampedNeighbors++;
+					}
+				}
+			}
+
+			Assert.That(checkedClampedNeighbors, Is.GreaterThan(0), "Expected out-of-bounds neighbors clamped to top-left corner");
+
+			// 3. Re-shrouding that border cell (e.g. Gap Generator near map edge) re-shrouds its clamped padding in lockstep
+			field.SetCellTargetClamped(topLeftEdge, bounds, Shroud.CellVisibility.Hidden);
+			for (var step = 0; step < 10; step++)
+				field.AdvanceTransitions(0.05f, out _);
+
+			Assert.That(field.HasActiveTransitions, Is.False);
+			AssertTexelBytes(field, topLeftEdge, expectedShroud: 255, expectedFog: 255);
+			for (var dy = -3; dy <= 3; dy++)
+			{
+				for (var dx = -3; dx <= 3; dx++)
+				{
+					var ntx = tlx + dx;
+					var nty = tly + dy;
+					if ((uint)ntx >= (uint)layout.TextureWidth || (uint)nty >= (uint)layout.TextureHeight)
+						continue;
+
+					var npuv = layout.TexelToPPos(ntx, nty);
+					if (!bounds.Contains(npuv.U, npuv.V) && npuv.Clamp(clampRect) == (PPos)topLeftEdge)
+					{
+						var offset = 4 * (nty * layout.TextureWidth + ntx);
+						Assert.That(field.TextureBytes[offset + 2], Is.EqualTo(255),
+							$"Clamped out-of-bounds texel ({ntx},{nty}) must re-shroud with edge cell {topLeftEdge}");
+					}
+				}
+			}
+		}
+
 		static void AssertTexelBytes(SmoothShroudField field, MPos uv, byte expectedShroud, byte expectedFog)
 		{
 			Assert.That(field.Layout.TryGetTexel(uv, out var tx, out var ty), Is.True);

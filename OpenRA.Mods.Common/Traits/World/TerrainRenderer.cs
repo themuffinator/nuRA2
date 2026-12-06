@@ -119,7 +119,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		void IRenderTerrain.RenderTerrain(WorldRenderer wr, Viewport viewport)
 		{
-			spriteLayer.Draw(wr.Viewport);
+			spriteLayer.Draw(wr.Viewport, extraTopRows: map.Grid.Type == MapGridType.RectangularIsometric ? 1 : 0);
 
 			for (var i = 0; i < renderOverlays.Length; i++)
 				renderOverlays[i].Render(wr);

@@ -539,6 +539,22 @@ namespace OpenRA.Test.RA2
 			Assert.That(allies.Shroud.IsExplored(farCell), Is.True, "Reveal crate must explore entire map for collector");
 			Assert.That(teammate.Shroud.IsExplored(farCell), Is.True, "Reveal crate must share reveal with allied teammate (AllyReveal=yes)");
 			Assert.That(revealAction.GetSelectionShares(collector), Is.EqualTo(0), "Reveal crate must return 0 shares once map is already revealed");
+
+			// 5. All four playable map edges must be fully exploreable with zero permanently shrouded border cells
+			var b = sim.World.Map.Bounds;
+			for (var u = b.Left; u < b.Right; u++)
+			{
+				Assert.That(allies.Shroud.IsExplored(new PPos(u, b.Top)), Is.True, $"Top map edge ({u},{b.Top}) must not remain under shroud");
+				Assert.That(allies.Shroud.IsExplored(new PPos(u, b.Bottom - 1)), Is.True, $"Bottom map edge ({u},{b.Bottom - 1}) must not remain under shroud");
+			}
+
+			for (var v = b.Top; v < b.Bottom; v++)
+			{
+				Assert.That(allies.Shroud.IsExplored(new PPos(b.Left, v)), Is.True, $"Left map edge ({b.Left},{v}) must not remain under shroud");
+				Assert.That(allies.Shroud.IsExplored(new PPos(b.Right - 1, v)), Is.True, $"Right map edge ({b.Right - 1},{v}) must not remain under shroud");
+			}
+
+			Assert.That(allies.Shroud.HasUnexploredCells(), Is.False, "Revealed map must have zero unexplored cells");
 		}
 
 		sealed class ShroudParitySim : IDisposable

@@ -280,18 +280,26 @@ namespace OpenRA.Mods.Common.Traits
 			WorldOnRenderPlayerChanged(world.RenderPlayer);
 		}
 
+		Shroud.CellVisibility SampleVisibility(PPos puv)
+		{
+			if (world.Type == WorldType.Editor || map.Contains(puv))
+				return cellVisibility(puv);
+
+			return cellVisibility(map.Clamp(puv));
+		}
+
 		Shroud.CellVisibility[] GetNeighborsVisbility(PPos puv)
 		{
 			var cell = ((MPos)puv).ToCPos(map);
-			neighbors[(int)Neighbor.Top] = cellVisibility((PPos)(cell + new CVec(0, -1)).ToMPos(map));
-			neighbors[(int)Neighbor.Right] = cellVisibility((PPos)(cell + new CVec(1, 0)).ToMPos(map));
-			neighbors[(int)Neighbor.Bottom] = cellVisibility((PPos)(cell + new CVec(0, 1)).ToMPos(map));
-			neighbors[(int)Neighbor.Left] = cellVisibility((PPos)(cell + new CVec(-1, 0)).ToMPos(map));
+			neighbors[(int)Neighbor.Top] = SampleVisibility((PPos)(cell + new CVec(0, -1)).ToMPos(map));
+			neighbors[(int)Neighbor.Right] = SampleVisibility((PPos)(cell + new CVec(1, 0)).ToMPos(map));
+			neighbors[(int)Neighbor.Bottom] = SampleVisibility((PPos)(cell + new CVec(0, 1)).ToMPos(map));
+			neighbors[(int)Neighbor.Left] = SampleVisibility((PPos)(cell + new CVec(-1, 0)).ToMPos(map));
 
-			neighbors[(int)Neighbor.TopLeft] = cellVisibility((PPos)(cell + new CVec(-1, -1)).ToMPos(map));
-			neighbors[(int)Neighbor.TopRight] = cellVisibility((PPos)(cell + new CVec(1, -1)).ToMPos(map));
-			neighbors[(int)Neighbor.BottomRight] = cellVisibility((PPos)(cell + new CVec(1, 1)).ToMPos(map));
-			neighbors[(int)Neighbor.BottomLeft] = cellVisibility((PPos)(cell + new CVec(-1, 1)).ToMPos(map));
+			neighbors[(int)Neighbor.TopLeft] = SampleVisibility((PPos)(cell + new CVec(-1, -1)).ToMPos(map));
+			neighbors[(int)Neighbor.TopRight] = SampleVisibility((PPos)(cell + new CVec(1, -1)).ToMPos(map));
+			neighbors[(int)Neighbor.BottomRight] = SampleVisibility((PPos)(cell + new CVec(1, 1)).ToMPos(map));
+			neighbors[(int)Neighbor.BottomLeft] = SampleVisibility((PPos)(cell + new CVec(-1, 1)).ToMPos(map));
 
 			return neighbors;
 		}
@@ -322,7 +330,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		(Edges EdgesShroud, Edges EdgesFog) GetEdges(PPos puv)
 		{
-			var cv = cellVisibility(puv);
+			var cv = SampleVisibility(puv);
 
 			// If a cell is covered by shroud, then all neighbors are covered by shroud and fog.
 			if ((cv & Shroud.CellVisibility.Explored) == 0)
@@ -443,11 +451,11 @@ namespace OpenRA.Mods.Common.Traits
 			var now = Stopwatch.GetTimestamp();
 			if (smoothFullRefreshRequired)
 			{
-				var outOfBounds = world.Type == WorldType.Editor
-					? Shroud.CellVisibility.Explored
-					: Shroud.CellVisibility.Hidden;
+				if (world.Type == WorldType.Editor)
+					smoothField.SnapAll(Shroud.CellVisibility.Explored, map.AllCells.MapCoords, cellVisibility);
+				else
+					smoothField.SnapAllClamped(map.Bounds, cellVisibility);
 
-				smoothField.SnapAll(outOfBounds, map.AllCells.MapCoords, cellVisibility);
 				smoothTexture.SetData(smoothField.TextureBytes, smoothField.Layout.TextureWidth, smoothField.Layout.TextureHeight);
 				smoothCellsDirty.Clear(false);
 				smoothDirtyCells.Clear();
@@ -465,7 +473,10 @@ namespace OpenRA.Mods.Common.Traits
 					if (smoothCellsDirty.Contains(uv))
 						smoothCellsDirty[uv] = false;
 
-					smoothField.SetCellTarget(uv, cellVisibility(puv));
+					if (world.Type == WorldType.Editor)
+						smoothField.SetCellTarget(uv, cellVisibility(puv));
+					else
+						smoothField.SetCellTargetClamped(uv, map.Bounds, cellVisibility(puv));
 				}
 
 				smoothDirtyCells.Clear();
@@ -589,7 +600,7 @@ namespace OpenRA.Mods.Common.Traits
 			for (var i = 0; i < CVec.Directions.Length; i++)
 			{
 				var neighborPuv = (PPos)(cell + CVec.Directions[i]).ToMPos(map);
-				if (map.Contains(neighborPuv))
+				if (tileInfos.Contains((MPos)neighborPuv))
 					MarkDirty(neighborPuv);
 			}
 		}

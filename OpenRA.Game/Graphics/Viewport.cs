@@ -421,9 +421,19 @@ namespace OpenRA.Graphics
 		// Rectangle (in viewport coords) that contains things to be drawn
 		public Rectangle GetScissorBounds(bool insideBounds)
 		{
-			// Visible rectangle in world coordinates (expanded to the corners of the cells)
-			var bounds = insideBounds ? VisibleCellsInsideBounds : AllVisibleCells;
 			var map = worldRenderer.World.Map;
+			if (insideBounds)
+			{
+				var rowHeight = map.Grid.Type == MapGridType.RectangularIsometric ? tileSize.Height / 2 : tileSize.Height;
+				var left = map.Bounds.Left * tileSize.Width - TopLeft.X;
+				var top = map.Bounds.Top * rowHeight - TopLeft.Y;
+				var right = map.Bounds.Right * tileSize.Width - TopLeft.X;
+				var bottom = map.Bounds.Bottom * rowHeight - TopLeft.Y;
+				return Rectangle.FromLTRB(left, top, right, bottom);
+			}
+
+			// Visible rectangle in world coordinates (expanded to the corners of the cells)
+			var bounds = AllVisibleCells;
 			var ctl = map.CenterOfCell(((MPos)bounds.TopLeft).ToCPos(map)) - new WVec(512, 512, 0);
 			var cbr = map.CenterOfCell(((MPos)bounds.BottomRight).ToCPos(map)) + new WVec(512, 512, 0);
 

@@ -68,6 +68,16 @@ namespace OpenRA.Mods.Common.Traits
 			return (uint)tx < (uint)TextureWidth && (uint)ty < (uint)TextureHeight;
 		}
 
+		public PPos TexelToPPos(int tx, int ty)
+		{
+			var x = tx + OriginX;
+			var y = ty + OriginY;
+			if (GridType == MapGridType.RectangularIsometric)
+				return new PPos((x - y) >> 1, x + y);
+
+			return new PPos(x, y);
+		}
+
 		public Vector2 WorldPxToTexel(Vector2 worldPx, Size tileSize)
 		{
 			Vector2 cellPos;
@@ -91,6 +101,10 @@ namespace OpenRA.Mods.Common.Traits
 		// Fast presentation-only fade rates (units per second in [0, 1]).
 		public const float RevealRatePerSecond = 10f;
 		public const float CoverRatePerSecond = 6.5f;
+
+		// Radius around a border cell within which out-of-bounds texels are mirrored
+		// to match the 6x6 Gaussian kernel support in glsl/shroud.frag.
+		const int BorderClampRadius = 4;
 
 		public readonly SmoothShroudGridLayout Layout;
 
@@ -168,13 +182,88 @@ namespace OpenRA.Mods.Common.Traits
 			}
 		}
 
+		static Rectangle ToClampRect(Rectangle mapBounds)
+		{
+			return new Rectangle(mapBounds.X, mapBounds.Y, Math.Max(0, mapBounds.Width - 1), Math.Max(0, mapBounds.Height - 1));
+		}
+
+		public void SnapAllClamped(
+			Rectangle mapBounds,
+			Func<PPos, Shroud.CellVisibility> cellVisibility)
+		{
+			animatingPixels.Clear();
+			Array.Clear(isAnimating);
+
+			var clampRect = ToClampRect(mapBounds);
+			var texWidth = Layout.TextureWidth;
+			var texHeight = Layout.TextureHeight;
+
+			for (var ty = 0; ty < texHeight; ty++)
+			{
+				var rowBase = ty * texWidth;
+				for (var tx = 0; tx < texWidth; tx++)
+				{
+					var idx = rowBase + tx;
+					var puv = Layout.TexelToPPos(tx, ty);
+					var clamped = mapBounds.Contains(puv.U, puv.V) ? puv : puv.Clamp(clampRect);
+					var (shroudByte, fogByte) = ToTargetBytes(cellVisibility(clamped));
+
+					currentShroud[idx] = shroudByte / 255f;
+					currentFog[idx] = fogByte / 255f;
+					targetShroud[idx] = shroudByte;
+					targetFog[idx] = fogByte;
+
+					var byteOffset = 4 * idx;
+					TextureBytes[byteOffset] = 0;
+					TextureBytes[byteOffset + 1] = fogByte;
+					TextureBytes[byteOffset + 2] = shroudByte;
+					TextureBytes[byteOffset + 3] = 255;
+				}
+			}
+		}
+
 		public void SetCellTarget(MPos uv, Shroud.CellVisibility visibility)
 		{
 			if (!Layout.TryGetTexel(uv, out var tx, out var ty))
 				return;
 
-			var idx = ty * Layout.TextureWidth + tx;
 			var (shroudByte, fogByte) = ToTargetBytes(visibility);
+			SetTexelTarget(tx, ty, shroudByte, fogByte);
+		}
+
+		public void SetCellTargetClamped(MPos uv, Rectangle mapBounds, Shroud.CellVisibility visibility)
+		{
+			if (!Layout.TryGetTexel(uv, out var tx, out var ty))
+				return;
+
+			var (shroudByte, fogByte) = ToTargetBytes(visibility);
+			SetTexelTarget(tx, ty, shroudByte, fogByte);
+
+			if (uv.U != mapBounds.Left && uv.U != mapBounds.Right - 1 &&
+				uv.V != mapBounds.Top && uv.V != mapBounds.Bottom - 1)
+				return;
+
+			var clampRect = ToClampRect(mapBounds);
+			var targetPuv = (PPos)uv;
+			var minTx = Math.Max(0, tx - BorderClampRadius);
+			var maxTx = Math.Min(Layout.TextureWidth - 1, tx + BorderClampRadius);
+			var minTy = Math.Max(0, ty - BorderClampRadius);
+			var maxTy = Math.Min(Layout.TextureHeight - 1, ty + BorderClampRadius);
+
+			for (var nty = minTy; nty <= maxTy; nty++)
+			{
+				for (var ntx = minTx; ntx <= maxTx; ntx++)
+				{
+					var npuv = Layout.TexelToPPos(ntx, nty);
+					if (!mapBounds.Contains(npuv.U, npuv.V) && npuv.Clamp(clampRect) == targetPuv)
+						SetTexelTarget(ntx, nty, shroudByte, fogByte);
+				}
+			}
+		}
+
+		void SetTexelTarget(int tx, int ty, byte shroudByte, byte fogByte)
+		{
+			var idx = ty * Layout.TextureWidth + tx;
 			targetShroud[idx] = shroudByte;
 			targetFog[idx] = fogByte;
 
