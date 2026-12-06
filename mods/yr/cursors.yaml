@@ -1,0 +1,30 @@
+# Yuri's Revenge exclusive cursor animations from retail mouse.sha (517 frames in ra2md.mix)
+Cursors:
+	mouse.sha: mouse
+		force-shield:
+			Start: 450
+			Length: 10
+		force-shield-blocked:
+			Start: 460
+			Length: 10
+		genetic-mutator:
+			Start: 470
+			Length: 10
+		airstrike:
+			Start: 480
+			Length: 8
+		psychic-dominator:
+			Start: 488
+			Length: 8
+		psychic-dominator-minimap:
+			Start: 516
+		psychic-reveal:
+			Start: 496
+			Length: 8
+		psychic-reveal-minimap:
+			Start: 515
+		spy-plane:
+			Start: 504
+			Length: 8
+		spy-plane-minimap:
+			Start: 512

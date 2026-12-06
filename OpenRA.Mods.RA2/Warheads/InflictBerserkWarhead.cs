@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Collections.Generic;
 using OpenRA.GameRules;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Warheads;
@@ -23,11 +24,14 @@ namespace OpenRA.Mods.RA2.Warheads
 		[Desc("Effect radius around the impact position.")]
 		public readonly WDist Range = WDist.FromCells(3);
 
-		[Desc("Duration of the berserk state in ticks.")]
-		public readonly int Duration = 250;
+		[Desc("Base duration of the berserk state in ticks before armor Versus scaling (retail ChaosAttack Damage = 600).")]
+		public readonly int Duration = 600;
 
-		[Desc("Whether friendly units (excluding the firer) are also affected.")]
-		public readonly bool AffectsAllies = true;
+		[Desc("Whether friendly units (excluding the firer) are also affected (retail 0x70117A skips allied units).")]
+		public readonly bool AffectsAllies = false;
+
+		[Desc("Duration percentage modifiers keyed by Armor type (retail PsychGasCreate Verses: 100% infantry, 50% vehicles, 0% buildings).")]
+		public readonly Dictionary<string, int> Versus = [];
 
 		public override void DoImpact(in Target target, WarheadArgs args)
 		{
@@ -65,9 +69,20 @@ namespace OpenRA.Mods.RA2.Warheads
 				if (invulnerable)
 					continue;
 
+				var scaledDuration = Duration;
+				if (Versus.Count > 0)
+				{
+					var armor = actor.TraitOrDefault<Armor>();
+					if (armor != null && Versus.TryGetValue(armor.Info.Type, out var pct))
+						scaledDuration = Duration * pct / 100;
+				}
+
+				if (scaledDuration <= 0)
+					continue;
+
 				var berserkable = actor.TraitOrDefault<Berserkable>();
 				if (berserkable != null && !berserkable.IsTraitDisabled)
-					berserkable.TriggerBerserk(actor, Duration);
+					berserkable.TriggerBerserk(actor, scaledDuration);
 			}
 		}
 	}

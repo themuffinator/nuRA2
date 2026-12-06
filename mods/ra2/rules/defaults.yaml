@@ -362,17 +362,19 @@
 ^MindControllable:
 	MindControllable:
 		Condition: controlled
-		RevokeControlSounds: gmindcle.wav
+		PermanentCondition: permanently-controlled
 	WithMindControlArc:
 		UsePlayerColor: true
-		Offset: 0,0,960
+		Offset: 0,0,768
 	Targetable@MC:
 		TargetTypes: MindControl
 		RequiresCondition: !controlled
-	WithIdleOverlay@mindcontrol:
-		Sequence: mindcontrol
+	WithMindControlOverlay:
+		Image: mindcontrol-anim
+		NormalSequence: normal
+		PermanentSequence: permanent
 		Palette: effect
-		RequiresCondition: controlled
+		Offset: 0,0,768
 
 ^AutoTargetGround:
 	AutoTarget:

@@ -128,7 +128,8 @@
 	mindcontrol:
 		Filename: yuricntl.shp
 		Facings: 1
-		Length: *
+		Length: 16
+		Tick: 30
 		Offset: 0, -24, 24
 
 ^bridge:

@@ -48,7 +48,35 @@ gendeath:
 		Tick: 40
 		Offset: 0, -4, 16
 
+^MindControllable:
+	mindcontrol:
+		Filename: mindanim.shp
+		Facings: 1
+		Length: 8
+		Tick: 50
+		Offset: 0, -24, 24
+
+mindcontrol-anim:
+	normal:
+		Filename: mindanim.shp
+		Length: 8
+		Tick: 50
+	permanent:
+		Filename: mindanimr.shp
+		Length: 8
+		Tick: 50
+	burst:
+		Filename: yuricntl.shp
+		Length: 16
+		Tick: 30
+
 explosion:
+	cdgas:
+		Filename: cdgas.shp
+		Length: 38
+		Tick: 40
+		ZRamp: 1
+		Offset: 0, 0, 16
 	force_shield:
 		Filename: forcshld.shp
 		Length: *

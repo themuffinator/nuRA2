@@ -301,7 +301,7 @@ bfrt:
 		RequiresCondition: rank-elite
 	WithMuzzleOverlay:
 	WithMindControlArc:
-		Color: E040FF
+		UsePlayerColor: true
 		Offset: 0,0,512
 	RenderSprites:
 	RenderVoxels:
@@ -357,7 +357,7 @@ gaweat:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	WeatherControlSupportPower@LightningStorm:
 		UnavailableSpeechNotification: WeatherControlUnavailable
 
@@ -369,19 +369,19 @@ gacsph:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 gaorep:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 gaspysat:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 # YR v1.001 Allied balance & infiltration updates
 e1:
@@ -412,7 +412,7 @@ tany:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithIdleOverlay@mindcontrol:
+	-WithMindControlOverlay:
 	Buildable:
 		BuildLimit: 1
 	Valued:
@@ -531,6 +531,12 @@ beag:
 
 dlph:
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
+	Berserkable:
+	RejectsOrders@BERSERK:
+		RequiresCondition: berserk
+	WithColoredOverlay@BERSERK:
+		RequiresCondition: berserk
+		Color: FF284860
 	DetectCloaked:
 		Range: 8c0
 	RepairableNear:

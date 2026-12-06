@@ -10,6 +10,7 @@
 #endregion
 
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
@@ -27,20 +28,23 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Ticks between berserk retarget checks.")]
 		public readonly int RetargetInterval = 15;
 
+		[Desc("Target types ignored by berserk units (retail CAOS BerserkFriendly = yes).")]
+		public readonly BitSet<TargetableType> IgnoredTargetTypes = new("BerserkFriendly");
+
 		public override object Create(ActorInitializer init) { return new Berserkable(this); }
 	}
 
 	public sealed class Berserkable : ConditionalTrait<BerserkableInfo>, ITick, ISync
 	{
 		[VerifySync]
-		int remainingTicks;
+		public int RemainingTicks { get; private set; }
 
 		[VerifySync]
 		int retargetTicks;
 
 		int conditionToken = Actor.InvalidConditionToken;
 
-		public bool IsBerserk => remainingTicks > 0;
+		public bool IsBerserk => RemainingTicks > 0;
 
 		public Berserkable(BerserkableInfo info)
 			: base(info) { }
@@ -54,10 +58,14 @@ namespace OpenRA.Mods.RA2.Traits
 			if (temporal != null && temporal.IsFrozen)
 				return;
 
-			if (duration > remainingTicks)
-				remainingTicks = duration;
+			var wasBerserk = RemainingTicks > 0;
+			if (duration > RemainingTicks)
+				RemainingTicks = duration;
 
 			retargetTicks = 0;
+
+			if (!wasBerserk)
+				self.CancelActivity();
 
 			if (!string.IsNullOrEmpty(Info.Condition) && conditionToken == Actor.InvalidConditionToken)
 				conditionToken = self.GrantCondition(Info.Condition);
@@ -65,7 +73,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ClearBerserk(Actor self)
 		{
-			remainingTicks = 0;
+			RemainingTicks = 0;
 			retargetTicks = 0;
 
 			if (conditionToken != Actor.InvalidConditionToken)
@@ -74,7 +82,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void ITick.Tick(Actor self)
 		{
-			if (remainingTicks <= 0)
+			if (RemainingTicks <= 0)
 				return;
 
 			if (IsTraitDisabled || self.IsDead || !self.IsInWorld)
@@ -87,8 +95,8 @@ namespace OpenRA.Mods.RA2.Traits
 			if (temporal != null && temporal.IsFrozen)
 				return;
 
-			remainingTicks--;
-			if (remainingTicks <= 0)
+			RemainingTicks--;
+			if (RemainingTicks <= 0)
 			{
 				ClearBerserk(self);
 				return;
@@ -129,6 +137,9 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				if (candidate.Owner.NonCombatant)
+					continue;
+
+				if (!Info.IgnoredTargetTypes.IsEmpty && candidate.GetEnabledTargetTypes().Overlaps(Info.IgnoredTargetTypes))
 					continue;
 
 				// Respect stealth/cloak and owner shroud deterministically (never call client-local World.FogObscures in synced simulation)

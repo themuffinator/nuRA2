@@ -712,7 +712,7 @@ PlayerReference@Multi3:
 								continue;
 
 							// Do not remove traits on ccomand that child actor ptroop removes via -Trait
-							if (actorName == "ccomand" && key is "WithIdleOverlay@mindcontrol" or "WithColoredOverlay@BERSERK")
+							if (actorName == "ccomand" && key is "WithMindControlOverlay" or "WithColoredOverlay@BERSERK")
 								continue;
 
 							// CrateInfo requires RenderSpritesInfo

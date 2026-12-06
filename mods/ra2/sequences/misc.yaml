@@ -1,3 +1,17 @@
+mindcontrol-anim:
+	normal:
+		Filename: yuricntl.shp
+		Length: 16
+		Tick: 30
+	permanent:
+		Filename: yuricntl.shp
+		Length: 16
+		Tick: 30
+	burst:
+		Filename: yuricntl.shp
+		Length: 16
+		Tick: 30
+
 overlay:
 	Defaults:
 		Filename: place.shp
@@ -396,7 +410,10 @@ explosion:
 		Filename: chronosk.shp
 	psi_wave:
 		Filename: ring1.shp
+		Length: 21
+		Tick: 50
 		ZRamp: 1
+		Offset: 0, 0, 16
 	weathercloud1:
 		Filename: wccloud1.shp
 		Offset: 0, -175

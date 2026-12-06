@@ -473,7 +473,7 @@ yuri:
 		RequiresCondition: deployed
 	GrantTimedConditionOnDeploy:
 		DeployedTicks: 15
-		CooldownTicks: 50
+		CooldownTicks: 150
 		StartsFullyCharged: true
 		Facing: 384
 		DeployedCondition: deployed
@@ -495,6 +495,8 @@ yuri:
 		Sequence: stand
 	AttackFrontal:
 		Voice: Attack
+		Cursor: mindcontrol
+		OutsideRangeCursor: mindcontrol
 		FacingTolerance: 0
 	Armament:
 		Weapon: MindControl
@@ -547,6 +549,11 @@ yuripr:
 		Speed: 90
 	RevealsShroud:
 		Range: 8c0
+	GrantTimedConditionOnDeploy:
+		CooldownTicks: 75
+	WithMindControlArc:
+		UsePlayerColor: true
+		Offset: 0,0,1088
 	AutoTarget:
 		InitialStance: ReturnFire
 	Armament:

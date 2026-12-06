@@ -307,13 +307,14 @@ caos:
 	Passenger:
 		Weight: 2
 	Targetable:
-		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation
+		TargetTypes: Ground, Vehicle, DetonateAttack, ImmuneToRadiation, BerserkFriendly
 	RevealsShroud:
 		Range: 6c0
 	GrantTimedConditionOnDeploy:
 		DeployedCondition: chaos-deploy
-		DeployedTicks: 20
-		CooldownTicks: 45
+		DeployedTicks: 15
+		CooldownTicks: 30
+		StartsFullyCharged: true
 		DeployCursor: deploy
 		Voice: Attack
 	PeriodicExplosion:
@@ -443,35 +444,38 @@ mind:
 	AttackFollow:
 		Voice: Attack
 		FacingTolerance: 512
+		Cursor: mindcontrol
+		OutsideRangeCursor: mindcontrol
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: MindControl
 	-AutoTargetPriority@STRUCTURES:
 	Armament@primary:
 		Name: primary
 		Weapon: MultipleMindControlTank
-		LocalOffset: 0,0,160
+		LocalOffset: 0,0,450
 	MindController:
 		ArmamentNames: primary
 		Capacity: 0
 		DiscardOldest: false
 		ControllingCondition: mindcontrol-active
-		OverloadCounts: 3, 6, 10
-		OverloadDamages: 50, 100, 500
-		OverloadIntervals: 60, 60, 60
+		OverloadCounts: 3, 6, 10, 50
+		OverloadDamages: 0, 50, 100, 500
+		OverloadIntervals: 30, 60, 60, 60
 		OverloadCondition: mastermind-overload
+		OverloadSound: vmasdib.wav
+		OverloadSparkCount: 5
 		Sounds: iyurat1a.wav
-	WithColoredOverlay@MINDCONTROL:
-		RequiresCondition: mindcontrol-active
-		Color: D040FF24
-	WithColoredOverlay@OVERLOAD:
-		RequiresCondition: mastermind-overload
-		Color: FF206070
 	WithMindControlArc:
-		Color: E040FF
+		UsePlayerColor: true
+		Offset: 0,0,450
+		AlternateOffsets: 0,100,450, 0,-100,450, -200,100,450, -200,-100,450, -100,0,450
 	WithMindControllerPipsDecoration:
 		Position: BottomLeft
 		Margin: 4, 3
 		PipCount: 3
+		ShowOverloadPip: true
+		OverloadSequence: pip-red
+		OverloadFlashSequence: pip-gray
 		Palette: pips
 	RenderSprites:
 	RenderVoxels:

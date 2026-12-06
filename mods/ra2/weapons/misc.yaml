@@ -97,11 +97,8 @@ MindControl:
 	Range: 7c0
 	ValidTargets: MindControl
 	InvalidTargets: Structure, Air
-	Projectile: ArcLaserZap
-		UsePlayerColor: true
-		Width: 63
-		Angle: 120
-		ZOffset: 2047
+	Projectile: InstantHit
+		Blockable: false
 	Warhead@1Dam: TargetDamage
 		Damage: 0
 
@@ -140,6 +137,18 @@ PsiWave:
 		Falloff: 100, 85
 		Damage: 250
 		ValidTargets: Infantry
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 0
+			Medium: 0
+			Heavy: 0
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 0
+			Rocket: 0
 		DamageTypes: PsychicDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: psi_wave

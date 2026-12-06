@@ -237,6 +237,7 @@ dlph:
 	Inherits@5: ^CrateStatModifiers
 	Inherits@handicaps: ^PlayerHandicaps
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Ship
 		BuildPaletteOrder: 40

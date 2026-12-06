@@ -2382,7 +2382,7 @@ civp:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithIdleOverlay@mindcontrol:
+	-WithMindControlOverlay:
 
 doly:
 	Inherits: ^CivVehicle
@@ -2413,7 +2413,7 @@ dnoa:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithIdleOverlay@mindcontrol:
+	-WithMindControlOverlay:
 	Tooltip:
 		Name: actor-dnoa.name
 	Health:
@@ -2433,7 +2433,7 @@ dnob:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithIdleOverlay@mindcontrol:
+	-WithMindControlOverlay:
 	Tooltip:
 		Name: actor-dnob.name
 	Health:
@@ -2514,7 +2514,7 @@ mumy:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithIdleOverlay@mindcontrol:
+	-WithMindControlOverlay:
 	Tooltip:
 		Name: actor-mumy.name
 		GenericVisibility: None

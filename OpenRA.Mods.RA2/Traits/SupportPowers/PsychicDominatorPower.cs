@@ -17,6 +17,7 @@ using OpenRA.Graphics;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Effects;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -30,8 +31,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Weapon detonated for the psychic blast wave.")]
 		public readonly string BlastWeapon = "PsychicDominatorBlast";
 
-		[Desc("Delay in ticks between activation and psychic strike impact.")]
-		public readonly int ImpactDelay = 75;
+		[Desc("Delay in ticks between activation (PDFXCLD cloud) and psychic strike impact (retail DominatorFireAtPercentage = 20% of 60-frame PDFXCLD = 25 ticks).")]
+		public readonly int ImpactDelay = 25;
 
 		[Desc("Size of the inner permanent mind-control footprint.")]
 		public readonly CVec CaptureDimensions = new(3, 3);
@@ -58,6 +59,9 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[PaletteReference]
 		public readonly string DefermentEffectPalette = "effect";
 
+		[Desc("World-space vertical offset for DominatorFirstAnim (retail PsyDom::Start adds +750 leptons Z to PDFXCLD).")]
+		public readonly WVec DefermentEffectOffset = new(0, 0, 750);
+
 		[Desc("Visual effect sprite image played at impact (retail DominatorSecondAnim = PDFXLOC).")]
 		public readonly string EffectImage = "explosion";
 
@@ -66,6 +70,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 		[PaletteReference]
 		public readonly string EffectPalette = "effect";
+
+		[Desc("Radius of the expanding psychic shockwave ring visual on impact (matches retail DominatorWH CellSpread = 7).")]
+		public readonly WDist ShockwaveRingRadius = WDist.FromCells(7);
+
+		[Desc("Duration in ticks of the expanding psychic shockwave ring visual.")]
+		public readonly int ShockwaveRingDuration = 32;
 
 		[Desc("Corresponds to Type from WeatherPaletteEffect on the world actor for global purple storm tinting.")]
 		public readonly string PaletteEffectType = "PsychicDominator";
@@ -131,10 +141,11 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				&& world.Map.Sequences.HasImage(info.DefermentEffectImage)
 				&& world.Map.Sequences.HasSequence(info.DefermentEffectImage, info.DefermentEffectSequence))
 			{
+				var cloudPos = targetPos + info.DefermentEffectOffset;
 				world.AddFrameEndTask(w =>
 				{
 					if (!w.Disposing)
-						w.Add(new SpriteEffect(targetPos, w, info.DefermentEffectImage, info.DefermentEffectSequence, info.DefermentEffectPalette));
+						w.Add(new SpriteEffect(cloudPos, w, info.DefermentEffectImage, info.DefermentEffectSequence, info.DefermentEffectPalette));
 				});
 			}
 
@@ -172,13 +183,28 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (info.ShakeDuration > 0 && info.ShakeIntensity > 0)
 					world.WorldActor.TraitOrDefault<ScreenShaker>()?.AddEffect(info.ShakeDuration, targetPos, info.ShakeIntensity);
 
-				if (Game.Renderer != null
-					&& !string.IsNullOrEmpty(info.EffectImage)
-					&& !string.IsNullOrEmpty(info.EffectSequence)
-					&& world.Map.Sequences.HasImage(info.EffectImage)
-					&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence))
+				if (Game.Renderer != null)
 				{
-					world.Add(new SpriteEffect(targetPos, world, info.EffectImage, info.EffectSequence, info.EffectPalette));
+					var hasEffect = !string.IsNullOrEmpty(info.EffectImage)
+						&& !string.IsNullOrEmpty(info.EffectSequence)
+						&& world.Map.Sequences.HasImage(info.EffectImage)
+						&& world.Map.Sequences.HasSequence(info.EffectImage, info.EffectSequence);
+					var hasShockwave = info.ShockwaveRingRadius.Length > 0 && info.ShockwaveRingDuration > 0;
+
+					if (hasEffect || hasShockwave)
+					{
+						world.AddFrameEndTask(w =>
+						{
+							if (w.Disposing)
+								return;
+
+							if (hasEffect)
+								w.Add(new SpriteEffect(targetPos, w, info.EffectImage, info.EffectSequence, info.EffectPalette));
+
+							if (hasShockwave)
+								w.Add(new PsychicWaveEffect(targetPos, info.ShockwaveRingRadius, info.ShockwaveRingDuration));
+						});
+					}
 				}
 
 				// 1. Permanently capture eligible units in the inner 3x3 domination core in deterministic ActorID order

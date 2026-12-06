@@ -233,7 +233,7 @@ yarefn:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Building
 		BuildPaletteOrder: 30
@@ -626,13 +626,17 @@ napsis:
 		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
 	RevealsDisguise:
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
+	PsychicSensor:
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
+	WithIdleOverlay@spin:
+		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	ProvidesPrerequisite@radar:
 		Prerequisite: radar
 	ProvidesPrerequisite@default:
 	SpawnActorPower@PsychicReveal:
 		OrderName: PsychicReveal
 		Icon: psyricon
-		Cursor: ability
+		Cursor: psychic-reveal
 		ChargeInterval: 6000
 		SupportPowerPaletteOrder: 30
 		Name: support-power-psychic-reveal.name
@@ -927,7 +931,7 @@ yapsyt:
 	Inherits@AUTOTARGET: ^AutoTargetGround
 	-MindControllable:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 40
@@ -965,6 +969,8 @@ yapsyt:
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 	AttackOmni:
 		Voice: Attack
+		Cursor: mindcontrol
+		OutsideRangeCursor: mindcontrol
 		PauseOnCondition: lowpower || disk-disabled || temporal-frozen
 		RequiresCondition: !build-incomplete
 	AutoTargetPriority@DEFAULT:
@@ -982,14 +988,14 @@ yapsyt:
 		ControllingCondition: mindcontrol-active
 		Sounds: iyurat1a.wav
 		RequiresCondition: !lowpower && !disk-disabled && !temporal-frozen
-	WithColoredOverlay@MINDCONTROL:
-		RequiresCondition: mindcontrol-active
-		Color: D040FF24
 	WithMindControlArc:
-		Color: D848FF
+		UsePlayerColor: true
+		Offset: 0,0,2048
 	WithMindControllerPipsDecoration:
 		Position: BottomLeft
 		Margin: 4, 3
+		ValidRelationships: Ally, Neutral, Enemy
+		RequiresSelection: false
 		Palette: pips
 	WithRangeCircle:
 		Range: 7c0
@@ -1003,7 +1009,7 @@ yagntc:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Support
 		BuildLimit: 1
@@ -1091,7 +1097,7 @@ yappet:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Support
 		BuildLimit: 1
@@ -1131,6 +1137,8 @@ yappet:
 		ReadySequence: super-ready
 		FireSequence: super-fire
 		OpenSound: spsyopen.wav
+		ReadyLoopSounds: spsylo1a.wav, spsylo2a.wav, spsylo2b.wav, spsylo2c.wav, spsylo3a.wav
+		ReadyLoopInterval: 90
 		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
@@ -1139,12 +1147,12 @@ yappet:
 	PsychicDominatorPower@PsychicDominator:
 		OrderName: PsychicDominator
 		Icon: pdomicon
-		Cursor: ability
+		Cursor: psychic-dominator
 		BlockedCursor: move-blocked
 		ChargeInterval: 15000
 		SupportPowerPaletteOrder: 60
 		BlastWeapon: PsychicDominatorBlast
-		ImpactDelay: 75
+		ImpactDelay: 25
 		DefermentEffectImage: explosion
 		DefermentEffectSequence: psi_dominator_cloud
 		DefermentEffectPalette: effect

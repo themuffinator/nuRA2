@@ -430,7 +430,7 @@ nabnkr:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Support
 		BuildPaletteOrder: 15
@@ -499,7 +499,7 @@ naindp:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 	Buildable:
 		Queue: Building
 		BuildLimit: 1
@@ -602,19 +602,19 @@ nairon:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 namisl:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 naclon:
 	-MindControllable:
 	-WithMindControlArc:
 	-Targetable@MC:
-	-WithColoredOverlay@MC_BLD:
+	-WithMindControlOverlay:
 
 # YR v1.001 Soviet balance updates
 e2:

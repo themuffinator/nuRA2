@@ -33,6 +33,10 @@
 		Prerequisites: industrialplant
 		Queue: Vehicle, Ship
 
+^MindControllable:
+	MindControllable:
+		RevokeControlSounds: gmindcle.wav
+
 ^BaseBuilding:
 	Inherits@FORCESHIELD: ^ForceShieldable
 	SpawnActorsOnSell@yuri:
@@ -40,16 +44,21 @@
 		Factions: yuri
 	MindControllable:
 		Condition: controlled
+		PermanentCondition: permanently-controlled
+		PauseOnCondition: build-incomplete
 		RevokeControlSounds: gmindcle.wav
 	WithMindControlArc:
 		UsePlayerColor: true
 		Offset: 0,0,1280
 	Targetable@MC:
 		TargetTypes: MindControl
-		RequiresCondition: !controlled
-	WithColoredOverlay@MC_BLD:
-		RequiresCondition: controlled
-		Color: B432FF50
+		RequiresCondition: !controlled && !build-incomplete
+	WithMindControlOverlay:
+		Image: mindcontrol-anim
+		NormalSequence: normal
+		PermanentSequence: permanent
+		Palette: effect
+		Offset: 0,0,1408
 	ExternalCondition@DISKDISABLED:
 		Condition: disk-disabled
 		SourceCap: 1
@@ -59,16 +68,21 @@
 	-SpawnActorsOnSell@yuri:
 	MindControllable:
 		Condition: controlled
+		PermanentCondition: permanently-controlled
+		PauseOnCondition: build-incomplete
 		RevokeControlSounds: gmindcle.wav
 	WithMindControlArc:
 		UsePlayerColor: true
 		Offset: 0,0,1024
 	Targetable@MC:
 		TargetTypes: MindControl
-		RequiresCondition: !controlled
-	WithColoredOverlay@MC_BLD:
-		RequiresCondition: controlled
-		Color: B432FF50
+		RequiresCondition: !controlled && !build-incomplete
+	WithMindControlOverlay:
+		Image: mindcontrol-anim
+		NormalSequence: normal
+		PermanentSequence: permanent
+		Palette: effect
+		Offset: 0,0,1152
 	ExternalCondition@DISKDISABLED:
 		Condition: disk-disabled
 		SourceCap: 1
@@ -232,6 +246,12 @@
 ^Ship:
 	Inherits@MACHINESHOP: ^MachineShopRepairable
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
+	Berserkable:
+	RejectsOrders@BERSERK:
+		RequiresCondition: berserk
+	WithColoredOverlay@BERSERK:
+		RequiresCondition: berserk
+		Color: FF284860
 	RepairableNear:
 		RepairActors: gayard, nayard, yayard
 	MagnetronLiftable:

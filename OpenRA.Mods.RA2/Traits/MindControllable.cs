@@ -22,6 +22,10 @@ namespace OpenRA.Mods.RA2.Traits
 		[GrantedConditionReference]
 		public readonly string Condition = null;
 
+		[Desc("Optional condition to grant specifically while permanently mind-controlled (e.g. Psychic Dominator).")]
+		[GrantedConditionReference]
+		public readonly string PermanentCondition = null;
+
 		[Desc("The sound played when the mindcontrol is revoked.")]
 		public readonly string[] RevokeControlSounds = [];
 
@@ -31,19 +35,26 @@ namespace OpenRA.Mods.RA2.Traits
 		public override object Create(ActorInitializer init) { return new MindControllable(this); }
 	}
 
-	public class MindControllable : PausableConditionalTrait<MindControllableInfo>, ISync, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged
+	public class MindControllable : PausableConditionalTrait<MindControllableInfo>,
+		ISync, INotifyKilled, INotifyActorDisposing, INotifyOwnerChanged, INotifySold
 	{
 		readonly MindControllableInfo info;
 		readonly Queue<Player> expectedOwners = new();
 		Player pendingOwner;
 
 		int token = Actor.InvalidConditionToken;
+		int permanentToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
 		public Actor Master { get; private set; }
 
 		[VerifySync]
 		public bool IsPermanentlyDominated { get; private set; }
+
+		[VerifySync]
+		public bool IsSelling { get; private set; }
+
+		public bool IsMindControlled => Master != null || IsPermanentlyDominated;
 
 		public Player CreatorOwner { get; private set; }
 
@@ -65,6 +76,12 @@ namespace OpenRA.Mods.RA2.Traits
 			self.ChangeOwner(newOwner);
 		}
 
+		void RevokePermanentCondition(Actor self)
+		{
+			if (permanentToken != Actor.InvalidConditionToken)
+				permanentToken = self.RevokeCondition(permanentToken);
+		}
+
 		public void ApplyPermanentMindControl(Actor self, Player newOwner)
 		{
 			if (self.IsDead || self.Disposed || newOwner == null)
@@ -77,6 +94,9 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (token == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.Condition))
 				token = self.GrantCondition(Info.Condition);
+
+			if (permanentToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.PermanentCondition))
+				permanentToken = self.GrantCondition(Info.PermanentCondition);
 
 			if ((pendingOwner ?? self.Owner) != newOwner)
 				QueueOwnerChange(self, newOwner);
@@ -154,6 +174,16 @@ namespace OpenRA.Mods.RA2.Traits
 				Game.Sound.Play(SoundType.World, info.RevokeControlSounds.Random(Game.CosmeticRandom), self.CenterPosition);
 		}
 
+		void INotifySold.Selling(Actor self)
+		{
+			IsSelling = true;
+		}
+
+		void INotifySold.Sold(Actor self)
+		{
+			UnlinkMaster(self, Master);
+		}
+
 		void INotifyKilled.Killed(Actor self, AttackInfo e)
 		{
 			UnlinkMaster(self, Master);
@@ -164,6 +194,7 @@ namespace OpenRA.Mods.RA2.Traits
 			expectedOwners.Clear();
 			pendingOwner = null;
 			IsPermanentlyDominated = false;
+			RevokePermanentCondition(self);
 			UnlinkMaster(self, Master);
 		}
 
@@ -180,6 +211,7 @@ namespace OpenRA.Mods.RA2.Traits
 			expectedOwners.Clear();
 			pendingOwner = null;
 			IsPermanentlyDominated = false;
+			RevokePermanentCondition(self);
 			UnlinkMaster(self, Master);
 			if (Master == null && token != Actor.InvalidConditionToken)
 				token = self.RevokeCondition(token);

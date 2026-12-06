@@ -212,7 +212,8 @@ ptroop:
 		Filename: ptroop.shp
 	muzzle:
 		Filename: yuricntl.shp
-		Length: *
+		Length: 16
+		Tick: 30
 	icon:
 		Filename: psicicon.shp
 

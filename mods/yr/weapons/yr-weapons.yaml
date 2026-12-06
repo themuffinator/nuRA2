@@ -203,7 +203,7 @@ SuperPsiWave:
 		Spread: 5c0
 		Falloff: 100, 85
 		Damage: 250
-		ValidRelationships: Enemy
+		ValidRelationships: Enemy, Neutral
 		ValidTargets: Infantry, Vehicle
 		Versus:
 			None: 100
@@ -215,6 +215,8 @@ SuperPsiWave:
 			Wood: 0
 			Steel: 0
 			Concrete: 0
+			Drone: 0
+			Rocket: 0
 		DamageTypes: PsychicDeath
 	Warhead@2Eff: CreateEffect
 		Explosions: psi_wave
@@ -396,16 +398,28 @@ ChaosAttack:
 	ReloadDelay: 30
 	Range: 3c0
 	Report: vchaatta.wav
-	ValidTargets: Ground, Infantry, Vehicle
+	ValidTargets: Ground, Water, Infantry, Vehicle
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Berserk: InflictBerserk
 		Range: 3c0
 		Duration: 600
-		AffectsAllies: true
-		ValidTargets: Ground, Infantry, Vehicle
+		AffectsAllies: false
+		ValidTargets: Ground, Water, Infantry, Vehicle
+		Versus:
+			None: 100
+			Flak: 100
+			Plate: 100
+			Light: 50
+			Medium: 50
+			Heavy: 50
+			Wood: 0
+			Steel: 0
+			Concrete: 0
+			Drone: 100
+			Rocket: 100
 	Warhead@2Eff: CreateEffect
-		Explosions: psi_wave
+		Explosions: cdgas
 
 MagneticBeam:
 	ReloadDelay: 20
@@ -674,6 +688,7 @@ PsychicDominatorBlast:
 		Spread: 7c0
 		Falloff: 100, 20
 		Damage: 1000
+		DamagePerOccupiedCell: true
 		ValidRelationships: Enemy, Neutral
 		Versus:
 			None: 0
@@ -688,9 +703,6 @@ PsychicDominatorBlast:
 			Drone: 0
 			Rocket: 0
 		DamageTypes: PsychicDeath
-	Warhead@2Eff: CreateEffect
-		Explosions: large_explosion
-		ImpactSounds: gexp14a.wav
 
 GuardianMissile:
 	Inherits: ^Missile

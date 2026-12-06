@@ -161,6 +161,7 @@ ModelSequences:
 
 Cursors:
 	ra2|cursors.yaml
+	yr|cursors.yaml
 
 Chrome:
 	ra2|chrome.yaml

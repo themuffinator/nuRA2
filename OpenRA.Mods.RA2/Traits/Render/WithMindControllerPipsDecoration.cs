@@ -35,6 +35,17 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Sequence used for indicating mindcontrolled units.")]
 		public readonly string FullSequence = "pip-green";
 
+		[SequenceReference(nameof(Image))]
+		[Desc("Extra overload pip sequence shown when an infinite controller exceeds its safe limit (retail Mastermind 4th red pip).")]
+		public readonly string OverloadSequence = "pip-red";
+
+		[SequenceReference(nameof(Image))]
+		[Desc("Flash sequence used for the extra overload pip during an overload damage pulse (retail OverloadPipState > 0 white pip).")]
+		public readonly string OverloadFlashSequence = "pip-gray";
+
+		[Desc("Whether to append the extra red/white overload pip when MindController.IsOverloaded.")]
+		public readonly bool ShowOverloadPip = true;
+
 		[PaletteReference]
 		[FieldLoader.Require]
 		public readonly string Palette = string.Empty;
@@ -53,7 +64,7 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			mindController = self.Trait<MindController>();
 			pips = new Animation(self.World, info.Image);
-			pipCount = Info.PipCount > 0 ? Info.PipCount : mindController.Info.Capacity;
+			pipCount = Info.PipCount > 0 ? Info.PipCount : mindController.SafeCapacity;
 		}
 
 		protected override IEnumerable<IRenderable> RenderDecoration(Actor self, WorldRenderer wr, int2 screenPos)
@@ -75,6 +86,14 @@ namespace OpenRA.Mods.RA2.Traits
 				yield return new UISpriteRenderable(pips.Image, self.CenterPosition, screenPos.ToVector2(), 0, palette);
 
 				screenPos += pipStride;
+			}
+
+			// Retail DrawPips (0x7095DC): append an extra 4th overload pip (red, flashing white on overload pulse)
+			if (Info.ShowOverloadPip && mindController.IsOverloaded)
+			{
+				var overloadSeq = mindController.IsOverloadPipFlashing ? Info.OverloadFlashSequence : Info.OverloadSequence;
+				pips.PlayRepeating(overloadSeq);
+				yield return new UISpriteRenderable(pips.Image, self.CenterPosition, screenPos.ToVector2(), 0, palette);
 			}
 		}
 	}

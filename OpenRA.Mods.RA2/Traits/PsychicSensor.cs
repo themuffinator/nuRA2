@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Activities;
@@ -19,8 +20,9 @@ using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits
 {
-	[Desc("Retail Red Alert 2 Psychic Sensor attack-precognition: detects hostile attack orders aimed within Range " +
-		"and displays crimson targeting lines with radar warnings.")]
+	[Desc("Retail Red Alert 2 & Yuri's Revenge Psychic Sensor precognition: detects hostile attack and movement orders " +
+		"aimed within PsychicDetectionRadius, plays bpsydet.wav, displays pulsing crimson targeting lines with endpoint markers, " +
+		"radar pings, and concentric radial indicator rings.")]
 	public sealed class PsychicSensorInfo : PausableConditionalTraitInfo
 	{
 		[Desc("Detection radius in cells (retail NAPSIS PsychicDetectionRadius = 15).")]
@@ -29,14 +31,29 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Interval in ticks between precognition scans.")]
 		public readonly int ScanInterval = 5;
 
-		[Desc("Minimum ticks between radar ping / alert notifications.")]
+		[Desc("Minimum ticks between radar ping / alert sound notifications.")]
 		public readonly int NotifyInterval = 250;
+
+		[Desc("Alert sound played to the sensor owner when incoming hostile orders are detected (retail PsychicSensorDetects = bpsydet.wav).")]
+		public readonly string AlertSound = "bpsydet.wav";
+
+		[Desc("Whether to detect hostile movement orders aimed within Range in addition to attack orders (retail 0x43B296).")]
+		public readonly bool DetectMovementOrders = true;
 
 		[Desc("Color of the rendered psychic attack-precognition targeting line.")]
 		public readonly Color LineColor = Color.FromArgb(220, 255, 48, 48);
 
-		[Desc("Width of the rendered psychic attack-precognition targeting line.")]
+		[Desc("Color of the rendered psychic movement-precognition targeting line.")]
+		public readonly Color MoveLineColor = Color.FromArgb(190, 255, 110, 48);
+
+		[Desc("Width of the rendered psychic precognition targeting line.")]
 		public readonly float LineWidth = 2f;
+
+		[Desc("Whether to draw pulsing concentric radial rings when selected (retail ConcentricRadialIndicator = true).")]
+		public readonly bool RenderConcentricRings = true;
+
+		[Desc("Color of the concentric radial indicator rings when selected.")]
+		public readonly Color RadialRingColor = Color.FromArgb(115, 255, 64, 96);
 
 		[Desc("Color of the radar ping triggered when a new incoming attack is detected.")]
 		public readonly Color RadarPingColor = Color.FromArgb(255, 255, 48, 48);
@@ -53,11 +70,13 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			public readonly Actor Attacker;
 			public readonly WPos TargetPos;
+			public readonly bool IsAttack;
 
-			public DetectedThreat(Actor attacker, WPos targetPos)
+			public DetectedThreat(Actor attacker, WPos targetPos, bool isAttack)
 			{
 				Attacker = attacker;
 				TargetPos = targetPos;
+				IsAttack = isAttack;
 			}
 		}
 
@@ -118,14 +137,15 @@ namespace OpenRA.Mods.RA2.Traits
 					continue;
 
 				WPos? threatTargetPos = null;
+				var isAttackThreat = true;
 
 				// 1. Inspect AttackFollow targets (works for player orders, AI bots, and auto-targeting even without targetLineColor)
 				if (hasAttackFollow)
 				{
 					foreach (var attackFollow in actor.TraitsImplementing<AttackFollow>())
 					{
-						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.RequestedTarget)
-							?? TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.OpportunityTarget);
+						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.RequestedTarget, allowTerrainPos: false)
+							?? TryMatchThreatTarget(self, selfPos, rangeSq, attackFollow.OpportunityTarget, allowTerrainPos: false);
 						if (threatTargetPos != null)
 							break;
 					}
@@ -136,26 +156,63 @@ namespace OpenRA.Mods.RA2.Traits
 				{
 					foreach (var attackActivity in activity.ActivitiesImplementing<Attack>())
 					{
-						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackActivity.CurrentTarget);
+						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, attackActivity.CurrentTarget, allowTerrainPos: true);
 						if (threatTargetPos != null)
 							break;
 					}
 				}
 
-				// 3. Fall back to activity target line nodes (covers Demolition, Infiltrate, Capture, and queued attack orders)
+				// 3. Fall back to activity target line nodes (covers Demolition, Infiltrate, Capture, queued attacks, and retail Move destinations)
 				if (threatTargetPos == null && activity != null)
 				{
 					foreach (var node in activity.TargetLineNodes(actor))
 					{
-						threatTargetPos = TryMatchThreatTarget(self, selfPos, rangeSq, node.Target);
-						if (threatTargetPos != null)
+						var matchedActorTarget = TryMatchThreatTarget(self, selfPos, rangeSq, node.Target, allowTerrainPos: false);
+						if (matchedActorTarget != null)
+						{
+							threatTargetPos = matchedActorTarget;
+							isAttackThreat = true;
 							break;
+						}
+
+						if (Info.DetectMovementOrders && node.Target.Type == TargetType.Terrain)
+						{
+							var pos = node.Target.CenterPosition;
+							if ((pos - selfPos).HorizontalLengthSquared <= rangeSq)
+							{
+								threatTargetPos = pos;
+								isAttackThreat = false;
+								break;
+							}
+						}
+					}
+				}
+
+				// 4. Inspect active Move activities directly (covers AI and scripted move orders whose targetLineColor is null)
+				if (threatTargetPos == null && Info.DetectMovementOrders && activity != null)
+				{
+					foreach (var moveActivity in activity.ActivitiesImplementing<Move>())
+					{
+						var finalTarget = Target.Invalid;
+						foreach (var t in moveActivity.GetTargets(actor))
+							finalTarget = t;
+
+						if (finalTarget.Type == TargetType.Terrain)
+						{
+							var pos = finalTarget.CenterPosition;
+							if ((pos - selfPos).HorizontalLengthSquared <= rangeSq)
+							{
+								threatTargetPos = pos;
+								isAttackThreat = false;
+								break;
+							}
+						}
 					}
 				}
 
 				if (threatTargetPos != null)
 				{
-					threats.Add(new DetectedThreat(actor, threatTargetPos.Value));
+					threats.Add(new DetectedThreat(actor, threatTargetPos.Value, isAttackThreat));
 					firstTargetPos ??= threatTargetPos.Value;
 				}
 			}
@@ -163,12 +220,15 @@ namespace OpenRA.Mods.RA2.Traits
 			if (threats.Count > 0 && previousCount == 0 && notifyCooldown <= 0 && firstTargetPos != null)
 			{
 				notifyCooldown = Info.NotifyInterval;
+				if (!string.IsNullOrEmpty(Info.AlertSound))
+					Game.Sound.PlayToPlayer(SoundType.UI, self.Owner, Info.AlertSound);
+
 				if (radarPings != null && self.Owner.IsAlliedWith(self.World.RenderPlayer))
 					radarPings.Add(() => true, firstTargetPos.Value, Info.RadarPingColor, Info.RadarPingDuration);
 			}
 		}
 
-		static WPos? TryMatchThreatTarget(Actor self, WPos selfPos, long rangeSq, in Target t)
+		static WPos? TryMatchThreatTarget(Actor self, WPos selfPos, long rangeSq, in Target t, bool allowTerrainPos)
 		{
 			if (t.Type == TargetType.Actor && t.Actor != null && !t.Actor.IsDead && !t.Actor.Disposed)
 			{
@@ -185,21 +245,51 @@ namespace OpenRA.Mods.RA2.Traits
 				if ((pos - selfPos).HorizontalLengthSquared <= rangeSq)
 					return pos;
 			}
+			else if (allowTerrainPos && t.Type == TargetType.Terrain)
+			{
+				var pos = t.CenterPosition;
+				if ((pos - selfPos).HorizontalLengthSquared <= rangeSq)
+					return pos;
+			}
 
 			return null;
 		}
 
 		IEnumerable<IRenderable> IRenderAnnotations.RenderAnnotations(Actor self, WorldRenderer wr)
 		{
-			if (IsTraitDisabled || IsTraitPaused || threats.Count == 0 || self.World.FogObscures(self))
+			if (IsTraitDisabled || IsTraitPaused || self.World.FogObscures(self))
 				yield break;
 
 			var renderPlayer = self.World.RenderPlayer;
 			if (renderPlayer != null && !self.Owner.IsAlliedWith(renderPlayer))
 				yield break;
 
-			var pulse = self.World.WorldTick % 16 < 8 ? 220 : 120;
-			var lineColor = Color.FromArgb(pulse, Info.LineColor.R, Info.LineColor.G, Info.LineColor.B);
+			// Retail ConcentricRadialIndicator=true: render 3 gently expanding concentric psychic detection rings when selected
+			if (Info.RenderConcentricRings && self.World.Selection.Contains(self))
+			{
+				const int RingCount = 3;
+				const int CycleTicks = 90;
+				for (var r = 0; r < RingCount; r++)
+				{
+					var phase = (self.World.WorldTick + r * (CycleTicks / RingCount)) % CycleTicks / (float)CycleTicks;
+					var radius = new WDist((int)(Info.Range.Length * (0.18f + 0.82f * phase)));
+					var alpha = (int)(Info.RadialRingColor.A * (1f - phase * 0.75f));
+					var ringColor = Color.FromArgb(alpha, Info.RadialRingColor.R, Info.RadialRingColor.G, Info.RadialRingColor.B);
+					yield return new RangeCircleAnnotationRenderable(
+						self.CenterPosition,
+						radius,
+						0,
+						ringColor,
+						1.5f,
+						Color.FromArgb(alpha / 2, 0, 0, 0),
+						3f);
+				}
+			}
+
+			if (threats.Count == 0)
+				yield break;
+
+			var pulse = self.World.WorldTick % 16 < 8 ? 225 : 135;
 
 			for (var i = 0; i < threats.Count; i++)
 			{
@@ -207,7 +297,10 @@ namespace OpenRA.Mods.RA2.Traits
 				if (threat.Attacker.IsDead || threat.Attacker.Disposed || !threat.Attacker.IsInWorld)
 					continue;
 
+				var baseColor = threat.IsAttack ? Info.LineColor : Info.MoveLineColor;
+				var lineColor = Color.FromArgb(pulse, baseColor.R, baseColor.G, baseColor.B);
 				yield return new LineAnnotationRenderable(threat.Attacker.CenterPosition, threat.TargetPos, Info.LineWidth, lineColor);
+				yield return new CircleAnnotationRenderable(threat.TargetPos, new WDist(256), Math.Max(1, (int)MathF.Round(Info.LineWidth)), lineColor);
 			}
 		}
 

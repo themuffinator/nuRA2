@@ -11,7 +11,9 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Effects;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
@@ -43,13 +45,13 @@ namespace OpenRA.Mods.RA2.Traits
 		[FieldLoader.Require]
 		public readonly string ControllingCondition = null;
 
-		[Desc("Slave count thresholds for Mastermind-style psychic overload (e.g. 3, 6, 10). Leave empty to disable overload.")]
+		[Desc("Slave count thresholds for Mastermind-style psychic overload (retail OverloadCount = 3, 6, 10, 50). Leave empty to disable overload.")]
 		public readonly ImmutableArray<int> OverloadCounts = [];
 
-		[Desc("Self-damage applied at each overload tier matching OverloadCounts (e.g. 0, 50, 100).")]
+		[Desc("Self-damage applied at each overload tier matching OverloadCounts (retail OverloadDamage = 0, 50, 100, 500).")]
 		public readonly ImmutableArray<int> OverloadDamages = [];
 
-		[Desc("Tick intervals between overload damage pulses at each tier matching OverloadCounts.")]
+		[Desc("Tick intervals between overload damage pulses at each tier matching OverloadCounts (retail OverloadFrames = 30, 60, 60, 60).")]
 		public readonly ImmutableArray<int> OverloadIntervals = [];
 
 		[Desc("Condition granted while the controller is actively suffering psychic overload.")]
@@ -59,8 +61,35 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Damage types used for psychic overload self-damage.")]
 		public readonly BitSet<DamageType> OverloadDamageTypes = default;
 
+		[Desc("Ticks to flash the extra 4th overload pip white on each overload damage pulse (retail OverloadPipState = 10).")]
+		public readonly int OverloadPipFlashDuration = 10;
+
+		[Desc("One-shot voice/sound played when psychic overload damage first begins (retail MasterMindOverloadDeathSound = vmasdib.wav).")]
+		public readonly string OverloadSound = null;
+
+		[Desc("Number of electric overload spark arcs spawned around the controller on each overload pulse (retail SparkSys loop = 5).")]
+		public readonly int OverloadSparkCount = 0;
+
+		[Desc("Colors used for psychic overload spark arcs.")]
+		public readonly Color[] OverloadSparkColors =
+		[
+			Color.FromArgb(255, 255, 110, 220),
+			Color.FromArgb(255, 160, 190, 255),
+			Color.FromArgb(255, 255, 255, 255)
+		];
+
 		[Desc("The sound played when the unit is mindcontrolled.")]
 		public readonly string[] Sounds = [];
+
+		[Desc("Optional sprite image played on the victim at capture (retail Controller AnimList = YURICNTL).")]
+		public readonly string CaptureAnimImage = "mindcontrol-anim";
+
+		[SequenceReference(nameof(CaptureAnimImage), allowNullImage: true)]
+		[Desc("Sequence played on the victim at capture.")]
+		public readonly string CaptureAnimSequence = "burst";
+
+		[PaletteReference]
+		public readonly string CaptureAnimPalette = "effect";
 
 		public override object Create(ActorInitializer init) { return new MindController(this); }
 	}
@@ -75,17 +104,31 @@ namespace OpenRA.Mods.RA2.Traits
 		int overloadToken = Actor.InvalidConditionToken;
 
 		[VerifySync]
-		int overloadTicks;
+		int overloadDamageDelay;
 
-		public IEnumerable<Actor> Slaves => slaves;
+		[VerifySync]
+		int overloadPipFlashTicks;
+
+		[VerifySync]
+		bool overloadSoundPlayed;
+
+		public IReadOnlyList<Actor> Slaves => slaves;
 
 		[VerifySync]
 		public int SlaveCount => slaves.Count;
 
+		public int SafeCapacity => !Info.OverloadCounts.IsDefaultOrEmpty ? Info.OverloadCounts[0] : Info.Capacity;
+
 		public bool IsOverloaded => ResolveOverloadTier().Damage > 0;
 
+		public bool IsOverloadPipFlashing => overloadPipFlashTicks > 0;
+
 		public MindController(MindControllerInfo info)
-			: base(info) { }
+			: base(info)
+		{
+			if (!info.OverloadIntervals.IsDefaultOrEmpty)
+				overloadDamageDelay = info.OverloadIntervals[0];
+		}
 
 		(int Damage, int Interval) ResolveOverloadTier()
 		{
@@ -93,9 +136,24 @@ namespace OpenRA.Mods.RA2.Traits
 				return (0, 0);
 
 			var count = slaves.Count;
+			var tiers = System.Math.Min(Info.OverloadCounts.Length, System.Math.Min(Info.OverloadDamages.Length, Info.OverloadIntervals.Length));
+			if (tiers <= 0)
+				return (0, 0);
+
+			// Retail 4-tier format (e.g. Counts: 3,6,10,50; Damages: 0,50,100,500; Frames: 30,60,60,60):
+			// index 0 is the safe tier (<= OverloadCounts[0], 0 damage).
+			if (Info.OverloadDamages[0] == 0)
+			{
+				var tier = 0;
+				while (count > Info.OverloadCounts[tier] && tier < tiers - 1)
+					tier++;
+
+				return (Info.OverloadDamages[tier], Info.OverloadIntervals[tier]);
+			}
+
+			// Legacy 3-tier format where every entry has >0 damage triggered when count > OverloadCounts[i].
 			var tierDamage = 0;
 			var tierInterval = 0;
-			var tiers = System.Math.Min(Info.OverloadCounts.Length, System.Math.Min(Info.OverloadDamages.Length, Info.OverloadIntervals.Length));
 			for (var i = 0; i < tiers; i++)
 			{
 				if (count > Info.OverloadCounts[i])
@@ -120,24 +178,80 @@ namespace OpenRA.Mods.RA2.Traits
 				overloadToken = self.RevokeCondition(overloadToken);
 		}
 
+		void SpawnOverloadSparks(Actor self)
+		{
+			if (Game.Renderer == null || Info.OverloadSparkCount <= 0 || !self.IsInWorld)
+				return;
+
+			var center = self.CenterPosition;
+			var world = self.World;
+			var rng = Game.CosmeticRandom;
+			var sparkCount = Info.OverloadSparkCount;
+			var colors = Info.OverloadSparkColors;
+
+			world.AddFrameEndTask(w =>
+			{
+				if (w.Disposing)
+					return;
+
+				for (var i = 0; i < sparkCount; i++)
+				{
+					// Retail HandleOverload spawns 5 sparks at random [-200..+200] X/Y, +100..+420 Z around the Mastermind brain tank.
+					var start = center + new WVec(rng.Next(-220, 221), rng.Next(-220, 221), rng.Next(180, 420));
+					var end = center + new WVec(rng.Next(-420, 421), rng.Next(-420, 421), rng.Next(260, 720));
+					w.Add(new ElectricBoltEffect(
+						start,
+						end,
+						colors,
+						new WDist(36),
+						duration: 8,
+						distortion: 112,
+						angle: WAngle.FromDegrees(70),
+						segmentLength: new WDist(220),
+						zOffset: 2047));
+				}
+			});
+		}
+
 		void ITick.Tick(Actor self)
 		{
 			if (IsTraitDisabled || IsTraitPaused || self.IsDead)
 				return;
 
-			var (damage, interval) = ResolveOverloadTier();
+			if (overloadPipFlashTicks > 0)
+				overloadPipFlashTicks--;
+
+			if (Info.OverloadCounts.IsDefaultOrEmpty || Info.OverloadDamages.IsDefaultOrEmpty || Info.OverloadIntervals.IsDefaultOrEmpty)
+				return;
+
 			UpdateOverloadCondition(self);
-			if (damage <= 0 || interval <= 0)
+
+			var (damage, interval) = ResolveOverloadTier();
+			if (damage <= 0)
 			{
-				overloadTicks = 0;
+				overloadDamageDelay = Info.OverloadIntervals[0];
+				overloadSoundPlayed = false;
 				return;
 			}
 
-			if (++overloadTicks >= interval)
+			if (overloadDamageDelay > 1)
 			{
-				overloadTicks = 0;
-				self.InflictDamage(self, new Damage(damage, Info.OverloadDamageTypes));
+				overloadDamageDelay--;
+				return;
 			}
+
+			overloadDamageDelay = interval > 0 ? interval : 30;
+
+			overloadPipFlashTicks = Info.OverloadPipFlashDuration;
+			self.InflictDamage(self, new Damage(damage, Info.OverloadDamageTypes));
+
+			if (!overloadSoundPlayed && !string.IsNullOrEmpty(Info.OverloadSound))
+			{
+				overloadSoundPlayed = true;
+				Game.Sound.Play(SoundType.World, Info.OverloadSound, self.CenterPosition);
+			}
+
+			SpawnOverloadSparks(self);
 		}
 
 		void StackControllingCondition(Actor self, string condition)
@@ -162,6 +276,8 @@ namespace OpenRA.Mods.RA2.Traits
 			{
 				UnstackControllingCondition(self, Info.ControllingCondition);
 				UpdateOverloadCondition(self);
+				if (!IsOverloaded)
+					overloadSoundPlayed = false;
 			}
 		}
 
@@ -235,28 +351,42 @@ namespace OpenRA.Mods.RA2.Traits
 			if (mindControllable == null)
 				return;
 
-			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused || mindControllable.IsPermanentlyDominated)
+			// Retail CaptureManagerClass::CanCapture (0x471C90): reject disabled/paused, selling,
+			// or already mind-controlled (temporary or permanent) targets.
+			if (mindControllable.IsTraitDisabled || mindControllable.IsTraitPaused
+				|| mindControllable.IsSelling || mindControllable.IsMindControlled)
 				return;
 
-			if (mindControllable.Master == self || slaves.Contains(target.Actor))
+			if (slaves.Contains(target.Actor))
 				return;
 
-			var revertsToCreator = mindControllable.WillRevertToCreator(self.Owner);
-			if (!revertsToCreator && Info.Capacity > 0 && !Info.DiscardOldest && slaves.Count >= Info.Capacity)
+			if (Info.Capacity > 0 && !Info.DiscardOldest && slaves.Count >= Info.Capacity)
 				return;
 
-			if (!revertsToCreator)
-			{
-				slaves.Add(target.Actor);
-				StackControllingCondition(self, Info.ControllingCondition);
-				UpdateOverloadCondition(self);
-			}
+			slaves.Add(target.Actor);
+			StackControllingCondition(self, Info.ControllingCondition);
+			UpdateOverloadCondition(self);
 
 			mindControllable.LinkMaster(target.Actor, self);
 
 			// Retail MindControlAttackLineFrames=20 visual capture pulse
 			foreach (var arc in self.TraitsImplementing<WithMindControlArc>())
 				arc.FlashCaptureArc(self, target.Actor);
+
+			// Retail Controller warhead AnimList=YURICNTL capture burst on the victim
+			if (Game.Renderer != null
+				&& !string.IsNullOrEmpty(Info.CaptureAnimImage)
+				&& !string.IsNullOrEmpty(Info.CaptureAnimSequence)
+				&& self.World.Map.Sequences.HasImage(Info.CaptureAnimImage)
+				&& self.World.Map.Sequences.HasSequence(Info.CaptureAnimImage, Info.CaptureAnimSequence))
+			{
+				var burstPos = target.Actor.CenterPosition + new WVec(0, 0, 512);
+				self.World.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing)
+						w.Add(new SpriteEffect(burstPos, w, Info.CaptureAnimImage, Info.CaptureAnimSequence, Info.CaptureAnimPalette));
+				});
+			}
 
 			if (Info.Sounds.Length != 0)
 				Game.Sound.Play(SoundType.World, Info.Sounds.Random(Game.CosmeticRandom), worldAnchor.CenterPosition);
@@ -285,7 +415,9 @@ namespace OpenRA.Mods.RA2.Traits
 		{
 			var currentSlaves = slaves.ToArray();
 			slaves.Clear();
-			overloadTicks = 0;
+			overloadDamageDelay = !Info.OverloadIntervals.IsDefaultOrEmpty ? Info.OverloadIntervals[0] : 0;
+			overloadPipFlashTicks = 0;
+			overloadSoundPlayed = false;
 			while (controllingTokens.Count != 0)
 				UnstackControllingCondition(self, Info.ControllingCondition);
 
