@@ -168,6 +168,13 @@ lobrdb_r_se:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: -1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: -1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -181,6 +188,13 @@ lobrdb_r_nw:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -194,6 +208,13 @@ lobrdb_r_ne:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -207,6 +228,13 @@ lobrdb_r_sw:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,-1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,-1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -318,6 +346,13 @@ lobrdg_r_se:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: -1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: -1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -329,6 +364,13 @@ lobrdg_r_nw:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -340,6 +382,13 @@ lobrdg_r_ne:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 
@@ -351,6 +400,13 @@ lobrdg_r_sw:
 	BridgePlaceholder:
 		TerrainType: Bridge
 		NeighbourOffsets: 1,-1
+	-WithSpriteBody:
+	WithBridgeSpriteBody:
+		AOffset: 1,-1
+		Sequences: idle
+		ADestroyedSequences: adead
+		BDestroyedSequences: idle
+		ABDestroyedSequences: adead
 	EditorOnlyTooltip:
 		Name: actor-bridge-ramp.name
 

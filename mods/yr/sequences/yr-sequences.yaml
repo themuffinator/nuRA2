@@ -1938,16 +1938,36 @@ lobrdb_a:
 			DESERT: lobrdb13.des
 			LUNAR: lobrdb13.lun
 			URBANN: lobrdb13.ubn
-	adead:
-		TilesetFilenames:
-			DESERT: lobrdb15.des
-			LUNAR: lobrdb15.lun
-			URBANN: lobrdb15.ubn
-	bdead:
+	damaged-idle:
 		TilesetFilenames:
 			DESERT: lobrdb14.des
 			LUNAR: lobrdb14.lun
 			URBANN: lobrdb14.ubn
+	damaged-idle2:
+		TilesetFilenames:
+			DESERT: lobrdb15.des
+			LUNAR: lobrdb15.lun
+			URBANN: lobrdb15.ubn
+	damaged-idle3:
+		TilesetFilenames:
+			DESERT: lobrdb16.des
+			LUNAR: lobrdb16.lun
+			URBANN: lobrdb16.ubn
+	damaged-idle4:
+		TilesetFilenames:
+			DESERT: lobrdb15.des
+			LUNAR: lobrdb15.lun
+			URBANN: lobrdb15.ubn
+	adead:
+		TilesetFilenames:
+			DESERT: lobrdb18.des
+			LUNAR: lobrdb18.lun
+			URBANN: lobrdb18.ubn
+	bdead:
+		TilesetFilenames:
+			DESERT: lobrdb17.des
+			LUNAR: lobrdb17.lun
+			URBANN: lobrdb17.ubn
 	abdead:
 		TilesetFilenames:
 			DESERT: lobrdb16.des
@@ -1962,14 +1982,14 @@ lobrdb_a_d:
 			URBANN: lobrdb28.ubn
 	aramp:
 		TilesetFilenames:
-			DESERT: lobrdb17.des
-			LUNAR: lobrdb17.lun
-			URBANN: lobrdb17.ubn
+			DESERT: lobrdb28.des
+			LUNAR: lobrdb28.lun
+			URBANN: lobrdb28.ubn
 	bramp:
 		TilesetFilenames:
-			DESERT: lobrdb18.des
-			LUNAR: lobrdb18.lun
-			URBANN: lobrdb18.ubn
+			DESERT: lobrdb28.des
+			LUNAR: lobrdb28.lun
+			URBANN: lobrdb28.ubn
 	abramp:
 		TilesetFilenames:
 			DESERT: lobrdb28.des
@@ -2002,16 +2022,36 @@ lobrdb_b:
 			DESERT: lobrdb04.des
 			LUNAR: lobrdb04.lun
 			URBANN: lobrdb04.ubn
-	adead:
+	damaged-idle:
 		TilesetFilenames:
 			DESERT: lobrdb05.des
 			LUNAR: lobrdb05.lun
 			URBANN: lobrdb05.ubn
-	bdead:
+	damaged-idle2:
 		TilesetFilenames:
 			DESERT: lobrdb06.des
 			LUNAR: lobrdb06.lun
 			URBANN: lobrdb06.ubn
+	damaged-idle3:
+		TilesetFilenames:
+			DESERT: lobrdb07.des
+			LUNAR: lobrdb07.lun
+			URBANN: lobrdb07.ubn
+	damaged-idle4:
+		TilesetFilenames:
+			DESERT: lobrdb06.des
+			LUNAR: lobrdb06.lun
+			URBANN: lobrdb06.ubn
+	adead:
+		TilesetFilenames:
+			DESERT: lobrdb08.des
+			LUNAR: lobrdb08.lun
+			URBANN: lobrdb08.ubn
+	bdead:
+		TilesetFilenames:
+			DESERT: lobrdb09.des
+			LUNAR: lobrdb09.lun
+			URBANN: lobrdb09.ubn
 	abdead:
 		TilesetFilenames:
 			DESERT: lobrdb07.des
@@ -2026,14 +2066,14 @@ lobrdb_b_d:
 			URBANN: lobrdb27.ubn
 	aramp:
 		TilesetFilenames:
-			DESERT: lobrdb08.des
-			LUNAR: lobrdb08.lun
-			URBANN: lobrdb08.ubn
+			DESERT: lobrdb27.des
+			LUNAR: lobrdb27.lun
+			URBANN: lobrdb27.ubn
 	bramp:
 		TilesetFilenames:
-			DESERT: lobrdb09.des
-			LUNAR: lobrdb09.lun
-			URBANN: lobrdb09.ubn
+			DESERT: lobrdb27.des
+			LUNAR: lobrdb27.lun
+			URBANN: lobrdb27.ubn
 	abramp:
 		TilesetFilenames:
 			DESERT: lobrdb27.des
@@ -2051,7 +2091,7 @@ lobrdb_r_se:
 			DESERT: lobrdb19.des
 			LUNAR: lobrdb19.lun
 			URBANN: lobrdb19.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdb20.des
 			LUNAR: lobrdb20.lun
@@ -2063,7 +2103,7 @@ lobrdb_r_nw:
 			DESERT: lobrdb21.des
 			LUNAR: lobrdb21.lun
 			URBANN: lobrdb21.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdb22.des
 			LUNAR: lobrdb22.lun
@@ -2075,7 +2115,7 @@ lobrdb_r_ne:
 			DESERT: lobrdb23.des
 			LUNAR: lobrdb23.lun
 			URBANN: lobrdb23.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdb24.des
 			LUNAR: lobrdb24.lun
@@ -2087,7 +2127,7 @@ lobrdb_r_sw:
 			DESERT: lobrdb25.des
 			LUNAR: lobrdb25.lun
 			URBANN: lobrdb25.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdb26.des
 			LUNAR: lobrdb26.lun
@@ -2114,16 +2154,36 @@ lobrdg_a:
 			DESERT: lobrdg13.des
 			LUNAR: lobrdg13.lun
 			URBANN: lobrdg13.ubn
-	adead:
-		TilesetFilenames:
-			DESERT: lobrdg15.des
-			LUNAR: lobrdg15.lun
-			URBANN: lobrdg15.ubn
-	bdead:
+	damaged-idle:
 		TilesetFilenames:
 			DESERT: lobrdg14.des
 			LUNAR: lobrdg14.lun
 			URBANN: lobrdg14.ubn
+	damaged-idle2:
+		TilesetFilenames:
+			DESERT: lobrdg15.des
+			LUNAR: lobrdg15.lun
+			URBANN: lobrdg15.ubn
+	damaged-idle3:
+		TilesetFilenames:
+			DESERT: lobrdg16.des
+			LUNAR: lobrdg16.lun
+			URBANN: lobrdg16.ubn
+	damaged-idle4:
+		TilesetFilenames:
+			DESERT: lobrdg15.des
+			LUNAR: lobrdg15.lun
+			URBANN: lobrdg15.ubn
+	adead:
+		TilesetFilenames:
+			DESERT: lobrdg18.des
+			LUNAR: lobrdg18.lun
+			URBANN: lobrdg18.ubn
+	bdead:
+		TilesetFilenames:
+			DESERT: lobrdg17.des
+			LUNAR: lobrdg17.lun
+			URBANN: lobrdg17.ubn
 	abdead:
 		TilesetFilenames:
 			DESERT: lobrdg16.des
@@ -2138,14 +2198,14 @@ lobrdg_a_d:
 			URBANN: lobrdg28.ubn
 	aramp:
 		TilesetFilenames:
-			DESERT: lobrdg17.des
-			LUNAR: lobrdg17.lun
-			URBANN: lobrdg17.ubn
+			DESERT: lobrdg28.des
+			LUNAR: lobrdg28.lun
+			URBANN: lobrdg28.ubn
 	bramp:
 		TilesetFilenames:
-			DESERT: lobrdg18.des
-			LUNAR: lobrdg18.lun
-			URBANN: lobrdg18.ubn
+			DESERT: lobrdg28.des
+			LUNAR: lobrdg28.lun
+			URBANN: lobrdg28.ubn
 	abramp:
 		TilesetFilenames:
 			DESERT: lobrdg28.des
@@ -2178,16 +2238,36 @@ lobrdg_b:
 			DESERT: lobrdg04.des
 			LUNAR: lobrdg04.lun
 			URBANN: lobrdg04.ubn
-	adead:
+	damaged-idle:
 		TilesetFilenames:
 			DESERT: lobrdg05.des
 			LUNAR: lobrdg05.lun
 			URBANN: lobrdg05.ubn
-	bdead:
+	damaged-idle2:
 		TilesetFilenames:
 			DESERT: lobrdg06.des
 			LUNAR: lobrdg06.lun
 			URBANN: lobrdg06.ubn
+	damaged-idle3:
+		TilesetFilenames:
+			DESERT: lobrdg07.des
+			LUNAR: lobrdg07.lun
+			URBANN: lobrdg07.ubn
+	damaged-idle4:
+		TilesetFilenames:
+			DESERT: lobrdg06.des
+			LUNAR: lobrdg06.lun
+			URBANN: lobrdg06.ubn
+	adead:
+		TilesetFilenames:
+			DESERT: lobrdg08.des
+			LUNAR: lobrdg08.lun
+			URBANN: lobrdg08.ubn
+	bdead:
+		TilesetFilenames:
+			DESERT: lobrdg09.des
+			LUNAR: lobrdg09.lun
+			URBANN: lobrdg09.ubn
 	abdead:
 		TilesetFilenames:
 			DESERT: lobrdg07.des
@@ -2202,14 +2282,14 @@ lobrdg_b_d:
 			URBANN: lobrdg27.ubn
 	aramp:
 		TilesetFilenames:
-			DESERT: lobrdg08.des
-			LUNAR: lobrdg08.lun
-			URBANN: lobrdg08.ubn
+			DESERT: lobrdg27.des
+			LUNAR: lobrdg27.lun
+			URBANN: lobrdg27.ubn
 	bramp:
 		TilesetFilenames:
-			DESERT: lobrdg09.des
-			LUNAR: lobrdg09.lun
-			URBANN: lobrdg09.ubn
+			DESERT: lobrdg27.des
+			LUNAR: lobrdg27.lun
+			URBANN: lobrdg27.ubn
 	abramp:
 		TilesetFilenames:
 			DESERT: lobrdg27.des
@@ -2227,7 +2307,7 @@ lobrdg_r_se:
 			DESERT: lobrdg19.des
 			LUNAR: lobrdg19.lun
 			URBANN: lobrdg19.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdg20.des
 			LUNAR: lobrdg20.lun
@@ -2239,7 +2319,7 @@ lobrdg_r_nw:
 			DESERT: lobrdg21.des
 			LUNAR: lobrdg21.lun
 			URBANN: lobrdg21.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdg22.des
 			LUNAR: lobrdg22.lun
@@ -2251,7 +2331,7 @@ lobrdg_r_ne:
 			DESERT: lobrdg23.des
 			LUNAR: lobrdg23.lun
 			URBANN: lobrdg23.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdg24.des
 			LUNAR: lobrdg24.lun
@@ -2263,7 +2343,7 @@ lobrdg_r_sw:
 			DESERT: lobrdg25.des
 			LUNAR: lobrdg25.lun
 			URBANN: lobrdg25.ubn
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			DESERT: lobrdg26.des
 			LUNAR: lobrdg26.lun

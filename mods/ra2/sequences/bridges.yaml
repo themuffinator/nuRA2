@@ -20,16 +20,36 @@ lobrdb_a:
 			TEMPERATE: lobrdb13.tem
 			SNOW: lobrdb13.sno
 			URBAN: lobrdb13.urb
-	adead:
-		TilesetFilenames:
-			TEMPERATE: lobrdb15.tem
-			SNOW: lobrdb15.sno
-			URBAN: lobrdb15.urb
-	bdead:
+	damaged-idle:
 		TilesetFilenames:
 			TEMPERATE: lobrdb14.tem
 			SNOW: lobrdb14.sno
 			URBAN: lobrdb14.urb
+	damaged-idle2:
+		TilesetFilenames:
+			TEMPERATE: lobrdb15.tem
+			SNOW: lobrdb15.sno
+			URBAN: lobrdb15.urb
+	damaged-idle3:
+		TilesetFilenames:
+			TEMPERATE: lobrdb16.tem
+			SNOW: lobrdb16.sno
+			URBAN: lobrdb16.urb
+	damaged-idle4:
+		TilesetFilenames:
+			TEMPERATE: lobrdb15.tem
+			SNOW: lobrdb15.sno
+			URBAN: lobrdb15.urb
+	adead:
+		TilesetFilenames:
+			TEMPERATE: lobrdb18.tem
+			SNOW: lobrdb18.sno
+			URBAN: lobrdb18.urb
+	bdead:
+		TilesetFilenames:
+			TEMPERATE: lobrdb17.tem
+			SNOW: lobrdb17.sno
+			URBAN: lobrdb17.urb
 	abdead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb16.tem
@@ -45,14 +65,14 @@ lobrdb_a_d:
 			URBAN: lobrdb28.urb
 	aramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdb17.tem
-			SNOW: lobrdb17.sno
-			URBAN: lobrdb17.urb
+			TEMPERATE: lobrdb28.tem
+			SNOW: lobrdb28.sno
+			URBAN: lobrdb28.urb
 	bramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdb18.tem
-			SNOW: lobrdb18.sno
-			URBAN: lobrdb18.urb
+			TEMPERATE: lobrdb28.tem
+			SNOW: lobrdb28.sno
+			URBAN: lobrdb28.urb
 	abramp:
 		TilesetFilenames:
 			TEMPERATE: lobrdb28.tem
@@ -86,16 +106,36 @@ lobrdb_b:
 			TEMPERATE: lobrdb04.tem
 			SNOW: lobrdb04.sno
 			URBAN: lobrdb04.urb
-	adead:
+	damaged-idle:
 		TilesetFilenames:
 			TEMPERATE: lobrdb05.tem
 			SNOW: lobrdb05.sno
 			URBAN: lobrdb05.urb
-	bdead:
+	damaged-idle2:
 		TilesetFilenames:
 			TEMPERATE: lobrdb06.tem
 			SNOW: lobrdb06.sno
 			URBAN: lobrdb06.urb
+	damaged-idle3:
+		TilesetFilenames:
+			TEMPERATE: lobrdb07.tem
+			SNOW: lobrdb07.sno
+			URBAN: lobrdb07.urb
+	damaged-idle4:
+		TilesetFilenames:
+			TEMPERATE: lobrdb06.tem
+			SNOW: lobrdb06.sno
+			URBAN: lobrdb06.urb
+	adead:
+		TilesetFilenames:
+			TEMPERATE: lobrdb08.tem
+			SNOW: lobrdb08.sno
+			URBAN: lobrdb08.urb
+	bdead:
+		TilesetFilenames:
+			TEMPERATE: lobrdb09.tem
+			SNOW: lobrdb09.sno
+			URBAN: lobrdb09.urb
 	abdead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb07.tem
@@ -111,14 +151,14 @@ lobrdb_b_d:
 			URBAN: lobrdb27.urb
 	aramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdb08.tem
-			SNOW: lobrdb08.sno
-			URBAN: lobrdb08.urb
+			TEMPERATE: lobrdb27.tem
+			SNOW: lobrdb27.sno
+			URBAN: lobrdb27.urb
 	bramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdb09.tem
-			SNOW: lobrdb09.sno
-			URBAN: lobrdb09.urb
+			TEMPERATE: lobrdb27.tem
+			SNOW: lobrdb27.sno
+			URBAN: lobrdb27.urb
 	abramp:
 		TilesetFilenames:
 			TEMPERATE: lobrdb27.tem
@@ -137,7 +177,7 @@ lobrdb_r_se:
 			TEMPERATE: lobrdb19.tem
 			SNOW: lobrdb19.sno
 			URBAN: lobrdb19.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb20.tem
 			SNOW: lobrdb20.sno
@@ -150,7 +190,7 @@ lobrdb_r_nw:
 			TEMPERATE: lobrdb21.tem
 			SNOW: lobrdb21.sno
 			URBAN: lobrdb21.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb22.tem
 			SNOW: lobrdb22.sno
@@ -163,7 +203,7 @@ lobrdb_r_ne:
 			TEMPERATE: lobrdb23.tem
 			SNOW: lobrdb23.sno
 			URBAN: lobrdb23.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb24.tem
 			SNOW: lobrdb24.sno
@@ -176,7 +216,7 @@ lobrdb_r_sw:
 			TEMPERATE: lobrdb25.tem
 			SNOW: lobrdb25.sno
 			URBAN: lobrdb25.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdb26.tem
 			SNOW: lobrdb26.sno
@@ -204,16 +244,36 @@ lobrdg_a:
 			TEMPERATE: lobrdg13.tem
 			SNOW: lobrdg13.sno
 			URBAN: lobrdg13.urb
-	adead:
-		TilesetFilenames:
-			TEMPERATE: lobrdg15.tem
-			SNOW: lobrdg15.sno
-			URBAN: lobrdg15.urb
-	bdead:
+	damaged-idle:
 		TilesetFilenames:
 			TEMPERATE: lobrdg14.tem
 			SNOW: lobrdg14.sno
 			URBAN: lobrdg14.urb
+	damaged-idle2:
+		TilesetFilenames:
+			TEMPERATE: lobrdg15.tem
+			SNOW: lobrdg15.sno
+			URBAN: lobrdg15.urb
+	damaged-idle3:
+		TilesetFilenames:
+			TEMPERATE: lobrdg16.tem
+			SNOW: lobrdg16.sno
+			URBAN: lobrdg16.urb
+	damaged-idle4:
+		TilesetFilenames:
+			TEMPERATE: lobrdg15.tem
+			SNOW: lobrdg15.sno
+			URBAN: lobrdg15.urb
+	adead:
+		TilesetFilenames:
+			TEMPERATE: lobrdg18.tem
+			SNOW: lobrdg18.sno
+			URBAN: lobrdg18.urb
+	bdead:
+		TilesetFilenames:
+			TEMPERATE: lobrdg17.tem
+			SNOW: lobrdg17.sno
+			URBAN: lobrdg17.urb
 	abdead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg16.tem
@@ -229,14 +289,14 @@ lobrdg_a_d:
 			URBAN: lobrdg28.urb
 	aramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdg17.tem
-			SNOW: lobrdg17.sno
-			URBAN: lobrdg17.urb
+			TEMPERATE: lobrdg28.tem
+			SNOW: lobrdg28.sno
+			URBAN: lobrdg28.urb
 	bramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdg18.tem
-			SNOW: lobrdg18.sno
-			URBAN: lobrdg18.urb
+			TEMPERATE: lobrdg28.tem
+			SNOW: lobrdg28.sno
+			URBAN: lobrdg28.urb
 	abramp:
 		TilesetFilenames:
 			TEMPERATE: lobrdg28.tem
@@ -270,16 +330,36 @@ lobrdg_b:
 			TEMPERATE: lobrdg04.tem
 			SNOW: lobrdg04.sno
 			URBAN: lobrdg04.urb
-	adead:
+	damaged-idle:
 		TilesetFilenames:
 			TEMPERATE: lobrdg05.tem
 			SNOW: lobrdg05.sno
 			URBAN: lobrdg05.urb
-	bdead:
+	damaged-idle2:
 		TilesetFilenames:
 			TEMPERATE: lobrdg06.tem
 			SNOW: lobrdg06.sno
 			URBAN: lobrdg06.urb
+	damaged-idle3:
+		TilesetFilenames:
+			TEMPERATE: lobrdg07.tem
+			SNOW: lobrdg07.sno
+			URBAN: lobrdg07.urb
+	damaged-idle4:
+		TilesetFilenames:
+			TEMPERATE: lobrdg06.tem
+			SNOW: lobrdg06.sno
+			URBAN: lobrdg06.urb
+	adead:
+		TilesetFilenames:
+			TEMPERATE: lobrdg08.tem
+			SNOW: lobrdg08.sno
+			URBAN: lobrdg08.urb
+	bdead:
+		TilesetFilenames:
+			TEMPERATE: lobrdg09.tem
+			SNOW: lobrdg09.sno
+			URBAN: lobrdg09.urb
 	abdead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg07.tem
@@ -295,14 +375,14 @@ lobrdg_b_d:
 			URBAN: lobrdg27.urb
 	aramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdg08.tem
-			SNOW: lobrdg08.sno
-			URBAN: lobrdg08.urb
+			TEMPERATE: lobrdg27.tem
+			SNOW: lobrdg27.sno
+			URBAN: lobrdg27.urb
 	bramp:
 		TilesetFilenames:
-			TEMPERATE: lobrdg09.tem
-			SNOW: lobrdg09.sno
-			URBAN: lobrdg09.urb
+			TEMPERATE: lobrdg27.tem
+			SNOW: lobrdg27.sno
+			URBAN: lobrdg27.urb
 	abramp:
 		TilesetFilenames:
 			TEMPERATE: lobrdg27.tem
@@ -321,7 +401,7 @@ lobrdg_r_se:
 			TEMPERATE: lobrdg19.tem
 			SNOW: lobrdg19.sno
 			URBAN: lobrdg19.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg20.tem
 			SNOW: lobrdg20.sno
@@ -334,7 +414,7 @@ lobrdg_r_nw:
 			TEMPERATE: lobrdg21.tem
 			SNOW: lobrdg21.sno
 			URBAN: lobrdg21.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg22.tem
 			SNOW: lobrdg22.sno
@@ -347,7 +427,7 @@ lobrdg_r_ne:
 			TEMPERATE: lobrdg23.tem
 			SNOW: lobrdg23.sno
 			URBAN: lobrdg23.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg24.tem
 			SNOW: lobrdg24.sno
@@ -360,7 +440,7 @@ lobrdg_r_sw:
 			TEMPERATE: lobrdg25.tem
 			SNOW: lobrdg25.sno
 			URBAN: lobrdg25.urb
-	damaged-idle:
+	adead:
 		TilesetFilenames:
 			TEMPERATE: lobrdg26.tem
 			SNOW: lobrdg26.sno
@@ -383,10 +463,18 @@ bridge1:
 		Start: 2
 	idle4:
 		Start: 3
-	adead:
+	damaged-idle:
 		Start: 4
-	bdead:
+	damaged-idle2:
 		Start: 5
+	damaged-idle3:
+		Start: 6
+	damaged-idle4:
+		Start: 5
+	adead:
+		Start: 7
+	bdead:
+		Start: 8
 	abdead:
 		Start: 6
 
@@ -407,10 +495,18 @@ bridge2:
 		Start: 11
 	idle4:
 		Start: 12
-	adead:
+	damaged-idle:
 		Start: 13
-	bdead:
+	damaged-idle2:
 		Start: 14
+	damaged-idle3:
+		Start: 15
+	damaged-idle4:
+		Start: 14
+	adead:
+		Start: 17
+	bdead:
+		Start: 16
 	abdead:
 		Start: 15
 
@@ -431,10 +527,18 @@ bridgb1:
 		Start: 2
 	idle4:
 		Start: 3
-	adead:
+	damaged-idle:
 		Start: 4
-	bdead:
+	damaged-idle2:
 		Start: 5
+	damaged-idle3:
+		Start: 6
+	damaged-idle4:
+		Start: 5
+	adead:
+		Start: 7
+	bdead:
+		Start: 8
 	abdead:
 		Start: 6
 
@@ -455,9 +559,17 @@ bridgb2:
 		Start: 11
 	idle4:
 		Start: 12
-	adead:
+	damaged-idle:
 		Start: 13
-	bdead:
+	damaged-idle2:
 		Start: 14
+	damaged-idle3:
+		Start: 15
+	damaged-idle4:
+		Start: 14
+	adead:
+		Start: 17
+	bdead:
+		Start: 16
 	abdead:
 		Start: 15

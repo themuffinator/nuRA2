@@ -353,8 +353,10 @@ namespace OpenRA.Test
 
 				foreach (var ramp in new[] { "lobrdg_r_ne", "lobrdg_r_nw", "lobrdg_r_se", "lobrdg_r_sw", "lobrdb_r_ne", "lobrdb_r_nw", "lobrdb_r_se", "lobrdb_r_sw" })
 				{
-					var bp = modData.DefaultRules.Actors[ramp].TraitInfo<BridgePlaceholderInfo>();
+					var ai = modData.DefaultRules.Actors[ramp];
+					var bp = ai.TraitInfo<BridgePlaceholderInfo>();
 					Assert.That(bp.TerrainType, Is.EqualTo("Bridge"), $"{name}: {ramp} must override ramp terrain to Bridge");
+					Assert.That(ai.HasTraitInfo<WithBridgeSpriteBodyInfo>(), Is.True, $"{name}: {ramp} must use WithBridgeSpriteBody for broken-ramp edging");
 				}
 
 				foreach (var elev in new[] { "bridge1", "bridge2", "bridgb1", "bridgb2" })
@@ -362,6 +364,34 @@ namespace OpenRA.Test
 					var ai = modData.DefaultRules.Actors[elev];
 					Assert.That(ai.HasTraitInfo<ImmobileInfo>(), Is.False, $"{name}: {elev} must not use Immobile (ground Z)");
 					Assert.That(ai.HasTraitInfo<ElevatedBridgeSegmentInfo>(), Is.True, $"{name}: {elev} must use ElevatedBridgeSegment");
+				}
+
+				// Verify exact retail broken-end sequence mappings (07/08 for X, 17/16 for Y; 18/17 and 08/09 for low bridges)
+				var seqYaml = MiniYaml.Load(modData.DefaultFileSystem, modData.Manifest.Sequences, null)
+					.ToDictionary(n => n.Key, n => n.Value);
+				foreach (var elevX in new[] { "bridge1", "bridgb1" })
+				{
+					var nodes = seqYaml[elevX].ToDictionary();
+					Assert.That(nodes["adead"].ToDictionary()["Start"].Value, Is.EqualTo("7"), $"{name}: {elevX}.adead must use retail NW broken-end frame 7");
+					Assert.That(nodes["bdead"].ToDictionary()["Start"].Value, Is.EqualTo("8"), $"{name}: {elevX}.bdead must use retail SE broken-end frame 8");
+				}
+
+				foreach (var elevY in new[] { "bridge2", "bridgb2" })
+				{
+					var nodes = seqYaml[elevY].ToDictionary();
+					Assert.That(nodes["adead"].ToDictionary()["Start"].Value, Is.EqualTo("17"), $"{name}: {elevY}.adead must use retail NE broken-end frame 17");
+					Assert.That(nodes["bdead"].ToDictionary()["Start"].Value, Is.EqualTo("16"), $"{name}: {elevY}.bdead must use retail SW broken-end frame 16");
+				}
+
+				foreach (var prefix in new[] { "lobrdg", "lobrdb" })
+				{
+					var aNodes = seqYaml[$"{prefix}_a"].ToDictionary();
+					Assert.That(aNodes["adead"].ToDictionary()["TilesetFilenames"].ToDictionary()["TEMPERATE"].Value, Is.EqualTo($"{prefix}18.tem"));
+					Assert.That(aNodes["bdead"].ToDictionary()["TilesetFilenames"].ToDictionary()["TEMPERATE"].Value, Is.EqualTo($"{prefix}17.tem"));
+
+					var bNodes = seqYaml[$"{prefix}_b"].ToDictionary();
+					Assert.That(bNodes["adead"].ToDictionary()["TilesetFilenames"].ToDictionary()["TEMPERATE"].Value, Is.EqualTo($"{prefix}08.tem"));
+					Assert.That(bNodes["bdead"].ToDictionary()["TilesetFilenames"].ToDictionary()["TEMPERATE"].Value, Is.EqualTo($"{prefix}09.tem"));
 				}
 			}
 		}
@@ -670,8 +700,19 @@ namespace OpenRA.Test
 
 				var northSeq = segNorth.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name;
 				var southSeq = segSouth.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name;
-				Assert.That(northSeq, Is.AnyOf("adead", "bdead", "abdead"), "Low bridge neighbor north of gap must show broken-end sprite");
-				Assert.That(southSeq, Is.AnyOf("adead", "bdead", "abdead"), "Low bridge neighbor south of gap must show broken-end sprite");
+				Assert.That(northSeq, Is.EqualTo("bdead"), "Low bridge neighbor north of gap must show SW broken-end sprite (bdead)");
+				Assert.That(southSeq, Is.EqualTo("adead"), "Low bridge neighbor south of gap must show NE broken-end sprite (adead)");
+
+				// Destroying the slice adjacent to lobrdg_r_ne (131,10) must switch the NE ramp (131,9) to its broken-ramp sprite
+				var neRamp = bridgeLayer[new CPos(131, 9)];
+				var sliceNextToRamp = bridgeLayer[new CPos(131, 10)];
+				Assert.That(neRamp, Is.Not.Null);
+				Assert.That(sliceNextToRamp, Is.Not.Null);
+				sliceNextToRamp.Kill(tank);
+				world.Tick();
+				world.Tick();
+				Assert.That(neRamp.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name, Is.EqualTo("adead"),
+					"Low bridge ramp adjacent to destroyed slice must switch to broken-ramp edging");
 
 				// Repair via cabhut at (135, 29)
 				var hut = world.Actors.First(a => a.Info.Name == "cabhut" && a.Location == new CPos(135, 29));
@@ -683,7 +724,9 @@ namespace OpenRA.Test
 				for (var t = 0; t < 200; t++)
 				{
 					world.Tick();
-					if (tracked.MovementCostForCell(midCell) < PathGraph.MovementCostForUnreachableCell && bridgeLayer[new CPos(131, 19)]?.Info.Name == "lobrdg_a")
+					if (tracked.MovementCostForCell(midCell) < PathGraph.MovementCostForUnreachableCell
+						&& bridgeLayer[new CPos(131, 19)]?.Info.Name == "lobrdg_a"
+						&& bridgeLayer[new CPos(131, 10)]?.Info.Name == "lobrdg_a")
 					{
 						repaired = true;
 						break;
@@ -694,6 +737,7 @@ namespace OpenRA.Test
 				world.Tick();
 				Assert.That(segNorth.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name, Does.StartWith("idle"));
 				Assert.That(segSouth.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name, Does.StartWith("idle"));
+				Assert.That(neRamp.Trait<WithBridgeSpriteBody>().DefaultAnimation.CurrentSequence.Name, Is.EqualTo("idle"));
 			}
 			finally
 			{
