@@ -207,7 +207,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
 		{
-			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || !TryResolveWorldAnchor(self, out var worldAnchor))
+			if (IsTraitDisabled || IsTraitPaused || self.IsDead || self.Disposed || self.AreActionsBlocked()
+				|| !TryResolveWorldAnchor(self, out var worldAnchor))
 				return;
 
 			if (!Info.ArmamentNames.Contains(a.Info.Name))
@@ -280,7 +281,7 @@ namespace OpenRA.Mods.RA2.Traits
 			}
 		}
 
-		void ReleaseSlaves(Actor self)
+		internal void ReleaseSlaves(Actor self)
 		{
 			var currentSlaves = slaves.ToArray();
 			slaves.Clear();

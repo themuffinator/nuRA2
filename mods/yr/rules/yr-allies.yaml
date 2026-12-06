@@ -576,6 +576,10 @@ amcv:
 	-Crushable@VEHICLE:
 
 cmin:
+	Harvester:
+		HarvestVoice: Harvest
+	DockClientManager:
+		Voice: Return
 	-Berserkable:
 	-RejectsOrders@BERSERK:
 	-WithColoredOverlay@BERSERK:

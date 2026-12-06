@@ -510,7 +510,6 @@ ccomand:
 	-Crushable:
 	Demolition:
 		Voice: SpecialAttack
-		RequiresCondition: !chronodisable
 	Armament@primary:
 		Weapon: ChronoMP5
 		RequiresCondition: !rank-elite
@@ -576,10 +575,10 @@ ptroop:
 	DeliversCash:
 		Payload: 500
 		PlayerExperience: 50
-	Mobile:
-		Locomotor: foot
 	Tooltip:
 		Name: actor-ptroop.name
+	Mobile:
+		Locomotor: foot
 	-ChronoTeleport:
 	-MindControllable:
 	-Targetable@MC:
@@ -604,7 +603,6 @@ ptroop:
 		-PauseOnCondition:
 	Demolition:
 		Voice: Attack
-		-RequiresCondition:
 	IgnoresDisguise:
 	WithMuzzleOverlay:
 	MindController:
@@ -714,6 +712,8 @@ jumpjet:
 	Health:
 		HP: 125
 	-TimedConditionBar@ChronoDisable:
+	-BlocksActorActions@ChronoDisable:
+	-WithChronoPhaseVisual@ChronoDisable:
 	-ExternalCondition@CHRONODISABLE:
 	-Mobile:
 	-ChronoshiftableWithSpriteEffect:

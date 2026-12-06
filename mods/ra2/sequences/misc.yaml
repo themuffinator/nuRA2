@@ -432,6 +432,17 @@ chrono:
 		Filename: warpout.shp
 		Length: *
 		ZOffset: 1024
+	warpaway:
+		Filename: warpaway.shp
+		Length: *
+		Tick: 50
+		ZOffset: 1024
+	chronoplace-open:
+		Filename: chronoar.shp
+		Start: 0
+		Length: 11
+		Tick: 50
+		ZOffset: 2048
 	chronoplace:
 		Filename: chronoar.shp
 		Start: 11

@@ -92,7 +92,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool CanDeploy()
 		{
-			if (IsTraitPaused || IsTraitDisabled)
+			if (IsTraitPaused || IsTraitDisabled || self.AreActionsBlocked())
 				return false;
 
 			return buildingInfo == null || self.World.CanPlaceBuilding(self.Location + Info.Offset, actorInfo, buildingInfo, self);
@@ -167,7 +167,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public void ResolveOrder(Actor self, Order order)
 		{
-			if (order.OrderString == "DeployTransform" && !IsTraitPaused && !IsTraitDisabled)
+			if (order.OrderString == "DeployTransform" && !IsTraitPaused && !IsTraitDisabled && !self.AreActionsBlocked())
 				DeployTransform(order.Queued);
 		}
 	}

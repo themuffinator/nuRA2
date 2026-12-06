@@ -51,11 +51,30 @@ namespace OpenRA.Mods.RA2.Traits
 		public readonly string EraseEffectImage = "chrono";
 
 		[SequenceReference(nameof(EraseEffectImage), allowNullImage: true)]
-		[Desc("Sequence played when this actor is completely erased.")]
-		public readonly string EraseEffectSequence = "warpout";
+		[Desc("Sequence played when this actor is completely erased (retail WarpAway = WARPAWAY).")]
+		public readonly string EraseEffectSequence = "warpaway";
+
+		[SequenceReference(nameof(EraseEffectImage), allowNullImage: true)]
+		[Desc("Fallback sequence played if EraseEffectSequence is unavailable.")]
+		public readonly string FallbackEraseEffectSequence = "warpout";
 
 		[PaletteReference]
 		public readonly string EraseEffectPalette = "effect";
+
+		[Desc("Maximum horizontal distance before a Chrono Legionnaire inside an open-topped transport",
+			"(Battle Fortress) loses temporal lock (retail OpenToppedWarpDistance = 7).")]
+		public readonly WDist OpenToppedWarpDistance = WDist.FromCells(7);
+
+		[NotificationReference("Speech")]
+		[Desc("EVA speech notification played when a harvester is temporally frozen by an enemy.")]
+		public readonly string HarvesterAttackNotification = "OreMinerUnderAttack";
+
+		[NotificationReference("Speech")]
+		[Desc("EVA speech notification played when a building is temporally frozen by an enemy.")]
+		public readonly string BuildingAttackNotification = "BaseAttack";
+
+		[Desc("Cooldown in ticks between repeated temporal under-attack EVA notifications on this actor.")]
+		public readonly int AttackNotificationCooldown = 250;
 
 		public override object Create(ActorInitializer init) { return new TemporalErasable(init.Self, this); }
 	}
@@ -82,6 +101,7 @@ namespace OpenRA.Mods.RA2.Traits
 		IHealth health;
 		int erasingToken = Actor.InvalidConditionToken;
 		int freezeToken = Actor.InvalidConditionToken;
+		int lastAttackNotificationTick = int.MinValue / 2;
 
 		public int MaxWarp { get; private set; }
 
@@ -125,6 +145,43 @@ namespace OpenRA.Mods.RA2.Traits
 			return false;
 		}
 
+		public static void ReleaseBeamsFromAttacker(Actor attacker, Actor exceptVictim = null)
+		{
+			if (attacker == null || attacker.Disposed || attacker.World.Disposing)
+				return;
+
+			foreach (var tp in attacker.World.ActorsWithTrait<TemporalErasable>())
+			{
+				if (tp.Actor == exceptVictim || tp.Actor.Disposed)
+					continue;
+
+				tp.Trait.RemoveBeamFromAttacker(attacker);
+			}
+		}
+
+		void RemoveBeamFromAttacker(Actor attacker)
+		{
+			if (activeBeams.Count == 0 || IsTemporallyErased)
+				return;
+
+			var removed = false;
+			for (var i = activeBeams.Count - 1; i >= 0; i--)
+			{
+				if (activeBeams[i].Attacker == attacker)
+				{
+					activeBeams.RemoveAt(i);
+					removed = true;
+				}
+			}
+
+			if (removed && activeBeams.Count == 0)
+			{
+				ExitTemporalStasis();
+				if (WarpRemaining < MaxWarp && Info.RecoveryPerTick <= 0)
+					WarpRemaining = MaxWarp;
+			}
+		}
+
 		public void ApplyTemporalBeam(Actor attacker, int powerPerTick, int holdTicks)
 		{
 			if (IsTraitDisabled || IsTemporallyErased || self.IsDead || self.Disposed || !self.IsInWorld
@@ -134,6 +191,10 @@ namespace OpenRA.Mods.RA2.Traits
 			if (powerPerTick <= 0 || holdTicks <= 0)
 				return;
 
+			// Retail TemporalClass::Fire: switching targets immediately releases any previous temporal lock held by this attacker.
+			ReleaseBeamsFromAttacker(attacker, exceptVictim: self);
+
+			var wasErasing = activeBeams.Count > 0;
 			BeamSource existing = null;
 			for (var i = 0; i < activeBeams.Count; i++)
 			{
@@ -161,10 +222,10 @@ namespace OpenRA.Mods.RA2.Traits
 				});
 			}
 
-			EnterTemporalStasis();
+			EnterTemporalStasis(attacker, !wasErasing);
 		}
 
-		void EnterTemporalStasis()
+		void EnterTemporalStasis(Actor attacker, bool isNewLock)
 		{
 			self.CancelActivity();
 
@@ -173,6 +234,35 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (freezeToken == Actor.InvalidConditionToken && !string.IsNullOrEmpty(Info.FreezeCondition))
 				freezeToken = self.GrantCondition(Info.FreezeCondition);
+
+			if (!isNewLock)
+				return;
+
+			// Retail TemporalClass::Fire: freezing a mind controller immediately releases all mind-controlled slaves.
+			self.TraitOrDefault<MindController>()?.ReleaseSlaves(self);
+
+			// Retail TemporalClass::Fire: freezing a cloaked/submerged unit immediately decloaks it.
+			self.TraitOrDefault<Cloak>()?.Uncloak();
+
+			// Retail TemporalClass::Fire: freezing a Chrono Legionnaire immediately releases its own temporal target.
+			ReleaseBeamsFromAttacker(self);
+
+			// Retail TemporalClass::Fire: notify OreMinerUnderAttack / BaseAttack when an enemy locks a temporal beam on a harvester or building.
+			if (attacker != null && !attacker.Disposed && self.Owner.RelationshipWith(attacker.Owner) == PlayerRelationship.Enemy
+				&& self.World.WorldTick - lastAttackNotificationTick >= Info.AttackNotificationCooldown)
+			{
+				string notification = null;
+				if (self.Info.HasTraitInfo<HarvesterInfo>() || self.Info.HasTraitInfo<SlaveMinerInfo>() || self.Info.HasTraitInfo<SlaveCarrierInfo>())
+					notification = Info.HarvesterAttackNotification;
+				else if (self.Info.HasTraitInfo<BuildingInfo>())
+					notification = Info.BuildingAttackNotification;
+
+				if (!string.IsNullOrEmpty(notification))
+				{
+					lastAttackNotificationTick = self.World.WorldTick;
+					Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", notification, self.Owner.Faction.InternalName);
+				}
+			}
 		}
 
 		void ExitTemporalStasis()
@@ -211,10 +301,20 @@ namespace OpenRA.Mods.RA2.Traits
 				if (attackerActive && !attacker.IsInWorld)
 				{
 					// Support Chrono Legionnaires firing from inside an open-topped transport (e.g. Battle Fortress).
+					// Retail YR OpenToppedWarpDistance = 7: break lock immediately if transport moves too far away.
 					var transport = beam.AttackerPassenger?.Transport;
 					var transportTemporal = transport != null && !transport.Disposed ? transport.TraitOrDefault<TemporalErasable>() : null;
+					var withinOpenToppedRange = transport != null && (Info.OpenToppedWarpDistance <= WDist.Zero
+						|| (transport.CenterPosition - self.CenterPosition).HorizontalLengthSquared <= Info.OpenToppedWarpDistance.LengthSquared);
 					attackerActive = transport != null && !transport.IsDead && !transport.Disposed && transport.IsInWorld
+						&& withinOpenToppedRange
 						&& (transportTemporal == null || !transportTemporal.IsFrozen);
+				}
+				else if (attackerActive && attacker.IsInWorld)
+				{
+					var attackerMobile = attacker.TraitOrDefault<Mobile>();
+					if (attackerMobile != null && attackerMobile.CurrentMovementTypes.HasMovementType(MovementType.Horizontal))
+						attackerActive = false;
 				}
 
 				if (!attackerActive || beam.RemainingHoldTicks <= 0)
@@ -299,13 +399,23 @@ namespace OpenRA.Mods.RA2.Traits
 				if (w.Disposing)
 					return;
 
-				if (Game.Renderer != null && !string.IsNullOrEmpty(Info.EraseEffectImage) && !string.IsNullOrEmpty(Info.EraseEffectSequence)
-					&& w.Map.Sequences.Images.Contains(Info.EraseEffectImage)
-					&& w.Map.Sequences.HasSequence(Info.EraseEffectImage, Info.EraseEffectSequence))
-					w.Add(new SpriteEffect(pos, w, Info.EraseEffectImage, Info.EraseEffectSequence, Info.EraseEffectPalette));
+				if (Game.Renderer != null && !string.IsNullOrEmpty(Info.EraseEffectImage)
+					&& w.Map.Sequences.Images.Contains(Info.EraseEffectImage))
+				{
+					var eraseSeq = !string.IsNullOrEmpty(Info.EraseEffectSequence) && w.Map.Sequences.HasSequence(Info.EraseEffectImage, Info.EraseEffectSequence)
+						? Info.EraseEffectSequence
+						: Info.FallbackEraseEffectSequence;
+
+					if (!string.IsNullOrEmpty(eraseSeq) && w.Map.Sequences.HasSequence(Info.EraseEffectImage, eraseSeq))
+						w.Add(new SpriteEffect(pos, w, Info.EraseEffectImage, eraseSeq, Info.EraseEffectPalette));
+				}
 
 				if (!self.Disposed)
 				{
+					// Retail TemporalClass::Update: erasing a Slave Miner frees its active slaves to the erasing house.
+					self.TraitOrDefault<SlaveMiner>()?.LiberateSlavesForTemporalErase(self, killer);
+					self.TraitOrDefault<SlaveCarrier>()?.LiberateSlavesForTemporalErase(self, killer);
+
 					// Dispose cargo and garrisoned occupants without dropping survivors or firing death warheads
 					var cargo = self.TraitOrDefault<Cargo>();
 					if (cargo != null)

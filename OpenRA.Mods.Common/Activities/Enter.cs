@@ -137,6 +137,10 @@ namespace OpenRA.Mods.Common.Activities
 					if (useLastVisibleTarget || target.Type != TargetType.Actor)
 						return true;
 
+					// Wait while actor actions are blocked (e.g. during Chrono phase-in delay)
+					if (self.AreActionsBlocked())
+						return false;
+
 					// Are we ready to move into the target?
 					if (TryStartEnter(self, target.Actor))
 					{

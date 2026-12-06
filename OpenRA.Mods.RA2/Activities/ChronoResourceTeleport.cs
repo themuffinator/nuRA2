@@ -49,6 +49,12 @@ namespace OpenRA.Mods.RA2.Activities
 			if (pos == null || !self.World.Map.Contains(destination) || !pos.CanEnterCell(destination))
 				return true;
 
+			// Retail TeleportLocomotionClass: when a Chrono Miner teleports back to its refinery,
+			// any attached Terror Drone parasite is ejected at the ore field before teleporting.
+			var parasiteable = self.TraitOrDefault<Parasiteable>();
+			if (parasiteable != null && parasiteable.IsParasitized)
+				parasiteable.PurgeParasite(killParasite: false, purgedBy: self);
+
 			var image = info.Image ?? self.Info.Name;
 			var sequences = self.World.Map.Sequences;
 			var hasImage = Game.Renderer != null && sequences.HasImage(image);

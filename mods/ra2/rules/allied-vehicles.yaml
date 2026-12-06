@@ -69,7 +69,10 @@ cmin:
 		SearchFromHarvesterRadius: 12
 		HarvestVoice: Move
 	ChronoResourceDelivery:
-		WarpInSequence: warpout
+		Image: chrono
+		WarpInSequence: warpin
+		WarpOutSequence: warpout
+		Palette: effect
 		WarpInSound: vchrtele.wav
 		WarpOutSound: vchrtele.wav
 	Health:

@@ -59,8 +59,15 @@ namespace OpenRA.Mods.RA2.Traits
 				parasiteable.PurgeParasite(killParasite: true, purgedBy: chronosphere ?? self);
 
 			var image = info.Image ?? self.Info.Name;
+			var explodeAtSourceOnly = Info.ExplodeInstead;
 
-			self.World.AddFrameEndTask(w => PlayWarpEffects(w, image, cachedSourcePosition, cachedTargetPosition));
+			self.World.AddFrameEndTask(w =>
+			{
+				if (explodeAtSourceOnly)
+					PlaySourceWarpEffect(w, image, cachedSourcePosition);
+				else
+					PlayWarpEffects(w, image, cachedSourcePosition, cachedTargetPosition);
+			});
 
 			return true;
 		}
@@ -68,6 +75,15 @@ namespace OpenRA.Mods.RA2.Traits
 		internal void PlayWarpEffects(World w, Actor self, WPos sourcePos, WPos targetPos)
 		{
 			PlayWarpEffects(w, info.Image ?? self.Info.Name, sourcePos, targetPos);
+		}
+
+		void PlaySourceWarpEffect(World w, string image, WPos sourcePos)
+		{
+			if (Game.Renderer == null || string.IsNullOrEmpty(image))
+				return;
+
+			if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(image, info.WarpInSequence))
+				w.Add(new SpriteEffect(sourcePos, w, image, info.WarpInSequence, info.Palette));
 		}
 
 		void PlayWarpEffects(World w, string image, WPos sourcePos, WPos targetPos)

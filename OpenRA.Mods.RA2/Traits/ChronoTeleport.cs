@@ -28,14 +28,17 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Minimum distance (in cells) before a normal Move order uses chrono teleport instead of walking.")]
 		public readonly int MinMoveTeleportDistance = 1;
 
-		[Desc("Minimum phase-in freeze duration (in ticks) after teleporting.")]
+		[Desc("Minimum phase-in freeze duration (in ticks) after teleporting (retail ChronoMinimumDelay = 16).")]
 		public readonly int MinPhaseDelay = 16;
 
-		[Desc("Maximum phase-in freeze duration (in ticks) after teleporting.")]
+		[Desc("Maximum phase-in freeze duration (in ticks) after teleporting (0 = uncapped, matching retail RA2).")]
 		public readonly int MaxPhaseDelay = 750;
 
-		[Desc("Phase-in freeze ticks added per cell of teleport distance.")]
-		public readonly int PhaseDelayPerCell = 6;
+		[Desc("Retail ChronoDistanceFactor (leptons per tick; 1 cell = 256 leptons, default 48 -> ~5.33 ticks/cell).")]
+		public readonly int DistanceFactor = 48;
+
+		[Desc("Range in cells within which phase-in delay stays constant at MinPhaseDelay (retail ChronoRangeMinimum = 0).")]
+		public readonly int RangeMinimum = 0;
 
 		[Desc("Condition granted during the post-teleport phase-in freeze.")]
 		[GrantedConditionReference]
@@ -98,7 +101,9 @@ namespace OpenRA.Mods.RA2.Traits
 		CPos pendingTeleportCell;
 
 		public bool IsPhasing => PhaseRemaining > 0;
-		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0 && (temporal == null || !temporal.IsFrozen);
+		public bool CanTeleport => !IsTraitDisabled && !IsTraitPaused && PhaseRemaining <= 0
+			&& !self.AreActionsBlocked()
+			&& (temporal == null || !temporal.IsFrozen);
 
 		public ChronoTeleport(Actor self, ChronoTeleportInfo info)
 			: base(info)
@@ -119,9 +124,17 @@ namespace OpenRA.Mods.RA2.Traits
 
 		public int ComputePhaseDelay(CPos from, CPos to)
 		{
-			var distCells = (to - from).Length;
-			var delay = Info.MinPhaseDelay + distCells * Info.PhaseDelayPerCell;
-			return Math.Clamp(delay, Info.MinPhaseDelay, Info.MaxPhaseDelay);
+			// Retail TeleportLocomotionClass formula: delay = distanceLeptons / ChronoDistanceFactor, min ChronoMinimumDelay (16).
+			// 1 OpenRA cell = 1024 WDist = 256 RA2 leptons.
+			var dx = (long)(to.X - from.X) * 256;
+			var dy = (long)(to.Y - from.Y) * 256;
+			var distLeptons = (int)Math.Sqrt(dx * dx + dy * dy);
+			if (Info.RangeMinimum > 0 && distLeptons < Info.RangeMinimum * 256)
+				return Info.MinPhaseDelay;
+
+			var delay = Info.DistanceFactor > 0 ? distLeptons / Info.DistanceFactor : Info.MinPhaseDelay;
+			delay = Math.Max(delay, Info.MinPhaseDelay);
+			return Info.MaxPhaseDelay > 0 ? Math.Min(delay, Info.MaxPhaseDelay) : delay;
 		}
 
 		public bool TryTeleportTo(Actor self, CPos destination)
@@ -136,6 +149,9 @@ namespace OpenRA.Mods.RA2.Traits
 			var landing = FindBestLandingCell(self, pos, destination);
 			if (landing == null || landing.Value.Cell == self.Location)
 				return false;
+
+			// Retail TeleportLocomotionClass: teleporting immediately breaks any temporal beam this unit is holding.
+			TemporalErasable.ReleaseBeamsFromAttacker(self);
 
 			var originCell = self.Location;
 			var originPos = self.CenterPosition;
@@ -274,6 +290,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if (order.OrderString == TeleportOrderID)
 			{
+				TemporalErasable.ReleaseBeamsFromAttacker(self);
 				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if (!order.Queued)
 					self.CancelActivity();
@@ -284,10 +301,18 @@ namespace OpenRA.Mods.RA2.Traits
 			else if (order.OrderString == "Move")
 			{
 				var cell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
+				if (!self.Owner.Shroud.IsExplored(cell))
+				{
+					// Retail MoveToShroud=no: teleporters never walk into unexplored shroud.
+					if (!order.Queued)
+						self.CancelActivity();
+					return;
+				}
+
 				if ((cell - self.Location).Length >= Info.MinMoveTeleportDistance
-					&& self.Owner.Shroud.IsExplored(cell)
 					&& FindBestLandingCell(self, self.Trait<IPositionable>(), cell) != null)
 				{
+					TemporalErasable.ReleaseBeamsFromAttacker(self);
 					if (!order.Queued)
 						self.CancelActivity();
 
@@ -324,7 +349,7 @@ namespace OpenRA.Mods.RA2.Traits
 					}
 				}
 			}
-			else if (!order.Queued && order.OrderString == "C4")
+			else if (!order.Queued && (order.OrderString == "C4" || order.OrderString == "EnterTransport"))
 			{
 				var targetCell = self.World.Map.Clamp(self.World.Map.CellContaining(order.Target.CenterPosition));
 				if ((targetCell - self.Location).Length > 2)

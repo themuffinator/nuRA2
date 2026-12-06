@@ -1159,6 +1159,8 @@ gacsph:
 		ReadySequence: super-ready
 		FireSequence: super-fire
 		OpenSound: schropen.wav
+		ReadyLoopSounds: schrlo5a.wav, schrlo5b.wav, schrlo5c.wav
+		ReadyLoopInterval: 75
 		PauseOnCondition: lowpower || temporal-frozen
 		RequiresCondition: !build-incomplete
 	GrantConditionOnPowerState@LOWPOWER:
@@ -1178,7 +1180,7 @@ gacsph:
 		SupportPowerPaletteOrder: 50
 		Name: support-power-chronosphere.name
 		Description: support-power-chronosphere.description
-		EndChargeSound: schropen.wav
+		InsufficientPowerSpeechNotification: BuildingOffline
 		DetectedSpeechNotification: ChronosphereDetected
 		EndChargeSpeechNotification: ChronosphereReady
 		SelectTargetSpeechNotification: SelectTarget
@@ -1187,10 +1189,11 @@ gacsph:
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
 		DisplayDetectedRadarPing: True
+		ChronoDelay: 60
 		KillCargo: False
 		KillOnInvalidTerrain: True
 		SelectionCursor: chronosphere
-		TargetCursor: chronosphere
+		TargetCursor: chronowave
 		TargetOverlayPalette: effect75alpha
 		EffectPalette: effect75
 		PauseOnCondition: lowpower || temporal-frozen

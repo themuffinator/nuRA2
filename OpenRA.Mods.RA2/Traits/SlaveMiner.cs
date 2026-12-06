@@ -561,6 +561,32 @@ namespace OpenRA.Mods.RA2.Traits
 				SlaveMinerHelper.PlayLiberationSound(self.CenterPosition, Info.LiberationSound);
 		}
 
+		internal void LiberateSlavesForTemporalErase(Actor self, Actor killer)
+		{
+			wasKilled = true;
+			var liberator = killer != null && !killer.Disposed && killer.Owner != null && killer.Owner != self.Owner
+				? killer.Owner
+				: null;
+
+			var currentSlaves = slaves.ToArray();
+			slaves.Clear();
+			packedSlaveCount = 0;
+			respawnTimers.Clear();
+
+			var freedAny = false;
+			foreach (var slave in currentSlaves)
+			{
+				if (slave.IsDead || slave.Disposed)
+					continue;
+
+				slave.TraitOrDefault<SlaveWorker>()?.FreeSlave(slave, liberator);
+				freedAny = true;
+			}
+
+			if (freedAny)
+				SlaveMinerHelper.PlayLiberationSound(self.CenterPosition, Info.LiberationSound);
+		}
+
 		void INotifyActorDisposing.Disposing(Actor self)
 		{
 			// When erased (not killed and not transforming into mobile SMIN), dispose any active Slaves cleanly.

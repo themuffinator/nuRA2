@@ -222,6 +222,8 @@ lunr:
 	Health:
 		HP: 125
 	-TimedConditionBar@ChronoDisable:
+	-BlocksActorActions@ChronoDisable:
+	-WithChronoPhaseVisual@ChronoDisable:
 	-ExternalCondition@CHRONODISABLE:
 	-Mobile:
 	-ChronoshiftableWithSpriteEffect:

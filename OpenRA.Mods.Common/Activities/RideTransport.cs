@@ -46,6 +46,9 @@ namespace OpenRA.Mods.Common.Activities
 			if (enterAircraft != null && !enterAircraft.AtLandAltitude)
 				return false;
 
+			if (targetActor.AreActionsBlocked())
+				return false;
+
 			return true;
 		}
 

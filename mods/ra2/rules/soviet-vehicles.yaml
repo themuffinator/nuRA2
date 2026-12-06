@@ -487,6 +487,7 @@ dtruck:
 	FireWarheadsOnDeath:
 		Weapon: demobomb
 		EmptyWeapon: demobomb
+		ExcludedDeathTypes: WaterDrown
 	AttackFrontal:
 		Voice: Attack
 		FacingTolerance: 512

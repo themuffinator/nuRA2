@@ -14,17 +14,21 @@ using System.Linq;
 using System.Numerics;
 using OpenRA.Graphics;
 using OpenRA.Mods.Cnc.Traits;
+using OpenRA.Mods.Cnc.Traits.Render;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Orders;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
+using OpenRA.Mods.RA2.Effects;
+using OpenRA.Mods.RA2.Traits.Render;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.Mods.RA2.Traits.SupportPowers
 {
 	[Desc("RA2 Chronosphere support power: permanently teleports armored units in a 3x3 area,",
-		"kills organic infantry, and destroys vehicles/ships shifted onto lethal terrain.")]
+		"applies retail ChronoDelay phase-in lock, telefrags occupying non-invulnerable units,",
+		"kills organic infantry/sea creatures, and sinks/destroys units shifted onto lethal terrain.")]
 	public class RA2ChronoshiftPowerInfo : SupportPowerInfo
 	{
 		[FieldLoader.Require]
@@ -36,11 +40,20 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		[Desc("Ticks until return-to-origin (ignored when Chronoshiftable.ReturnToOrigin is false).")]
 		public readonly int Duration = 0;
 
-		[Desc("Kill cargo inside chronoshifted transports?")]
+		[Desc("Post-Chronoshift phase-in lock duration in ticks (retail rules.ini ChronoDelay = 60).")]
+		public readonly int ChronoDelay = 60;
+
+		[Desc("ExternalCondition name granted to Chronoshifted units for ChronoDelay ticks.")]
+		public readonly string ChronoDelayCondition = "chronodisable";
+
+		[Desc("Kill cargo inside chronoshifted transports on safe terrain? Retail RA2 protects passengers inside transports.")]
 		public readonly bool KillCargo = false;
 
 		[Desc("Destroy units shifted onto incompatible terrain (e.g. ground tanks into water, ships onto land).")]
 		public readonly bool KillOnInvalidTerrain = true;
+
+		[Desc("Damage types inflicted when a ground vehicle sinks after being Chronoshifted into water (suppresses dry-land explosions).")]
+		public readonly BitSet<DamageType> WaterDrownDamageTypes = new("WaterDrown");
 
 		[PaletteReference]
 		public readonly string TargetOverlayPalette = TileSet.TerrainPaletteInternalName;
@@ -60,12 +73,12 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		public readonly string SelectionCursor = "chronosphere";
 
 		[CursorReference]
-		public readonly string TargetCursor = "chronosphere";
+		public readonly string TargetCursor = "chronowave";
 
 		[CursorReference]
 		public readonly string TargetBlockedCursor = "move-blocked";
 
-		[Desc("Sprite image for lethal-terrain chronoshift warp effects.")]
+		[Desc("Sprite image for chronosphere warp and dome effects.")]
 		public readonly string EffectImage = "chrono";
 
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
@@ -87,14 +100,36 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		public readonly string ChronoBlastDestSequence = "chronoblast-dest";
 
 		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
-		[Desc("Retail ChronoPlacement (CHRONOAR) portal animation rendered on the selected source area while picking destination.")]
+		[Desc("Retail ChronoPlacement (CHRONOAR) opening frames (0..10) played when source area is locked.")]
+		public readonly string ChronoPlacementOpenSequence = "chronoplace-open";
+
+		[SequenceReference(nameof(EffectImage), allowNullImage: true)]
+		[Desc("Retail ChronoPlacement (CHRONOAR) looping portal animation rendered on the selected source area while picking destination.")]
 		public readonly string ChronoPlacementSequence = "chronoplace";
 
 		[PaletteReference]
 		public readonly string EffectPalette = "effect75";
 
-		[Desc("Sound played when locking the Chronosphere source 3x3 selection.")]
+		[Desc("Sprite image used for water splash when a ground vehicle is Chronoshifted into water.")]
+		public readonly string WaterSplashImage = "explosion";
+
+		[SequenceReference(nameof(WaterSplashImage), allowNullImage: true)]
+		public readonly string WaterSplashSequence = "large_watersplash";
+
+		[PaletteReference]
+		public readonly string WaterSplashPalette = "effect";
+
+		[Desc("Sound played when a ground vehicle sinks after being Chronoshifted into water.")]
+		public readonly string WaterSinkSound = "gnavsina.wav";
+
+		[Desc("Sound played when locking the Chronosphere source 3x3 selection (retail ChronosphereSelect attack).")]
 		public readonly string ChronoSelectSound = "schrlo1.wav";
+
+		[Desc("Ambient loop sounds played while choosing Chronosphere destination (retail ChronosphereSelect loop).")]
+		public readonly string[] ChronoSelectLoopSounds = ["schrlo2a.wav", "schrlo2b.wav", "schrlo2c.wav"];
+
+		[Desc("Sound played when cancelling Chronosphere destination selection (retail ChronosphereSelect decay).")]
+		public readonly string ChronoSelectCancelSound = "schrlo3.wav";
 
 		[Desc("Global sound played when the Chronosphere teleports units (retail ChronosphereMove = schrmov.wav).")]
 		public readonly string ChronoMoveSound = "schrmov.wav";
@@ -119,6 +154,183 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 		public override void SelectTarget(Actor self, string order, SupportPowerManager manager)
 		{
 			self.World.OrderGenerator = new SelectChronoshiftSource(Self.World, order, manager, this);
+		}
+
+		static bool IsActorInvulnerable(Actor target, Actor attacker, BitSet<DamageType> damageTypes)
+		{
+			var probe = new Damage(1, damageTypes);
+			foreach (var mod in target.TraitsImplementing<IDamageModifier>())
+			{
+				if (mod.GetDamageModifier(attacker, probe) <= 0)
+					return true;
+			}
+
+			return false;
+		}
+
+		static void KillCargoPassengers(Actor transport, Actor killer)
+		{
+			var cargo = transport.TraitOrDefault<Cargo>();
+			if (cargo == null)
+				return;
+
+			while (!cargo.IsEmpty())
+			{
+				var passenger = cargo.Unload(transport);
+				if (!passenger.Disposed && !passenger.IsDead)
+					passenger.Kill(killer);
+			}
+		}
+
+		static bool IsWaterCell(Map map, CPos cell)
+		{
+			return map.Contains(cell) && map.GetTerrainInfo(cell).Type == "Water";
+		}
+
+		static bool IsNavalActor(Actor actor)
+		{
+			return actor.TraitOrDefault<Mobile>()?.Locomotor.Info.Name == "naval";
+		}
+
+		void SpawnSinkingOrWaterSplashEffect(World w, Actor victim, WPos destPos)
+		{
+			if (Game.Renderer == null)
+				return;
+
+			var renderVoxels = victim.TraitOrDefault<RenderVoxels>();
+			if (renderVoxels != null)
+			{
+				var facing = victim.TraitOrDefault<IFacing>();
+				var bodyOrientation = victim.TraitOrDefault<BodyOrientation>();
+				var yaw = facing?.Facing ?? victim.Orientation.Yaw;
+				var rvInfo = renderVoxels.Info;
+				var image = renderVoxels.Image ?? victim.Info.Name;
+				var paletteName = rvInfo.Palette ?? rvInfo.PlayerPalette + victim.Owner.InternalName;
+				var normalsPalette = rvInfo.NormalsPalette ?? "normals";
+				var shadowPalette = rvInfo.ShadowPalette ?? "shadow";
+				var scale = rvInfo.Scale;
+				var cameraPitch = bodyOrientation?.CameraPitch ?? new WAngle(85);
+				var lightPitch = rvInfo.LightPitch;
+				var lightYaw = rvInfo.LightYaw;
+				var lightAmbient = rvInfo.LightAmbientColor;
+				var lightDiffuse = rvInfo.LightDiffuseColor;
+				var rollSign = (victim.ActorID & 1) == 0 ? 1 : -1;
+				var pitchSign = (victim.ActorID & 2) == 0 ? 1 : -1;
+
+				w.Add(new SinkingShipEffect(
+					w,
+					destPos,
+					yaw,
+					image,
+					"idle",
+					paletteName,
+					normalsPalette,
+					shadowPalette,
+					scale,
+					cameraPitch,
+					lightPitch,
+					lightYaw,
+					lightAmbient,
+					lightDiffuse,
+					42,
+					-112 * pitchSign,
+					96 * rollSign,
+					480,
+					info.WaterSinkSound,
+					info.WaterSplashImage,
+					info.WaterSplashSequence,
+					info.WaterSplashPalette,
+					12));
+				return;
+			}
+
+			if (!string.IsNullOrEmpty(info.WaterSinkSound))
+				Game.Sound.Play(SoundType.World, info.WaterSinkSound, destPos);
+
+			if (!string.IsNullOrEmpty(info.WaterSplashImage) && !string.IsNullOrEmpty(info.WaterSplashSequence)
+				&& w.Map.Sequences.Images.Contains(info.WaterSplashImage)
+				&& w.Map.Sequences.HasSequence(info.WaterSplashImage, info.WaterSplashSequence))
+				w.Add(new SpriteEffect(destPos, w, info.WaterSplashImage, info.WaterSplashSequence, info.WaterSplashPalette));
+		}
+
+		void ScheduleLethalChronoshift(Actor self, Actor target, Chronoshiftable cs, CPos targetCell, bool drownInWater)
+		{
+			var sourcePos = target.CenterPosition;
+			var destPos = self.World.Map.CenterOfCell(targetCell);
+
+			TemporalErasable.ReleaseBeamsFromAttacker(target);
+
+			var parasiteable = target.TraitOrDefault<Parasiteable>();
+			if (parasiteable != null && parasiteable.IsParasitized)
+				parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
+
+			if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
+			{
+				Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, sourcePos);
+				Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, destPos);
+			}
+
+			var victim = target;
+			var damageTypes = drownInWater ? info.WaterDrownDamageTypes : cs.Info.DamageTypes;
+			self.World.AddFrameEndTask(w =>
+			{
+				if (w.Disposing)
+					return;
+
+				if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage)
+					&& w.Map.Sequences.Images.Contains(info.EffectImage))
+				{
+					if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpInSequence))
+						w.Add(new SpriteEffect(sourcePos, w, info.EffectImage, info.WarpInSequence, info.EffectPalette));
+
+					if (!string.IsNullOrEmpty(info.WarpOutSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpOutSequence))
+						w.Add(new SpriteEffect(destPos, w, info.EffectImage, info.WarpOutSequence, info.EffectPalette));
+				}
+
+				if (victim.Disposed || victim.IsDead)
+					return;
+
+				KillCargoPassengers(victim, self);
+
+				if (drownInWater)
+				{
+					SpawnSinkingOrWaterSplashEffect(w, victim, destPos);
+				}
+				else if (victim.OccupiesSpace is IPositionable vPos)
+				{
+					// Move visual center to destination so beached ships explode on land rather than at sea.
+					vPos.SetCenterPosition(victim, destPos);
+				}
+
+				victim.Kill(self, damageTypes);
+			});
+		}
+
+		CPos? FindNearbyFreeCell(World world, Actor target, IPositionable pos, CPos desiredCell, HashSet<Actor> batchSet, int maxRadius)
+		{
+			foreach (var tile in world.Map.FindTilesInAnnulus(desiredCell, 1, maxRadius))
+			{
+				if (!world.Map.Contains(tile) || !Self.Owner.Shroud.IsExplored(tile))
+					continue;
+
+				if (!pos.CanEnterCell(tile, check: BlockedByActor.None))
+					continue;
+
+				var occupied = false;
+				foreach (var occ in world.ActorMap.GetActorsAt(tile))
+				{
+					if (occ != target && !occ.IsDead && !occ.Disposed && !batchSet.Contains(occ))
+					{
+						occupied = true;
+						break;
+					}
+				}
+
+				if (!occupied)
+					return tile;
+			}
+
+			return null;
 		}
 
 		public override void Activate(Actor self, Order order, SupportPowerManager manager)
@@ -167,7 +379,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				.ThenBy(t => t.ActorID)
 				.ToList();
 			var batchSet = batch.ToHashSet();
-			var orderedShifts = new List<(Actor Target, Chronoshiftable Chronoshiftable, CPos TargetCell)>();
+			var orderedShifts = new List<(Actor Target, Chronoshiftable Chronoshiftable, CPos TargetCell, List<Actor> TelefragVictims)>();
 
 			foreach (var target in batch)
 			{
@@ -185,83 +397,115 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (!self.World.Map.Contains(targetCell) || !self.Owner.Shroud.IsExplored(targetCell))
 					continue;
 
-				// Infantry / organic actors with ExplodeInstead die immediately on chronoshift
+				// Infantry / organic actors with ExplodeInstead die immediately at the source on chronoshift.
 				if (cs.Info.ExplodeInstead)
 				{
+					var srcPos = target.CenterPosition;
+					if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
+						Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, srcPos);
+
 					cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
 					continue;
 				}
 
-				var canShift = cs.CanChronoshiftTo(target, targetCell);
-				if (!canShift && target.OccupiesSpace is IPositionable pos && pos.CanEnterCell(targetCell, check: BlockedByActor.Immovable))
-				{
-					// Destination terrain is passable; allow shifting onto cells occupied solely by units shifting out in the same batch.
-					canShift = self.World.ActorMap.GetActorsAt(targetCell).All(a => a == target || batchSet.Contains(a));
-				}
+				if (target.OccupiesSpace is not IPositionable pos)
+					continue;
 
-				if (canShift)
+				var terrainPassable = pos.CanEnterCell(targetCell, check: BlockedByActor.None);
+				if (!terrainPassable)
 				{
-					if (!cs.Info.ReturnToOrigin && info.Duration <= 0)
-						orderedShifts.Add((target, cs, targetCell));
-					else
-						cs.Teleport(target, targetCell, info.Duration, info.KillCargo, self);
-				}
-				else if (info.KillOnInvalidTerrain)
-				{
-					// Iron-Curtained or invulnerable targets cannot be killed by lethal terrain chronoshift
-					var invulnerable = false;
-					var probe = new Damage(1, cs.Info.DamageTypes);
-					foreach (var mod in target.TraitsImplementing<IDamageModifier>())
+					if (info.KillOnInvalidTerrain)
 					{
-						if (mod.GetDamageModifier(self, probe) <= 0)
-						{
-							invulnerable = true;
-							break;
-						}
+						var isGroundVehicleIntoWater = IsWaterCell(self.World.Map, targetCell)
+							&& !IsNavalActor(target)
+							&& !target.GetEnabledTargetTypes().Contains("Infantry");
+
+						// Retail RA2/YR: vehicles shifted onto Water sink (even if Iron Curtained); ships shifted onto Land are destroyed.
+						ScheduleLethalChronoshift(self, target, cs, targetCell, drownInWater: isGroundVehicleIntoWater);
 					}
 
-					if (invulnerable)
+					continue;
+				}
+
+				// Terrain is passable for this unit's locomotor. Resolve destination occupancy per retail TeleportLocomotionClass:
+				// - Non-invulnerable mobile units on the destination cell are telefragged (killed on arrival).
+				// - Invulnerable (Iron Curtained / Force Shielded) occupants destroy a non-invulnerable arriving unit.
+				// - Immovable buildings/walls/trees nudge to a nearby free passable cell (or destroy if none available).
+				var resolvedCell = targetCell;
+				List<Actor> telefragVictims = null;
+				var blockedByImmovable = false;
+				var blockedByInvulnerable = false;
+
+				foreach (var occupant in self.World.ActorMap.GetActorsAt(targetCell))
+				{
+					if (occupant == target || occupant.IsDead || occupant.Disposed || batchSet.Contains(occupant))
 						continue;
 
-					// RA2 lethal chronoshift: tanks dropped in water or ships dropped on land are destroyed
-					var sourcePos = target.CenterPosition;
-					var destPos = self.World.Map.CenterOfCell(targetCell);
+					var occupantTemporal = occupant.TraitOrDefault<TemporalErasable>();
+					var occupantInvulnerable = (occupantTemporal != null && occupantTemporal.IsFrozen)
+						|| IsActorInvulnerable(occupant, self, cs.Info.DamageTypes);
 
-					var parasiteable = target.TraitOrDefault<Parasiteable>();
-					if (parasiteable != null && parasiteable.IsParasitized)
-						parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
-
-					if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
+					if (occupantInvulnerable)
 					{
-						Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, sourcePos);
-						Game.Sound.Play(SoundType.World, cs.Info.ChronoshiftSound, destPos);
+						blockedByInvulnerable = true;
+						break;
 					}
 
-					var victim = target;
-					self.World.AddFrameEndTask(w =>
+					if (occupant.TraitOrDefault<Mobile>() != null)
 					{
-						if (w.Disposing)
-							return;
-
-						if (Game.Renderer != null && !string.IsNullOrEmpty(info.EffectImage)
-							&& w.Map.Sequences.Images.Contains(info.EffectImage))
-						{
-							if (!string.IsNullOrEmpty(info.WarpInSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpInSequence))
-								w.Add(new SpriteEffect(sourcePos, w, info.EffectImage, info.WarpInSequence, info.EffectPalette));
-
-							if (!string.IsNullOrEmpty(info.WarpOutSequence) && w.Map.Sequences.HasSequence(info.EffectImage, info.WarpOutSequence))
-								w.Add(new SpriteEffect(destPos, w, info.EffectImage, info.WarpOutSequence, info.EffectPalette));
-						}
-
-						if (!victim.Disposed && !victim.IsDead)
-							victim.Kill(self, cs.Info.DamageTypes);
-					});
+						telefragVictims ??= [];
+						telefragVictims.Add(occupant);
+					}
+					else
+					{
+						blockedByImmovable = true;
+					}
 				}
+
+				if (blockedByInvulnerable)
+				{
+					if (!IsActorInvulnerable(target, self, cs.Info.DamageTypes))
+					{
+						if (info.KillOnInvalidTerrain)
+							ScheduleLethalChronoshift(self, target, cs, targetCell, drownInWater: false);
+
+						continue;
+					}
+
+					var nearby = FindNearbyFreeCell(self.World, target, pos, targetCell, batchSet, 2);
+					if (nearby == null)
+						continue;
+
+					resolvedCell = nearby.Value;
+					telefragVictims = null;
+				}
+				else if (blockedByImmovable)
+				{
+					var nearby = FindNearbyFreeCell(self.World, target, pos, targetCell, batchSet, 2);
+					if (nearby == null)
+					{
+						if (info.KillOnInvalidTerrain)
+							ScheduleLethalChronoshift(self, target, cs, targetCell, drownInWater: false);
+
+						continue;
+					}
+
+					resolvedCell = nearby.Value;
+					telefragVictims = null;
+				}
+
+				if (!cs.Info.ReturnToOrigin && info.Duration <= 0)
+					orderedShifts.Add((target, cs, resolvedCell, telefragVictims));
+				else
+					cs.Teleport(target, resolvedCell, info.Duration, info.KillCargo, self);
 			}
 
 			if (orderedShifts.Count > 0)
 			{
 				var killCargo = info.KillCargo;
+				var chronoDelay = info.ChronoDelay;
+				var chronoDelayCondition = info.ChronoDelayCondition;
+
 				self.World.AddFrameEndTask(w =>
 				{
 					if (w.Disposing)
@@ -269,7 +513,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 
 					var anyShifted = false;
 					var maxSearchRange = w.Map.Grid.MaximumTileSearchRange;
-					foreach (var (target, cs, desiredCell) in orderedShifts)
+					foreach (var (target, cs, desiredCell, telefragVictims) in orderedShifts)
 					{
 						if (target.IsDead || target.Disposed || !target.IsInWorld || cs.IsTraitDisabled)
 							continue;
@@ -277,13 +521,51 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 						if (target.OccupiesSpace is not IPositionable pos)
 							continue;
 
+						// Telefrag non-invulnerable mobile occupants on the destination cell before landing.
+						if (telefragVictims != null)
+						{
+							for (var i = 0; i < telefragVictims.Count; i++)
+							{
+								var occupant = telefragVictims[i];
+								if (occupant.IsDead || occupant.Disposed || !occupant.IsInWorld || occupant.Location != desiredCell)
+									continue;
+
+								if (IsActorInvulnerable(occupant, self, cs.Info.DamageTypes))
+									continue;
+
+								occupant.Kill(self, cs.Info.DamageTypes);
+							}
+						}
+
+						bool CanLandOnCell(CPos cell)
+						{
+							if (!self.Owner.Shroud.IsExplored(cell))
+								return false;
+
+							if (pos.CanEnterCell(cell, target))
+								return true;
+
+							if (!pos.CanEnterCell(cell, check: BlockedByActor.None))
+								return false;
+
+							// Telefragged occupants killed on this tick remain in ActorMap until their frame-end disposal;
+							// allow the arriving unit to claim the exact cell immediately when no living blocker remains.
+							foreach (var occupant in w.ActorMap.GetActorsAt(cell))
+							{
+								if (occupant != target && !occupant.IsDead && !occupant.Disposed)
+									return false;
+							}
+
+							return true;
+						}
+
 						var destCell = desiredCell;
-						if (!pos.CanEnterCell(destCell, target) || !self.Owner.Shroud.IsExplored(destCell))
+						if (!CanLandOnCell(destCell))
 						{
 							CPos? fallback = null;
 							foreach (var tile in w.Map.FindTilesInCircle(desiredCell, maxSearchRange))
 							{
-								if (self.Owner.Shroud.IsExplored(tile) && pos.CanEnterCell(tile, target))
+								if (CanLandOnCell(tile))
 								{
 									fallback = tile;
 									break;
@@ -299,26 +581,26 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 						var sourcePos = target.CenterPosition;
 						var destPos = w.Map.CenterOfCell(destCell);
 
+						TemporalErasable.ReleaseBeamsFromAttacker(target);
+
 						target.CancelActivity();
 						pos.SetPosition(target, destCell);
 						target.Generation++;
 
 						if (killCargo)
-						{
-							var cargo = target.TraitOrDefault<Cargo>();
-							if (cargo != null)
-							{
-								while (!cargo.IsEmpty())
-								{
-									var passenger = cargo.Unload(target);
-									passenger.Kill(self);
-								}
-							}
-						}
+							KillCargoPassengers(target, self);
 
 						var parasiteable = target.TraitOrDefault<Parasiteable>();
 						if (parasiteable != null && parasiteable.IsParasitized)
 							parasiteable.PurgeParasite(killParasite: true, purgedBy: self);
+
+						// Retail RA2/YR ChronoDelay (60): apply post-Chronoshift phase-in lock (chronodisable).
+						if (chronoDelay > 0 && !string.IsNullOrEmpty(chronoDelayCondition))
+						{
+							var ext = target.TraitsImplementing<ExternalCondition>()
+								.FirstOrDefault(t => t.Info.Condition == chronoDelayCondition && t.CanGrantCondition(self));
+							ext?.GrantCondition(target, self, chronoDelay);
+						}
 
 						if (!string.IsNullOrEmpty(cs.Info.ChronoshiftSound))
 						{
@@ -337,7 +619,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 						foreach (var a in w.ActorsWithTrait<ChronoshiftPostProcessEffect>())
 							a.Trait.Enable();
 
-						if (!self.Disposed)
+						if (!self.Disposed && self.TraitOrDefault<WithSuperweaponChargeOverlay>() == null)
 						{
 							var building = self.TraitOrDefault<WithSpriteBody>();
 							if (building != null && building.DefaultAnimation.HasSequence("active"))
@@ -366,8 +648,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly RA2ChronoshiftPower power;
 			readonly char[] footprint;
 			readonly CVec dimensions;
-			readonly Sprite tile;
-			readonly float alpha;
+			readonly Sprite tile, invalidTile;
+			readonly float alpha, invalidAlpha;
 			readonly SupportPowerManager manager;
 			readonly string order;
 
@@ -385,16 +667,31 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				dimensions = power.dimensions;
 				tile = s.GetSprite(0);
 				alpha = s.GetAlpha(0);
+
+				var inv = world.Map.Sequences.GetSequence(power.info.FootprintImage, power.info.InvalidFootprintSequence);
+				invalidTile = inv.GetSprite(0);
+				invalidAlpha = inv.GetAlpha(0);
+			}
+
+			bool IsValidSource(World world, CPos cell)
+			{
+				if (!world.Map.Contains(cell) || !manager.Self.Owner.Shroud.IsExplored(cell))
+					return false;
+
+				return power.UnitsInRange(cell)
+					.Any(a => !world.FogObscures(a) && a.CanBeViewedByPlayer(manager.Self.Owner));
 			}
 
 			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
 			{
+				if (!IsValidSource(world, cell))
+					yield break;
+
 				if (!string.IsNullOrEmpty(power.info.ChronoSelectSound))
 					Game.Sound.Play(SoundType.World, power.info.ChronoSelectSound, world.Map.CenterOfCell(cell));
 
 				world.CancelInputMode();
 				world.OrderGenerator = new SelectChronoshiftDestination(world, order, manager, power, cell);
-				yield break;
 			}
 
 			protected override void Tick(World world)
@@ -428,18 +725,32 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				var tiles = power.CellsMatching(xy, footprint, dimensions);
 				var palette = wr.Palette(power.info.TargetOverlayPalette);
 				foreach (var t in tiles)
+				{
+					var explored = world.Map.Contains(t) && manager.Self.Owner.Shroud.IsExplored(t);
 					yield return new SpriteRenderable(
-						tile, wr.World.Map.CenterOfCell(t), WVec.Zero, -511, palette, 1f, alpha, Vector3.One, TintModifiers.IgnoreWorldTint, true);
+						explored ? tile : invalidTile,
+						wr.World.Map.CenterOfCell(t),
+						WVec.Zero,
+						-511,
+						palette,
+						1f,
+						explored ? alpha : invalidAlpha,
+						Vector3.One,
+						TintModifiers.IgnoreWorldTint,
+						true);
+				}
 			}
 
 			protected override string GetCursor(World world, CPos cell, int2 worldPixel, MouseInput mi)
 			{
-				return power.info.SelectionCursor;
+				return IsValidSource(world, cell) ? power.info.SelectionCursor : power.info.TargetBlockedCursor;
 			}
 		}
 
 		sealed class SelectChronoshiftDestination : OrderGenerator
 		{
+			static readonly Vector3 GhostTint = new(0.55f, 0.85f, 1f);
+
 			readonly RA2ChronoshiftPower power;
 			readonly CPos sourceLocation;
 			readonly char[] footprint;
@@ -449,6 +760,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 			readonly SupportPowerManager manager;
 			readonly string order;
 			readonly Animation placementAnim;
+			ISound selectLoopSound;
+			bool launched;
 
 			protected override MouseActionType ActionType => MouseActionType.SupportPower;
 
@@ -479,14 +792,46 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				sourceTile = sourceSequence.GetSprite(0);
 				sourceAlpha = sourceSequence.GetAlpha(0);
 
-				if (!string.IsNullOrEmpty(power.info.EffectImage)
-					&& !string.IsNullOrEmpty(power.info.ChronoPlacementSequence)
-					&& sequences.Images.Contains(power.info.EffectImage)
-					&& sequences.HasSequence(power.info.EffectImage, power.info.ChronoPlacementSequence))
+				if (!string.IsNullOrEmpty(power.info.EffectImage) && sequences.Images.Contains(power.info.EffectImage))
 				{
-					placementAnim = new Animation(world, power.info.EffectImage);
-					placementAnim.PlayRepeating(power.info.ChronoPlacementSequence);
+					var hasOpen = !string.IsNullOrEmpty(power.info.ChronoPlacementOpenSequence)
+						&& sequences.HasSequence(power.info.EffectImage, power.info.ChronoPlacementOpenSequence);
+					var hasLoop = !string.IsNullOrEmpty(power.info.ChronoPlacementSequence)
+						&& sequences.HasSequence(power.info.EffectImage, power.info.ChronoPlacementSequence);
+
+					if (hasOpen && hasLoop)
+					{
+						placementAnim = new Animation(world, power.info.EffectImage);
+						placementAnim.PlayThen(power.info.ChronoPlacementOpenSequence, () =>
+							placementAnim.PlayRepeating(power.info.ChronoPlacementSequence));
+					}
+					else if (hasLoop)
+					{
+						placementAnim = new Animation(world, power.info.EffectImage);
+						placementAnim.PlayRepeating(power.info.ChronoPlacementSequence);
+					}
 				}
+
+				if (power.info.ChronoSelectLoopSounds != null && power.info.ChronoSelectLoopSounds.Length > 0)
+				{
+					var loopClip = power.info.ChronoSelectLoopSounds.Random(Game.CosmeticRandom);
+					if (!string.IsNullOrEmpty(loopClip))
+						selectLoopSound = Game.Sound.PlayLooped(SoundType.World, loopClip, world.Map.CenterOfCell(sourceLocation));
+				}
+			}
+
+			protected override void Deactivate()
+			{
+				if (selectLoopSound != null)
+				{
+					Game.Sound.StopSound(selectLoopSound);
+					selectLoopSound = null;
+				}
+
+				if (!launched && !string.IsNullOrEmpty(power.info.ChronoSelectCancelSound) && !manager.Self.World.Disposing)
+					Game.Sound.Play(SoundType.World, power.info.ChronoSelectCancelSound, manager.Self.World.Map.CenterOfCell(sourceLocation));
+
+				base.Deactivate();
 			}
 
 			protected override IEnumerable<Order> OrderInner(World world, CPos cell, int2 worldPixel, MouseInput mi)
@@ -494,6 +839,7 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				if (!IsValidTarget(cell))
 					yield break;
 
+				launched = true;
 				world.CancelInputMode();
 				yield return new Order(order, manager.Self, Target.FromCell(manager.Self.World, cell), false)
 				{
@@ -530,8 +876,16 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 				foreach (var unit in power.UnitsInRange(sourceLocation))
 				{
 					if (!world.FogObscures(unit) && unit.CanBeViewedByPlayer(manager.Self.Owner))
+					{
 						foreach (var r in unit.Render(wr))
-							yield return r.OffsetBy(offset);
+						{
+							var shifted = r.OffsetBy(offset);
+							if (!shifted.IsDecoration && shifted is IModifyableRenderable mr)
+								yield return mr.WithTint(GhostTint, mr.TintModifiers | TintModifiers.ReplaceColor).WithAlpha(0.6f);
+							else
+								yield return shifted;
+						}
+					}
 				}
 			}
 

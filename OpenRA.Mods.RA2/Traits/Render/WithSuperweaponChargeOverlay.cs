@@ -55,6 +55,12 @@ namespace OpenRA.Mods.RA2.Traits.Render
 		[Desc("World sound played when the building begins opening (e.g. swearead.wav, schropen.wav, snukread.wav).")]
 		public readonly string OpenSound = null;
 
+		[Desc("Optional ambient sounds played while in the ready loop (e.g. ChronosphereReadyLoop schrlo5a..c.wav).")]
+		public readonly string[] ReadyLoopSounds = [];
+
+		[Desc("Ticks between periodic ready-loop ambient sound plays while armed/ready.")]
+		public readonly int ReadyLoopInterval = 75;
+
 		[Desc("ZOffset adjustment relative to actor center.")]
 		public readonly int ZOffset = 1;
 
@@ -76,6 +82,7 @@ namespace OpenRA.Mods.RA2.Traits.Render
 		SupportPowerManager manager;
 		ChargeStage stage = ChargeStage.Idle;
 		int pendingFireDelay = -1;
+		int readySoundCooldown;
 		bool showingLowPower;
 
 		public WithSuperweaponChargeOverlay(Actor self, WithSuperweaponChargeOverlayInfo info)
@@ -181,6 +188,7 @@ namespace OpenRA.Mods.RA2.Traits.Render
 					break;
 
 				case ChargeStage.Ready:
+					readySoundCooldown = 0;
 					if (!string.IsNullOrEmpty(Info.ReadySequence) && overlay.HasSequence(Info.ReadySequence))
 						overlay.PlayRepeating(RenderSprites.NormalizeSequence(overlay, damageState, Info.ReadySequence));
 					break;
@@ -232,6 +240,21 @@ namespace OpenRA.Mods.RA2.Traits.Render
 				SetStage(self, ChargeStage.Opening, playSound: true);
 			else if (!shouldBeArmed && stage != ChargeStage.Idle)
 				SetStage(self, ChargeStage.Idle, playSound: false);
+
+			if (stage == ChargeStage.Ready && Info.ReadyLoopSounds.Length > 0 && Info.ReadyLoopInterval > 0)
+			{
+				if (readySoundCooldown > 0)
+				{
+					readySoundCooldown--;
+				}
+				else
+				{
+					readySoundCooldown = Info.ReadyLoopInterval;
+					var localPlayer = self.World.LocalPlayer;
+					if (localPlayer == null || !self.World.FogObscures(self))
+						Game.Sound.Play(SoundType.World, Info.ReadyLoopSounds.Random(Game.CosmeticRandom), self.CenterPosition);
+				}
+			}
 		}
 
 		void INotifyDamageStateChanged.DamageStateChanged(Actor self, AttackInfo e)

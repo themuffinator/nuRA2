@@ -352,6 +352,10 @@
 		Color: FFFFFF
 	Mobile:
 		PauseOnCondition: chronodisable
+	BlocksActorActions@ChronoDisable:
+		RequiresCondition: chronodisable
+	WithChronoPhaseVisual@ChronoDisable:
+		RequiresCondition: chronodisable
 	ExternalCondition@CHRONODISABLE:
 		Condition: chronodisable
 
@@ -1122,6 +1126,7 @@
 	FireWarheadsOnDeath:
 		Weapon: UnitExplodeSmall
 		EmptyWeapon: UnitExplodeSmall
+		ExcludedDeathTypes: WaterDrown
 	RenderVoxels:
 		Scale: 11.7
 		LightYaw: 683

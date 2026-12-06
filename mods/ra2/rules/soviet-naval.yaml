@@ -319,7 +319,12 @@ sqd:
 	DeathSounds:
 	QuantizeFacingsFromSequence:
 		Sequence: stand
-	Chronoshiftable:
+	ChronoshiftableWithSpriteEffect:
+		Image: chrono
+		WarpInSequence: warpin
+		WarpOutSequence: warpout
+		ChronoshiftSound: schrmov.wav
+		ReturnToOrigin: false
 		ExplodeInstead: true
 	RenderDetectionCircle:
 	WithInfantryBody:

@@ -901,7 +901,10 @@ Actor2: mpspawn
 							[
 								new MiniYamlNode("ChronoBlastSourceSequence", ""),
 								new MiniYamlNode("ChronoBlastDestSequence", ""),
+								new MiniYamlNode("ChronoPlacementOpenSequence", ""),
 								new MiniYamlNode("ChronoPlacementSequence", ""),
+								new MiniYamlNode("WaterSplashImage", ""),
+								new MiniYamlNode("WaterSplashSequence", ""),
 								new MiniYamlNode("DisplayBeacon", "False")
 							])));
 						}

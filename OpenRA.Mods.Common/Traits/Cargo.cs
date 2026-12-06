@@ -246,7 +246,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		public bool CanUnload(BlockedByActor check = BlockedByActor.None)
 		{
-			if (IsTraitDisabled)
+			if (IsTraitDisabled || self.AreActionsBlocked())
 				return false;
 
 			if (checkTerrainType)

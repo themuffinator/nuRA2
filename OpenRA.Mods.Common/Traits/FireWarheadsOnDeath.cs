@@ -44,6 +44,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("DeathType(s) that trigger the explosion. Leave empty to always trigger an explosion.")]
 		public readonly BitSet<DamageType> DeathTypes = default;
 
+		[Desc("DeathType(s) that suppress the explosion (e.g. WaterDrown when Chronoshifted into water).")]
+		public readonly BitSet<DamageType> ExcludedDeathTypes = default;
+
 		[Desc("Who is counted as source of damage for explosion.",
 			"Possible values are Self, Parent and Killer.")]
 		public readonly DamageSource DamageSource = DamageSource.Self;
@@ -120,6 +123,9 @@ namespace OpenRA.Mods.Common.Traits
 			if (!Info.DeathTypes.IsEmpty && !e.Damage.DamageTypes.Overlaps(Info.DeathTypes))
 				return;
 
+			if (!Info.ExcludedDeathTypes.IsEmpty && e.Damage.DamageTypes.Overlaps(Info.ExcludedDeathTypes))
+				return;
+
 			var weapon = ChooseWeaponForExplosion(self);
 			if (weapon == null)
 				return;
@@ -180,6 +186,9 @@ namespace OpenRA.Mods.Common.Traits
 				return;
 
 			if (!Info.DeathTypes.IsEmpty && !e.Damage.DamageTypes.Overlaps(Info.DeathTypes))
+				return;
+
+			if (!Info.ExcludedDeathTypes.IsEmpty && e.Damage.DamageTypes.Overlaps(Info.ExcludedDeathTypes))
 				return;
 
 			// Cast to long to avoid overflow when multiplying by the health.

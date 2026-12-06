@@ -15,6 +15,14 @@ ChronoCommandoVoice:
 	Voices:
 		Build: iseasec
 
+ChronoMinerVoice:
+	DefaultVariant: .wav
+	Voices:
+		Select: vchrsea, vchrseb, vchrsec, vchrsed, vchrsee
+		Move: vchrmoa, vchrmob, vchrmoc, vchrmod, vchrmoe
+		Harvest: vchrhaa, vchrhab, vchrhac, vchrhad, vchrhae
+		Return: vchrgoa, vchrgob, vchrgoc, vchrgod, vchrgoe
+
 EngineerVoice:
 	Prefixes:
 		yuri: ieny
