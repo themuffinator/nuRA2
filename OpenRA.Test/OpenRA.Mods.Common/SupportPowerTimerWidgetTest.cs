@@ -84,27 +84,27 @@ namespace OpenRA.Test
 			var playerColor = OpenRA.Primitives.Color.FromArgb(255, 59, 130, 246);
 
 			// 4+ minutes left -> pure white
-			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 300, false, true), Is.EqualTo(OpenRA.Primitives.Color.White));
-			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 240, false, true), Is.EqualTo(OpenRA.Primitives.Color.White));
+			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 300, false), Is.EqualTo(OpenRA.Primitives.Color.White));
+			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 240, false), Is.EqualTo(OpenRA.Primitives.Color.White));
 
 			// 2-4 minutes -> 30% player color
-			var bandMid = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 180, false, true);
+			var bandMid = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 180, false);
 			Assert.That(bandMid.R, Is.LessThan(255));
 			Assert.That(bandMid.R, Is.GreaterThan(playerColor.R));
 
 			// 1-2 minutes -> 60% player color (closer to playerColor than 2-4 min band)
-			var bandSoon = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 90, false, true);
+			var bandSoon = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 90, false);
 			Assert.That(bandSoon.R, Is.LessThan(bandMid.R));
 			Assert.That(bandSoon.R, Is.GreaterThan(playerColor.R));
 
 			// Under 1 minute -> ~90% player color
-			var bandUnderMinute = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 45, false, true);
+			var bandUnderMinute = SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 45, false);
 			Assert.That(bandUnderMinute.R, Is.EqualTo((byte)(255 + (playerColor.R - 255) * 0.90f)));
 			Assert.That(bandUnderMinute.G, Is.EqualTo((byte)(255 + (playerColor.G - 255) * 0.90f)));
 			Assert.That(bandUnderMinute.B, Is.EqualTo((byte)(255 + (playerColor.B - 255) * 0.90f)));
 
 			// READY -> 100% player color
-			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 0, true, true), Is.EqualTo(playerColor));
+			Assert.That(SupportPowerTimerWidget.CalculateTimerLabelColor(playerColor, 0, true), Is.EqualTo(playerColor));
 		}
 
 		[TestCase(TestName = "ComputeCircularLayout left-aligns single and stacked timers cleanly across the top")]

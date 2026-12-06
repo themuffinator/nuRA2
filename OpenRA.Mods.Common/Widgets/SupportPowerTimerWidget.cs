@@ -153,13 +153,10 @@ namespace OpenRA.Mods.Common.Widgets
 			return Math.Clamp(1f - remainingTicks / (float)totalTicks, 0f, 1f);
 		}
 
-		public static Color CalculateTimerLabelColor(Color ownerColor, int remainingSeconds, bool ready, bool active)
+		public static Color CalculateTimerLabelColor(Color ownerColor, int remainingSeconds, bool ready)
 		{
 			if (ready)
 				return ownerColor;
-
-			if (!active)
-				return Color.FromArgb(255, 255, 115, 115);
 
 			var blend = remainingSeconds switch
 			{
@@ -599,6 +596,10 @@ namespace OpenRA.Mods.Common.Widgets
 				// Anti-aliased outer bezel rim for crisp contrast on any terrain
 				colorRenderer.FillRing(center, outerR - 0.3f, outerR + 0.55f, 0f, TwoPi, rimColor, RingSegments);
 				colorRenderer.FillRing(center, outerR + 0.55f, outerR + 0.55f + EdgeFeather, 0f, TwoPi, rimColor, rimClear, RingSegments);
+
+				// Player-colored pause symbol (||) over the dimmed icon when paused/low power
+				if (!entry.Active && !entry.Ready)
+					DrawPauseSymbol(colorRenderer, center, entry.OwnerColor);
 			}
 
 			// Pass 4: Countdown labels (single font batch)
@@ -611,9 +612,45 @@ namespace OpenRA.Mods.Common.Widgets
 					MathF.Round(slot.Center.X - textSize.X / 2f),
 					MathF.Round(slot.Center.Y + outerR + 2f));
 
-				var labelColor = CalculateTimerLabelColor(entry.OwnerColor, entry.RemainingSeconds, entry.Ready, entry.Active);
+				var labelColor = CalculateTimerLabelColor(entry.OwnerColor, entry.RemainingSeconds, entry.Ready);
 				circularFont.DrawTextWithContrast(entry.LabelText, textPos, labelColor, Color.Black, 1);
 			}
+		}
+
+		static void DrawPauseSymbol(RgbaColorRenderer colorRenderer, in Vector3 center, Color ownerColor)
+		{
+			const float BarWidth = 3.4f;
+			const float HalfHeight = 5.4f;
+			const float InnerOffset = 1.7f;
+			const float Outline = 1.0f;
+
+			var shadowColor = Color.FromArgb(225, 6, 8, 12);
+			var barColor = LerpColor(ownerColor, Color.White, 0.15f);
+
+			var leftOuter = center.X - InnerOffset - BarWidth;
+			var leftInner = center.X - InnerOffset;
+			var rightInner = center.X + InnerOffset;
+			var rightOuter = center.X + InnerOffset + BarWidth;
+			var top = center.Y - HalfHeight;
+			var bottom = center.Y + HalfHeight;
+
+			colorRenderer.FillRect(
+				new Vector3(leftOuter - Outline, top - Outline, center.Z),
+				new Vector3(leftInner + Outline, bottom + Outline, center.Z),
+				shadowColor);
+			colorRenderer.FillRect(
+				new Vector3(rightInner - Outline, top - Outline, center.Z),
+				new Vector3(rightOuter + Outline, bottom + Outline, center.Z),
+				shadowColor);
+
+			colorRenderer.FillRect(
+				new Vector3(leftOuter, top, center.Z),
+				new Vector3(leftInner, bottom, center.Z),
+				barColor);
+			colorRenderer.FillRect(
+				new Vector3(rightInner, top, center.Z),
+				new Vector3(rightOuter, bottom, center.Z),
+				barColor);
 		}
 
 		static void DrawAntialiasedArc(
