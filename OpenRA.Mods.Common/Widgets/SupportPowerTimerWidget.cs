@@ -86,6 +86,7 @@ namespace OpenRA.Mods.Common.Widgets
 			public readonly string TooltipText;
 			public readonly Color OwnerColor;
 			public readonly float Progress;
+			public readonly int RemainingSeconds;
 			public readonly bool Ready;
 			public readonly bool Active;
 			public readonly Sprite IconSprite;
@@ -96,6 +97,7 @@ namespace OpenRA.Mods.Common.Widgets
 				string tooltipText,
 				Color ownerColor,
 				float progress,
+				int remainingSeconds,
 				bool ready,
 				bool active,
 				Sprite iconSprite,
@@ -105,6 +107,7 @@ namespace OpenRA.Mods.Common.Widgets
 				TooltipText = tooltipText;
 				OwnerColor = ownerColor;
 				Progress = progress;
+				RemainingSeconds = remainingSeconds;
 				Ready = ready;
 				Active = active;
 				IconSprite = iconSprite;
@@ -148,6 +151,25 @@ namespace OpenRA.Mods.Common.Widgets
 				return 0f;
 
 			return Math.Clamp(1f - remainingTicks / (float)totalTicks, 0f, 1f);
+		}
+
+		public static Color CalculateTimerLabelColor(Color ownerColor, int remainingSeconds, bool ready, bool active)
+		{
+			if (ready)
+				return ownerColor;
+
+			if (!active)
+				return Color.FromArgb(255, 255, 115, 115);
+
+			var blend = remainingSeconds switch
+			{
+				< 60 => 0.90f,
+				< 120 => 0.60f,
+				< 240 => 0.30f,
+				_ => 0f
+			};
+
+			return blend <= 0f ? Color.White : LerpColor(Color.White, ownerColor, blend);
 		}
 
 		public static CircularTimerSlot[] ComputeCircularLayout(
@@ -309,11 +331,13 @@ namespace OpenRA.Mods.Common.Widgets
 					? worldRenderer.Palette(p.Info.IconPalette)
 					: null;
 
+				var remainingSeconds = (int)Math.Ceiling(p.RemainingTicks * self.World.Timestep / 1000f);
 				circularEntries[i] = new CircularTimerEntry(
 					labelText,
 					tooltipText,
 					self.OwnerColor(),
 					CalculateProgress(p.RemainingTicks, p.TotalTicks, p.Ready),
+					remainingSeconds,
 					p.Ready,
 					p.Active,
 					iconSprite,
@@ -587,14 +611,7 @@ namespace OpenRA.Mods.Common.Widgets
 					MathF.Round(slot.Center.X - textSize.X / 2f),
 					MathF.Round(slot.Center.Y + outerR + 2f));
 
-				Color labelColor;
-				if (entry.Ready)
-					labelColor = LerpColor(entry.OwnerColor, Color.White, 0.45f + 0.45f * pulse);
-				else if (!entry.Active)
-					labelColor = Color.FromArgb(255, 255, 115, 115);
-				else
-					labelColor = Color.White;
-
+				var labelColor = CalculateTimerLabelColor(entry.OwnerColor, entry.RemainingSeconds, entry.Ready, entry.Active);
 				circularFont.DrawTextWithContrast(entry.LabelText, textPos, labelColor, Color.Black, 1);
 			}
 		}
