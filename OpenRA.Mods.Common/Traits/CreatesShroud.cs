@@ -23,10 +23,13 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new CreatesShroud(this); }
 	}
 
-	public class CreatesShroud : AffectsShroud
+	public class CreatesShroud : AffectsShroud, INotifySold
 	{
 		readonly CreatesShroudInfo info;
 		IEnumerable<int> rangeModifiers;
+
+		[VerifySync]
+		bool selling;
 
 		public CreatesShroud(CreatesShroudInfo info)
 			: base(info)
@@ -43,7 +46,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void AddCellsToPlayerShroud(Actor self, Player p, PPos[] uv)
 		{
-			if (!info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(p)))
+			if (selling || !info.ValidRelationships.HasRelationship(self.Owner.RelationshipWith(p)))
 				return;
 
 			p.Shroud.AddSource(this, Shroud.SourceType.Shroud, uv);
@@ -51,11 +54,25 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void RemoveCellsFromPlayerShroud(Actor self, Player p) { p.Shroud.RemoveSource(this); }
 
+		void INotifySold.Selling(Actor self)
+		{
+			selling = true;
+			foreach (var p in self.World.Players)
+				RemoveCellsFromPlayerShroud(self, p);
+		}
+
+		void INotifySold.Sold(Actor self)
+		{
+			selling = true;
+			foreach (var p in self.World.Players)
+				RemoveCellsFromPlayerShroud(self, p);
+		}
+
 		public override WDist Range
 		{
 			get
 			{
-				if (CachedTraitDisabled)
+				if (CachedTraitDisabled || selling)
 					return WDist.Zero;
 
 				var range = Util.ApplyPercentageModifiers(Info.Range.Length, rangeModifiers);

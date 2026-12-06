@@ -2279,3 +2279,10 @@ gaspysat:
 			DESERT: gdspstmk.shp
 			LUNAR: glspstmk.shp
 			URBANN: gnspstmk.shp
+
+gagap:
+	make:
+		TilesetFilenames:
+			DESERT: gdgapmk.shp
+			LUNAR: glgapmk.shp
+			URBANN: gngapmk.shp

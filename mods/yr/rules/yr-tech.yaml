@@ -148,7 +148,6 @@ caairp:
 		DropItems: init,init,init,init,init,init
 		QuantizedFacings: 8
 		UnitType: pdplane
-		CameraActor: camera
 		Prerequisites: ~techparadrops.yuri
 		ArrowSequence: arrow
 		PauseOnCondition: temporal-frozen
@@ -164,6 +163,10 @@ cahosp:
 	CaptureNotification:
 		Notification: HospitalCaptured
 		LoseNotification: TechBuildingLost
+
+caoutp:
+	RevealsShroud:
+		Range: 6c0
 
 # Allow secret units unlocked via Tech Secret Lab to be trained by ANY faction with Barracks/War Factory
 snipe:

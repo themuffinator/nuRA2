@@ -378,6 +378,18 @@ namespace OpenRA.Traits
 			}
 		}
 
+		public bool HasUnexploredCells()
+		{
+			if (Disabled)
+				return false;
+
+			foreach (var puv in map.ProjectedCells)
+				if (!explored[touched.Index(puv)])
+					return true;
+
+			return false;
+		}
+
 		public void ResetExploration()
 		{
 			foreach (var puv in map.ProjectedCells)

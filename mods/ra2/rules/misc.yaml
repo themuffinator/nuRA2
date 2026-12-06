@@ -93,10 +93,11 @@ crate:
 		Notification: UnitSpeedUpgraded
 	RevealMapCrateAction:
 		SelectionShares: 10
+		IncludeAllies: true
 		Sequence: reveal-map
 		Sound: bspyon.wav
 	HideMapCrateAction:
-		SelectionShares: 3
+		SelectionShares: 0
 		Sequence: hide-map
 		Sound: uradarof.wav
 	SupportPowerCrateAction@nuke:

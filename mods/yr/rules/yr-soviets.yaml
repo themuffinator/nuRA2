@@ -128,9 +128,6 @@ bpln:
 	DeathSounds:
 	SpawnActorOnDeath:
 		Actor: bplnhusk
-	RevealsShroud:
-		Range: 6c0
-		Type: CenterPosition
 
 bplnhusk:
 	Inherits: ^PlaneHusk
@@ -202,13 +199,16 @@ spyp:
 		TickRate: 1
 	SpawnActorOnDeath:
 		Actor: spyphusk
-	RevealsShroud:
-		Range: 14c0
-		Type: CenterPosition
-	DetectCloaked:
-		Range: 14c0
-		DetectionTypes: Cloak, Underwater
 	AttackBomber:
+
+camera.spyplane:
+	Interactable:
+	Immobile:
+		OccupiesSpace: false
+	ScriptTriggers:
+	RevealsShroud:
+		Range: 10c0
+		Type: CenterPosition
 
 spyphusk:
 	Inherits: ^PlaneHusk
@@ -539,7 +539,7 @@ naradr:
 		SupportPowerPaletteOrder: 30
 		UnitType: spyp
 		SquadSize: 1
-		CameraActor: camera.psychicreveal
+		CameraActor: camera.spyplane
 		CameraRemoveDelay: 150
 		CameraSound: vspysnap.wav
 		Name: support-power-spy-plane.name

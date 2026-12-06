@@ -12,6 +12,10 @@
 		Condition: forceshield
 		Color: 30A8FF
 
+^RevealsOnFire:
+	RevealOnFire:
+		ExcludedWeapons: awp, AWPE, CRAWP, MirageGun, MirageGunE, Virusgun, VirusgunE, CRVirusGun, MakeupKit, TankMakeupKit, CRMakeupKit
+
 ^MachineShopRepairable:
 	GrantConditionOnPrerequisite@MACHINESHOP:
 		Condition: machineshop-heal

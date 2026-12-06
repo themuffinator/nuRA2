@@ -9,6 +9,8 @@
  */
 #endregion
 
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Traits;
@@ -20,6 +22,15 @@ namespace OpenRA.Mods.Common.Traits
 	{
 		[Desc("The armament types which trigger revealing.")]
 		public readonly ImmutableArray<string> ArmamentNames = ["primary", "secondary"];
+
+		[Desc("If true, trigger revealing for all armaments on this actor instead of filtering by ArmamentNames.")]
+		public readonly bool IncludeAllArmaments = false;
+
+		[Desc("Weapon names (case-insensitive) that do not reveal this actor when fired.")]
+		public readonly ImmutableArray<string> ExcludedWeapons = [];
+
+		[Desc("If true, ground-targeted (force-fire) attacks also reveal this actor to enemy players who can see the target cell.")]
+		public readonly bool RevealOnGroundTarget = false;
 
 		[Desc("Player relationships relative to the target player this actor will be revealed to during firing.")]
 		public readonly PlayerRelationship RevealForRelationships = PlayerRelationship.Ally;
@@ -39,11 +50,14 @@ namespace OpenRA.Mods.Common.Traits
 	public class RevealOnFire : ConditionalTrait<RevealOnFireInfo>, INotifyAttack
 	{
 		readonly RevealOnFireInfo info;
+		readonly HashSet<string> excludedWeapons;
 
 		public RevealOnFire(RevealOnFireInfo info)
 			: base(info)
 		{
 			this.info = info;
+			if (!info.ExcludedWeapons.IsDefaultOrEmpty)
+				excludedWeapons = new HashSet<string>(info.ExcludedWeapons, StringComparer.OrdinalIgnoreCase);
 		}
 
 		void INotifyAttack.Attacking(Actor self, in Target target, Armament a, Barrel barrel)
@@ -51,16 +65,60 @@ namespace OpenRA.Mods.Common.Traits
 			if (IsTraitDisabled)
 				return;
 
-			if (!info.ArmamentNames.Contains(a.Info.Name))
+			if (!info.IncludeAllArmaments && !info.ArmamentNames.Contains(a.Info.Name))
 				return;
 
+			if (excludedWeapons != null && excludedWeapons.Contains(a.Info.Weapon))
+				return;
+
+			var sourceType = info.RevealGeneratedShroud ? Shroud.SourceType.Visibility : Shroud.SourceType.PassiveVisibility;
 			var targetPlayer = GetTargetPlayer(target);
 
 			if (targetPlayer != null && targetPlayer.WinState == WinState.Undefined)
 			{
 				self.World.AddFrameEndTask(w => w.Add(new RevealShroudEffect(self.CenterPosition, info.Radius,
-					info.RevealGeneratedShroud ? Shroud.SourceType.Visibility : Shroud.SourceType.PassiveVisibility,
-					targetPlayer, info.RevealForRelationships, duration: info.Duration)));
+					sourceType, targetPlayer, info.RevealForRelationships, duration: info.Duration)));
+			}
+			else if (info.RevealOnGroundTarget && target.Type == TargetType.Terrain)
+			{
+				var targetPos = target.CenterPosition;
+				List<Player> witnesses = null;
+				foreach (var p in self.World.Players)
+				{
+					if (p.WinState != WinState.Undefined || p.NonCombatant)
+						continue;
+
+					if (self.Owner.RelationshipWith(p) != PlayerRelationship.Enemy)
+						continue;
+
+					if (!p.Shroud.IsVisible(targetPos))
+						continue;
+
+					witnesses ??= [];
+					var coveredByExisting = false;
+					for (var i = 0; i < witnesses.Count; i++)
+					{
+						if (info.RevealForRelationships.HasRelationship(witnesses[i].RelationshipWith(p)))
+						{
+							coveredByExisting = true;
+							break;
+						}
+					}
+
+					if (!coveredByExisting)
+						witnesses.Add(p);
+				}
+
+				if (witnesses != null)
+				{
+					var pos = self.CenterPosition;
+					self.World.AddFrameEndTask(w =>
+					{
+						for (var i = 0; i < witnesses.Count; i++)
+							w.Add(new RevealShroudEffect(pos, info.Radius, sourceType,
+								witnesses[i], info.RevealForRelationships, duration: info.Duration));
+					});
+				}
 			}
 		}
 

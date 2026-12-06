@@ -401,7 +401,6 @@ amradr:
 		DropItems: e1,e1,e1,e1,e1,e1,e1,e1
 		QuantizedFacings: 8
 		UnitType: pdplane
-		CameraActor: camera
 		ArrowSequence: arrow
 		PauseOnCondition: temporal-frozen
 
@@ -1034,8 +1033,9 @@ gagap:
 		Range: 5c0
 	CreatesShroud:
 		Range: 10c0
-		RequiresCondition: !lowpower && !temporal-frozen
+		RequiresCondition: !build-incomplete && !lowpower && !temporal-frozen
 	RenderShroudCircle:
+		RequiresCondition: !build-incomplete && !lowpower && !temporal-frozen
 	Power:
 		Amount: -100
 

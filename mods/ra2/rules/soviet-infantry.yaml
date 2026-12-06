@@ -415,6 +415,7 @@ civan:
 		HP: 100
 	Mobile:
 		Speed: 90
+		Locomotor: chronofoot
 	RevealsShroud:
 		Range: 8c0
 	ChronoTeleport:

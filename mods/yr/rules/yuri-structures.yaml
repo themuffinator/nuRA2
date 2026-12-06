@@ -353,7 +353,7 @@ yaweap:
 	Armor:
 		Type: Wood
 	RevealsShroud:
-		Range: 5c0
+		Range: 4c0
 	Power:
 		Amount: -25
 	Production:
@@ -765,6 +765,8 @@ gafwll:
 		Description: actor-gafwll.description
 	Tooltip:
 		Name: actor-gafwll.name
+	RevealsShroud:
+		Range: 1c0
 	LineBuild:
 		NodeTypes: gafwll
 	LineBuildNode:

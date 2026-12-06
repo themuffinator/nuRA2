@@ -9,6 +9,8 @@
  */
 #endregion
 
+using System.Linq;
+
 namespace OpenRA.Mods.Common.Traits
 {
 	[Desc("Reveals the entire map.")]
@@ -28,6 +30,17 @@ namespace OpenRA.Mods.Common.Traits
 			: base(self, info)
 		{
 			this.info = info;
+		}
+
+		public override int GetSelectionShares(Actor collector)
+		{
+			var preventReset = collector.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
+				.Any(p => p.PreventShroudReset(collector.Owner.PlayerActor));
+			if (preventReset || collector.Owner.Shroud.ExploreMapEnabled
+				|| !collector.Owner.Shroud.HasUnexploredCells())
+				return 0;
+
+			return base.GetSelectionShares(collector);
 		}
 
 		public override void Activate(Actor collector)

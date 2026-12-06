@@ -506,7 +506,7 @@ ccomand:
 	Armor:
 		Type: None
 	Mobile:
-		Locomotor: foot
+		Locomotor: chronofoot
 	-Crushable:
 	Demolition:
 		Voice: SpecialAttack
@@ -576,6 +576,8 @@ ptroop:
 	DeliversCash:
 		Payload: 500
 		PlayerExperience: 50
+	Mobile:
+		Locomotor: foot
 	Tooltip:
 		Name: actor-ptroop.name
 	-ChronoTeleport:
@@ -840,6 +842,7 @@ cleg:
 		HP: 125
 	Mobile:
 		Speed: 75
+		Locomotor: chronofoot
 	RevealsShroud:
 		Range: 8c0
 	Passenger:

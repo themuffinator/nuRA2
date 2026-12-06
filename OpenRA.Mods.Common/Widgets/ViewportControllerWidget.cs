@@ -252,7 +252,7 @@ namespace OpenRA.Mods.Common.Widgets
 			}
 
 			var frozen = world.ScreenMap.FrozenActorsAtMouse(world.RenderPlayer, worldPixel)
-				.Where(a => a.TooltipInfo != null && a.IsValid && a.Visible && !a.Hidden)
+				.Where(a => a.TooltipInfo != null && a.IsValid && a.Visible && !a.Shrouded && !a.Hidden)
 				.WithHighestSelectionPriority(worldPixel, modifiers);
 
 			if (frozen != null)

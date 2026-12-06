@@ -760,6 +760,7 @@ gagap:
 		Length: 1
 		ShadowStart: 5
 	make:
+		Filename: gtgapmk.shp
 		TilesetFilenames:
 			TEMPERATE: gtgapmk.shp
 			SNOW: gagapmk.shp

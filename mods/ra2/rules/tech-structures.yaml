@@ -76,7 +76,6 @@ caairp:
 		DropItems: e1,e1,e1,e1,e1,e1
 		QuantizedFacings: 8
 		UnitType: pdplane
-		CameraActor: camera
 		Prerequisites: ~techparadrops.allies
 		ArrowSequence: arrow
 		PauseOnCondition: temporal-frozen
@@ -94,7 +93,6 @@ caairp:
 		DropItems: e2,e2,e2,e2,e2,e2,e2,e2,e2
 		QuantizedFacings: 8
 		UnitType: pdplane
-		CameraActor: camera
 		Prerequisites: ~techparadrops.soviets
 		ArrowSequence: arrow
 		PauseOnCondition: temporal-frozen

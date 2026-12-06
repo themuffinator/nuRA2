@@ -219,6 +219,15 @@
 	HandicapDamageMultiplier:
 	HandicapProductionTimeMultiplier:
 
+^RevealsOnFire:
+	RevealOnFire:
+		IncludeAllArmaments: true
+		RevealOnGroundTarget: true
+		Radius: 1c512
+		Duration: 25
+		RevealGeneratedShroud: true
+		ExcludedWeapons: awp, AWPE, CRAWP, MirageGun, MirageGunE, MakeupKit, TankMakeupKit, CRMakeupKit
+
 ^GainsExperience:
 	GainsExperience:
 		Conditions:
@@ -488,6 +497,7 @@
 
 ^BaseBuilding:
 	Inherits: ^Building
+	Inherits@revealonfire: ^RevealsOnFire
 	WithMakeAnimation:
 		Condition: build-incomplete
 	RepairableBuilding:
@@ -540,6 +550,7 @@
 ^GarrisonableCivBuilding:
 	Inherits: ^CivBuilding
 	Inherits@AUTOTARGET: ^AutoTargetGround
+	Inherits@revealonfire: ^RevealsOnFire
 	InstantlyRepairable:
 		Types: garrisonable-civilian
 		RequiresCondition: !temporal-frozen
@@ -741,6 +752,7 @@
 	Inherits@5: ^CrateStatModifiers
 	Inherits@6: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
+	Inherits@revealonfire: ^RevealsOnFire
 	Health:
 	TemporalErasable:
 		FreezeCondition: chronodisable
@@ -1037,6 +1049,7 @@
 	Inherits@6: ^ParachutableVehicle
 	Inherits@7: ^DamagedByRadiation
 	Inherits@handicaps: ^PlayerHandicaps
+	Inherits@revealonfire: ^RevealsOnFire
 	ReloadDelayMultiplier@VETERAN:
 		Modifier: 100
 	TemporalErasable:
@@ -1212,6 +1225,7 @@
 	Inherits@1: ^NeutralAircraft
 	Inherits@2: ^GainsExperience
 	Inherits@handicaps: ^PlayerHandicaps
+	Inherits@revealonfire: ^RevealsOnFire
 	ReloadDelayMultiplier@VETERAN:
 		Modifier: 100
 	TemporalErasable:
@@ -1292,6 +1306,7 @@
 	Inherits@4: ^ChronoDisable
 	Inherits@5: ^CrateStatModifiers
 	Inherits@handicaps: ^PlayerHandicaps
+	Inherits@revealonfire: ^RevealsOnFire
 	TemporalErasable:
 		FreezeCondition: chronodisable
 	IvanBombable:

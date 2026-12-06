@@ -7,6 +7,8 @@ pcv:
 		Description: actor-pcv.description
 	Tooltip:
 		Name: actor-pcv.name
+	RevealsShroud:
+		Range: 8c0
 	Transforms:
 		IntoActor: yacnst
 		Offset: -1,-1
