@@ -18,9 +18,11 @@ namespace OpenRA.Mods.RA2.Traits.Sound
 	[Desc("Plays a retail-style movement start sound when a mobile unit begins moving.")]
 	public sealed class WithMoveSoundInfo : ConditionalTraitInfo
 	{
-		[FieldLoader.Require]
 		[Desc("Sound files to choose from when the actor starts moving.")]
 		public readonly ImmutableArray<string> SoundFiles = [];
+
+		[Desc("Enable movement start sound playback.")]
+		public readonly bool Enabled = true;
 
 		[Desc("Minimum delay (in ticks) between movement start sounds.")]
 		public readonly int Cooldown = 45;
@@ -51,7 +53,7 @@ namespace OpenRA.Mods.RA2.Traits.Sound
 			if (cooldownTicks > 0)
 				cooldownTicks--;
 
-			if (move == null || IsTraitDisabled || !self.IsInWorld || Info.SoundFiles.Length == 0)
+			if (!Info.Enabled || move == null || IsTraitDisabled || !self.IsInWorld || Info.SoundFiles.Length == 0)
 			{
 				wasMoving = false;
 				return;

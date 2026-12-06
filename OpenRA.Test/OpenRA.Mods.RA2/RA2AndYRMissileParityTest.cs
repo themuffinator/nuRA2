@@ -132,7 +132,7 @@ namespace OpenRA.Test
 			[
 				"redeye2", "mammothtusk", "maverick", "maverick2", "mavericke", "maverick2e",
 				"medusa", "medusae", "hovermissile", "hovermissileaa", "hovermissilee", "hovermissileeaa",
-				"hornetbomb", "hornetbombe", "aswbomb", "aswbombe"
+				"hornetbomb", "hornetbombe", "aswbomb"
 			];
 			foreach (var name in ra2GuidedMissiles)
 			{

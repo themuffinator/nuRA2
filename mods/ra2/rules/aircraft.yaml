@@ -613,14 +613,28 @@ hornethusk:
 
 asw:
 	Inherits: ^Plane
-	Inherits@EXPERIENCE: ^GainsExperience
 	-GivesExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
 	Valued:
 		Cost: 50
 	UpdatesPlayerStatistics:
 		AddToArmyValue: true
 	GainsExperience:
+		-Conditions:
 		ExperienceModifier: 500
+		LevelUpImage:
+		LevelUpNotification:
 	Tooltip:
 		Name: actor-asw.name
 	Health:
@@ -634,12 +648,6 @@ asw:
 		Weapon: ASWBomb
 		LocalOffset: 0,32,0
 		PauseOnCondition: !ammo
-		RequiresCondition: !rank-elite
-	Armament@Elite:
-		Weapon: ASWBombE
-		LocalOffset: 0,32,0
-		PauseOnCondition: !ammo
-		RequiresCondition: rank-elite
 	AttackAircraft:
 		FacingTolerance: 80
 		RequiresCondition: ammo
@@ -647,11 +655,11 @@ asw:
 		IdleBehavior: None
 		AltitudeVelocity: 240
 		InitialFacing: 768
-		TurnSpeed: 32
+		TurnSpeed: 20
 		Speed: 180
 		Roll: 48
 		RollSpeed: 10
-		RepulsionSpeed: 40
+		Repulsable: false
 		TakeoffSounds: vospstaa.wav
 		LandingSounds: vosplana.wav
 	GrantConditionOnDamageState@HEAVY:
@@ -673,6 +681,7 @@ asw:
 		Actor: aswhusk
 	Voiced:
 		VoiceSet: OspreyVoice
+	-DeathSounds:
 	-Selectable:
 	-ActorLostNotification:
 	CarrierChild:
@@ -684,6 +693,8 @@ asw:
 	RenderSprites:
 	WithAmmoPipsDecoration:
 		Position: BottomLeft
+		FullSequence: pip-ammo
+		EmptySequence: pip-ammoempty
 		Palette: pips
 
 aswhusk:

@@ -33,6 +33,9 @@ namespace OpenRA.Mods.RA2.Traits
 		[Desc("Instantly repair children when they return?")]
 		public readonly bool InstantRepair = true;
 
+		[Desc("Propagate parent veterancy levels to spawned children (true for Carrier Hornets, false for Destroyer Ospreys).")]
+		public readonly bool PropagateRankToChildren = true;
+
 		[GrantedConditionReference]
 		[Desc("The condition to grant to self while spawned units are loaded.",
 			"Condition can stack with multiple spawns.")]
@@ -127,7 +130,7 @@ namespace OpenRA.Mods.RA2.Traits
 
 		void SyncChildRank(CarrierChildEntry entry)
 		{
-			if (parentExperience == null || !entry.IsValid)
+			if (!info.PropagateRankToChildren || parentExperience == null || !entry.IsValid)
 				return;
 
 			var childExp = entry.Experience;

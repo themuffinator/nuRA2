@@ -408,6 +408,24 @@ namespace OpenRA.Mods.Common.Traits
 			return Target.Invalid;
 		}
 
+		public Target ScanForTargetForAttackBase(Actor self, AttackBase ab, bool allowMove, bool allowTurn)
+		{
+			if (IsTraitDisabled || ab.IsTraitDisabled || Stance < UnitStance.Defend)
+				return Target.Invalid;
+
+			var attackStances = ab.UnforcedAttackTargetStances();
+			if (attackStances == PlayerRelationship.None || !HasActiveArmament(ab))
+				return Target.Invalid;
+
+			for (var i = 0; i < overrideAutoTarget.Length; i++)
+				if (overrideAutoTarget[i].TryGetAutoTargetOverride(self, out var existingTarget)
+					&& ab.HasValidArmamentForTarget(existingTarget, false, !allowMove))
+					return existingTarget;
+
+			var range = Info.ScanRadius > 0 ? WDist.FromCells(Info.ScanRadius) : ab.GetMaximumRange();
+			return ChooseTarget(self, ab, attackStances, range, allowMove, allowTurn);
+		}
+
 		public Target ScanForTargetExcluding(Actor self, AttackBase ab, IReadOnlyList<Actor> excludedActors, bool allowMove, bool allowTurn)
 		{
 			if (IsTraitDisabled || ab.IsTraitDisabled || Stance <= UnitStance.ReturnFire)

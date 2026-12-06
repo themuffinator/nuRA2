@@ -244,6 +244,13 @@ namespace OpenRA.Mods.RA2.Traits
 				child.QueueActivity(move.MoveTo(location, 2));
 
 				w.Add(child);
+
+				// Spawned carrier aircraft start at deck height without ground cell influence,
+				// which causes TakeOff.OnFirstRun to skip TakeoffSounds; play retail AuxSound1 here.
+				var childAircraft = child.TraitOrDefault<Aircraft>();
+				if (childAircraft != null && childAircraft.Info.TakeoffSounds.Length > 0
+					&& (!childAircraft.HasInfluence() || w.Map.DistanceAboveTerrain(child.CenterPosition).Length > childAircraft.Info.MinAirborneAltitude))
+					Game.Sound.Play(SoundType.World, childAircraft.Info.TakeoffSounds, w, child.CenterPosition);
 			});
 		}
 

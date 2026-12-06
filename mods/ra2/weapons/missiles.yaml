@@ -375,8 +375,6 @@ ASWBomb:
 	Inherits: HornetBomb
 	Range: 3c0
 	ValidTargets: Submergeable
-	Projectile: Missile
-		BoundToTerrainType: Water
 	Warhead@1Dam: SpreadDamage
 		Damage: 50
 		Range: 0, 0c512, 0c513
@@ -400,10 +398,4 @@ ASWBomb:
 		ValidTargets: Water, Submergeable
 		ExplosionPalette: effect
 		ImpactActors: false
-
-ASWBombE:
-	Inherits: ASWBomb
-	Projectile: Missile
-		ContrailStartColor: EA0000
-	Warhead@1Dam: SpreadDamage
-		Damage: 80
+	-Warhead@3EffWater:

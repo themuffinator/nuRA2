@@ -29,11 +29,10 @@ namespace OpenRA.Mods.Common.Traits
 	[Desc("This actor's experience increases when it has killed a GivesExperience actor.")]
 	public class GainsExperienceInfo : TraitInfo
 	{
-		[FieldLoader.Require]
 		[Desc("Condition to grant at each level.",
 			"Key is the XP requirements for each level as a percentage of our own value.",
 			"Value is the condition to grant.")]
-		public readonly FrozenDictionary<int, string> Conditions = null;
+		public readonly FrozenDictionary<int, string> Conditions = FrozenDictionary<int, string>.Empty;
 
 		[GrantedConditionReference]
 		public IEnumerable<string> LinterConditions => Conditions.Values;
@@ -136,14 +135,14 @@ namespace OpenRA.Mods.Common.Traits
 			if (amount < 0)
 				throw new ArgumentException("Revoking experience is not implemented.", nameof(amount));
 
+			if (amount > 0 && notifyExperienceGained != null)
+				foreach (var n in notifyExperienceGained)
+					n.ExperienceGained(self, amount, silent);
+
 			if (MaxLevel == 0)
 				return;
 
 			Experience = (int)Math.Clamp((long)Experience + amount, 0L, nextLevel[MaxLevel - 1].RequiredExperience);
-
-			if (amount > 0 && notifyExperienceGained != null)
-				foreach (var n in notifyExperienceGained)
-					n.ExperienceGained(self, amount, silent);
 
 			while (Level < MaxLevel && Experience >= nextLevel[Level].RequiredExperience)
 			{

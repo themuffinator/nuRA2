@@ -170,7 +170,7 @@ namespace OpenRA.Test
 			// 4. OpportunityFire parity: moving-fire units vs stop-to-fire units
 			Assert.That(ra2Rules.Actors["mtnk"].TraitInfo<AttackTurretedInfo>().OpportunityFire, Is.True);
 			Assert.That(ra2Rules.Actors["htnk"].TraitInfo<AttackTurretedInfo>().OpportunityFire, Is.True);
-			Assert.That(ra2Rules.Actors["dest"].TraitInfo<AttackFollowInfo>().OpportunityFire, Is.True);
+			Assert.That(ra2Rules.Actors["dest"].TraitInfos<AttackFollowInfo>().All(a => a.OpportunityFire), Is.True);
 			Assert.That(ra2Rules.Actors["aegis"].TraitInfo<AttackFollowInfo>().OpportunityFire, Is.True);
 			Assert.That(yrRules.Actors["mind"].TraitInfo<AttackFollowInfo>().OpportunityFire, Is.True);
 			foreach (var stopToFire in new[] { "sref", "apoc", "fv", "htk", "ttnk" })

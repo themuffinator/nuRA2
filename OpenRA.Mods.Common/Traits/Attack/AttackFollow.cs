@@ -59,6 +59,9 @@ namespace OpenRA.Mods.Common.Traits
 		Actor lastDistributedActor;
 		Target pendingDistributedActivityTarget = Target.Invalid;
 
+		[VerifySync]
+		int opportunityScanCooldown = 0;
+
 		public void SetRequestedTarget(in Target target, bool isForceAttack = false, Activity requestedTargetPreset = null, bool persistManualLock = false)
 		{
 			RequestedTarget = target;
@@ -116,6 +119,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		protected override void Tick(Actor self)
 		{
+			if (opportunityScanCooldown > 0)
+				opportunityScanCooldown--;
+
 			if (IsTraitDisabled)
 			{
 				RequestedTarget = OpportunityTarget = Target.Invalid;
@@ -170,9 +176,11 @@ namespace OpenRA.Mods.Common.Traits
 				}
 
 				if (!IsAiming && Info.OpportunityFire && autoTarget != null &&
-					!autoTarget.IsTraitDisabled && autoTarget.Stance >= UnitStance.Defend)
+					!autoTarget.IsTraitDisabled && autoTarget.Stance >= UnitStance.Defend &&
+					opportunityScanCooldown <= 0)
 				{
-					OpportunityTarget = autoTarget.ScanForTarget(self, false, false);
+					opportunityScanCooldown = self.World.SharedRandom.Next(autoTarget.Info.MinimumScanTimeInterval, autoTarget.Info.MaximumScanTimeInterval);
+					OpportunityTarget = autoTarget.ScanForTargetForAttackBase(self, this, false, false);
 					opportunityForceAttack = false;
 					opportunityPersistManualLock = false;
 					opportunityTargetIsPersistentTarget = false;
@@ -371,6 +379,8 @@ namespace OpenRA.Mods.Common.Traits
 			readonly AttackFollow attack;
 			readonly RevealsShroud[] revealsShroud;
 			readonly IMove move;
+			readonly Mobile mobileTrait;
+			readonly IFacing facing;
 			readonly bool forceAttack;
 			readonly Color? targetLineColor;
 			readonly Rearmable rearmable;
@@ -394,6 +404,8 @@ namespace OpenRA.Mods.Common.Traits
 			{
 				attack = attackTrait ?? self.TraitsImplementing<AttackFollow>().FirstEnabledTraitOrDefault() ?? self.Trait<AttackFollow>();
 				move = allowMove ? self.TraitOrDefault<IMove>() : null;
+				mobileTrait = self.TraitOrDefault<Mobile>();
+				facing = self.TraitOrDefault<IFacing>();
 				revealsShroud = self.TraitsImplementing<RevealsShroud>().ToArray();
 				rearmable = self.TraitOrDefault<Rearmable>();
 				moveCooldownHelper = new MoveCooldownHelper(self.World, move as Mobile) { RetryIfDestinationBlocked = true };
@@ -568,11 +580,21 @@ namespace OpenRA.Mods.Common.Traits
 				var checkTarget = useLastVisibleTarget ? lastVisibleTarget : target;
 
 				// We've reached the required range - if the target is visible and valid then we wait
-				// otherwise if it is hidden or dead we give up
+				// (turning into our firing arc if needed for non-turreted opportunity-fire units like the RA2 Destroyer),
+				// otherwise if it is hidden or dead we give up.
 				if (checkTarget.IsInRange(pos, maxRange) && !checkTarget.IsInRange(pos, minRange))
 				{
 					if (useLastVisibleTarget)
 						return true;
+
+					if (attack.Info.FacingTolerance.Angle < 512 && facing != null
+						&& !attack.TargetInFiringArc(self, checkTarget, attack.Info.FacingTolerance)
+						&& (mobileTrait == null || (!mobileTrait.IsTraitDisabled && !mobileTrait.IsTraitPaused)))
+					{
+						var delta = attack.GetTargetPosition(pos, checkTarget) - pos;
+						if (delta.HorizontalLengthSquared > 0)
+							facing.Facing = Util.TickFacing(facing.Facing, delta.Yaw, facing.TurnSpeed);
+					}
 
 					return false;
 				}

@@ -129,22 +129,30 @@ dest:
 	CarrierParent:
 		Actors: asw
 		RespawnTicks: 400
+		RearmTicks: 150
 		ArmamentNames: asw
 		LoadedCondition: loaded
+		PropagateRankToChildren: false
 	WithCarrierParentPipsDecoration:
 		Position: BottomLeft
 		Palette: pips
 	Exit:
 		SpawnOffset: -512,0,384
-	AttackFollow:
+	AutoTarget:
+		ScanRadius: 8
+	AttackFollow@primary:
 		Voice: Attack
 		Armaments: primary
 		PauseOnCondition: chronodisable
-		FacingTolerance: 512
-	AttackFrontal@Spawner:
+		FacingTolerance: 128
+		OpportunityFire: true
+	AttackFollow@asw:
 		Voice: Attack
 		Armaments: asw
+		PauseOnCondition: chronodisable
 		FacingTolerance: 512
+		OpportunityFire: true
+		PersistentTargeting: false
 	WithMuzzleOverlay:
 	DetectCloaked:
 		DetectionTypes: Underwater

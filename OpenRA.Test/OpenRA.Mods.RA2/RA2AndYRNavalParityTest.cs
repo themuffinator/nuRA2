@@ -184,14 +184,79 @@ namespace OpenRA.Test
 
 			// 3. Destroyer (DEST), Coast Guard Boat (CDEST), Aegis (AEGIS), Carrier (CARRIER), Dolphin (DLPH)
 			var dest = ra2Rules.Actors["dest"];
-			Assert.That(dest.TraitInfo<CarrierParentInfo>().RespawnTicks, Is.EqualTo(400), "DEST SpawnRegenRate=400");
+			Assert.That(dest.TraitInfo<HealthInfo>().HP, Is.EqualTo(600), "DEST Strength=600");
+			Assert.That(dest.TraitInfo<ArmorInfo>().Type, Is.EqualTo("Heavy"), "DEST Armor=heavy");
+			Assert.That(dest.TraitInfo<ValuedInfo>().Cost, Is.EqualTo(1000), "DEST Cost=1000");
+			Assert.That(dest.TraitInfo<MobileInfo>().Speed, Is.EqualTo(90), "DEST Speed=6");
+			Assert.That(dest.TraitInfo<MobileInfo>().TurnSpeed, Is.EqualTo(new WAngle(20)), "DEST ROT=5");
+			Assert.That(dest.TraitInfo<RevealsShroudInfo>().Range, Is.EqualTo(WDist.FromCells(7)), "DEST Sight=7");
+			Assert.That(dest.TraitInfo<DetectCloakedInfo>().Range, Is.EqualTo(WDist.FromCells(8)), "DEST SensorsSight=8");
+			Assert.That(dest.TraitInfo<AutoTargetInfo>().ScanRadius, Is.EqualTo(8), "DEST auto-target scan clamped to 8c0");
+
+			var destCarrier = dest.TraitInfo<CarrierParentInfo>();
+			Assert.That(destCarrier.RespawnTicks, Is.EqualTo(400), "DEST SpawnRegenRate=400");
+			Assert.That(destCarrier.RearmTicks, Is.EqualTo(150), "DEST SpawnReloadRate=150");
+			Assert.That(destCarrier.PropagateRankToChildren, Is.False, "Retail ASW Osprey has no veteran/elite abilities");
+
+			var destPrimaryAttack = dest.TraitInfos<AttackFollowInfo>().Single(a => a.Armaments.Contains("primary"));
+			var destAswAttack = dest.TraitInfos<AttackFollowInfo>().Single(a => a.Armaments.Contains("asw"));
+			Assert.That(destPrimaryAttack.FacingTolerance, Is.EqualTo(new WAngle(128)), "DEST 155mm FireAngle=32 (+-45 deg)");
+			Assert.That(destPrimaryAttack.OpportunityFire, Is.True, "DEST OpportunityFire=yes for 155mm");
+			Assert.That(destAswAttack.FacingTolerance, Is.EqualTo(new WAngle(512)), "DEST ASWLauncher OmniFire=yes");
+			Assert.That(destAswAttack.OpportunityFire, Is.True, "DEST OpportunityFire=yes for ASWLauncher");
+			Assert.That(destAswAttack.PauseOnCondition, Is.Not.Null, "DEST ASWLauncher must pause on chronodisable");
+
 			Assert.That(dest.TraitInfoOrDefault<SinksOnDeathInfo>(), Is.Not.Null, "DEST Weight=3 sinks");
 			Assert.That(dest.TraitInfo<SinksOnDeathInfo>().EmptySequence, Is.EqualTo("empty"));
-			Assert.That(ra2Rules.Weapons["155mm"].InvalidTargets.Contains("Submergeable"), Is.True, "DEST NavalTargeting=1");
-			Assert.That(ra2Rules.Weapons["aswlauncher"].ValidTargets.Contains("Submergeable"), Is.True, "DEST NavalTargeting=1");
+			Assert.That(dest.TraitInfo<VoicedInfo>().VoiceSet, Is.EqualTo("AlliedNavalVoice"));
+			Assert.That(yrRules.Actors["dest"].TraitInfo<VoicedInfo>().VoiceSet, Is.EqualTo("AlliedNavalVoice"));
+			Assert.That(ra2Rules.Actors["cdest"].TraitInfo<ArmorInfo>().Type, Is.EqualTo("Light"), "CDEST Armor=light");
+			Assert.That(ra2Rules.Actors["cdest"].TraitInfoOrDefault<WithMoveSoundInfo>()?.Enabled ?? false, Is.False, "CDEST has no retail MoveSound");
+			Assert.That(ra2Rules.Actors["cdest"].TraitInfoOrDefault<VoicedInfo>(), Is.Null, "RA2 CDEST has no voice");
+			Assert.That(yrRules.Actors["cdest"].TraitInfo<VoicedInfo>().VoiceSet, Is.EqualTo("TugBoatVoice"), "YR CDEST TugBoatSelect");
 
-			var ra2Arty = ra2Rules.Weapons["155mm"].Warheads.OfType<SpreadDamageWarhead>().First();
+			var asw = ra2Rules.Actors["asw"];
+			Assert.That(asw.TraitInfo<HealthInfo>().HP, Is.EqualTo(30), "ASW Strength=30");
+			Assert.That(asw.TraitInfo<ArmorInfo>().Type, Is.EqualTo("Light"), "ASW Armor=light");
+			Assert.That(asw.TraitInfo<AircraftInfo>().Speed, Is.EqualTo(180), "ASW Speed=12");
+			Assert.That(asw.TraitInfo<AircraftInfo>().TurnSpeed, Is.EqualTo(new WAngle(20)), "ASW ROT=5");
+			Assert.That(asw.TraitInfo<AircraftInfo>().Repulsable, Is.False, "ASW spawned aircraft must not be repulsable");
+			Assert.That(asw.TraitInfo<AircraftInfo>().TakeoffSounds, Does.Contain("vospstaa.wav"));
+			Assert.That(asw.TraitInfo<AircraftInfo>().LandingSounds, Does.Contain("vosplana.wav"));
+			Assert.That(asw.TraitInfoOrDefault<DeathSoundsInfo>(), Is.Null, "ASW uses aswhusk CrashSounds only (no double vospdiea)");
+			Assert.That(asw.TraitInfos<ArmamentInfo>().Select(a => a.Weapon), Is.EqualTo((string[])["ASWBomb"]),
+				"Retail ASW Osprey has only ASWBomb (no non-retail ASWBombE)");
+			Assert.That(asw.TraitInfo<GainsExperienceInfo>().Conditions.Count, Is.EqualTo(0),
+				"ASW forwards kill XP to parent Destroyer without gaining its own rank perks");
+			Assert.That(asw.TraitInfos<FirepowerMultiplierInfo>().Any(m => m.RequiresCondition != null), Is.False);
+			Assert.That(asw.TraitInfo<WithAmmoPipsDecorationInfo>().FullSequence, Is.EqualTo("pip-ammo"));
+
+			var weapon155 = ra2Rules.Weapons["155mm"];
+			var weapon155E = ra2Rules.Weapons["155mme"];
+			Assert.That(weapon155.InvalidTargets.Contains("Submergeable"), Is.True, "DEST NavalTargeting=1");
+			Assert.That(weapon155.Range, Is.EqualTo(WDist.FromCells(8)), "155mm Range=8");
+			Assert.That(weapon155.ReloadDelay, Is.EqualTo(110), "155mm ROF=110");
+			Assert.That(weapon155E.Burst, Is.EqualTo(2), "155mmE Burst=2");
+			var bullet155 = (BulletInfo)weapon155.Projectile;
+			Assert.That(bullet155.Blockable, Is.False, "155mm Ballistic arcing shell must not be blocked by walls/cliffs");
+			Assert.That(bullet155.Speed[0].Length, Is.LessThan(500), "155mm Ballistic shell must use arcing artillery speed");
+			Assert.That(bullet155.LaunchAngle[0].Angle, Is.GreaterThanOrEqualTo(80), "155mm Ballistic shell must arc visibly");
+			Assert.That(weapon155.Warheads.OfType<DestroyResourceWarhead>().Any(), Is.True, "ARTYHE Tiberium=yes destroys ore");
+
+			var aswLauncher = ra2Rules.Weapons["aswlauncher"];
+			Assert.That(aswLauncher.ValidTargets.Contains("Submergeable"), Is.True, "DEST NavalTargeting=1");
+			Assert.That(aswLauncher.Range, Is.GreaterThanOrEqualTo(WDist.FromCells(100)), "ASWLauncher Range=-2 (infinite manual targeting)");
+			Assert.That(aswLauncher.ReloadDelay, Is.LessThanOrEqualTo(30), "ASWLauncher dummy cadence must not stall CarrierParent RearmTicks=150");
+
+			var aswBomb = ra2Rules.Weapons["aswbomb"];
+			var aswBombMissile = (MissileInfo)aswBomb.Projectile;
+			Assert.That(aswBombMissile.BoundToTerrainType, Is.Empty, "ASWBomb DepthCharge must not self-detonate over shorelines");
+			Assert.That(aswBomb.Warheads.OfType<CreateEffectWarhead>().Count(), Is.EqualTo(1),
+				"ASWBomb must emit a single water splash without inheriting duplicate HornetBomb Warhead@3EffWater");
+
+			var ra2Arty = weapon155.Warheads.OfType<SpreadDamageWarhead>().First();
 			var yrArty = yrRules.Weapons["155mm"].Warheads.OfType<SpreadDamageWarhead>().First();
+			Assert.That(ra2Arty.ValidTargets.Contains("Wall"), Is.True, "ARTYHE Wall=yes");
 			Assert.That(ra2Arty.Falloff, Is.EqualTo((int[])[100, 25, 0]), "ARTYHE PercentAtMax=.25");
 			Assert.That(ra2Arty.Versus["Steel"], Is.EqualTo(80), "RA2 ARTYHE vs Steel=80%");
 			Assert.That(yrArty.Versus["Steel"], Is.EqualTo(100), "YR ARTYHE vs Steel=100%");
@@ -454,8 +519,7 @@ namespace OpenRA.Test
 			Assert.That(cloak.Cloaked, Is.True, "Boomer must submerge within 35 ticks.");
 
 			// 2. Attacking an enemy surface ship plays AttackWater voice, fires VoxelTorpedo, and keeps Boomer submerged
-			var enemyShip = sim.Spawn("dest", sim.Allies, sim.Cell(24, 21));
-			enemyShip.Trait<AutoTarget>().SetStance(enemyShip, UnitStance.HoldFire);
+			var enemyShip = sim.Spawn("dest", sim.Allies, sim.Cell(24, 21), UnitStance.HoldFire);
 			var shipHp0 = enemyShip.Trait<Health>().HP;
 
 			var waterAttackOrder = new Order("Attack", bsub, Target.FromActor(enemyShip), false);
@@ -538,9 +602,9 @@ namespace OpenRA.Test
 			sim.Tick(1);
 			Assert.That(sub.Trait<Cloak>().Cloaked, Is.False, "Setup: sub must be surfaced/uncloaked.");
 
-			var destAttacks = dest.TraitsImplementing<AttackBase>().ToArray();
-			var cannonAttack = destAttacks.OfType<AttackFollow>().Single();
-			var aswAttack = destAttacks.OfType<AttackFrontal>().Single();
+			var destAttacks = dest.TraitsImplementing<AttackFollow>().ToArray();
+			var cannonAttack = destAttacks.Single(a => a.Info.Armaments.Contains("primary"));
+			var aswAttack = destAttacks.Single(a => a.Info.Armaments.Contains("asw"));
 			var subTarget = Target.FromActor(sub);
 
 			Assert.That(cannonAttack.HasAnyValidWeapons(subTarget), Is.False,
@@ -745,6 +809,163 @@ namespace OpenRA.Test
 				$"Elite Aegis MedusaE (Burst=2) must cycle across all 10 RadialFireSegments barrels (saw {observedIndices.Count}).");
 		}
 
+		[TestCase(TestName = "Simulation: Destroyer FireAngle=32, OpportunityFire (155mm + ASW), infinite manual ASW, ChronoDisable, XP forwarding, and wall damage")]
+		public void Sim_DestroyerFullRetailParity()
+		{
+			using var sim = new NavalSim(yrModData, yrMapTemplateDir);
+
+			// 1. FireAngle=32 (+-45 deg): Destroyer facing away from a surface ship does NOT shoot backwards;
+			// it must pivot its hull into the +-45 deg forward arc before firing 155mm.
+			var dest = sim.Spawn("dest", sim.Allies, sim.Cell(24, 14));
+			dest.Trait<AutoTarget>().SetStance(dest, UnitStance.HoldFire);
+			var targetShip = sim.Spawn("hyd", sim.Soviets, sim.Cell(24, 20));
+			targetShip.Trait<AutoTarget>().SetStance(targetShip, UnitStance.HoldFire);
+			var targetShipHp0 = targetShip.Trait<Health>().HP;
+
+			// Point Destroyer directly opposite the target (180 degrees away)
+			var toTargetYaw = (targetShip.CenterPosition - dest.CenterPosition).Yaw;
+			dest.Trait<Mobile>().Facing = toTargetYaw + new WAngle(512);
+			var primaryAttack = dest.TraitsImplementing<AttackFollow>().Single(a => a.Info.Armaments.Contains("primary"));
+			Assert.That(primaryAttack.TargetInFiringArc(dest, Target.FromActor(targetShip), primaryAttack.Info.FacingTolerance), Is.False,
+				"Target behind Destroyer must be outside FireAngle=32 (+-45 deg) firing arc.");
+
+			dest.ResolveOrder(new Order("Attack", dest, Target.FromActor(targetShip), false));
+			sim.Tick(5);
+			Assert.That(targetShip.Trait<Health>().HP, Is.EqualTo(targetShipHp0),
+				"Destroyer must NOT fire 155mm backwards before turning hull into FireAngle=32 arc.");
+
+			sim.Tick(60);
+			Assert.That(targetShip.IsDead || targetShip.Trait<Health>().HP < targetShipHp0, Is.True,
+				"Destroyer must pivot hull into FireAngle=32 arc and fire 155mm at surface ship.");
+			Assert.That(primaryAttack.TargetInFiringArc(dest, Target.FromActor(targetShip), primaryAttack.Info.FacingTolerance), Is.True,
+				"Destroyer hull must have turned within FireAngle=32 (+-45 deg) of the surface target.");
+
+			dest.Dispose();
+			targetShip.Dispose();
+			sim.Tick(1);
+
+			// 2. OpportunityFire while moving: fires 155mm at forward surface target AND launches Osprey at submerged sub without stopping
+			var forwardShip = sim.Spawn("hyd", sim.Soviets, sim.Cell(26, 20), UnitStance.HoldFire);
+			var submergedSub = sim.Spawn("sub", sim.Soviets, sim.Cell(27, 23), UnitStance.HoldFire);
+			sim.Tick(35);
+			Assert.That(submergedSub.Trait<Cloak>().Cloaked, Is.True, "Setup: submarine must be submerged.");
+
+			var movingDest = sim.Spawn("dest", sim.Allies, sim.Cell(24, 26));
+			var moveStart = movingDest.CenterPosition;
+			var forwardShipHp0 = forwardShip.Trait<Health>().HP;
+			var subHp0 = submergedSub.Trait<Health>().HP;
+			movingDest.Trait<Mobile>().Facing = (forwardShip.CenterPosition - movingDest.CenterPosition).Yaw;
+			movingDest.ResolveOrder(new Order("Move", movingDest, Target.FromCell(sim.World, sim.Cell(24, 8)), false));
+
+			var ospreyLaunchedOnMove = false;
+			for (var t = 0; t < 110; t++)
+			{
+				sim.Tick(1);
+				if (movingDest.Trait<CarrierParent>().GetChildrenInsideCount() == 0)
+					ospreyLaunchedOnMove = true;
+			}
+
+			Assert.That((movingDest.CenterPosition - moveStart).HorizontalLength, Is.GreaterThan(2048),
+				"Destroyer must continue sailing during OpportunityFire.");
+			Assert.That(forwardShip.IsDead || forwardShip.Trait<Health>().HP < forwardShipHp0, Is.True,
+				"Moving Destroyer must fire 155mm via OpportunityFire at forward surface targets.");
+			Assert.That(ospreyLaunchedOnMove, Is.True,
+				"Moving Destroyer must launch its ASW Osprey via OpportunityFire against detected submarines.");
+			Assert.That(submergedSub.IsDead || submergedSub.Trait<Health>().HP < subHp0, Is.True,
+				"Osprey launched during OpportunityFire must damage the submerged submarine.");
+
+			movingDest.Dispose();
+			forwardShip.Dispose();
+			submergedSub.Dispose();
+			sim.Tick(1);
+
+			// 3. ASWLauncher Range=-2 (infinite manual targeting) vs AutoTarget ScanRadius=8 clamp
+			var longRangeDest = sim.Spawn("dest", sim.Allies, sim.Cell(24, 4));
+			var spotterDolphin = sim.Spawn("dlph", sim.Allies, sim.Cell(24, 22));
+			spotterDolphin.Trait<AutoTarget>().SetStance(spotterDolphin, UnitStance.HoldFire);
+			var distantSub = sim.Spawn("sub", sim.Soviets, sim.Cell(24, 24));
+			distantSub.Trait<AutoTarget>().SetStance(distantSub, UnitStance.HoldFire);
+			distantSub.Trait<Cloak>().Uncloak(200);
+			var longRangeStart = longRangeDest.CenterPosition;
+
+			// Idle Destroyer must NOT auto-launch across 20 cells (ScanRadius=8 clamp)
+			sim.Tick(20);
+			Assert.That(longRangeDest.Trait<CarrierParent>().GetChildrenInsideCount(), Is.EqualTo(1),
+				"Idle Destroyer must respect ScanRadius=8 and not auto-launch Osprey at a 20-cell distant submarine.");
+
+			// Manual Attack order on a spotted distant submarine launches Osprey immediately without sailing over
+			longRangeDest.ResolveOrder(new Order("Attack", longRangeDest, Target.FromActor(distantSub), false));
+			sim.Tick(6);
+			Assert.That(longRangeDest.Trait<CarrierParent>().GetChildrenInsideCount(), Is.EqualTo(0),
+				"Manual Attack order on a spotted distant sub must launch Osprey immediately (retail ASWLauncher Range=-2).");
+			Assert.That((longRangeDest.CenterPosition - longRangeStart).HorizontalLength, Is.LessThan(256),
+				"Destroyer must launch Osprey from range instead of sailing over to the distant sub.");
+
+			longRangeDest.Dispose();
+			spotterDolphin.Dispose();
+			distantSub.Dispose();
+			sim.Tick(1);
+
+			// 4. ChronoDisable pauses BOTH 155mm and ASWLauncher
+			var chronoDest = sim.Spawn("dest", sim.Allies, sim.Cell(22, 12));
+			var chronoSub = sim.Spawn("sub", sim.Soviets, sim.Cell(22, 16));
+			chronoSub.Trait<AutoTarget>().SetStance(chronoSub, UnitStance.HoldFire);
+			var chronoExt = chronoDest.TraitsImplementing<ExternalCondition>().Single(c => c.Info.Condition == "chronodisable");
+			chronoExt.GrantCondition(chronoDest, chronoDest, 120);
+			chronoDest.ResolveOrder(new Order("Attack", chronoDest, Target.FromActor(chronoSub), false));
+			sim.Tick(20);
+			Assert.That(chronoDest.Trait<CarrierParent>().GetChildrenInsideCount(), Is.EqualTo(1),
+				"Chrono-disabled Destroyer must NOT launch its ASW Osprey.");
+
+			chronoDest.Dispose();
+			chronoSub.Dispose();
+			sim.Tick(1);
+
+			// 5. Osprey submarine kill awards XP to parent Destroyer (promoting it to Veteran/Elite)
+			// while Osprey stays Level 0 and returns cleanly to Destroyer helipad (loaded condition restored).
+			var xpDest = sim.Spawn("dest", sim.Allies, sim.Cell(24, 10));
+			var weakSub = sim.Spawn("sub", sim.Soviets, sim.Cell(24, 15));
+			weakSub.Trait<AutoTarget>().SetStance(weakSub, UnitStance.HoldFire);
+			weakSub.InflictDamage(xpDest, new Damage(weakSub.Trait<Health>().HP - 10));
+			var xpBefore = xpDest.Trait<GainsExperience>().Experience;
+
+			xpDest.ResolveOrder(new Order("Attack", xpDest, Target.FromActor(weakSub), false));
+			var ospreyActor = (Actor)null;
+			for (var t = 0; t < 240; t++)
+			{
+				sim.Tick(1);
+				ospreyActor ??= sim.World.Actors.FirstOrDefault(a => a.Info.Name == "asw" && a.Owner == sim.Allies && a.IsInWorld);
+				if (weakSub.IsDead && xpDest.Trait<CarrierParent>().GetChildrenInsideCount() == 1)
+					break;
+			}
+
+			Assert.That(weakSub.IsDead, Is.True, "Osprey ASWBomb must destroy the damaged submarine.");
+			Assert.That(xpDest.Trait<GainsExperience>().Experience, Is.GreaterThan(xpBefore),
+				"Osprey kill XP must be forwarded to its parent Destroyer.");
+			Assert.That(ospreyActor, Is.Not.Null);
+			Assert.That(ospreyActor.Trait<GainsExperience>().Level, Is.EqualTo(0),
+				"Retail ASW Osprey must remain Level 0 with no rank perks even after scoring kills.");
+			Assert.That(xpDest.Trait<CarrierParent>().GetChildrenInsideCount(), Is.EqualTo(1),
+				"Osprey must dock back onto the Destroyer stern helipad after completing its attack.");
+
+			// Promote Destroyer to Elite and verify Osprey still stays Level 0 (no rank propagation)
+			xpDest.Trait<GainsExperience>().GiveLevels(2, silent: true);
+			sim.Tick(2);
+			Assert.That(xpDest.Trait<GainsExperience>().Level, Is.EqualTo(2));
+			Assert.That(ospreyActor.Trait<GainsExperience>().Level, Is.EqualTo(0),
+				"Promoting Destroyer to Elite must NOT promote its ASW Osprey.");
+
+			// 6. 155mm ARTYHE damages walls (Wall=yes)
+			var shoreDest = sim.Spawn("dest", sim.Allies, sim.Cell(19, 12));
+			var wall = sim.Spawn("gawall", sim.Soviets, sim.Cell(16, 12));
+			var wallHp0 = wall.Trait<Health>().HP;
+			shoreDest.Trait<Mobile>().Facing = (wall.CenterPosition - shoreDest.CenterPosition).Yaw;
+			shoreDest.ResolveOrder(new Order("ForceAttack", shoreDest, Target.FromActor(wall), false));
+			sim.Tick(60);
+			Assert.That(wall.IsDead || wall.Trait<Health>().HP < wallHp0, Is.True,
+				"Destroyer 155mm (ARTYHE Wall=yes) must damage walls.");
+		}
+
 		sealed class NavalSim : IDisposable
 		{
 			static readonly FieldInfo GameOrderManagerField =
@@ -846,9 +1067,9 @@ PlayerReference@Multi2:
 				var headlessActorSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 				{
 					"world", "player", "mpspawn",
-					"gapowr", "yagrnd", "gayard", "nayard", "yayard",
+					"gapowr", "yagrnd", "gayard", "nayard", "yayard", "gawall",
 					"e1", "dron", "caos", "zep",
-					"lcrf", "dest", "asw", "aegis", "dlph", "carrier", "hornet",
+					"lcrf", "dest", "asw", "aswhusk", "aegis", "dlph", "carrier", "hornet",
 					"sapc", "sub", "hyd", "sqd", "dred", "vlad", "dmisl",
 					"yhvr", "bsub", "cmisl", "tug", "cruise", "cdest"
 				};
@@ -1103,7 +1324,7 @@ PlayerReference@Multi2:
 				Yuri = World.Players.First(p => p.InternalName == "Multi2");
 			}
 
-			public Actor Spawn(string actorType, Player owner, CPos location)
+			public Actor Spawn(string actorType, Player owner, CPos location, UnitStance? initialStance = null)
 			{
 				var actor = World.CreateActor(actorType,
 				[
@@ -1111,6 +1332,8 @@ PlayerReference@Multi2:
 					new LocationInit(location),
 					new FacingInit(WAngle.Zero),
 				]);
+				if (initialStance.HasValue)
+					actor.TraitOrDefault<AutoTarget>()?.SetStance(actor, initialStance.Value);
 				Tick(1);
 				return actor;
 			}

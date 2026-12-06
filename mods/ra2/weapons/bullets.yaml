@@ -287,12 +287,14 @@ MirageGunE:
 	InvalidTargets: Submergeable
 	Projectile: Bullet
 		Blockable: false
-		Speed: 682
+		Speed: 340
+		LaunchAngle: 88
 	Warhead@1Dam: SpreadDamage
 		Range: 0, 1c0, 1c1
 		Falloff: 100, 25, 0
 		DamagePerOccupiedCell: true
 		Damage: 60
+		ValidTargets: Ground, Water, Wall
 		Versus:
 			None: 100
 			Flak: 80
@@ -305,8 +307,11 @@ MirageGunE:
 			Concrete: 60
 			Drone: 100
 			Rocket: 100
+	Warhead@2Res: DestroyResource
+		Size: 1
 	Warhead@2Eff: CreateEffect
-		Explosions: medium_explosion
+		Explosions: medium_explosion, large_explosion, medium_grey_explosion
+		ImpactSounds: gexp14a.wav, gexp14b.wav, gexp14c.wav, gexp14d.wav
 	Warhead@3EffWater: CreateEffect
 		Explosions: large_watersplash
 		ImpactSounds: gexpwala.wav
@@ -315,3 +320,4 @@ MirageGunE:
 155mmE:
 	Inherits: 155mm
 	Burst: 2
+	BurstDelays: 5

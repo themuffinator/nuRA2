@@ -28,6 +28,9 @@ namespace OpenRA.Mods.RA2.Activities
 		readonly Actor parent;
 		readonly CarrierParent spawnerParent;
 		readonly Aircraft aircraft;
+		readonly BodyOrientation parentBody;
+		readonly IFacing parentFacing;
+		readonly WVec localLandingOffset;
 		bool pickupPending;
 
 		public EnterCarrierParent(Actor self, Actor parent, CarrierParent spawnerParent)
@@ -35,6 +38,34 @@ namespace OpenRA.Mods.RA2.Activities
 			this.parent = parent;
 			this.spawnerParent = spawnerParent;
 			aircraft = self.Trait<Aircraft>();
+			parentBody = parent.TraitOrDefault<BodyOrientation>();
+			parentFacing = parent.TraitOrDefault<IFacing>();
+
+			var count = 0;
+			long sumX = 0, sumY = 0, sumZ = 0;
+			foreach (var exit in parent.Exits())
+			{
+				sumX += exit.Info.SpawnOffset.X;
+				sumY += exit.Info.SpawnOffset.Y;
+				sumZ += exit.Info.SpawnOffset.Z;
+				count++;
+			}
+
+			localLandingOffset = count > 0
+				? new WVec((int)(sumX / count), (int)(sumY / count), (int)(sumZ / count))
+				: WVec.Zero;
+		}
+
+		WPos GetLandingPosition()
+		{
+			if (localLandingOffset == WVec.Zero)
+				return parent.CenterPosition;
+
+			var worldOffset = parentBody != null
+				? parentBody.LocalToWorld(localLandingOffset.Rotate(parentBody.QuantizeOrientation(parent.Orientation)))
+				: parentFacing != null ? localLandingOffset.Rotate(WRot.FromYaw(parentFacing.Facing)) : localLandingOffset;
+
+			return parent.CenterPosition + worldOffset;
 		}
 
 		public override bool Tick(Actor self)
@@ -45,37 +76,41 @@ namespace OpenRA.Mods.RA2.Activities
 			if (IsCanceling || self.IsDead || self.Disposed || parent.IsDead || parent.Disposed || !parent.IsInWorld || parent.Owner != self.Owner)
 				return true;
 
-			var targetPos = parent.CenterPosition;
+			var targetPos = GetLandingPosition();
 			var delta = targetPos - self.CenterPosition;
 			var horizontalDist = delta.HorizontalLength;
 			var dat = self.World.Map.DistanceAboveTerrain(self.CenterPosition);
+			var deckAltitude = Math.Max(0, localLandingOffset.Z);
+			var pickupAltitude = Math.Max(PickupAltitudeRange.Length, deckAltitude + 128);
 
 			if (horizontalDist <= PickupHorizontalRange.Length)
 			{
-				if (dat.Length <= PickupAltitudeRange.Length)
+				if (dat.Length <= pickupAltitude)
 				{
 					pickupPending = true;
 					CompletePickup(self);
 					return false;
 				}
 
-				// Over the carrier deck: track the carrier horizontally while descending at AltitudeVelocity
+				// Over the carrier deck: track the carrier helipad horizontally while descending at AltitudeVelocity
 				// so VTOL/carrier aircraft do not stall at cruise altitude when FlyTick's pitch-based descent reaches 0.
 				var deckStep = horizontalDist > 0
 					? (horizontalDist < aircraft.MovementSpeed
 						? new WVec(delta.X, delta.Y, 0)
 						: aircraft.FlyStep(aircraft.MovementSpeed, delta.Yaw))
 					: WVec.Zero;
-				var descendZ = Math.Min(dat.Length, Math.Max(1, aircraft.Info.AltitudeVelocity.Length));
-				var deckFacing = parent.TraitOrDefault<IFacing>()?.Facing ?? aircraft.Facing;
+				var remainingDescent = Math.Max(0, dat.Length - deckAltitude);
+				var descendZ = Math.Min(remainingDescent, Math.Max(1, aircraft.Info.AltitudeVelocity.Length));
+				var deckFacing = parentFacing?.Facing ?? aircraft.Facing;
 				aircraft.Facing = Util.TickFacing(aircraft.Facing, deckFacing, aircraft.GetTurnSpeed(false));
 				aircraft.SetPosition(self, self.CenterPosition + new WVec(deckStep.X, deckStep.Y, -descendZ));
 				return false;
 			}
 
 			var desiredFacing = horizontalDist > 0 ? delta.Yaw : aircraft.Facing;
+			var cruiseZ = aircraft.Info.CruiseAltitude.Length;
 			var desiredAltitude = horizontalDist <= DescentStartRange.Length
-				? new WDist(aircraft.Info.CruiseAltitude.Length * horizontalDist / DescentStartRange.Length)
+				? new WDist(deckAltitude + (cruiseZ - deckAltitude) * horizontalDist / DescentStartRange.Length)
 				: aircraft.Info.CruiseAltitude;
 
 			// Track the moving carrier directly on approach and descend smoothly onto its deck
@@ -98,6 +133,9 @@ namespace OpenRA.Mods.RA2.Activities
 					pickupPending = false;
 					return;
 				}
+
+				if (aircraft.Info.LandingSounds.Length > 0)
+					Game.Sound.Play(SoundType.World, aircraft.Info.LandingSounds, w, self.CenterPosition);
 
 				spawnerParent.PickupChild(parent, self);
 				w.Remove(self);

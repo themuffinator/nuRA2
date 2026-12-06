@@ -162,8 +162,8 @@ HornetLauncher:
 		ValidTargets: Ground, Water
 
 ASWLauncher:
-	ReloadDelay: 150
-	Range: 8c0
+	ReloadDelay: 15
+	Range: 256c0
 	ValidTargets: Submergeable
 	Projectile: InstantHit
 	Warhead@1Dam: TargetDamage

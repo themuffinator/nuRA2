@@ -58,6 +58,8 @@ cruise:
 cdest:
 	Inherits: dest
 	-Buildable:
+	WithMoveSound:
+		Enabled: false
 	Tooltip:
 		Name: actor-cdest.name
 	Armor:
