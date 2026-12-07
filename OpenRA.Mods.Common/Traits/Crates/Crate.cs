@@ -31,6 +31,12 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Define actors that can collect crates by setting this into the Crushes field from the Mobile trait.")]
 		public readonly string CrushClass = "crate";
 
+		[Desc("Roll using base SelectionShares first and fall back to the CrateAction marked IsFallback when the rolled action is ineligible.")]
+		public readonly bool FallbackOnIneligible = false;
+
+		[Desc("Terrain types treated as water for CrateAction.AllowOnWater checks.")]
+		public readonly FrozenSet<string> WaterTerrainTypes = new HashSet<string> { "Water" }.ToFrozenSet();
+
 		public override object Create(ActorInitializer init) { return new Crate(init, this); }
 
 		public IReadOnlyDictionary<CPos, SubCell> OccupiedCells(ActorInfo info, CPos location, SubCell subCell = SubCell.Any)
@@ -155,20 +161,66 @@ namespace OpenRA.Mods.Common.Traits
 			if (collected)
 				return;
 
-			var crateActions = self.TraitsImplementing<CrateAction>();
+			var crateActions = self.TraitsImplementing<CrateAction>().ToArray();
 
 			self.Dispose();
 			collected = true;
 
-			var shares = crateActions
+			if (info.FallbackOnIneligible)
+			{
+				var fallback = crateActions.FirstOrDefault(a => !a.IsTraitDisabled && a.Info.IsFallback);
+
+				var forced = crateActions.FirstOrDefault(a => a.PassesPreconditions(crusher) && a.ShouldForce(crusher));
+				if (forced != null)
+				{
+					if (!forced.TryActivate(crusher))
+						fallback?.Activate(crusher);
+
+					return;
+				}
+
+				var terrainType = self.World.Map.Contains(Location)
+					? self.World.Map.GetTerrainInfo(Location).Type
+					: null;
+				var isWater = terrainType != null && info.WaterTerrainTypes.Contains(terrainType);
+
+				var shares = crateActions
+					.Where(a => a.PassesPreconditions(crusher) && a.Info.SelectionShares > 0)
+					.Select(a => (Action: a, Shares: a.Info.SelectionShares))
+					.ToList();
+
+				if (shares.Count != 0)
+				{
+					var totalShares = shares.Sum(a => a.Shares);
+					var n = self.World.SharedRandom.Next(totalShares);
+
+					foreach (var (action, share) in shares)
+					{
+						if (n < share)
+						{
+							if ((isWater && !action.Info.AllowOnWater) || !action.TryActivate(crusher))
+								fallback?.Activate(crusher);
+
+							return;
+						}
+
+						n -= share;
+					}
+				}
+
+				fallback?.Activate(crusher);
+				return;
+			}
+
+			var sharesDefault = crateActions
 				.Select(a => (Action: a, Shares: a.GetSelectionSharesOuter(crusher)))
 				.ToList();
-			if (shares.Count != 0)
+			if (sharesDefault.Count != 0)
 			{
-				var totalShares = shares.Sum(a => a.Shares);
+				var totalShares = sharesDefault.Sum(a => a.Shares);
 				var n = self.World.SharedRandom.Next(totalShares);
 
-				foreach (var (action, share) in shares)
+				foreach (var (action, share) in sharesDefault)
 				{
 					if (n < share)
 					{

@@ -52,6 +52,12 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Actor types that this crate action will not occur for.")]
 		public readonly ImmutableArray<string> ExcludedActorTypes = [];
 
+		[Desc("When Crate.FallbackOnIneligible is enabled, activate this action if the rolled action is ineligible.")]
+		public readonly bool IsFallback = false;
+
+		[Desc("Whether this crate action can trigger when the crate is collected on water.")]
+		public readonly bool AllowOnWater = true;
+
 		public override object Create(ActorInitializer init) { return new CrateAction(init.Self, this); }
 	}
 
@@ -65,18 +71,26 @@ namespace OpenRA.Mods.Common.Traits
 			this.self = self;
 		}
 
-		public int GetSelectionSharesOuter(Actor collector)
+		public bool PassesPreconditions(Actor collector)
 		{
 			if (IsTraitDisabled)
-				return 0;
+				return false;
 
 			if (self.World.WorldTick < Info.TimeDelay)
-				return 0;
+				return false;
 
 			if (Info.ExcludedActorTypes.Contains(collector.Info.Name))
-				return 0;
+				return false;
 
 			if (Info.Prerequisites.Length > 0 && !collector.Owner.PlayerActor.Trait<TechTree>().HasPrerequisites(Info.Prerequisites))
+				return false;
+
+			return true;
+		}
+
+		public int GetSelectionSharesOuter(Actor collector)
+		{
+			if (!PassesPreconditions(collector))
 				return 0;
 
 			return GetSelectionShares(collector);
@@ -85,6 +99,25 @@ namespace OpenRA.Mods.Common.Traits
 		public virtual int GetSelectionShares(Actor collector)
 		{
 			return Info.SelectionShares;
+		}
+
+		public virtual bool ShouldForce(Actor collector)
+		{
+			return false;
+		}
+
+		public virtual bool CanActivate(Actor collector)
+		{
+			return true;
+		}
+
+		public virtual bool TryActivate(Actor collector)
+		{
+			if (!CanActivate(collector))
+				return false;
+
+			Activate(collector);
+			return true;
 		}
 
 		public virtual void Activate(Actor collector)

@@ -282,51 +282,9 @@
 	Inherits@INDPLANT: ^IndustrialPlantDiscount
 
 crate:
-	GiveUnitCrateAction@yuri-ltnk:
-		SelectionShares: 6
-		ValidFactions: yuri
-		Prerequisites: ~!mode.navalwar
-		Units: ltnk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-ytnk:
-		SelectionShares: 4
-		ValidFactions: yuri
-		Units: ytnk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-caos:
-		SelectionShares: 3
-		ValidFactions: yuri
-		Prerequisites: ~!mode.navalwar
-		Units: caos
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-smin:
-		SelectionShares: 3
-		ValidFactions: yuri
-		Prerequisites: ~!mode.megawealth
-		Units: smin
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-bsub:
-		SelectionShares: 10
-		ValidFactions: yuri
-		Prerequisites: ~!mode.meatgrinder
-		Units: bsub
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@yuri-yhvr:
-		SelectionShares: 4
-		ValidFactions: yuri
-		Prerequisites: ~!mode.meatgrinder
-		Units: yhvr
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveBaseBuilderCrateAction@yuri:
-		SelectionShares: 0
-		NoBaseSelectionShares: 150
-		ValidFactions: yuri
-		Units: pcv
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
+	RA2GiveUnitCrateAction:
+		Units: mgtk, sref, bfrt, amcv, cmin, tnkd, v3, apoc, smcv, harv, ttnk, pcv, smin
+		BaseUnits: amcv, smcv, pcv
+		FactionBaseUnits:
+			yuri: pcv
+		MegawealthExcludedUnits: cmin, harv, smin

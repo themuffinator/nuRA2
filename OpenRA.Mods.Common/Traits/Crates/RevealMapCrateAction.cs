@@ -32,15 +32,17 @@ namespace OpenRA.Mods.Common.Traits
 			this.info = info;
 		}
 
-		public override int GetSelectionShares(Actor collector)
+		public override bool CanActivate(Actor collector)
 		{
 			var preventReset = collector.Owner.PlayerActor.TraitsImplementing<IPreventsShroudReset>()
 				.Any(p => p.PreventShroudReset(collector.Owner.PlayerActor));
-			if (preventReset || collector.Owner.Shroud.ExploreMapEnabled
-				|| !collector.Owner.Shroud.HasUnexploredCells())
-				return 0;
+			return !preventReset && !collector.Owner.Shroud.ExploreMapEnabled
+				&& collector.Owner.Shroud.HasUnexploredCells();
+		}
 
-			return base.GetSelectionShares(collector);
+		public override int GetSelectionShares(Actor collector)
+		{
+			return CanActivate(collector) ? base.GetSelectionShares(collector) : 0;
 		}
 
 		public override void Activate(Actor collector)

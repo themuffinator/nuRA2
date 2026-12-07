@@ -40,10 +40,15 @@ namespace OpenRA.Mods.Common.Traits
 			this.info = info;
 		}
 
-		public override int GetSelectionShares(Actor collector)
+		public override bool CanActivate(Actor collector)
 		{
 			var ge = collector.TraitOrDefault<GainsExperience>();
-			return ge != null && ge.CanGainLevel ? info.SelectionShares : 0;
+			return ge != null && ge.CanGainLevel;
+		}
+
+		public override int GetSelectionShares(Actor collector)
+		{
+			return CanActivate(collector) ? info.SelectionShares : 0;
 		}
 
 		public override void Activate(Actor collector)

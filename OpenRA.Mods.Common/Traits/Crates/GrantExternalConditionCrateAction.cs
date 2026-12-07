@@ -32,6 +32,12 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("The maximum number of extra collectors to grant the crate action to.", "-1 = no limit")]
 		public readonly int MaxExtraCollectors = 4;
 
+		[Desc("If true, the collector must be armed (have an Armament trait) for this crate action to trigger.")]
+		public readonly bool RequireArmedCollector = false;
+
+		[Desc("If true, aircraft actors cannot trigger or receive this crate bonus.")]
+		public readonly bool ExcludeAircraft = false;
+
 		public override object Create(ActorInitializer init) { return new GrantExternalConditionCrateAction(init.Self, this); }
 	}
 
@@ -49,13 +55,24 @@ namespace OpenRA.Mods.Common.Traits
 
 		bool AcceptsCondition(Actor a)
 		{
+			if (info.ExcludeAircraft && a.Info.HasTraitInfo<AircraftInfo>())
+				return false;
+
 			return a.TraitsImplementing<ExternalCondition>()
 				.Any(t => t.Info.Condition == info.Condition && t.CanGrantCondition(self));
 		}
 
+		public override bool CanActivate(Actor collector)
+		{
+			if (info.RequireArmedCollector && !collector.Info.HasTraitInfo<ArmamentInfo>())
+				return false;
+
+			return AcceptsCondition(collector);
+		}
+
 		public override int GetSelectionShares(Actor collector)
 		{
-			return AcceptsCondition(collector) ? info.SelectionShares : 0;
+			return CanActivate(collector) ? info.SelectionShares : 0;
 		}
 
 		public override void Activate(Actor collector)

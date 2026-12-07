@@ -14,10 +14,13 @@ using OpenRA.Mods.Common.Effects;
 namespace OpenRA.Mods.Common.Traits
 {
 	[Desc("Gives cash to the collector.")]
-	sealed class GiveCashCrateActionInfo : CrateActionInfo
+	public sealed class GiveCashCrateActionInfo : CrateActionInfo
 	{
-		[Desc("Amount of cash to give.")]
+		[Desc("Amount of cash to give (or minimum amount when MaxAmount is greater than Amount).")]
 		public readonly int Amount = 2000;
+
+		[Desc("Optional maximum amount of cash to give (inclusive). Set <= Amount to always give Amount.")]
+		public readonly int MaxAmount = 0;
 
 		[Desc("Should the collected amount be displayed as a cash tick?")]
 		public readonly bool UseCashTick = false;
@@ -25,20 +28,26 @@ namespace OpenRA.Mods.Common.Traits
 		public override object Create(ActorInitializer init) { return new GiveCashCrateAction(init.Self, this); }
 	}
 
-	sealed class GiveCashCrateAction : CrateAction
+	public sealed class GiveCashCrateAction : CrateAction
 	{
+		readonly Actor self;
 		readonly GiveCashCrateActionInfo info;
 		public GiveCashCrateAction(Actor self, GiveCashCrateActionInfo info)
 			: base(self, info)
 		{
+			this.self = self;
 			this.info = info;
 		}
 
 		public override void Activate(Actor collector)
 		{
+			var cashAmount = info.MaxAmount > info.Amount
+				? self.World.SharedRandom.Next(info.Amount, info.MaxAmount + 1)
+				: info.Amount;
+
 			collector.World.AddFrameEndTask(w =>
 			{
-				var amount = collector.Owner.PlayerActor.Trait<PlayerResources>().ChangeCash(info.Amount);
+				var amount = collector.Owner.PlayerActor.Trait<PlayerResources>().ChangeCash(cashAmount);
 
 				if (info.UseCashTick)
 					w.Add(new FloatingText(collector.CenterPosition, collector.OwnerColor(), FloatingText.FormatCashTick(amount), 30));
@@ -47,13 +56,15 @@ namespace OpenRA.Mods.Common.Traits
 			base.Activate(collector);
 		}
 
-		public override int GetSelectionShares(Actor collector)
+		public override bool CanActivate(Actor collector)
 		{
 			var pr = collector.Owner.PlayerActor.Trait<PlayerResources>();
-			if (info.Amount < 0 && pr.GetCashAndResources() == 0)
-				return 0;
+			return info.Amount >= 0 || pr.GetCashAndResources() > 0;
+		}
 
-			return base.GetSelectionShares(collector);
+		public override int GetSelectionShares(Actor collector)
+		{
+			return CanActivate(collector) ? base.GetSelectionShares(collector) : 0;
 		}
 	}
 }

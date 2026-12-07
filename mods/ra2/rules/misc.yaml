@@ -30,27 +30,12 @@ crate:
 	Inherits: ^Crate
 	Crate:
 		Duration: 6000
-	GiveCashCrateAction@500:
-		Amount: 500
-		SelectionShares: 5
-		UseCashTick: true
-		Sequence: dollar
-		Sound: ubonus.wav
-	GiveCashCrateAction@1000:
-		Amount: 1000
-		SelectionShares: 7
-		UseCashTick: true
-		Sequence: dollar
-		Sound: ubonus.wav
-	GiveCashCrateAction@1500:
-		Amount: 1500
-		SelectionShares: 7
-		UseCashTick: true
-		Sequence: dollar
-		Sound: ubonus.wav
-	GiveCashCrateAction@2000:
+		FallbackOnIneligible: true
+	GiveCashCrateAction:
 		Amount: 2000
-		SelectionShares: 5
+		MaxAmount: 2900
+		SelectionShares: 20
+		IsFallback: true
 		UseCashTick: true
 		Sequence: dollar
 		Sound: ubonus.wav
@@ -65,7 +50,6 @@ crate:
 		SelectionShares: 10
 		Sequence: heal
 		Sound: gcraheal.wav
-		Notification: UnitRepaired
 	GrantExternalConditionCrateAction@armor:
 		SelectionShares: 10
 		Condition: crate-damage
@@ -77,6 +61,7 @@ crate:
 	GrantExternalConditionCrateAction@firepower:
 		SelectionShares: 10
 		Condition: crate-firepower
+		RequireArmedCollector: true
 		Range: 3c0
 		MaxExtraCollectors: -1
 		Sequence: fpower
@@ -85,6 +70,7 @@ crate:
 	GrantExternalConditionCrateAction@speed:
 		SelectionShares: 10
 		Condition: crate-speed
+		ExcludeAircraft: true
 		Range: 3c0
 		MaxExtraCollectors: -1
 		Sequence: speed
@@ -99,147 +85,40 @@ crate:
 		SelectionShares: 0
 		Sequence: hide-map
 		Sound: uradarof.wav
-	SupportPowerCrateAction@nuke:
-		SelectionShares: 2
-		Proxy: crate.nuke
-		Prerequisites: global-superweapons, ~!mode.meatgrinder, ~!mode.navalwar
-		Sequence: nuke
-		Sound: snukread.wav
-		Notification: AtomBombReady
-	ExplodeCrateAction@explosion:
-		SelectionShares: 2
-		Weapon: CrateExplosion
-	GiveUnitCrateAction@allied-mtnk:
-		SelectionShares: 6
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.navalwar
-		Units: mtnk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-fv:
-		SelectionShares: 4
-		ValidFactions: america, germany, england, france, korea
-		Units: fv
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-sref:
-		SelectionShares: 3
-		ValidFactions: america, germany, england, france, korea
+	RA2GiveUnitCrateAction:
+		SelectionShares: 20
+		AllowOnWater: false
+		DisallowedTerrainTypes: Water, Beach
 		Prerequisites: ~!mode.navalwar, ~!mode.meatgrinder
-		Units: sref
+		Units: apoc, v3, harv, cmin, amcv, smcv, mgtk, tnkd, ttnk, sref
+		BaseUnits: amcv, smcv
+		FactionBaseUnits:
+			america: amcv
+			germany: amcv
+			england: amcv
+			france: amcv
+			korea: amcv
+			cuba: smcv
+			libya: smcv
+			iraq: smcv
+			russia: smcv
+		RefineryBuildings: garefn, narefn
+		HarvesterUnits: cmin, harv
+		FactionHarvesters:
+			america: cmin
+			germany: cmin
+			england: cmin
+			france: cmin
+			korea: cmin
+			cuba: harv
+			libya: harv
+			iraq: harv
+			russia: harv
+		RefineryHarvesters:
+			garefn: cmin
+			narefn: harv
+		MegawealthExcludedUnits: cmin, harv
 		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-mgtk:
-		SelectionShares: 3
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.navalwar, ~!mode.meatgrinder
-		Units: mgtk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-tnkd:
-		SelectionShares: 3
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.navalwar
-		Units: tnkd
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-cmin:
-		SelectionShares: 3
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.megawealth
-		Units: cmin
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-htnk:
-		SelectionShares: 6
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.navalwar
-		Units: htnk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-htk:
-		SelectionShares: 4
-		ValidFactions: cuba, libya, iraq, russia
-		Units: htk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-v3:
-		SelectionShares: 3
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.navalwar, ~!mode.meatgrinder
-		Units: v3
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-ttnk:
-		SelectionShares: 3
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.navalwar
-		Units: ttnk
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-apoc:
-		SelectionShares: 3
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.navalwar, ~!mode.meatgrinder
-		Units: apoc
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-harv:
-		SelectionShares: 3
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.megawealth
-		Units: harv
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-dest:
-		SelectionShares: 10
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.meatgrinder
-		Units: dest
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@allied-lcrf:
-		SelectionShares: 4
-		ValidFactions: america, germany, england, france, korea
-		Prerequisites: ~!mode.meatgrinder
-		Units: lcrf
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-sub:
-		SelectionShares: 10
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.meatgrinder
-		Units: sub
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-hyd:
-		SelectionShares: 6
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.meatgrinder
-		Units: hyd
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveUnitCrateAction@soviet-sapc:
-		SelectionShares: 4
-		ValidFactions: cuba, libya, iraq, russia
-		Prerequisites: ~!mode.meatgrinder
-		Units: sapc
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveBaseBuilderCrateAction@soviets:
-		SelectionShares: 0
-		NoBaseSelectionShares: 150
-		ValidFactions: cuba, libya, iraq, russia
-		Units: smcv
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
-	GiveBaseBuilderCrateAction@allied:
-		SelectionShares: 0
-		NoBaseSelectionShares: 150
-		ValidFactions: america, germany, england, france, korea
-		Units: amcv
-		Sound: gcrafree.wav
-		Notification: ReinforcementsArrived
 
 amcv.colorpicker:
 	Inherits: amcv

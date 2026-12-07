@@ -228,11 +228,11 @@ namespace OpenRA.Test
 					Assert.That(hospHeal.StartIfBelow, Is.EqualTo(100));
 				}
 
-				// Heal Crate heals all owned actors with retail sound and speech notification.
+				// Heal Crate heals all owned actors with retail sound and no EVA speech (gamemd.exe 0x482A9F).
 				var healCrate = rules.Actors["crate"].TraitInfoOrDefault<HealActorsCrateActionInfo>();
 				Assert.That(healCrate, Is.Not.Null);
 				Assert.That(healCrate.Sound, Is.EqualTo("gcraheal.wav"));
-				Assert.That(healCrate.Notification, Is.EqualTo("UnitRepaired"));
+				Assert.That(healCrate.Notification, Is.Null);
 			}
 
 			// YR-specific parity checks.

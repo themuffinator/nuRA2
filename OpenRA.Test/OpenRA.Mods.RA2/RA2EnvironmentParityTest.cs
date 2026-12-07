@@ -147,13 +147,14 @@ namespace OpenRA.Test
 			}
 		}
 
-		[TestCase(TestName = "Mystery crate table covers full RA2 powerup pool and water crates")]
+		[TestCase(TestName = "Mystery crate table matches retail RA2 powerup pool and water crates")]
 		public void MysteryCrateTableMatchesRA2Pool()
 		{
 			var crateTerrains = GetField("crate", "Crate", "TerrainTypes");
 			Assert.That(crateTerrains, Does.Contain("Water"));
 			Assert.That(crateTerrains, Does.Contain("Clear"));
 			Assert.That(crateTerrains, Does.Contain("Beach"));
+			Assert.That(GetField("crate", "Crate", "FallbackOnIneligible"), Is.EqualTo("true"));
 
 			// Retail CrateRadius = 3.0 cells for area buff crates.
 			Assert.That(GetField("crate", "LevelUpCrateAction", "Range"), Is.EqualTo("3c0"));
@@ -161,24 +162,30 @@ namespace OpenRA.Test
 			Assert.That(GetField("crate", "GrantExternalConditionCrateAction@firepower", "Range"), Is.EqualTo("3c0"));
 			Assert.That(GetField("crate", "GrantExternalConditionCrateAction@speed", "Range"), Is.EqualTo("3c0"));
 
-			// Core RA2 crate categories.
-			Assert.That(GetTrait("crate", "GiveCashCrateAction@2000"), Is.Not.Null);
+			// Retail RA2 [Powerups] active pool: Money (20, $2000-$2900), Unit (20, no water), HealBase (10),
+			// Reveal (10), Armor (10), Firepower (10), Speed (10), Veteran (20).
+			Assert.That(GetField("crate", "GiveCashCrateAction", "Amount"), Is.EqualTo("2000"));
+			Assert.That(GetField("crate", "GiveCashCrateAction", "MaxAmount"), Is.EqualTo("2900"));
+			Assert.That(GetField("crate", "GiveCashCrateAction", "SelectionShares"), Is.EqualTo("20"));
+			Assert.That(GetField("crate", "GiveCashCrateAction", "IsFallback"), Is.EqualTo("true"));
 			Assert.That(GetTrait("crate", "HealActorsCrateAction"), Is.Not.Null);
 			Assert.That(GetTrait("crate", "RevealMapCrateAction"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "HideMapCrateAction"), Is.Not.Null);
-			Assert.That(GetField("crate", "SupportPowerCrateAction@nuke", "Proxy"), Is.EqualTo("crate.nuke"));
-			Assert.That(GetField("crate", "ExplodeCrateAction@explosion", "Weapon"), Is.EqualTo("CrateExplosion"));
-			Assert.That(GetTrait("crate", "GiveUnitCrateAction@allied-mtnk"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "GiveUnitCrateAction@soviet-apoc"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "GiveUnitCrateAction@allied-dest"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "GiveUnitCrateAction@soviet-sub"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "GiveBaseBuilderCrateAction@allied"), Is.Not.Null);
-			Assert.That(GetTrait("crate", "GiveBaseBuilderCrateAction@soviets"), Is.Not.Null);
+			Assert.That(GetField("crate", "HideMapCrateAction", "SelectionShares"), Is.EqualTo("0"));
 
-			// One-shot crate nuke proxy.
-			Assert.That(GetField("crate.nuke", "NukePower", "OneShot"), Is.EqualTo("true"));
-			Assert.That(GetField("crate.nuke", "NukePower", "StartFullyCharged"), Is.EqualTo("true"));
-			Assert.That(GetField("crate.nuke", "NukePower", "SkipAscent"), Is.EqualTo("true"));
+			// Retail disabled TS/RA1 leftovers (ICBM=0, Explosion=0) must not be active on crates.
+			Assert.That(GetTrait("crate", "SupportPowerCrateAction@nuke"), Is.Null);
+			Assert.That(GetTrait("crate", "ExplodeCrateAction@explosion"), Is.Null);
+
+			// Retail RA2 CrateGoodie=yes unit pool (10 vehicles, no naval ships).
+			Assert.That(GetField("crate", "RA2GiveUnitCrateAction", "SelectionShares"), Is.EqualTo("20"));
+			Assert.That(GetField("crate", "RA2GiveUnitCrateAction", "AllowOnWater"), Is.EqualTo("false"));
+			var unitPool = GetField("crate", "RA2GiveUnitCrateAction", "Units");
+			Assert.That(unitPool, Does.Contain("apoc"));
+			Assert.That(unitPool, Does.Contain("sref"));
+			Assert.That(unitPool, Does.Contain("amcv"));
+			Assert.That(unitPool, Does.Contain("smcv"));
+			Assert.That(unitPool, Does.Not.Contain("dest"));
+			Assert.That(unitPool, Does.Not.Contain("sub"));
 
 			// Retail stat multipliers (Firepower 2.0, Armor 1.5 -> 67% dmg, Speed 1.2).
 			Assert.That(GetField("mtnk", "FirepowerMultiplier@CRATES", "Modifier"), Is.EqualTo("200"));

@@ -258,6 +258,7 @@ zephusk:
 
 orca:
 	Inherits: ^Plane
+	Inherits@CRATES: ^CrateStatModifiers
 	Inherits@AUTOTARGET: ^AutoTargetGround
 	Valued:
 		Cost: 1200
