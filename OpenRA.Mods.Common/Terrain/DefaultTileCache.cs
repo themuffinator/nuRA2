@@ -352,6 +352,18 @@ namespace OpenRA.Mods.Common.Terrain
 			return template.Sprites[start * template.Stride + r.Index];
 		}
 
+		public Sprite TileSpriteDeterministic(TerrainTile r, int hash)
+		{
+			if (!templates.TryGetValue(r.Type, out var template) && !TryLoadTemplateOnDemand(r.Type, out template))
+				return MissingTile;
+
+			if (r.Index >= template.Stride)
+				return MissingTile;
+
+			var start = template.Variants > 1 ? (int)((uint)hash % (uint)template.Variants) : 0;
+			return template.Sprites[start * template.Stride + r.Index];
+		}
+
 		public SheetBuilder GetSheetBuilder(SheetType sheetType)
 		{
 			return sheetBuilders[sheetType];

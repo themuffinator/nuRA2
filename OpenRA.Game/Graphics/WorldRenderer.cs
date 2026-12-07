@@ -321,6 +321,12 @@ namespace OpenRA.Graphics
 			debugVis.Value?.UpdateDepthBuffer();
 
 			var bounds = Viewport.GetScissorBounds(World.Type != WorldType.Editor);
+			if (World.Type != WorldType.Editor && terrainRenderer is IRenderOutOfBoundsTerrain outOfBoundsTerrain)
+			{
+				outOfBoundsTerrain.RenderOutOfBoundsTerrain(this, Viewport, bounds);
+				Game.Renderer.Flush();
+			}
+
 			Game.Renderer.EnableScissor(bounds);
 
 			if (enableDepthBuffer)

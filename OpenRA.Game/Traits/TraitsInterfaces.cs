@@ -438,6 +438,12 @@ namespace OpenRA.Traits
 	public interface IRenderTerrain { void RenderTerrain(WorldRenderer wr, Viewport viewport); }
 
 	[RequireExplicitImplementation]
+	public interface IRenderOutOfBoundsTerrain
+	{
+		void RenderOutOfBoundsTerrain(WorldRenderer wr, Viewport viewport, Rectangle playableScissorBounds);
+	}
+
+	[RequireExplicitImplementation]
 	public interface ITerrainLighting
 	{
 		event Action<MPos> CellChanged;

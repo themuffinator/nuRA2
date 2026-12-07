@@ -388,7 +388,7 @@ namespace OpenRA.Mods.Common.Widgets
 					if (mi.Button.HasFlag(minimapMoveButton))
 					{
 						var (_, _, worldCoords) = MinimapPixelToTarget(mi.Location);
-						worldRenderer.Viewport.Center(worldCoords);
+						worldRenderer.Viewport.CenterVisible(worldCoords);
 						return true;
 					}
 
@@ -430,7 +430,7 @@ namespace OpenRA.Mods.Common.Widgets
 				}
 				else
 				{
-					worldRenderer.Viewport.Center(worldCoords);
+					worldRenderer.Viewport.CenterVisible(worldCoords);
 					if (TakeMouseFocus(mi))
 					{
 						isMinimapMoving = true;
@@ -488,8 +488,13 @@ namespace OpenRA.Mods.Common.Widgets
 			// Draw viewport rect
 			if (hasRadar)
 			{
-				var tl = CellToMinimapPixel(world.Map.CellContaining(worldRenderer.ProjectedPosition(worldRenderer.Viewport.TopLeft)));
-				var br = CellToMinimapPixel(world.Map.CellContaining(worldRenderer.ProjectedPosition(worldRenderer.Viewport.BottomRight)));
+				var rightMargin = (int)MathF.Round(worldRenderer.Viewport.RightBorderWorldMargin);
+				var visibleTopLeft = worldRenderer.Viewport.TopLeft;
+				var visibleBottomRight = new int2(
+					Math.Max(visibleTopLeft.X, worldRenderer.Viewport.BottomRight.X - rightMargin),
+					worldRenderer.Viewport.BottomRight.Y);
+				var tl = CellToMinimapPixel(world.Map.CellContaining(worldRenderer.ProjectedPosition(visibleTopLeft)));
+				var br = CellToMinimapPixel(world.Map.CellContaining(worldRenderer.ProjectedPosition(visibleBottomRight)));
 
 				Game.Renderer.EnableScissor(mapRect);
 				DrawRadarPings();

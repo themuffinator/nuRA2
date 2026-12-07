@@ -49,6 +49,8 @@ namespace OpenRA.Graphics
 		readonly Rectangle mapBounds;
 		readonly Size tileSize;
 
+		public Rectangle GetMapBounds() => mapBounds;
+
 		// Viewport geometry (world-px)
 		public Vector2 CenterLocation { get; private set; }
 
@@ -67,6 +69,7 @@ namespace OpenRA.Graphics
 		Size lastNativeResolution;
 		Size lastSurfaceSize;
 		float lastNativeWindowScale;
+		float lastRightBorderWorldMargin;
 
 		float zoom = 1f;
 		bool unlockMinZoom;
@@ -77,7 +80,30 @@ namespace OpenRA.Graphics
 		bool overrideUserScale;
 
 		public Func<Vector2> ViewportCenterProvider;
+		public Func<int> RightBorderUiMarginProvider;
 		public event Action ViewportTick;
+
+		public float RightBorderWorldMargin
+		{
+			get
+			{
+				if (RightBorderUiMarginProvider == null || zoom <= 0f)
+					return 0f;
+
+				var uiMargin = Math.Max(0, RightBorderUiMarginProvider());
+				if (uiMargin <= 0)
+					return 0f;
+
+				if (Game.Renderer != null && Game.Renderer.Resolution.Width > 0 && ViewportSize.Width > 0)
+				{
+					var clampedUiMargin = Math.Min(uiMargin, Math.Max(0, Game.Renderer.Resolution.Width - 1));
+					return clampedUiMargin * ((float)ViewportSize.Width / Game.Renderer.Resolution.Width);
+				}
+
+				var uiScale = graphicSettings?.UIScale ?? 1f;
+				return Math.Min(uiMargin * uiScale / zoom, Math.Max(0f, ViewportSize.Width - 1f));
+			}
+		}
 
 		public float Zoom
 		{
@@ -110,16 +136,17 @@ namespace OpenRA.Graphics
 		{
 			// Exponential ensures that equal positive and negative steps have the same effect
 			Zoom = (zoom * (float)Math.Exp(dz)).Clamp(unlockMinZoom ? unlockedMinZoom : MinZoom, MaxZoom);
+			CenterLocation = ClampCenterLocation(CenterLocation);
 		}
 
 		public void AdjustZoom(float dz, int2 center)
 		{
 			var oldCenter = worldRenderer.Viewport.ViewToWorldPx(center);
-			AdjustZoom(dz);
+			Zoom = (zoom * (float)Math.Exp(dz)).Clamp(unlockMinZoom ? unlockedMinZoom : MinZoom, MaxZoom);
 			var newCenter = worldRenderer.Viewport.ViewToWorldPx(center);
 
 			var candidateCenterLocation = CenterLocation + (oldCenter - newCenter).ToVector2();
-			CenterLocation = mapBounds.Clamp(candidateCenterLocation);
+			CenterLocation = ClampCenterLocation(candidateCenterLocation);
 		}
 
 		public void ToggleZoom()
@@ -129,6 +156,8 @@ namespace OpenRA.Graphics
 				Zoom = MinZoom;
 			else
 				Zoom = zoom > MinZoom ? MinZoom : MaxZoom;
+
+			CenterLocation = ClampCenterLocation(CenterLocation);
 		}
 
 		public void UnlockMinimumZoom(float scale)
@@ -141,16 +170,53 @@ namespace OpenRA.Graphics
 		public static long LastMoveRunTime = 0;
 		public static int2 LastMousePos;
 
+		void GetCenterBounds(out float minX, out float maxX, out float minY, out float maxY, out float rightMargin)
+		{
+			var halfLeft = ViewportSize.Width / 2;
+			var halfRight = ViewportSize.Width - halfLeft;
+			var halfTop = ViewportSize.Height / 2;
+			var halfBottom = ViewportSize.Height - halfTop;
+			rightMargin = RightBorderWorldMargin;
+
+			minX = mapBounds.Left + halfLeft;
+			maxX = mapBounds.Right - halfRight + rightMargin;
+			if (minX > maxX)
+			{
+				// Map is narrower than the unobscured viewport: center the map in the unobscured area
+				var centeredX = (mapBounds.Left + mapBounds.Right + rightMargin) / 2f + (halfLeft - ViewportSize.Width / 2f);
+				minX = maxX = centeredX;
+			}
+
+			minY = mapBounds.Top + halfTop;
+			maxY = mapBounds.Bottom - halfBottom;
+			if (minY > maxY)
+			{
+				var centeredY = (mapBounds.Top + mapBounds.Bottom) / 2f + (halfTop - ViewportSize.Height / 2f);
+				minY = maxY = centeredY;
+			}
+		}
+
+		public Vector2 ClampCenterLocation(Vector2 location)
+		{
+			GetCenterBounds(out var minX, out var maxX, out var minY, out var maxY, out var rightMargin);
+			lastRightBorderWorldMargin = rightMargin;
+			return new Vector2(
+				Math.Clamp(location.X, minX, maxX),
+				Math.Clamp(location.Y, minY, maxY));
+		}
+
 		public ScrollDirection GetBlockedDirections()
 		{
+			GetCenterBounds(out var minX, out var maxX, out var minY, out var maxY, out _);
+			const float Epsilon = 0.01f;
 			var ret = ScrollDirection.None;
-			if (CenterLocation.Y <= mapBounds.Top)
+			if (CenterLocation.Y <= minY + Epsilon)
 				ret |= ScrollDirection.Up;
-			if (CenterLocation.X <= mapBounds.Left)
+			if (CenterLocation.X <= minX + Epsilon)
 				ret |= ScrollDirection.Left;
-			if (CenterLocation.Y >= mapBounds.Bottom)
+			if (CenterLocation.Y >= maxY - Epsilon)
 				ret |= ScrollDirection.Down;
-			if (CenterLocation.X >= mapBounds.Right)
+			if (CenterLocation.X >= maxX - Epsilon)
 				ret |= ScrollDirection.Right;
 
 			return ret;
@@ -164,24 +230,26 @@ namespace OpenRA.Graphics
 			graphicSettings = Game.Settings.Graphics;
 			defaultScale = viewportSizes.DefaultScale;
 
-			// Calculate map bounds in world-px
+			// Calculate map bounds in world-px matching the exact playable terrain border
+			var rowHeight = map.Grid.Type == MapGridType.RectangularIsometric ? tileSize.Height / 2 : tileSize.Height;
 			if (wr.World.Type == WorldType.Editor)
 			{
 				// The full map is visible in the editor
 				var width = map.MapSize.Width * tileSize.Width;
-				var height = map.MapSize.Height * tileSize.Height;
-				if (wr.World.Map.Grid.Type == MapGridType.RectangularIsometric)
-					height /= 2;
-
+				var height = map.MapSize.Height * rowHeight;
 				mapBounds = new Rectangle(0, 0, width, height);
 				CenterLocation = new int2(width / 2, height / 2).ToVector2();
 			}
 			else
 			{
-				var tl = wr.ScreenPxPosition(map.ProjectedTopLeft);
-				var br = wr.ScreenPxPosition(map.ProjectedBottomRight);
-				mapBounds = Rectangle.FromLTRB(tl.X, tl.Y, br.X, br.Y);
-				CenterLocation = ((tl + br) / 2).ToVector2();
+				mapBounds = Rectangle.FromLTRB(
+					map.Bounds.Left * tileSize.Width,
+					map.Bounds.Top * rowHeight,
+					map.Bounds.Right * tileSize.Width,
+					map.Bounds.Bottom * rowHeight);
+				CenterLocation = new Vector2(
+					(mapBounds.Left + mapBounds.Right) / 2f,
+					(mapBounds.Top + mapBounds.Bottom) / 2f);
 			}
 
 			UpdateViewportZooms();
@@ -196,6 +264,19 @@ namespace OpenRA.Graphics
 				 lastSurfaceSize != Game.Renderer.SurfaceSize ||
 				 Math.Abs(lastNativeWindowScale - Game.Renderer.NativeWindowScale) > 0.01f))
 				UpdateViewportZooms(false);
+
+			var currentRightMargin = RightBorderWorldMargin;
+			if (Math.Abs(lastRightBorderWorldMargin - currentRightMargin) > 0.01f)
+			{
+				lastRightBorderWorldMargin = currentRightMargin;
+				var clamped = ClampCenterLocation(CenterLocation);
+				if (clamped != CenterLocation)
+				{
+					CenterLocation = clamped;
+					cellsDirty = true;
+					allCellsDirty = true;
+				}
+			}
 
 			if (ViewportCenterProvider != null)
 				Center(ViewportCenterProvider());
@@ -275,6 +356,9 @@ namespace OpenRA.Graphics
 				Zoom = MinZoom;
 			else
 				Zoom = Zoom.Clamp(minZoom, MaxZoom);
+
+			lastRightBorderWorldMargin = RightBorderWorldMargin;
+			CenterLocation = ClampCenterLocation(CenterLocation);
 
 			var maxSize = Size.FromVector(1f / minZoom * Game.Renderer.NativeResolution.ToVector2());
 			Game.Renderer.SetMaximumViewportSize(maxSize);
@@ -421,14 +505,32 @@ namespace OpenRA.Graphics
 
 		public void Center(WPos pos)
 		{
-			CenterLocation = mapBounds.Clamp(worldRenderer.ScreenPxPosition(pos).ToVector2());
+			CenterLocation = ClampCenterLocation(worldRenderer.ScreenPxPosition(pos).ToVector2());
+			cellsDirty = true;
+			allCellsDirty = true;
+		}
+
+		public void CenterVisible(WPos pos)
+		{
+			var screenPos = worldRenderer.ScreenPxPosition(pos).ToVector2();
+			screenPos.X += RightBorderWorldMargin / 2f;
+			CenterLocation = ClampCenterLocation(screenPos);
+			cellsDirty = true;
+			allCellsDirty = true;
+		}
+
+		public void CenterVisible(Vector2 pos)
+		{
+			var screenPos = worldRenderer.ScreenPosition(pos);
+			screenPos.X += RightBorderWorldMargin / 2f;
+			CenterLocation = ClampCenterLocation(screenPos);
 			cellsDirty = true;
 			allCellsDirty = true;
 		}
 
 		public void Center(Vector2 pos)
 		{
-			CenterLocation = mapBounds.Clamp(worldRenderer.ScreenPosition(pos));
+			CenterLocation = ClampCenterLocation(worldRenderer.ScreenPosition(pos));
 			cellsDirty = true;
 			allCellsDirty = true;
 		}
@@ -441,7 +543,7 @@ namespace OpenRA.Graphics
 			allCellsDirty = true;
 
 			if (!ignoreBorders)
-				CenterLocation = mapBounds.Clamp(CenterLocation);
+				CenterLocation = ClampCenterLocation(CenterLocation);
 		}
 
 		// Rectangle (in viewport coords) that contains things to be drawn

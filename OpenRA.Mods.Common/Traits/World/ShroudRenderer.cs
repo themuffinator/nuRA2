@@ -563,6 +563,61 @@ namespace OpenRA.Mods.Common.Traits
 			UpdateDirtyCells();
 			fogLayer.Draw(wr.Viewport);
 			shroudLayer.Draw(wr.Viewport);
+
+			if (world.Type != WorldType.Editor)
+				RenderClassicOutOfBoundsShroud(wr);
+		}
+
+		void RenderClassicOutOfBoundsShroud(WorldRenderer wr)
+		{
+			var tileSize = map.Rules.TerrainInfo.TileSize;
+			var isIso = map.Grid.Type == MapGridType.RectangularIsometric;
+			var rowHeight = isIso ? tileSize.Height / 2 : tileSize.Height;
+
+			var viewLeft = wr.Viewport.TopLeft.X;
+			var viewTop = wr.Viewport.TopLeft.Y;
+			var viewRight = viewLeft + wr.Viewport.ViewportSize.Width + 1;
+			var viewBottom = viewTop + wr.Viewport.ViewportSize.Height + 1;
+
+			var minU = (int)MathF.Floor((float)viewLeft / tileSize.Width) - 2;
+			var maxU = (int)MathF.Ceiling((float)viewRight / tileSize.Width) + 2;
+			var minV = (int)MathF.Floor((float)viewTop / rowHeight) - 2;
+			var maxV = (int)MathF.Ceiling((float)viewBottom / rowHeight) + 2;
+
+			if (minU >= 0 && minV >= 0 && maxU < map.MapSize.Width && maxV < map.MapSize.Height)
+				return;
+
+			var variantCount = info.ShroudVariants.Length;
+			var spriteRenderer = Game.Renderer.WorldSpriteRenderer;
+
+			for (var v = minV; v <= maxV; v++)
+			{
+				for (var u = minU; u <= maxU; u++)
+				{
+					if (u >= 0 && v >= 0 && u < map.MapSize.Width && v < map.MapSize.Height)
+						continue;
+
+					var vis = SampleVisibility(new PPos(u, v));
+					var isShrouded = !vis.HasFlag(Shroud.CellVisibility.Explored);
+					var isFogged = !isShrouded && !vis.HasFlag(Shroud.CellVisibility.Visible);
+					if (!isShrouded && !isFogged)
+						continue;
+
+					var variant = variantCount > 1 ? (int)((uint)(u * 374761393 ^ v * 668265263) % (uint)variantCount) : 0;
+					var entry = isShrouded
+						? GetSprite(shroudSprites, notVisibleEdgesPair.Item1, variant)
+						: GetSprite(fogSprites, notVisibleEdgesPair.Item2, variant);
+					if (entry.Sprite == null)
+						continue;
+
+					var cellOrigin = isIso
+						? new WPos(724 * (2 * u + 1 + (v & 1)), 724 * (v + 1), 0)
+						: new WPos(1024 * u + 512, 1024 * v + 512, 0);
+					var location = wr.Screen3DPosition(cellOrigin) - 0.5f * entry.Scale * entry.Sprite.Size;
+					var palette = isShrouded ? shroudPaletteReference : fogPaletteReference;
+					spriteRenderer.DrawSprite(entry.Sprite, palette, location, entry.Scale, Vector3.One, entry.Alpha);
+				}
+			}
 		}
 
 		void MarkDirty(PPos puv)

@@ -88,10 +88,22 @@ namespace OpenRA.Mods.Common.Widgets
 			(ScrollDirection.Right, new Vector2(1, 0)),
 		];
 
+		static readonly string[] RightControlPanelWidgetIds =
+		[
+			"SIDEBAR_BACKGROUND_TOP",
+			"SIDEBAR_PRODUCTION",
+			"RADAR_BG",
+			"OBSERVER_CONTROL_BG",
+			"TOOLS_BG"
+		];
+
 		readonly Lazy<TooltipContainerWidget> tooltipContainer;
 		readonly World world;
 		readonly WorldRenderer worldRenderer;
 		readonly IUserInputLock inputLock;
+		readonly Widget[] cachedRightPanels = new Widget[RightControlPanelWidgetIds.Length];
+		Widget cachedUiRoot;
+		int cachedRightPanelRefreshTick = -1;
 
 		int2? joystickScrollStart, joystickScrollEnd;
 		int2? standardScrollStart;
@@ -150,7 +162,49 @@ namespace OpenRA.Mods.Common.Widgets
 				Ui.Root.Get<TooltipContainerWidget>(TooltipContainer));
 
 			resourceRenderers = world.WorldActor.TraitsImplementing<IResourceRenderer>().ToArray();
+			worldRenderer.Viewport.RightBorderUiMarginProvider = GetRightControlPanelWidth;
 			worldRenderer.Viewport.ViewportTick += UpdateCameraTick;
+		}
+
+		int GetRightControlPanelWidth()
+		{
+			if (!Ui.WidgetsVisible || Ui.Root == null || Game.Renderer == null)
+				return 0;
+
+			var windowWidth = Game.Renderer.Resolution.Width;
+			if (windowWidth <= 0)
+				return 0;
+
+			var needsRefresh = cachedUiRoot != Ui.Root || cachedRightPanelRefreshTick != world.WorldTick;
+			if (needsRefresh)
+			{
+				cachedUiRoot = Ui.Root;
+				cachedRightPanelRefreshTick = world.WorldTick;
+				for (var i = 0; i < RightControlPanelWidgetIds.Length; i++)
+				{
+					var existing = cachedRightPanels[i];
+					if (existing == null || existing.Parent == null)
+						cachedRightPanels[i] = Ui.Root.GetOrNull(RightControlPanelWidgetIds[i]);
+				}
+			}
+
+			var maxRightMargin = 0;
+			for (var i = 0; i < cachedRightPanels.Length; i++)
+			{
+				var panel = cachedRightPanels[i];
+				if (panel == null || !panel.IsVisible())
+					continue;
+
+				var bounds = panel.RenderBounds;
+				if (bounds.Width <= 0 || bounds.Right < windowWidth - 16)
+					continue;
+
+				var margin = windowWidth - bounds.Left;
+				if (margin > maxRightMargin && margin < windowWidth / 2)
+					maxRightMargin = margin;
+			}
+
+			return maxRightMargin;
 		}
 
 		public override void Initialize(WidgetArgs args)
@@ -478,25 +532,25 @@ namespace OpenRA.Mods.Common.Widgets
 
 			if (JumpToTopEdgeKey.IsActivatedBy(e))
 			{
-				worldRenderer.Viewport.Center(new WPos(worldRenderer.Viewport.CenterPosition.X, 0, 0));
+				worldRenderer.Viewport.Center(new WPos(worldRenderer.Viewport.CenterPosition.X, worldRenderer.World.Map.ProjectedTopLeft.Y, 0));
 				return true;
 			}
 
 			if (JumpToBottomEdgeKey.IsActivatedBy(e))
 			{
-				worldRenderer.Viewport.Center(new WPos(worldRenderer.Viewport.CenterPosition.X, worldRenderer.World.Map.ProjectedBottomRight.Y, 0));
+				worldRenderer.Viewport.Center(new WPos(worldRenderer.Viewport.CenterPosition.X, int.MaxValue / 2, 0));
 				return true;
 			}
 
 			if (JumpToLeftEdgeKey.IsActivatedBy(e))
 			{
-				worldRenderer.Viewport.Center(new WPos(0, worldRenderer.Viewport.CenterPosition.Y, 0));
+				worldRenderer.Viewport.Center(new WPos(worldRenderer.World.Map.ProjectedTopLeft.X, worldRenderer.Viewport.CenterPosition.Y, 0));
 				return true;
 			}
 
 			if (JumpToRightEdgeKey.IsActivatedBy(e))
 			{
-				worldRenderer.Viewport.Center(new WPos(worldRenderer.World.Map.ProjectedBottomRight.X, worldRenderer.Viewport.CenterPosition.Y, 0));
+				worldRenderer.Viewport.Center(new WPos(int.MaxValue / 2, worldRenderer.Viewport.CenterPosition.Y, 0));
 				return true;
 			}
 
@@ -543,6 +597,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override void Removed()
 		{
+			if (worldRenderer.Viewport.RightBorderUiMarginProvider == GetRightControlPanelWidth)
+				worldRenderer.Viewport.RightBorderUiMarginProvider = null;
+
 			worldRenderer.Viewport.ViewportTick -= UpdateCameraTick;
 			base.Removed();
 		}
