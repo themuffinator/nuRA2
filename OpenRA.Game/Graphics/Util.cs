@@ -95,6 +95,40 @@ namespace OpenRA.Graphics
 			vertices[nv + 3] = new Vertex(d, r.Left, r.Bottom, sl, sb, uAttribC, tint, alpha);
 		}
 
+		public static void FastCreateQuad(Vertex[] vertices, in Vector3 o, Sprite r, int2 samplers, int paletteTextureIndex, int nv,
+			in Vector3 size, in Vector3 tint, in Vector4 cornerAlphas)
+		{
+			var b = new Vector3(o.X + size.X, o.Y, o.Z);
+			var c = new Vector3(o.X + size.X, o.Y + size.Y, o.Z + size.Z);
+			var d = new Vector3(o.X, o.Y + size.Y, o.Z + size.Z);
+
+			float sl = 0;
+			float st = 0;
+			float sr = 0;
+			float sb = 0;
+
+			var attribC = r.Channel == TextureChannel.RGBA ? 0x02 : ((byte)r.Channel) << 1 | 0x01;
+			attribC |= samplers.X << 6;
+			if (r is SpriteWithSecondaryData ss)
+			{
+				sl = ss.SecondaryLeft;
+				st = ss.SecondaryTop;
+				sr = ss.SecondaryRight;
+				sb = ss.SecondaryBottom;
+
+				attribC |= ((byte)ss.SecondaryChannel) << 4 | 0x08;
+				attribC |= samplers.Y << 9;
+			}
+
+			attribC |= (paletteTextureIndex & 0xFFFF) << 16;
+
+			var uAttribC = (uint)attribC;
+			vertices[nv] = new Vertex(o, r.Left, r.Top, sl, st, uAttribC, tint * cornerAlphas.X, cornerAlphas.X);
+			vertices[nv + 1] = new Vertex(b, r.Right, r.Top, sr, st, uAttribC, tint * cornerAlphas.Y, cornerAlphas.Y);
+			vertices[nv + 2] = new Vertex(c, r.Right, r.Bottom, sr, sb, uAttribC, tint * cornerAlphas.Z, cornerAlphas.Z);
+			vertices[nv + 3] = new Vertex(d, r.Left, r.Bottom, sl, sb, uAttribC, tint * cornerAlphas.W, cornerAlphas.W);
+		}
+
 		public static void FastCopyIntoChannel(Sprite dest, byte[] src, SpriteFrameType srcType, bool premultiplied = false)
 		{
 			var destData = dest.Sheet.GetData();

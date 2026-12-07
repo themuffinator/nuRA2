@@ -76,6 +76,9 @@ namespace OpenRA.Mods.Common.Traits
 
 		const float OutOfBoundsEdgeLineWidth = 2f;
 		const float OutOfBoundsGradientWidth = 44f;
+		const float OutOfBoundsEdgeBlendAlpha = 0.68f;
+		const float OutOfBoundsTipBlendAlpha = 0.24f;
+		const float OutOfBoundsMaxBlendAlpha = 0.74f;
 
 		static readonly HashSet<string> NonExtrapolatableTerrainTypes = new(StringComparer.OrdinalIgnoreCase)
 		{
@@ -311,9 +314,186 @@ namespace OpenRA.Mods.Common.Traits
 				Game.Renderer.ClearDepthBuffer();
 			}
 
+			// Pass 3: Smooth per-vertex alpha feathering between neighboring out-of-bounds terrain types.
+			DrawOutOfBoundsTerrainBlending(wr, spriteRenderer, lighting, minU, maxU, minV, maxV, isIso);
+			Game.Renderer.Flush();
+
 			DrawOutOfBoundsDarkening(viewport.GetMapBounds(), stripWorldLeft, stripWorldTop, stripWorldRight, stripWorldBottom, edge);
 			Game.Renderer.Flush();
 			Game.Renderer.DisableScissor();
+		}
+
+		void DrawOutOfBoundsTerrainBlending(
+			WorldRenderer wr, SpriteRenderer spriteRenderer, ITerrainLighting lighting,
+			int minU, int maxU, int minV, int maxV, bool isIso)
+		{
+			Span<ushort> candidateTypes = stackalloc ushort[8];
+
+			for (var v = minV; v <= maxV; v++)
+			{
+				for (var u = minU; u <= maxU; u++)
+				{
+					// Never modify playable tiles inside map.Bounds, and leave hand-authored non-uniform
+					// cordon pieces (shores, cliffs, roads) untouched.
+					if (u >= map.Bounds.Left && u < map.Bounds.Right && v >= map.Bounds.Top && v < map.Bounds.Bottom)
+						continue;
+
+					if (ShouldDrawNativeMapTile(u, v) && !IsCleanExtrapolationTemplate(map.Tiles[new MPos(u, v)].Type, out _, out _))
+						continue;
+
+					var anchorUv = ResolveExtrapolationAnchor(u, v);
+					var selfSample = GetBorderExtrapolationSample(anchorUv);
+					var selfType = selfSample.BaseTile.Type;
+
+					BorderExtrapolationSample nw;
+					BorderExtrapolationSample ne;
+					BorderExtrapolationSample se;
+					BorderExtrapolationSample sw;
+					BorderExtrapolationSample n;
+					BorderExtrapolationSample s;
+					BorderExtrapolationSample w;
+					BorderExtrapolationSample e;
+
+					if (isIso)
+					{
+						var parity = v & 1;
+						nw = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1 + parity, v - 1));
+						ne = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + parity, v - 1));
+						se = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + parity, v + 1));
+						sw = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1 + parity, v + 1));
+						n = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u, v - 2));
+						s = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u, v + 2));
+						w = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1, v));
+						e = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + 1, v));
+					}
+					else
+					{
+						nw = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1, v - 1));
+						ne = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + 1, v - 1));
+						se = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + 1, v + 1));
+						sw = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1, v + 1));
+						n = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u, v - 1));
+						s = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u, v + 1));
+						w = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u - 1, v));
+						e = GetBorderExtrapolationSample(ResolveExtrapolationAnchor(u + 1, v));
+					}
+
+					var candidateCount = 0;
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, nw);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, ne);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, se);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, sw);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, n);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, s);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, w);
+					TryAddBlendCandidate(candidateTypes, ref candidateCount, selfSample, e);
+
+					if (candidateCount == 0)
+						continue;
+
+					var cellOrigin = ComputeExtrapolatedCellOrigin(u, v, selfSample.Height, isIso);
+					var tint = lighting != null ? lighting.TintAt(map.CenterOfCell(anchorUv.ToCPos(map.Grid.Type))) : Vector3.One;
+					var hash = SpatialHash(u, v);
+
+					for (var i = 0; i < candidateCount; i++)
+					{
+						var candType = candidateTypes[i];
+						if (candType == selfType)
+							continue;
+
+						float aTL;
+						float aTR;
+						float aBR;
+						float aBL;
+
+						if (isIso)
+						{
+							aTL = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(nw.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(n.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f) +
+								(w.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aTR = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(ne.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(n.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f) +
+								(e.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aBR = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(se.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(s.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f) +
+								(e.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aBL = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(sw.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(s.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f) +
+								(w.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+						}
+						else
+						{
+							aTL = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(n.BaseTile.Type == candType || w.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(nw.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aTR = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(n.BaseTile.Type == candType || e.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(ne.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aBR = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(s.BaseTile.Type == candType || e.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(se.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+							aBL = MathF.Min(OutOfBoundsMaxBlendAlpha,
+								(s.BaseTile.Type == candType || w.BaseTile.Type == candType ? OutOfBoundsEdgeBlendAlpha : 0f) +
+								(sw.BaseTile.Type == candType ? OutOfBoundsTipBlendAlpha : 0f));
+						}
+
+						if (aTL <= 0f && aTR <= 0f && aBR <= 0f && aBL <= 0f)
+							continue;
+
+						var candSample = FindMatchingSample(candType, nw, ne, se, sw, n, s, w, e);
+						var candTile = SelectExtrapolatedTile(candSample, u, v, isIso);
+						var candSprite = tileCache.TileSpriteDeterministic(candTile, hash);
+						if (candSprite == null)
+							continue;
+
+						var location = wr.Screen3DPosition(cellOrigin) - 0.5f * candSprite.Size;
+						spriteRenderer.DrawSprite(candSprite, candSample.Palette, location, 1f, tint, new Vector4(aTL, aTR, aBR, aBL));
+					}
+				}
+			}
+		}
+
+		static void TryAddBlendCandidate(Span<ushort> types, ref int count, in BorderExtrapolationSample selfSample, in BorderExtrapolationSample neighbor)
+		{
+			var candType = neighbor.BaseTile.Type;
+			if (candType == selfSample.BaseTile.Type || Math.Abs(neighbor.Height - selfSample.Height) > 1)
+				return;
+
+			for (var i = 0; i < count; i++)
+			{
+				if (types[i] == candType)
+					return;
+			}
+
+			types[count++] = candType;
+		}
+
+		static BorderExtrapolationSample FindMatchingSample(
+			ushort type,
+			in BorderExtrapolationSample nw, in BorderExtrapolationSample ne,
+			in BorderExtrapolationSample se, in BorderExtrapolationSample sw,
+			in BorderExtrapolationSample n, in BorderExtrapolationSample s,
+			in BorderExtrapolationSample w, in BorderExtrapolationSample e)
+		{
+			if (nw.BaseTile.Type == type)
+				return nw;
+			if (ne.BaseTile.Type == type)
+				return ne;
+			if (se.BaseTile.Type == type)
+				return se;
+			if (sw.BaseTile.Type == type)
+				return sw;
+			if (n.BaseTile.Type == type)
+				return n;
+			if (s.BaseTile.Type == type)
+				return s;
+			if (w.BaseTile.Type == type)
+				return w;
+			return e;
 		}
 
 		static void DrawOutOfBoundsDarkening(
