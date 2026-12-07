@@ -19,6 +19,7 @@ using OpenRA.FileSystem;
 using OpenRA.Mods.Cnc.Traits;
 using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Projectiles;
+using OpenRA.Mods.Common.Terrain;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Mods.Common.Traits.Sound;
@@ -166,7 +167,33 @@ namespace OpenRA.Test
 			Assert.That(yrTanyVehC4Arm.RequiresCondition?.ToString(), Does.Contain("!in-open-topped"));
 			var yrTanyVehC4 = yrRules.Weapons["tanyavehiclec4"];
 			Assert.That(yrTanyVehC4.ReloadDelay, Is.EqualTo(100));
+			Assert.That(yrTanyVehC4.TargetActorCenter, Is.True, "TanyaVehicleC4 must set TargetActorCenter so InstantHit delivers direct TargetDamage.");
 			Assert.That(yrTanyVehC4.InvalidTargets.Contains("Organic"), Is.True);
+			var yrTanyVehC4Dam = yrTanyVehC4.Warheads.OfType<TargetDamageWarhead>().FirstOrDefault();
+			Assert.That(yrTanyVehC4Dam, Is.Not.Null, "TanyaVehicleC4 must use TargetDamage so moving/hovering vehicles are hit reliably without splash.");
+			Assert.That(yrTanyVehC4Dam.Damage, Is.EqualTo(2500));
+			Assert.That(yrTanyVehC4Dam.Versus["Light"], Is.EqualTo(100));
+			Assert.That(yrTanyVehC4Dam.Versus["Medium"], Is.EqualTo(100));
+			Assert.That(yrTanyVehC4Dam.Versus["Heavy"], Is.EqualTo(100));
+			Assert.That(yrTanyVehC4Dam.Versus["Drone"], Is.EqualTo(100));
+			Assert.That(yrTanyVehC4Dam.Versus["None"], Is.EqualTo(0));
+
+			// Sapper anti-ship weapon, submerged sub ShipC4 targetability, and ShipC4 auto-targeting
+			var ra2Sapper = ra2Rules.Weapons["sapper"];
+			Assert.That(ra2Sapper.TargetActorCenter, Is.True, "Sapper must set TargetActorCenter so InstantHit delivers TargetDamage to ships.");
+			Assert.That(ra2Sapper.Warheads.OfType<TargetDamageWarhead>().First().Damage, Is.EqualTo(2500));
+			Assert.That(ra2Sapper.Warheads.OfType<CreateEffectWarhead>().First().ValidTargets.Contains("Underwater"), Is.True);
+			Assert.That(ra2Rules.Actors["sub"].TraitInfos<TargetableInfo>()
+				.Any(t => t.TargetTypes.Contains("Underwater") && t.TargetTypes.Contains("ShipC4")), Is.True,
+				"Detected submerged Typhoon Sub must remain C4-targetable (ShipC4).");
+			Assert.That(yrRules.Actors["bsub"].TraitInfos<TargetableInfo>()
+				.Any(t => t.TargetTypes.Contains("Underwater") && t.TargetTypes.Contains("ShipC4")), Is.True,
+				"Detected submerged Boomer Sub must remain C4-targetable (ShipC4).");
+			foreach (var actorName in new[] { "ghost", "tany", "ccomand" })
+				Assert.That(ra2Rules.Actors[actorName].TraitInfos<AutoTargetPriorityInfo>().Any(p => p.ValidTargets.Contains("ShipC4")), Is.True,
+					$"{actorName} must auto-target ShipC4 targets.");
+			Assert.That(ra2Rules.Actors["ptroop"].TraitInfos<AutoTargetPriorityInfo>().Any(p => p.ValidTargets.Contains("ShipC4")), Is.False,
+				"Yuri Clone (ptroop) must not inherit ShipC4 auto-targeting.");
 
 			// 3. IFV CRMP5 (SEAL / Tanya / Boris / Chrono Commando): retail SealAttack sound + 100% vs Drone + RA2 vs YR cadence
 			var ra2CrMp5 = ra2Rules.Weapons["crmp5"];
@@ -317,6 +344,171 @@ namespace OpenRA.Test
 				Assert.That(bfrtSeal.TraitsImplementing<Armament>().First(a => a.Info.Name == "sapper").IsTraitDisabled, Is.True);
 				Assert.That(bfrtBoris.TraitsImplementing<Armament>().First(a => a.Info.Weapon == "BorisFlare").IsTraitDisabled, Is.True);
 				Assert.That(bfrtBoris.Trait<AirstrikeController>().IsTraitDisabled, Is.True);
+			}
+		}
+
+		[TestCase(TestName = "Sim (RA2 & YR): C4 vs units — ships, moving targets, submerged subs, amphibious/hover, Organic, Iron Curtain, auto-target")]
+		public void Sim_C4VersusUnitsComprehensiveParity()
+		{
+			// Part 1: Classic RA2 — SEAL & Tanya vs ships (stationary, moving, detected submerged sub, auto-target, Iron Curtain, Organic/land exclusions)
+			using (var sim = new HeroSim(ra2ModData, ra2MapTemplateDir))
+			{
+				// SEAL swims in water and destroys stationary enemy Destroyer + earns XP
+				var seal = sim.Spawn("ghost", sim.Allies, sim.Cell(8, 24));
+				var enemyDest = sim.Spawn("dest", sim.Soviets, sim.Cell(10, 24));
+				HeroSim.ResolveOrder(new Order("Attack", seal, Target.FromActor(enemyDest), false));
+				sim.TickUntil(() => enemyDest.IsDead, 120);
+				Assert.That(enemyDest.IsDead, Is.True, "RA2 SEAL Sapper C4 must actually destroy enemy Destroyer.");
+				Assert.That(seal.Trait<GainsExperience>().Experience, Is.GreaterThan(0), "SEAL must earn XP from ship C4 kill.");
+
+				// SEAL chases and destroys moving enemy Amphibious Transport on water
+				var movingLcrf = sim.Spawn("lcrf", sim.Soviets, sim.Cell(11, 25));
+				sim.Tick(105); // Allow Sapper 100-tick reload
+				HeroSim.ResolveOrder(new Order("Move", movingLcrf, Target.FromCell(sim.World, sim.Cell(14, 25)), false));
+				HeroSim.ResolveOrder(new Order("Attack", seal, Target.FromActor(movingLcrf), false));
+				sim.TickUntil(() => movingLcrf.IsDead, 160);
+				Assert.That(movingLcrf.IsDead, Is.True, "RA2 SEAL Sapper C4 must destroy moving amphibious transport on water.");
+
+				// SEAL destroys detected submerged Typhoon Sub
+				var spotterDest = sim.Spawn("dest", sim.Allies, sim.Cell(20, 23));
+				var sub = sim.Spawn("sub", sim.Soviets, sim.Cell(20, 25));
+				sim.Tick(40); // Let sub cloak underwater
+				Assert.That(sub.Trait<Cloak>().Cloaked, Is.True, "Typhoon Sub should submerge when idle.");
+				Assert.That(sub.CanBeViewedByPlayer(sim.Allies), Is.True, "Allied Destroyer must detect submerged Typhoon Sub.");
+				var sealSub = sim.Spawn("ghost", sim.Allies, sim.Cell(19, 25));
+				HeroSim.ResolveOrder(new Order("Attack", sealSub, Target.FromActor(sub), false));
+				sim.TickUntil(() => sub.IsDead, 100);
+				Assert.That(sub.IsDead, Is.True, "SEAL must C4 and destroy a detected submerged Typhoon Sub.");
+				Assert.That(spotterDest.IsDead, Is.False);
+
+				// RA2 Tanya swims to destroy Dreadnought, cannot C4 land tank, and Organic (Giant Squid / Dolphin) cannot be C4'd
+				var ra2Tanya = sim.Spawn("tany", sim.Allies, sim.Cell(14, 27));
+				var enemyDred = sim.Spawn("dred", sim.Soviets, sim.Cell(15, 27));
+				HeroSim.ResolveOrder(new Order("Attack", ra2Tanya, Target.FromActor(enemyDred), false));
+				sim.TickUntil(() => enemyDred.IsDead, 100);
+				Assert.That(enemyDred.IsDead, Is.True, "RA2 Tanya Sapper C4 must destroy enemy Dreadnought.");
+
+				var landTank = sim.Spawn("htnk", sim.Soviets, sim.Cell(10, 12));
+				Assert.That(ra2Tanya.Trait<AttackBase>().HasValidArmamentForTarget(Target.FromActor(landTank), false, false), Is.False,
+					"Classic RA2 Tanya must NOT C4 land vehicles.");
+				Assert.That(seal.Trait<AttackBase>().HasValidArmamentForTarget(Target.FromActor(landTank), false, false), Is.False,
+					"RA2 SEAL must NOT C4 land vehicles.");
+
+				var enemySquid = sim.Spawn("sqd", sim.Soviets, sim.Cell(24, 26));
+				var enemyDolphin = sim.Spawn("dlph", sim.Soviets, sim.Cell(25, 26));
+				Assert.That(seal.Trait<AttackBase>().HasValidArmamentForTarget(Target.FromActor(enemySquid), false, false), Is.False,
+					"Sapper must exclude Organic Giant Squid.");
+				Assert.That(seal.Trait<AttackBase>().HasValidArmamentForTarget(Target.FromActor(enemyDolphin), false, false), Is.False,
+					"Sapper must exclude Organic Dolphin.");
+
+				// Iron Curtain blocks Sapper damage
+				var icShip = sim.Spawn("dest", sim.Soviets, sim.Cell(6, 26));
+				icShip.TraitsImplementing<ExternalCondition>()
+					.First(c => c.Info.Condition == "invulnerability")
+					.GrantCondition(icShip, icShip, 200);
+				var sealIc = sim.Spawn("ghost", sim.Allies, sim.Cell(5, 26));
+				HeroSim.ResolveOrder(new Order("Attack", sealIc, Target.FromActor(icShip), false));
+				sim.Tick(40);
+				Assert.That(icShip.IsDead, Is.False, "Iron Curtained ship must survive Sapper C4.");
+				Assert.That(icShip.Trait<IHealth>().HP, Is.EqualTo(icShip.Trait<IHealth>().MaxHP));
+
+				// Auto-target ShipC4: idle SEAL in AttackAnything stance automatically C4s nearby enemy ship
+				var autoSeal = sim.Spawn("ghost", sim.Allies, sim.Cell(25, 23));
+				autoSeal.Trait<AutoTarget>().SetStance(autoSeal, UnitStance.AttackAnything);
+				var autoDest = sim.Spawn("dest", sim.Soviets, sim.Cell(27, 23));
+				sim.TickUntil(() => autoDest.IsDead, 150);
+				Assert.That(autoDest.IsDead, Is.True, "SEAL in AttackAnything stance must auto-target and C4 nearby enemy ships.");
+			}
+
+			// Part 2: Yuri's Revenge — Tanya vs stationary & moving vehicles, zero friendly splash, hover/amphibious/drone/bfrt, submerged Boomer, Iron Curtain, auto-target priority
+			using (var sim = new HeroSim(yrModData, yrMapTemplateDir))
+			{
+				// Moving Apocalypse Tank C4 + zero splash to adjacent allied tank
+				var tanya = sim.Spawn("tany", sim.Allies, sim.Cell(8, 10));
+				var movingApoc = sim.Spawn("apoc", sim.Soviets, sim.Cell(9, 10));
+				var friendlyTank = sim.Spawn("htnk", sim.Allies, sim.Cell(9, 11));
+				HeroSim.ResolveOrder(new Order("Move", movingApoc, Target.FromCell(sim.World, sim.Cell(13, 10)), false));
+				HeroSim.ResolveOrder(new Order("Attack", tanya, Target.FromActor(movingApoc), false));
+				sim.TickUntil(() => movingApoc.IsDead, 140);
+				Assert.That(movingApoc.IsDead, Is.True, "YR Tanya must C4 and destroy a moving enemy Apocalypse Tank.");
+				Assert.That(tanya.Trait<GainsExperience>().Experience, Is.GreaterThan(0), "YR Tanya must earn XP from vehicle C4 kill.");
+				Assert.That(friendlyTank.Trait<IHealth>().HP, Is.EqualTo(friendlyTank.Trait<IHealth>().MaxHP),
+					"TargetDamage vehicle C4 must not splash damage onto adjacent friendly vehicles.");
+
+				// Hovering Robot Tank over water (with online Robot Control Center so it stays afloat) + Amphibious Transport on land + Terror Drone + Battle Fortress
+				var sovietPower = sim.Spawn("gapowr", sim.Soviets, sim.Cell(4, 6));
+				var sovietRoboCenter = sim.Spawn("garobo", sim.Soviets, sim.Cell(6, 6));
+				Assert.That(sovietPower.IsDead, Is.False);
+				Assert.That(sovietRoboCenter.IsDead, Is.False);
+				var tanyaRobo = sim.Spawn("tany", sim.Allies, sim.Cell(8, 24));
+				var enemyRobo = sim.Spawn("robo", sim.Soviets, sim.Cell(9, 24));
+				sim.Tick(2);
+				Assert.That(enemyRobo.IsDead, Is.False, "Online Robot Tank must hover over water without sinking.");
+				HeroSim.ResolveOrder(new Order("Attack", tanyaRobo, Target.FromActor(enemyRobo), false));
+				sim.TickUntil(() => enemyRobo.IsDead, 80);
+				Assert.That(enemyRobo.IsDead, Is.True, "YR Tanya must C4 and destroy a hovering Robot Tank on water.");
+
+				var tanyaLandLcrf = sim.Spawn("tany", sim.Allies, sim.Cell(14, 10));
+				var landLcrf = sim.Spawn("lcrf", sim.Soviets, sim.Cell(15, 10));
+				HeroSim.ResolveOrder(new Order("Attack", tanyaLandLcrf, Target.FromActor(landLcrf), false));
+				sim.TickUntil(() => landLcrf.IsDead, 80);
+				Assert.That(landLcrf.IsDead, Is.True, "YR Tanya must C4 and destroy an Amphibious Transport on land.");
+
+				var tanyaDrone = sim.Spawn("tany", sim.Allies, sim.Cell(18, 10));
+				var enemyDrone = sim.Spawn("dron", sim.Soviets, sim.Cell(19, 10));
+				HeroSim.ResolveOrder(new Order("Attack", tanyaDrone, Target.FromActor(enemyDrone), false));
+				sim.TickUntil(() => enemyDrone.IsDead, 80);
+				Assert.That(enemyDrone.IsDead, Is.True, "YR Tanya must C4 and destroy a Terror Drone (Mechanical 100% vs Drone).");
+
+				var tanyaBfrt = sim.Spawn("tany", sim.Allies, sim.Cell(22, 10));
+				var enemyBfrt = sim.Spawn("bfrt", sim.Soviets, sim.Cell(23, 10));
+				HeroSim.ResolveOrder(new Order("Attack", tanyaBfrt, Target.FromActor(enemyBfrt), false));
+				sim.TickUntil(() => enemyBfrt.IsDead, 80);
+				Assert.That(enemyBfrt.IsDead, Is.True, "YR Tanya must C4 and destroy a Battle Fortress.");
+
+				// Detected submerged Yuri Boomer Sub C4
+				var spotterDest = sim.Spawn("dest", sim.Allies, sim.Cell(16, 23));
+				var boomer = sim.Spawn("bsub", sim.Yuri, sim.Cell(16, 25));
+				sim.Tick(40);
+				Assert.That(boomer.Trait<Cloak>().Cloaked, Is.True, "Boomer Sub should submerge when idle.");
+				Assert.That(boomer.CanBeViewedByPlayer(sim.Allies), Is.True, "Allied Destroyer must detect submerged Boomer Sub.");
+				var tanyaBoomer = sim.Spawn("tany", sim.Allies, sim.Cell(15, 25));
+				HeroSim.ResolveOrder(new Order("Attack", tanyaBoomer, Target.FromActor(boomer), false));
+				sim.TickUntil(() => boomer.IsDead, 100);
+				Assert.That(boomer.IsDead, Is.True, "YR Tanya must C4 and destroy a detected submerged Boomer Sub.");
+				Assert.That(spotterDest.IsDead, Is.False);
+
+				// YR SEAL destroys enemy ship with Sapper and cannot C4 land vehicles
+				var yrSeal = sim.Spawn("ghost", sim.Allies, sim.Cell(22, 24));
+				var yrDest = sim.Spawn("dest", sim.Soviets, sim.Cell(23, 24));
+				HeroSim.ResolveOrder(new Order("Attack", yrSeal, Target.FromActor(yrDest), false));
+				sim.TickUntil(() => yrDest.IsDead, 80);
+				Assert.That(yrDest.IsDead, Is.True, "YR SEAL Sapper C4 must destroy enemy Destroyer.");
+
+				var yrLandTank = sim.Spawn("htnk", sim.Soviets, sim.Cell(6, 15));
+				Assert.That(yrSeal.Trait<AttackBase>().HasValidArmamentForTarget(Target.FromActor(yrLandTank), false, false), Is.False,
+					"YR SEAL must NOT C4 land vehicles.");
+
+				// Iron Curtain blocks YR TanyaVehicleC4
+				var icTank = sim.Spawn("htnk", sim.Soviets, sim.Cell(10, 15));
+				icTank.TraitsImplementing<ExternalCondition>()
+					.First(c => c.Info.Condition == "invulnerability")
+					.GrantCondition(icTank, icTank, 200);
+				var tanyaIc = sim.Spawn("tany", sim.Allies, sim.Cell(9, 15));
+				HeroSim.ResolveOrder(new Order("Attack", tanyaIc, Target.FromActor(icTank), false));
+				sim.Tick(40);
+				Assert.That(icTank.IsDead, Is.False, "Iron Curtained vehicle must survive TanyaVehicleC4.");
+				Assert.That(icTank.Trait<IHealth>().HP, Is.EqualTo(icTank.Trait<IHealth>().MaxHP));
+
+				// Auto-target priority: YR Tanya prioritizes infantry (Priority 2) over vehicles (Priority 1), then C4s the vehicle
+				var autoTanya = sim.Spawn("tany", sim.Allies, sim.Cell(18, 15));
+				autoTanya.Trait<AutoTarget>().SetStance(autoTanya, UnitStance.AttackAnything);
+				var autoInf = sim.Spawn("e2", sim.Soviets, sim.Cell(20, 15));
+				var autoVeh = sim.Spawn("htnk", sim.Soviets, sim.Cell(19, 15));
+				sim.TickUntil(() => autoInf.IsDead, 40);
+				Assert.That(autoInf.IsDead, Is.True, "YR Tanya must engage enemy infantry first (higher priority).");
+				sim.TickUntil(() => autoVeh.IsDead, 120);
+				Assert.That(autoVeh.IsDead, Is.True, "YR Tanya must then auto-target and C4 the adjacent enemy tank.");
 			}
 		}
 
@@ -494,15 +686,20 @@ PlayerReference@Multi2:
 				var dir = Path.Combine(Path.GetTempPath(), $"nura2-hero-sim-{modData.Manifest.Id}-" + Guid.NewGuid().ToString("N"));
 				Directory.CreateDirectory(dir);
 
-				var map = new Map(modData, modData.DefaultTerrainInfo[tileset], new Size(32, 32));
+				var terrainInfo = modData.DefaultTerrainInfo[tileset];
+				var map = new Map(modData, terrainInfo, new Size(32, 32));
 				map.SetBounds(new PPos(1, 1), new PPos(30, 30));
 
+				var waterTile = FindTileOfType(terrainInfo, "Water");
 				foreach (var cell in map.AllCells)
-					map.Tiles[cell] = new TerrainTile(0, 0);
+				{
+					var mpos = cell.ToMPos(map);
+					map.Tiles[cell] = mpos.V >= 21 ? waterTile : new TerrainTile(0, 0);
+				}
 
 				var spawn0 = new MPos(6, 8).ToCPos(map);
 				var spawn1 = new MPos(22, 8).ToCPos(map);
-				var spawn2 = new MPos(14, 24).ToCPos(map);
+				var spawn2 = new MPos(14, 18).ToCPos(map);
 
 				map.Title = "Hero Commando Parity Test Map";
 				map.Author = "OpenRA.Test";
@@ -542,11 +739,13 @@ PlayerReference@Multi2:
 					"ProductionIconOverlayManager", "PlayerRadarTerrain", "PlaceBeacon", "ConquestVictoryConditions"
 				};
 
-				var aliasedParents = new HashSet<string> { "ghost", "dest" };
+				var aliasedParents = new HashSet<string> { "ghost", "dest", "lcrf", "dred", "dmisl" };
 				var headlessActorSet = new HashSet<string>
 				{
 					"world", "player", "mpspawn", "e1", "e2", "init",
-					"ghost", "tany", "boris", "bpln", "fv", "bfrt", "dron", "htnk", "dest", "asw", "napowr", "gapowr", "gaweap"
+					"ghost", "tany", "boris", "bpln", "fv", "bfrt", "dron", "htnk", "apoc", "robo",
+					"dest", "asw", "dred", "dmisl", "lcrf", "sub", "bsub", "cmisl", "dlph", "sqd",
+					"napowr", "gapowr", "garobo", "gaweap"
 				};
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
@@ -629,6 +828,24 @@ PlayerReference@Multi2:
 				}
 
 				return nodes;
+			}
+
+			static TerrainTile FindTileOfType(ITerrainInfo tileset, string terrainType)
+			{
+				var targetIndex = tileset.GetTerrainIndex(terrainType);
+				if (tileset is DefaultTerrain defaultTerrain)
+				{
+					foreach (var (templateId, template) in defaultTerrain.Templates)
+					{
+						for (byte i = 0; i < template.TilesCount; i++)
+						{
+							if (template[i] != null && template[i].TerrainType == targetIndex)
+								return new TerrainTile(templateId, i);
+						}
+					}
+				}
+
+				return tileset.DefaultTerrainTile;
 			}
 
 			static List<MiniYamlNode> BuildHeadlessWeaponOverrides(ModData modData)

@@ -475,7 +475,12 @@ ghost:
 		Armaments: primary, sapper
 		FacingTolerance: 0
 	AutoTargetPriority@DEFAULT:
+		Priority: 2
 		ValidTargets: Infantry
+	AutoTargetPriority@SHIPC4:
+		Priority: 1
+		ValidTargets: ShipC4
+		InvalidTargets: NoAutoTarget
 	-AutoTargetPriority@STRUCTURES:
 	RenderSprites:
 		Image: seal
@@ -638,6 +643,7 @@ ptroop:
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: MindControl
 		RequiresCondition: !controlling
+	-AutoTargetPriority@SHIPC4:
 	-VoiceAnnouncement:
 	Voiced:
 		VoiceSet: YuriVoice
@@ -702,7 +708,12 @@ tany:
 		Armaments: primary, sapper
 		FacingTolerance: 0
 	AutoTargetPriority@DEFAULT:
+		Priority: 2
 		ValidTargets: Infantry
+	AutoTargetPriority@SHIPC4:
+		Priority: 1
+		ValidTargets: ShipC4
+		InvalidTargets: NoAutoTarget
 	-AutoTargetPriority@STRUCTURES:
 	VoiceAnnouncement:
 		Voice: Build

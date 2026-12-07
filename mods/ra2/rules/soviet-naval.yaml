@@ -111,7 +111,7 @@ sub:
 		TargetTypes: Ground, Water, Submergeable, ShipC4
 		RequiresCondition: !underwater
 	Targetable@UNDERWATER:
-		TargetTypes: Underwater, Submergeable
+		TargetTypes: Underwater, Submergeable, ShipC4
 		RequiresCondition: underwater
 	Cloak:
 		DetectionTypes: Underwater

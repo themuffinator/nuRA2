@@ -115,6 +115,7 @@ Sapper:
 	ReloadDelay: 100
 	Range: 1c512
 	Report: icraatta.wav
+	TargetActorCenter: true
 	ValidTargets: ShipC4
 	InvalidTargets: Organic
 	Projectile: InstantHit
@@ -126,7 +127,7 @@ Sapper:
 	Warhead@2Eff: CreateEffect
 		Explosions: large_twlt
 		ImpactSounds: gexpifva.wav, gexpifvb.wav, gexpifvc.wav
-		ValidTargets: Ground, Water, Air
+		ValidTargets: Ground, Water, Underwater, Air
 
 PsiWave:
 	ReloadDelay: 50

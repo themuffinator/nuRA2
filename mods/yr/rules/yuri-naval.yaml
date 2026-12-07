@@ -48,7 +48,7 @@ bsub:
 		TargetTypes: Ground, Water, Submergeable, ShipC4
 		RequiresCondition: !underwater
 	Targetable@underwater:
-		TargetTypes: Underwater, Submergeable
+		TargetTypes: Underwater, Submergeable, ShipC4
 		RequiresCondition: underwater
 	DetectCloaked:
 		DetectionTypes: Underwater
