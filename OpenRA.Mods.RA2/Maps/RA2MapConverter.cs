@@ -2343,7 +2343,10 @@ namespace OpenRA.Mods.RA2.Maps
 				]))
 			])));
 
-			var playerTraits = new List<MiniYamlNode>();
+			var playerTraits = new List<MiniYamlNode>
+			{
+				new("RA2CampaignPlayerHook", "")
+			};
 
 			if (!options.IsCooperative)
 			{

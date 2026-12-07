@@ -288,6 +288,8 @@ namespace OpenRA.Mods.RA2.Traits
 			var garrisoner = unit.TraitOrDefault<Garrisoner>();
 			garrisoner?.OnEnteredGarrison(unit, self);
 
+			self.World.WorldActor.TraitOrDefault<Campaigns.RA2CampaignRuntime>()?.NotifyActorEntered(self, unit);
+
 			var unitPos = unit.TraitOrDefault<IPositionable>();
 			unitPos?.SetCenterPosition(unit, self.CenterPosition);
 

@@ -38,8 +38,13 @@ namespace OpenRA.Mods.RA2.Campaigns
 		bool IsLooping,
 		bool IsLocal);
 
+	public sealed record CampaignWeaponEntry(
+		string Name,
+		int Damage,
+		string Warhead);
+
 	/// <summary>
-	/// Runtime lookup tables parsed directly from the player's mounted retail rules/art/eva/sound/theme/csf files.
+	/// Runtime lookup tables parsed directly from the player's mounted retail rules/art/eva/sound/theme/csf/ai files.
 	/// Cached per ModData so campaign loading and trigger evaluation stay fast and zero-hardcode.
 	/// </summary>
 	public sealed class RA2CampaignRetailTables
@@ -55,12 +60,20 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public ImmutableArray<string> SuperWeaponTypes { get; }
 		public ImmutableArray<string> Animations { get; }
 		public ImmutableArray<string> Movies { get; }
+		public ImmutableArray<string> SoundList { get; }
+		public ImmutableArray<CampaignWeaponEntry> WeaponTypes { get; }
 		public ImmutableDictionary<string, Color> Colors { get; }
 		public ImmutableDictionary<string, string> CountrySides { get; }
 		public ImmutableDictionary<string, CampaignEvaEntry> EvaDialogs { get; }
 		public ImmutableDictionary<string, CampaignSoundEntry> Sounds { get; }
 		public ImmutableDictionary<string, string> Themes { get; }
 		public ImmutableArray<string> ThemeNames { get; }
+		public ImmutableDictionary<string, CampaignTaskForceDef> GlobalTaskForces { get; }
+		public ImmutableDictionary<string, CampaignScriptDef> GlobalScripts { get; }
+		public ImmutableArray<string> GlobalOrderedScriptIds { get; }
+		public ImmutableDictionary<string, CampaignTeamTypeDef> GlobalTeamTypes { get; }
+		public ImmutableArray<string> GlobalOrderedTeamIds { get; }
+		public ImmutableArray<CampaignAITriggerDef> GlobalAITriggers { get; }
 		public CsfFile Csf { get; }
 
 		RA2CampaignRetailTables(
@@ -73,12 +86,20 @@ namespace OpenRA.Mods.RA2.Campaigns
 			ImmutableArray<string> superWeaponTypes,
 			ImmutableArray<string> animations,
 			ImmutableArray<string> movies,
+			ImmutableArray<string> soundList,
+			ImmutableArray<CampaignWeaponEntry> weaponTypes,
 			ImmutableDictionary<string, Color> colors,
 			ImmutableDictionary<string, string> countrySides,
 			ImmutableDictionary<string, CampaignEvaEntry> evaDialogs,
 			ImmutableDictionary<string, CampaignSoundEntry> sounds,
 			ImmutableDictionary<string, string> themes,
 			ImmutableArray<string> themeNames,
+			ImmutableDictionary<string, CampaignTaskForceDef> globalTaskForces,
+			ImmutableDictionary<string, CampaignScriptDef> globalScripts,
+			ImmutableArray<string> globalOrderedScriptIds,
+			ImmutableDictionary<string, CampaignTeamTypeDef> globalTeamTypes,
+			ImmutableArray<string> globalOrderedTeamIds,
+			ImmutableArray<CampaignAITriggerDef> globalAITriggers,
 			CsfFile csf)
 		{
 			IsYurisRevenge = isYurisRevenge;
@@ -90,12 +111,20 @@ namespace OpenRA.Mods.RA2.Campaigns
 			SuperWeaponTypes = superWeaponTypes;
 			Animations = animations;
 			Movies = movies;
+			SoundList = soundList;
+			WeaponTypes = weaponTypes;
 			Colors = colors;
 			CountrySides = countrySides;
 			EvaDialogs = evaDialogs;
 			Sounds = sounds;
 			Themes = themes;
 			ThemeNames = themeNames;
+			GlobalTaskForces = globalTaskForces;
+			GlobalScripts = globalScripts;
+			GlobalOrderedScriptIds = globalOrderedScriptIds;
+			GlobalTeamTypes = globalTeamTypes;
+			GlobalOrderedTeamIds = globalOrderedTeamIds;
+			GlobalAITriggers = globalAITriggers;
 			Csf = csf;
 		}
 
@@ -105,7 +134,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return LoadInternal(null, isYurisRevenge);
 
 			var key = $"{modData.Manifest.Id}:{(isYurisRevenge ? "yr" : "ra2")}";
-			return Cache.GetOrAdd(key, _ => LoadInternal(modData, isYurisRevenge));
+			if (Cache.TryGetValue(key, out var cached) && !cached.SoundList.IsDefaultOrEmpty)
+				return cached;
+
+			var loaded = LoadInternal(modData, isYurisRevenge);
+			if (!loaded.SoundList.IsDefaultOrEmpty)
+				Cache[key] = loaded;
+
+			return loaded;
 		}
 
 		public static void ClearCache()
@@ -125,6 +161,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				?? TryLoadIni(modData, "sound.ini");
 			var themeIni = TryLoadIni(modData, isYurisRevenge ? "thememd.ini" : "theme.ini")
 				?? TryLoadIni(modData, "theme.ini");
+			var aiIni = TryLoadIni(modData, isYurisRevenge ? "aimd.ini" : "ai.ini")
+				?? TryLoadIni(modData, "ai.ini");
 
 			var csf = new CsfFile();
 			TryLoadCsf(modData, "ra2.csf", csf);
@@ -148,12 +186,27 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var superWeaponTypes = ParseOrderedList(rulesIni, "SuperWeaponTypes");
 			var animations = ParseOrderedList(rulesIni, "Animations");
 			var movies = ParseOrderedList(artIni, "Movies");
+			var soundList = ParseOrderedList(soundIni, "SoundList");
+			var weaponTypes = ParseWeapons(rulesIni);
 			var colors = ParseColors(rulesIni);
 			var countrySides = ParseSides(rulesIni);
 			var evaDialogs = ParseEvaDialogs(evaIni);
 			var sounds = ParseSounds(soundIni);
 			var themes = ParseThemes(themeIni);
 			var themeNames = ParseOrderedList(themeIni, "Themes");
+
+			var globalTaskForces = aiIni != null
+				? CampaignMissionData.ParseTaskForces(aiIni)
+				: [];
+			var (globalScripts, globalOrderedScriptIds) = aiIni != null
+				? CampaignMissionData.ParseScriptsWithOrder(aiIni)
+				: (ImmutableDictionary<string, CampaignScriptDef>.Empty, ImmutableArray<string>.Empty);
+			var (globalTeamTypes, globalOrderedTeamIds) = aiIni != null
+				? CampaignMissionData.ParseTeamTypesWithOrder(aiIni)
+				: (ImmutableDictionary<string, CampaignTeamTypeDef>.Empty, ImmutableArray<string>.Empty);
+			var globalAITriggers = aiIni != null
+				? CampaignMissionData.ParseAITriggers(aiIni)
+				: [];
 
 			return new RA2CampaignRetailTables(
 				isYurisRevenge,
@@ -165,12 +218,20 @@ namespace OpenRA.Mods.RA2.Campaigns
 				superWeaponTypes,
 				animations,
 				movies,
+				soundList,
+				weaponTypes,
 				colors,
 				countrySides,
 				evaDialogs,
 				sounds,
 				themes,
 				themeNames,
+				globalTaskForces,
+				globalScripts,
+				globalOrderedScriptIds,
+				globalTeamTypes,
+				globalOrderedTeamIds,
+				globalAITriggers,
 				csf);
 		}
 
@@ -537,9 +598,46 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return index >= 0 && index < Movies.Length ? Movies[index] : null;
 		}
 
+		static ImmutableArray<CampaignWeaponEntry> ParseWeapons(IniFile rulesIni)
+		{
+			if (rulesIni == null)
+				return [];
+
+			var list = new List<CampaignWeaponEntry>();
+			foreach (var section in rulesIni.Sections)
+			{
+				if (!section.Contains("Damage") || !section.Contains("Warhead"))
+					continue;
+
+				var rawDamage = StripInlineComment(section.GetValue("Damage", "0"));
+				if (!int.TryParse(rawDamage, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dmg))
+					continue;
+
+				var warhead = StripInlineComment(section.GetValue("Warhead", ""));
+				list.Add(new CampaignWeaponEntry(section.Name.Trim(), dmg, warhead));
+			}
+
+			return list.ToImmutableArray();
+		}
+
 		public string ResolveSuperWeaponName(int index)
 		{
 			return index >= 0 && index < SuperWeaponTypes.Length ? SuperWeaponTypes[index] : null;
+		}
+
+		public string ResolveAnimationName(int index)
+		{
+			return index >= 0 && index < Animations.Length ? Animations[index] : null;
+		}
+
+		public string ResolveSoundByIndex(int index)
+		{
+			return index >= 0 && index < SoundList.Length ? SoundList[index] : null;
+		}
+
+		public CampaignWeaponEntry ResolveWeaponByIndex(int index)
+		{
+			return index >= 0 && index < WeaponTypes.Length ? WeaponTypes[index] : null;
 		}
 
 		public bool TryResolveMusicTrack(
@@ -736,7 +834,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 		bool AreTeamMembersRecruitable,
 		bool IsBaseDefense,
 		bool OnlyTargetHouseEnemy,
-		bool UseTransportOrigin);
+		bool UseTransportOrigin,
+		int MindControlDecision = 0,
+		bool AvoidThreats = false,
+		bool GuardSlower = false,
+		bool Whiner = false,
+		bool Annoyance = false);
 
 	public sealed record CampaignAITriggerDef(
 		string Id,
@@ -796,7 +899,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 		bool EndOfGame,
 		bool IgnoreGlobalAITriggers,
 		int InitTime,
-		int CarryOverCap);
+		int CarryOverCap,
+		int HomeCell = 98,
+		int AltHomeCell = -1);
 
 	/// <summary>
 	/// Complete parsed representation of a retail Westwood RA2/YR campaign mission (.map INI).
@@ -810,14 +915,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public ImmutableArray<CampaignHouseDef> Houses { get; init; }
 		public ImmutableDictionary<string, CampaignHouseDef> HousesByName { get; init; }
 		public ImmutableDictionary<int, CPos> Waypoints { get; init; }
+		public ImmutableDictionary<int, int2> RawWaypoints { get; init; }
 		public ImmutableArray<CampaignVariableDef> Variables { get; init; }
 		public ImmutableDictionary<string, CampaignTagDef> Tags { get; init; }
 		public ImmutableDictionary<string, CampaignTriggerDef> Triggers { get; init; }
 		public ImmutableArray<CampaignTriggerDef> OrderedTriggers { get; init; }
 		public ImmutableDictionary<CPos, ImmutableArray<string>> CellTags { get; init; }
+		public ImmutableDictionary<CPos, int2> RawCellTagCoords { get; init; }
 		public ImmutableDictionary<string, CampaignTaskForceDef> TaskForces { get; init; }
 		public ImmutableDictionary<string, CampaignScriptDef> Scripts { get; init; }
+		public ImmutableArray<string> OrderedScriptIds { get; init; }
 		public ImmutableDictionary<string, CampaignTeamTypeDef> TeamTypes { get; init; }
+		public ImmutableArray<string> OrderedTeamIds { get; init; }
 		public ImmutableArray<CampaignAITriggerDef> AITriggers { get; init; }
 		public ImmutableDictionary<string, CampaignActorBinding> ActorBindingsByKey { get; init; }
 
@@ -858,6 +967,34 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var dy = rx + ry - mapWidthWithoutCordon - 1;
 			var mpos = new MPos(CordonLeft + (dx + CordonTop % 2) / 2, CordonTop + dy);
 			return mpos.ToCPos(gridType);
+		}
+
+		public static int2 EncodeWestwoodCell(CPos cell, int mapWidthWithoutCordon, MapGridType gridType)
+		{
+			const int CordonLeft = 1;
+			const int CordonTop = 16;
+			var mpos = cell.ToMPos(gridType);
+			var dy = mpos.V - CordonTop;
+			var dx = (mpos.U - CordonLeft) * 2 + (dy & 1);
+			var rx = (dx + dy) / 2 + 1;
+			var ry = (dy - dx) / 2 + mapWidthWithoutCordon;
+			return new int2(rx, ry);
+		}
+
+		public CampaignScriptDef ResolveScriptByIndex(int index)
+		{
+			if (index < 0 || index >= OrderedScriptIds.Length)
+				return null;
+
+			return Scripts.TryGetValue(OrderedScriptIds[index], out var script) ? script : null;
+		}
+
+		public CampaignTeamTypeDef ResolveTeamByIndex(int index)
+		{
+			if (index < 0 || index >= OrderedTeamIds.Length)
+				return null;
+
+			return TeamTypes.TryGetValue(OrderedTeamIds[index], out var team) ? team : null;
 		}
 
 		public static string MapCountryToOpenRAFaction(string countryOrParent, string side, bool isYurisRevenge)
@@ -934,15 +1071,27 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var countries = BuildCountryList(ini, tables);
 			var houses = ParseHouses(ini, tables, countries, fullSize, gridType);
 			var housesByName = houses.ToImmutableDictionary(h => h.Name, StringComparer.OrdinalIgnoreCase);
-			var waypoints = ParseWaypoints(ini, fullSize, gridType);
+			var (waypoints, rawWaypoints) = ParseWaypointsWithRaw(ini, fullSize, gridType);
 			var variables = ParseVariables(ini);
 			var tags = ParseTags(ini);
 			var (triggers, orderedTriggers) = ParseTriggers(ini);
-			var cellTags = ParseCellTags(ini, fullSize, gridType);
-			var taskForces = ParseTaskForces(ini);
-			var scripts = ParseScripts(ini);
-			var teamTypes = ParseTeamTypes(ini);
-			var aiTriggers = ParseAITriggers(ini);
+			var (cellTags, rawCellTagCoords) = ParseCellTagsWithRaw(ini, fullSize, gridType);
+
+			// Merge global ai.ini/aimd.ini definitions first so map-local definitions override by ID
+			// and combined ScriptTypes/TeamTypes arrays match retail S17/S18 indices.
+			var localTaskForces = ParseTaskForces(ini);
+			var taskForces = MergeDictionaries(tables.GlobalTaskForces, localTaskForces);
+
+			var (localScripts, localScriptIds) = ParseScriptsWithOrder(ini);
+			var scripts = MergeDictionaries(tables.GlobalScripts, localScripts);
+			var orderedScriptIds = MergeOrderedIds(tables.GlobalOrderedScriptIds, localScriptIds);
+
+			var (localTeamTypes, localTeamIds) = ParseTeamTypesWithOrder(ini);
+			var teamTypes = MergeDictionaries(tables.GlobalTeamTypes, localTeamTypes);
+			var orderedTeamIds = MergeOrderedIds(tables.GlobalOrderedTeamIds, localTeamIds);
+
+			var localAITriggers = ParseAITriggers(ini);
+			var aiTriggers = MergeAITriggers(ini, basic.IgnoreGlobalAITriggers, tables.GlobalAITriggers, localAITriggers);
 
 			return new CampaignMissionData
 			{
@@ -953,14 +1102,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 				Houses = houses,
 				HousesByName = housesByName,
 				Waypoints = waypoints,
+				RawWaypoints = rawWaypoints,
 				Variables = variables,
 				Tags = tags,
 				Triggers = triggers,
 				OrderedTriggers = orderedTriggers,
 				CellTags = cellTags,
+				RawCellTagCoords = rawCellTagCoords,
 				TaskForces = taskForces,
 				Scripts = scripts,
+				OrderedScriptIds = orderedScriptIds,
 				TeamTypes = teamTypes,
+				OrderedTeamIds = orderedTeamIds,
 				AITriggers = aiTriggers,
 				ActorBindingsByKey = actorBindings != null
 					? actorBindings.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase)
@@ -1043,7 +1196,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 				EndOfGame: GetBool("EndOfGame", false),
 				IgnoreGlobalAITriggers: GetBool("IgnoreGlobalAITriggers", false),
 				InitTime: GetInt("InitTime", 10000),
-				CarryOverCap: GetInt("CarryOverCap", 0));
+				CarryOverCap: GetInt("CarryOverCap", 0),
+				HomeCell: GetInt("HomeCell", 98),
+				AltHomeCell: GetInt("AltHomeCell", -1));
 		}
 
 		static string NormalizeMovieToken(string raw)
@@ -1216,12 +1371,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return result.ToImmutableArray();
 		}
 
-		static ImmutableDictionary<int, CPos> ParseWaypoints(IniFile ini, int2 fullSize, MapGridType gridType)
+		static (ImmutableDictionary<int, CPos> Cells, ImmutableDictionary<int, int2> Raw) ParseWaypointsWithRaw(
+			IniFile ini, int2 fullSize, MapGridType gridType)
 		{
 			var builder = ImmutableDictionary.CreateBuilder<int, CPos>();
+			var rawBuilder = ImmutableDictionary.CreateBuilder<int, int2>();
 			var sec = ini.GetSection("Waypoints", true);
 			if (sec == null)
-				return builder.ToImmutable();
+				return (builder.ToImmutable(), rawBuilder.ToImmutable());
 
 			foreach (var kv in sec)
 			{
@@ -1233,9 +1390,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 				var ry = packed / 1000;
 				var rx = packed - ry * 1000;
 				builder[wpIdx] = DecodeWestwoodCell(rx, ry, fullSize.X, gridType);
+				rawBuilder[wpIdx] = new int2(rx, ry);
 			}
 
-			return builder.ToImmutable();
+			return (builder.ToImmutable(), rawBuilder.ToImmutable());
 		}
 
 		static ImmutableArray<CampaignVariableDef> ParseVariables(IniFile ini)
@@ -1406,9 +1564,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return list.ToImmutableArray();
 		}
 
-		static ImmutableDictionary<CPos, ImmutableArray<string>> ParseCellTags(IniFile ini, int2 fullSize, MapGridType gridType)
+		static (ImmutableDictionary<CPos, ImmutableArray<string>> Cells, ImmutableDictionary<CPos, int2> RawCoords) ParseCellTagsWithRaw(
+			IniFile ini, int2 fullSize, MapGridType gridType)
 		{
 			var temp = new Dictionary<CPos, List<string>>();
+			var rawCoords = ImmutableDictionary.CreateBuilder<CPos, int2>();
 			var sec = ini.GetSection("CellTags", true);
 			if (sec != null)
 			{
@@ -1424,6 +1584,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					var ry = packed / 1000;
 					var rx = packed - ry * 1000;
 					var cell = DecodeWestwoodCell(rx, ry, fullSize.X, gridType);
+					rawCoords[cell] = new int2(rx, ry);
 					if (!temp.TryGetValue(cell, out var list))
 					{
 						list = [];
@@ -1435,10 +1596,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 				}
 			}
 
-			return temp.ToImmutableDictionary(kv => kv.Key, kv => kv.Value.ToImmutableArray());
+			return (temp.ToImmutableDictionary(kv => kv.Key, kv => kv.Value.ToImmutableArray()), rawCoords.ToImmutable());
 		}
 
-		static ImmutableDictionary<string, CampaignTaskForceDef> ParseTaskForces(IniFile ini)
+		internal static ImmutableDictionary<string, CampaignTaskForceDef> ParseTaskForces(IniFile ini)
 		{
 			var builder = ImmutableDictionary.CreateBuilder<string, CampaignTaskForceDef>(StringComparer.OrdinalIgnoreCase);
 			var listSec = ini.GetSection("TaskForces", true);
@@ -1480,12 +1641,13 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return builder.ToImmutable();
 		}
 
-		static ImmutableDictionary<string, CampaignScriptDef> ParseScripts(IniFile ini)
+		internal static (ImmutableDictionary<string, CampaignScriptDef> Map, ImmutableArray<string> OrderedIds) ParseScriptsWithOrder(IniFile ini)
 		{
 			var builder = ImmutableDictionary.CreateBuilder<string, CampaignScriptDef>(StringComparer.OrdinalIgnoreCase);
+			var ordered = new List<string>();
 			var listSec = ini.GetSection("ScriptTypes", true);
 			if (listSec == null)
-				return builder.ToImmutable();
+				return (builder.ToImmutable(), []);
 
 			foreach (var kv in listSec)
 			{
@@ -1519,18 +1681,22 @@ namespace OpenRA.Mods.RA2.Campaigns
 					.Select(x => x.Step)
 					.ToImmutableArray();
 
+				if (!builder.ContainsKey(id))
+					ordered.Add(id);
+
 				builder[id] = new CampaignScriptDef(id, name, steps);
 			}
 
-			return builder.ToImmutable();
+			return (builder.ToImmutable(), ordered.ToImmutableArray());
 		}
 
-		static ImmutableDictionary<string, CampaignTeamTypeDef> ParseTeamTypes(IniFile ini)
+		internal static (ImmutableDictionary<string, CampaignTeamTypeDef> Map, ImmutableArray<string> OrderedIds) ParseTeamTypesWithOrder(IniFile ini)
 		{
 			var builder = ImmutableDictionary.CreateBuilder<string, CampaignTeamTypeDef>(StringComparer.OrdinalIgnoreCase);
+			var ordered = new List<string>();
 			var listSec = ini.GetSection("TeamTypes", true);
 			if (listSec == null)
-				return builder.ToImmutable();
+				return (builder.ToImmutable(), []);
 
 			foreach (var kv in listSec)
 			{
@@ -1550,6 +1716,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 				var tagId = Get("Tag", "");
 				if (tagId.Equals("<none>", StringComparison.OrdinalIgnoreCase) || tagId.Equals("none", StringComparison.OrdinalIgnoreCase))
 					tagId = null;
+
+				if (!builder.ContainsKey(id))
+					ordered.Add(id);
 
 				builder[id] = new CampaignTeamTypeDef(
 					Id: id,
@@ -1579,13 +1748,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 					AreTeamMembersRecruitable: GetBool("AreTeamMembersRecruitable", false),
 					IsBaseDefense: GetBool("IsBaseDefense", false),
 					OnlyTargetHouseEnemy: GetBool("OnlyTargetHouseEnemy", false),
-					UseTransportOrigin: GetBool("UseTransportOrigin", false));
+					UseTransportOrigin: GetBool("UseTransportOrigin", false),
+					MindControlDecision: ParseInt(Get("MindControlDecision", "0"), 0),
+					AvoidThreats: GetBool("AvoidThreats", false),
+					GuardSlower: GetBool("GuardSlower", false),
+					Whiner: GetBool("Whiner", false),
+					Annoyance: GetBool("Annoyance", false));
 			}
 
-			return builder.ToImmutable();
+			return (builder.ToImmutable(), ordered.ToImmutableArray());
 		}
 
-		static ImmutableArray<CampaignAITriggerDef> ParseAITriggers(IniFile ini)
+		internal static ImmutableArray<CampaignAITriggerDef> ParseAITriggers(IniFile ini)
 		{
 			var list = new List<CampaignAITriggerDef>();
 			var sec = ini.GetSection("AITriggerTypes", true);
@@ -1628,6 +1802,89 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 
 			return list.ToImmutableArray();
+		}
+
+		static ImmutableDictionary<string, T> MergeDictionaries<T>(
+			ImmutableDictionary<string, T> baseMap,
+			ImmutableDictionary<string, T> localMap)
+		{
+			if (baseMap == null || baseMap.IsEmpty)
+				return localMap ?? [];
+			if (localMap == null || localMap.IsEmpty)
+				return baseMap;
+
+			var builder = ImmutableDictionary.CreateBuilder<string, T>(StringComparer.OrdinalIgnoreCase);
+			foreach (var kv in baseMap)
+				builder[kv.Key] = kv.Value;
+			foreach (var kv in localMap)
+				builder[kv.Key] = kv.Value;
+
+			return builder.ToImmutable();
+		}
+
+		static ImmutableArray<string> MergeOrderedIds(
+			ImmutableArray<string> baseIds,
+			ImmutableArray<string> localIds)
+		{
+			if (baseIds.IsDefaultOrEmpty)
+				return localIds.IsDefault ? [] : localIds;
+			if (localIds.IsDefaultOrEmpty)
+				return baseIds;
+
+			var list = new List<string>(baseIds.Length + localIds.Length);
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var id in baseIds)
+			{
+				if (seen.Add(id))
+					list.Add(id);
+			}
+
+			foreach (var id in localIds)
+			{
+				if (seen.Add(id))
+					list.Add(id);
+			}
+
+			return list.ToImmutableArray();
+		}
+
+		static ImmutableArray<CampaignAITriggerDef> MergeAITriggers(
+			IniFile mapIni,
+			bool ignoreGlobal,
+			ImmutableArray<CampaignAITriggerDef> globalTriggers,
+			ImmutableArray<CampaignAITriggerDef> localTriggers)
+		{
+			if (ignoreGlobal || globalTriggers.IsDefaultOrEmpty)
+				return localTriggers.IsDefault ? [] : localTriggers;
+
+			var enableSec = mapIni?.GetSection("AITriggerTypesEnable", true);
+			var localById = new Dictionary<string, CampaignAITriggerDef>(StringComparer.OrdinalIgnoreCase);
+			foreach (var t in localTriggers)
+				localById[t.Id] = t;
+
+			var merged = new List<CampaignAITriggerDef>(globalTriggers.Length + localTriggers.Length);
+			foreach (var gt in globalTriggers)
+			{
+				if (localById.Remove(gt.Id, out var overrideDef))
+				{
+					merged.Add(overrideDef);
+					continue;
+				}
+
+				var enabled = gt.InitiallyEnabled;
+				if (enableSec != null && enableSec.Contains(gt.Id))
+					enabled = ParseIniBool(enableSec.GetValue(gt.Id, "yes"), enabled);
+
+				merged.Add(enabled == gt.InitiallyEnabled ? gt : gt with { InitiallyEnabled = enabled });
+			}
+
+			foreach (var lt in localTriggers)
+			{
+				if (localById.ContainsKey(lt.Id))
+					merged.Add(lt);
+			}
+
+			return merged.ToImmutableArray();
 		}
 
 		static (int Threshold, int Comparator) ParseAITriggerConditionHex(string hex)

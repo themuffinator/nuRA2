@@ -26,6 +26,7 @@ namespace OpenRA.Mods.Common.Traits
 	public class TechTree
 	{
 		readonly List<Watcher> watchers = [];
+		readonly Dictionary<string, bool> itemOverrides = new(System.StringComparer.OrdinalIgnoreCase);
 
 		public TechTree(ActorInitializer init)
 		{
@@ -41,11 +42,27 @@ namespace OpenRA.Mods.Common.Traits
 				Update();
 		}
 
+		public void SetItemOverride(string key, bool? enabled)
+		{
+			if (string.IsNullOrEmpty(key))
+				return;
+
+			if (enabled.HasValue)
+				itemOverrides[key] = enabled.Value;
+			else
+				itemOverrides.Remove(key);
+
+			Update();
+		}
+
 		public void Update()
 		{
 			var ownedPrerequisites = GatherOwnedPrerequisites(Owner);
 			foreach (var w in watchers)
-				w.Update(ownedPrerequisites);
+			{
+				bool? itemOverride = itemOverrides.TryGetValue(w.Key, out var ov) ? ov : null;
+				w.Update(ownedPrerequisites, itemOverride);
+			}
 		}
 
 		public void Add(string key, ImmutableArray<string> prerequisites, int limit, ITechTreeElement tte)
@@ -184,13 +201,23 @@ namespace OpenRA.Mods.Common.Traits
 				return false;
 			}
 
-			public void Update(Dictionary<string, int> ownedPrerequisites)
+			public void Update(Dictionary<string, int> ownedPrerequisites, bool? itemOverride = null)
 			{
 				var hasReachedLimit = limit > 0 && ownedPrerequisites.TryGetValue(Key, out var count) && count >= limit;
 
 				// The '!' annotation inverts prerequisites: "I'm buildable if this prerequisite *isn't* met"
-				var nowHasPrerequisites = !hasReachedLimit && HasPrerequisites(ownedPrerequisites);
-				var nowHidden = IsHidden(ownedPrerequisites);
+				bool nowHasPrerequisites;
+				bool nowHidden;
+				if (itemOverride.HasValue)
+				{
+					nowHasPrerequisites = itemOverride.Value && !hasReachedLimit;
+					nowHidden = !itemOverride.Value;
+				}
+				else
+				{
+					nowHasPrerequisites = !hasReachedLimit && HasPrerequisites(ownedPrerequisites);
+					nowHidden = IsHidden(ownedPrerequisites);
+				}
 
 				if (!initialized)
 				{

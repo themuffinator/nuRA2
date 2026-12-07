@@ -347,6 +347,23 @@ namespace OpenRA.Traits
 			}
 		}
 
+		public void UnexploreProjectedCells(IEnumerable<PPos> cells)
+		{
+			foreach (var puv in cells)
+			{
+				if (map.Contains(puv))
+				{
+					var index = touched.Index(puv);
+					if (explored[index] && visibleCount[index] == 0 && passiveVisibleCount[index] == 0)
+					{
+						touched[index] = true;
+						anyCellTouched = true;
+						explored[index] = false;
+					}
+				}
+			}
+		}
+
 		public void Explore(Shroud s)
 		{
 			if (map.Bounds != s.map.Bounds)

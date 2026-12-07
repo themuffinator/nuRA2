@@ -618,6 +618,263 @@ namespace OpenRA.Test
 		}
 
 		[Test]
+		public void CampaignRetailTriggerEventActionAndScriptParity()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-parity-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+
+			ModData modData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				// 1. Progress GlobalVariables persistence
+				var progress = RA2CampaignProgress.Load();
+				progress.SetGlobalVariables("ra2-allied", [3, 7, 12]);
+				progress.Save();
+				var reloadedProgress = RA2CampaignProgress.Load();
+				int[] expectedGlobals = [3, 7, 12];
+				Assert.That(reloadedProgress.GetGlobalVariables("ra2-allied"), Is.EquivalentTo(expectedGlobals));
+
+				// 2. Superweapon key matching parity (A129/A132/S55/S56/C5/C6)
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("NukeSpecial", "NukePowerInfoOrder"), Is.True);
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("NukeSpecial", "CrateNukePower"), Is.False);
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("IronCurtainSpecial", "IronCurtainPowerInfoOrder"), Is.True);
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("LightningStormSpecial", "WeatherControlDevice"), Is.True);
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("ChronoSphereSpecial", "Chronoshift"), Is.True);
+				Assert.That(RA2CampaignRuntime.MatchesSuperWeaponKey("NukeSpecial", "IronCurtainPowerInfoOrder"), Is.False);
+
+				// 3. Chained triggers (AttachedTriggerId) share Tag without force-firing, E14 does NOT false-fire before timer start,
+				//    E44 exact attacker + MindControl without E41, E01 entered, E60/E61 global, E25 house 0 vs enemy,
+				//    A016 AllowWinBlocks counter, A061/A062 power toggle, A081 WakeupGroup, A101 ShroudAroundWaypoint,
+				//    A106 SetTechLevel, A115 FlashCameo, A128 TeleportAllUnits, A135/136/137, A139 RadarOutage,
+				//    S17 ChangeScript, S34 RevealAroundTeam, S41 Unpanic, S42 ChangeFacing.
+				const string ParityIni =
+					"[Basic]\r\n" +
+					"Name=Retail Parity Test\r\n" +
+					"Player=Americans\r\n" +
+					"FreeRadar=yes\r\n" +
+					"HomeCell=98\r\n" +
+					"[Map]\r\n" +
+					"Size=0,0,48,48\r\n" +
+					"LocalSize=2,4,44,40\r\n" +
+					"[Countries]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"PlayerControl=yes\r\n" +
+					"Credits=20\r\n" +
+					"[Russians]\r\n" +
+					"Country=Russians\r\n" +
+					"Credits=20\r\n" +
+					"[Waypoints]\r\n" +
+					"0=20020\r\n" +
+					"1=28028\r\n" +
+					"98=20020\r\n" +
+					"[VariableNames]\r\n" +
+					"0=ChainedDamaged,0\r\n" +
+					"1=ChainedKilled,0\r\n" +
+					"2=TimerExpiredFalseFire,0\r\n" +
+					"3=AttackedByRussians,0\r\n" +
+					"4=EnteredMonument,0\r\n" +
+					"5=ScriptSwitchedOk,0\r\n" +
+					"6=GlobalTechExists,0\r\n" +
+					"7=BuiltUnitFalseFire,0\r\n" +
+					"[TaskForces]\r\n" +
+					"0=TF01\r\n" +
+					"[TF01]\r\n" +
+					"Name=Script Switch Squad\r\n" +
+					"0=1,E1\r\n" +
+					"[ScriptTypes]\r\n" +
+					"0=SC00\r\n" +
+					"1=SC01\r\n" +
+					"[SC00]\r\n" +
+					"Name=Initial Script\r\n" +
+					"0=34,6\r\n" +
+					"1=19,0\r\n" +
+					"2=41,0\r\n" +
+					"3=42,2\r\n" +
+					"4=17,1\r\n" +
+					"[SC01]\r\n" +
+					"Name=Target Script\r\n" +
+					"0=39,5\r\n" +
+					"[TeamTypes]\r\n" +
+					"0=TM01\r\n" +
+					"[TM01]\r\n" +
+					"Name=Script Team\r\n" +
+					"House=Americans\r\n" +
+					"TaskForce=TF01\r\n" +
+					"Script=SC00\r\n" +
+					"Waypoint=A\r\n" +
+					"[Tags]\r\n" +
+					"TG_CHAIN=0,Chain Tag,TR_DMG\r\n" +
+					"TG_TIMER=0,Timer Tag,TR_TIMER\r\n" +
+					"TG_ENTER=0,Enter Tag,TR_ENTER\r\n" +
+					"TG_AW1=0,AllowWin1 Tag,TR_AW1\r\n" +
+					"TG_AW2=0,AllowWin2 Tag,TR_AW2\r\n" +
+					"TG_PWR=0,Power Tag,TR_PWR_OFF\r\n" +
+					"TG_ACT=0,Actions Tag,TR_ACTIONS\r\n" +
+					"TG_TECH=0,Tech Exists Tag,TR_TECH\r\n" +
+					"TG_BUILD=0,Build FalseFire Tag,TR_BUILD\r\n" +
+					"[Triggers]\r\n" +
+					"TR_DMG=Americans,TR_KILL,OnDamaged,0,1,1,1,0\r\n" +
+					"TR_KILL=Americans,TR_ATK,OnKilled,0,1,1,1,0\r\n" +
+					"TR_ATK=Americans,<none>,OnAttackedByRussians,0,1,1,1,0\r\n" +
+					"TR_TIMER=Americans,<none>,OnTimerExpired,0,1,1,1,0\r\n" +
+					"TR_ENTER=Americans,<none>,OnEntered,0,1,1,1,0\r\n" +
+					"TR_AW1=Americans,<none>,AllowWin1,0,1,1,1,0\r\n" +
+					"TR_AW2=Americans,<none>,AllowWin2,1,1,1,1,0\r\n" +
+					"TR_PWR_OFF=Americans,<none>,PowerOff,0,1,1,1,0\r\n" +
+					"TR_PWR_ON=Americans,<none>,PowerOn,1,1,1,1,0\r\n" +
+					"TR_ACTIONS=Americans,<none>,RunActions,0,1,1,1,0\r\n" +
+					"TR_TECH=Americans,<none>,CheckGlobalTech,0,1,1,1,0\r\n" +
+					"TR_BUILD=Americans,<none>,CheckBuildE1,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR_DMG=1,41,0,0\r\n" +
+					"TR_KILL=1,48,0,0\r\n" +
+					"TR_ATK=1,44,0,1\r\n" +
+					"TR_TIMER=1,14,0,0\r\n" +
+					"TR_ENTER=1,1,0,0\r\n" +
+					"TR_AW1=1,8,0,0\r\n" +
+					"TR_AW2=1,13,0,999\r\n" +
+					"TR_PWR_OFF=1,13,0,1\r\n" +
+					"TR_PWR_ON=1,8,0,0\r\n" +
+					"TR_ACTIONS=1,8,0,0\r\n" +
+					"TR_TECH=1,60,2,1,GAPOWR\r\n" +
+					"TR_BUILD=1,21,0,0\r\n" +
+					"[Actions]\r\n" +
+					"TR_DMG=1,56,0,0,0,0,0,0,A\r\n" +
+					"TR_KILL=1,56,0,1,0,0,0,0,A\r\n" +
+					"TR_ATK=1,56,0,3,0,0,0,0,A\r\n" +
+					"TR_TIMER=1,56,0,2,0,0,0,0,A\r\n" +
+					"TR_ENTER=1,56,0,4,0,0,0,0,A\r\n" +
+					"TR_AW1=1,16,0,0,0,0,0,0,A\r\n" +
+					"TR_AW2=1,16,0,0,0,0,0,0,A\r\n" +
+					"TR_PWR_OFF=1,61,0,0,0,0,0,0,A\r\n" +
+					"TR_PWR_ON=1,62,0,0,0,0,0,0,A\r\n" +
+					"TR_ACTIONS=8,80,0,TM01,0,0,0,0,A,139,0,45,0,0,0,0,A,115,0,GAPOWR,0,0,0,0,60," +
+					"137,0,0,0,0,0,0,B,135,0,0,0,0,0,0,B,35,0,9,0,0,0,0,A,106,0,E1,0,0,0,0,11,81,0,5,0,0,0,0,A\r\n" +
+					"TR_TECH=1,56,0,6,0,0,0,0,A\r\n" +
+					"TR_BUILD=1,56,0,7,0,0,0,0,A\r\n";
+
+				RunSyntheticCampaignWithCallback(modData, ParityIni, "normal", (world, orderManager, runtime) =>
+				{
+					var americans = world.Players.First(p => p.InternalName == "Americans");
+					var russians = world.Players.First(p => p.InternalName == "Russians");
+					var cellA = new CPos(24, 24);
+					var cellB = new CPos(28, 28);
+
+					// Spawn a tagged subject actor for chained triggers (TR_DMG -> TR_KILL -> TR_ATK)
+					var subject = world.CreateActor("e1", [new OwnerInit(americans), new LocationInit(cellA)]);
+					runtime.AttachTag(subject, "TG_CHAIN");
+
+					// Spawn a Russian power plant so global E60 (TechTypeExists GAPOWR) fires across houses
+					var enemyPower = world.CreateActor("gapowr", [new OwnerInit(russians), new LocationInit(cellB), new SkipMakeAnimsInit()]);
+					runtime.AttachTag(enemyPower, "TG_PWR");
+
+					// Spawn a monument building for E01 (EnteredBy)
+					var monument = world.CreateActor("gapowr", [new OwnerInit(americans), new LocationInit(new CPos(20, 28)), new SkipMakeAnimsInit()]);
+					runtime.AttachTag(monument, "TG_ENTER");
+
+					// Verify initial AllowWinBlocksRemaining == 2 (TR_AW1 + TR_AW2)
+					Assert.That(runtime.AllowWinBlocksRemaining, Is.EqualTo(2));
+
+					// Tick 15 ticks: TR_ACTIONS, TR_AW1, TR_TECH fire; TR_TIMER (E14) MUST NOT fire!
+					TickWorld(world, orderManager, 15);
+					Assert.That(runtime.GetLocalVariable(2), Is.False, "E14 MissionTimerExpired must NOT fire before any timer starts.");
+					Assert.That(runtime.GetLocalVariable(6), Is.True, "E60 TechTypeExists must count across all houses.");
+					Assert.That(runtime.GetLocalVariable(7), Is.False, "Script-spawned reinforcement E1 must NOT trigger E21 BuildInfantryType.");
+					Assert.That(runtime.AllowWinBlocksRemaining, Is.EqualTo(1), "Firing 1 of 2 AllowWin triggers must leave 1 block remaining.");
+					Assert.That(runtime.MissionEnded, Is.False);
+					Assert.That(runtime.RadarBlackoutTicks, Is.GreaterThan(0), "A139 CreateRadarOutage must set RadarBlackoutTicks.");
+					Assert.That(runtime.FlashingCameoActor, Is.EqualTo("gapowr"), "A115 FlashCameo must set FlashingCameoActor.");
+					Assert.That(runtime.GetHouseBaseCenter("Americans"), Is.Not.Null, "A137 SetBaseCenter must record house base center.");
+					Assert.That(runtime.GetHousePreferredTargetCell("Americans"), Is.Not.Null, "A135 SetPreferredTargetCell must record target cell.");
+					Assert.That(runtime.GetHousePreferredTargetType("Americans"), Is.EqualTo(9), "A035 SetPreferredTarget must record QuarryType.");
+
+					// S17 ChangeScript executed on TM01 -> SC01 -> S39 SetLocal(5)
+					TickWorld(world, orderManager, 40);
+					Assert.That(runtime.GetLocalVariable(5), Is.True, "S17 ChangeScript(1) must switch team to SC01 and set Local 5.");
+
+					// A061 TurnOffBuilding fired at 1s (tick 25) -> enemyPower should now have 0 power output
+					var russianPm = russians.PlayerActor.Trait<PowerManager>();
+					Assert.That(russianPm.PowerProvided, Is.EqualTo(0), "A061 TurnOffBuilding must power down attached power plant.");
+
+					// Test MindControl -> E44 AttackedByHouse(Russians) WITHOUT triggering E41 FirstDamaged or E48 Killed!
+					runtime.NotifyActorAttackedBy(subject, russians);
+					TickWorld(world, orderManager, 2);
+					Assert.That(runtime.GetLocalVariable(3), Is.True, "Chained TR_ATK (E44) must share TG_CHAIN and fire on MindControl.");
+					Assert.That(runtime.GetLocalVariable(0), Is.False, "MindControl E44 must NOT trigger E41 FirstDamaged.");
+					Assert.That(runtime.GetLocalVariable(1), Is.False, "Firing chained TR_ATK must NOT force-fire TR_KILL.");
+
+					// Now inflict non-lethal damage -> TR_DMG fires, TR_KILL MUST NOT be force-fired!
+					subject.InflictDamage(world.WorldActor, new Damage(10));
+					TickWorld(world, orderManager, 2);
+					Assert.That(runtime.GetLocalVariable(0), Is.True, "TR_DMG (E41) must fire on damage.");
+					Assert.That(runtime.GetLocalVariable(1), Is.False, "Chained TR_KILL (E48) must NOT be force-fired when TR_DMG fires.");
+
+					// Now kill subject -> chained TR_KILL fires independently!
+					subject.Kill(world.WorldActor);
+					TickWorld(world, orderManager, 2);
+					Assert.That(runtime.GetLocalVariable(1), Is.True, "Chained TR_KILL (E48) must fire when attached actor is killed.");
+
+					// Test E01 EnteredBy via NotifyActorEntered (Garrison/Capture/Engineer Repair)
+					var eng = world.CreateActor("e1", [new OwnerInit(americans), new LocationInit(cellA)]);
+					runtime.NotifyActorEntered(monument, eng);
+					TickWorld(world, orderManager, 2);
+					Assert.That(runtime.GetLocalVariable(4), Is.True, "E01 EnteredBy must fire on NotifyActorEntered.");
+
+					// Test A101 ShroudAroundCell unexplores explored cells (pick an empty in-bounds cell with no friendly vision)
+					var shroudCell = new MPos(34, 60).ToCPos(world.Map);
+					Assert.That(world.Map.Contains(shroudCell), Is.True);
+					Assert.That(americans.Shroud.IsExplored(shroudCell), Is.False);
+					runtime.RevealAroundCell(shroudCell, 4);
+					TickWorld(world, orderManager, 1);
+					Assert.That(americans.Shroud.IsExplored(shroudCell), Is.True);
+					runtime.ShroudAroundCell(shroudCell, 4);
+					TickWorld(world, orderManager, 1);
+					Assert.That(americans.Shroud.IsExplored(shroudCell), Is.False, "A101 ShroudAroundCell must reshroud cells.");
+
+					// Test TryTeleportActorToCell (A128 / S56)
+					var teleportDest = new MPos(24, 48).ToCPos(world.Map);
+					Assert.That(runtime.TryTeleportActorToCell(eng, teleportDest, playChronoEffects: false), Is.True);
+					Assert.That(eng.Location, Is.EqualTo(teleportDest));
+				});
+			}
+			finally
+			{
+				modData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
 		public void RetailBaseRA2CampaignsLoadAll26MissionsCleanly()
 		{
 			var engineDir = FindEngineDirectory();
@@ -650,6 +907,15 @@ namespace OpenRA.Test
 					.ToDictionary(m => Path.GetFileName(m.Path), StringComparer.OrdinalIgnoreCase);
 
 				TestContext.Out.WriteLine($"Base RA2: loaded {missionsByFile.Count} campaign missions in {sw.ElapsedMilliseconds} ms.");
+
+				// Verify retail global tables (ai.ini, sound.ini [SoundList], rules.ini weapons/animations) loaded
+				var retailTables = RA2CampaignRetailTables.GetOrLoad(ra2ModData, isYurisRevenge: false);
+				Assert.That(retailTables.SoundList.Length, Is.GreaterThan(50), "Expected ordered [SoundList] from retail sound.ini.");
+				Assert.That(retailTables.WeaponTypes.Length, Is.GreaterThan(20), "Expected weapon definitions from retail rules.ini.");
+				Assert.That(retailTables.GlobalTaskForces.Count, Is.GreaterThan(50), "Expected global TaskForces from retail ai.ini.");
+				Assert.That(retailTables.GlobalScripts.Count, Is.GreaterThan(20), "Expected global ScriptTypes from retail ai.ini.");
+				Assert.That(retailTables.GlobalTeamTypes.Count, Is.GreaterThan(50), "Expected global TeamTypes from retail ai.ini.");
+				Assert.That(retailTables.GlobalAITriggers.Count, Is.GreaterThan(50), "Expected global AITriggerTypes from retail ai.ini.");
 
 				foreach (var entry in RA2CampaignCatalog.BaseRA2Missions)
 				{
@@ -759,6 +1025,11 @@ namespace OpenRA.Test
 					.ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
 				TestContext.Out.WriteLine($"Yuri's Revenge: indexed {byFile.Count} maps in {sw.ElapsedMilliseconds} ms.");
+
+				var yrRetailTables = RA2CampaignRetailTables.GetOrLoad(yrModData, isYurisRevenge: true);
+				Assert.That(yrRetailTables.SoundList.Length, Is.GreaterThan(50), "Expected ordered [SoundList] from retail soundmd.ini.");
+				Assert.That(yrRetailTables.GlobalTeamTypes.Count, Is.GreaterThan(50), "Expected global TeamTypes from retail aimd.ini.");
+				Assert.That(yrRetailTables.GlobalAITriggers.Count, Is.GreaterThan(50), "Expected global AITriggerTypes from retail aimd.ini.");
 
 				// Verify all 14 YR single-player campaign missions
 				foreach (var entry in RA2CampaignCatalog.YurisRevengeMissions)
@@ -982,6 +1253,24 @@ namespace OpenRA.Test
 			int ticks,
 			string difficulty)
 		{
+			var result = (0, 0, WinState.Undefined, 0, "");
+			RunSyntheticCampaignWithCallback(modData, campaignIni, difficulty, (world, orderManager, runtime) =>
+			{
+				TickWorld(world, orderManager, ticks);
+				var human = world.Players.First(p => p.InternalName == "Americans");
+				var humanActors = world.Actors.Count(a => !a.IsDead && a.IsInWorld && a.Owner == human);
+				result = (runtime.SyncStateHash, runtime.FiredTriggerCount, human.WinState, humanActors, runtime.ActiveBannerText ?? "");
+			});
+
+			return result;
+		}
+
+		static void RunSyntheticCampaignWithCallback(
+			ModData modData,
+			string campaignIni,
+			string difficulty,
+			Action<World, OrderManager, RA2CampaignRuntime> scenario)
+		{
 			const string RulesYaml =
 				"World:\r\n" +
 				"\t-MapStartingLocations:\r\n" +
@@ -998,7 +1287,9 @@ namespace OpenRA.Test
 				"\t\t\teasy: options-difficulty.easy\r\n" +
 				"\t\t\tnormal: options-difficulty.normal\r\n" +
 				"\t\t\thard: options-difficulty.hard\r\n" +
-				"\t\tDefault: normal\r\n";
+				"\t\tDefault: normal\r\n" +
+				"Player:\r\n" +
+				"\tRA2CampaignPlayerHook:\r\n";
 
 			var terrainInfo = (ITemplatedTerrainInfo)modData.DefaultTerrainInfo["TEMPERATE"];
 			var grid = modData.GetOrCreate<MapGrid>();
@@ -1086,12 +1377,7 @@ namespace OpenRA.Test
 			{
 				var runtime = world.WorldActor.Trait<RA2CampaignRuntime>();
 				Assert.That(runtime.IsLoaded, Is.True);
-
-				TickWorld(world, orderManager, ticks);
-
-				var human = world.Players.First(p => p.InternalName == "Americans");
-				var humanActors = world.Actors.Count(a => !a.IsDead && a.IsInWorld && a.Owner == human);
-				return (runtime.SyncStateHash, runtime.FiredTriggerCount, human.WinState, humanActors, runtime.ActiveBannerText ?? "");
+				scenario(world, orderManager, runtime);
 			}
 			finally
 			{

@@ -100,6 +100,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if ((pendingOwner ?? self.Owner) != newOwner)
 				QueueOwnerChange(self, newOwner);
+
+			self.World.WorldActor.TraitOrDefault<Campaigns.RA2CampaignRuntime>()?.NotifyActorAttackedBy(self, newOwner);
 		}
 
 		public void LinkMaster(Actor self, Actor master)
@@ -117,6 +119,8 @@ namespace OpenRA.Mods.RA2.Traits
 
 			if ((pendingOwner ?? self.Owner) != master.Owner)
 				QueueOwnerChange(self, master.Owner);
+
+			self.World.WorldActor.TraitOrDefault<Campaigns.RA2CampaignRuntime>()?.NotifyActorAttackedBy(self, master.Owner);
 
 			if (master.Owner == CreatorOwner)
 			{

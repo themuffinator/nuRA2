@@ -13,10 +13,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using OpenRA.Effects;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Activities;
+using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.FileFormats;
+using OpenRA.Mods.Common.Graphics;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.RA2.Activities;
 using OpenRA.Mods.RA2.Maps;
 using OpenRA.Mods.RA2.Traits;
 using OpenRA.Primitives;
@@ -73,6 +77,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public readonly List<Actor> AttachedActors = [];
 		public readonly HashSet<uint> SatisfiedActorIds = [];
 		public readonly List<CPos> AttachedCells = [];
+		public readonly HashSet<CPos> SatisfiedCells = [];
 		public bool Destroyed;
 
 		public CampaignTagState(CampaignTagDef def)
@@ -83,7 +88,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 	public readonly record struct CampaignMovieRequest(string MoviePath, bool Fullscreen, bool PauseGame);
 
-	public sealed class RA2CampaignRuntime : ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, ISync, INotifyActorDisposing
+	public sealed class RA2CampaignRuntime
+		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture, IRenderAnnotations, ISync, INotifyActorDisposing
 	{
 		public const string SelectActorOrderName = "CampaignActorSelected";
 
@@ -106,10 +112,17 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly Dictionary<uint, int> actorLastHp = [];
 		readonly Dictionary<uint, int> actorMaxHp = [];
 		readonly HashSet<uint> actorDamagedOnce = [];
-		readonly HashSet<uint> actorDamagedByPlayer = [];
+		readonly HashSet<uint> actorDamagedCombat = [];
+		readonly HashSet<uint> actorDestroyedByCombat = [];
+		readonly Dictionary<uint, HashSet<string>> actorAttackedByHouses = [];
+		readonly Dictionary<uint, HashSet<string>> actorEnteredByHouses = [];
 		readonly HashSet<uint> actorDiscovered = [];
 		readonly HashSet<uint> actorSelectedByPlayer = [];
 		readonly HashSet<uint> actorInfiltrated = [];
+		readonly Dictionary<uint, HashSet<string>> actorInfiltratedByHouses = [];
+		readonly HashSet<uint> scriptSpawnedActorIds = [];
+		readonly Dictionary<uint, (int LowPowerToken, int PowerOutageToken)> poweredDownBuildingTokens = [];
+		readonly Dictionary<CPos, HashSet<uint>> initialBridgeActorsByCellTag = [];
 		readonly HashSet<CPos> cellTagDiscovered = [];
 		readonly Dictionary<CPos, HashSet<string>> cellTagEnteredHouses = [];
 		readonly Dictionary<int, bool> localVars = [];
@@ -118,8 +131,15 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly Dictionary<string, int> destroyedBuildingsCount = new(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, int> destroyedUnitsCount = new(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, bool> houseDiscovered = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, CPos> houseBaseCenters = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, CPos> housePreferredTargetCells = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, int> housePreferredTargetTypes = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, List<(string ActorType, CPos Cell)>> extraRebuildNodesByHouse = new(StringComparer.OrdinalIgnoreCase);
+		readonly HashSet<string> defeatedHouses = new(StringComparer.OrdinalIgnoreCase);
 		readonly HashSet<string> existingObjectiveTexts = new(StringComparer.OrdinalIgnoreCase);
+		readonly HashSet<string> consumedAllowWinTriggers = new(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<int, ISound> loopingWaypointSounds = [];
+		readonly Dictionary<int, IEffect> activeParticleEffects = [];
 		readonly Dictionary<uint, int> flashingActorTicks = [];
 		readonly Queue<CampaignMovieRequest> movieQueue = new();
 		string pendingThemeDuringVideo;
@@ -139,8 +159,13 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public int InputLockRemainingTicks { get; private set; }
 		public int ScreenFlashTicks { get; private set; }
 		public Color ScreenFlashColor { get; private set; } = Color.White;
+		public int RadarBlackoutTicks { get; private set; }
+		public string FlashingCameoActor { get; private set; }
+		public int FlashingCameoTicks { get; private set; }
+		public Rectangle? ActiveLocalBounds { get; private set; }
 		public bool MissionEnded { get; private set; }
 		public bool AllowWinTriggered { get; private set; }
+		public int AllowWinBlocksRemaining { get; private set; }
 		public bool IsVideoPlaying { get; private set; }
 		public int ActiveTriggerCount => orderedTriggers.Count(t => t.Enabled && !t.Destroyed);
 		public int TotalTriggerCount => orderedTriggers.Count;
@@ -150,10 +175,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public int SimulationTick { get; private set; }
 
 		[VerifySync]
-		public int SyncStateHash => localVars.Count ^ (MissionTimerTicks << 4) ^ (FiredTriggerCount << 12);
+		public int SyncStateHash => localVars.Count ^ (MissionTimerTicks << 4) ^ (FiredTriggerCount << 12) ^ (RadarBlackoutTicks << 21);
 
 		bool initialized;
 		bool disposed;
+		bool missionTimerStarted;
+		int scriptSpawnDepth;
 		WPos? cameraPanTarget;
 		int cameraPanSpeed;
 		bool cameraJumpPending;
@@ -258,7 +285,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		public void SetLocalVariable(int index, bool value)
 		{
+			var changed = !localVars.TryGetValue(index, out var prev) || prev != value;
 			localVars[index] = value;
+			if (changed && initialized)
+				ResetTimersForVariableChange(index, isGlobal: false);
 		}
 
 		public bool GetLocalVariable(int index)
@@ -268,7 +298,51 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		public void SetGlobalVariable(int index, bool value)
 		{
+			var changed = !globalVars.TryGetValue(index, out var prev) || prev != value;
 			globalVars[index] = value;
+			if (changed && initialized)
+				ResetTimersForVariableChange(index, isGlobal: true);
+		}
+
+		void ResetTimersForVariableChange(int variableIndex, bool isGlobal)
+		{
+			// Matches retail TriggerClass::NotifyGlobalChanged (0x7263A0) / NotifyLocalChanged (0x7263D0)
+			for (var i = 0; i < orderedTriggers.Count; i++)
+			{
+				var trig = orderedTriggers[i];
+				if (trig.Destroyed || trig.Def.Events.IsDefaultOrEmpty)
+					continue;
+
+				var referencesVar = false;
+				foreach (var ev in trig.Def.Events)
+				{
+					if (isGlobal && (ev.TypeId == 27 || ev.TypeId == 28) && ev.ParamValue == variableIndex)
+					{
+						referencesVar = true;
+						break;
+					}
+
+					if (!isGlobal && (ev.TypeId == 36 || ev.TypeId == 37) && ev.ParamValue == variableIndex)
+					{
+						referencesVar = true;
+						break;
+					}
+				}
+
+				if (referencesVar)
+				{
+					trig.TimerStartTick = SimulationTick;
+					trig.RandomDelayTicks = ComputeRandomDelayTicks(trig.Def);
+
+					// Matches retail TriggerClass::ResetTimers (0x726400): clear latched E13/E51 bits too
+					for (var eIdx = 0; eIdx < trig.Def.Events.Length; eIdx++)
+					{
+						var evType = trig.Def.Events[eIdx].TypeId;
+						if (evType is 13 or 51)
+							trig.OccuredEventsMask &= ~(1 << eIdx);
+					}
+				}
+			}
 		}
 
 		public bool GetGlobalVariable(int index)
@@ -281,15 +355,185 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return actor != null && actorTagMap.ContainsKey(actor.ActorID);
 		}
 
-		public void NotifyActorInfiltrated(Actor target)
+		public void MarkScriptSpawnedActor(Actor actor)
 		{
-			if (target != null && !target.Disposed)
-				actorInfiltrated.Add(target.ActorID);
+			if (actor == null)
+				return;
+
+			scriptSpawnedActorIds.Add(actor.ActorID);
+		}
+
+		public void BeginScriptSpawn()
+		{
+			scriptSpawnDepth++;
+		}
+
+		public void EndScriptSpawn()
+		{
+			if (scriptSpawnDepth > 0)
+				scriptSpawnDepth--;
+		}
+
+		public void NotifyActorDamaged(Actor victim, Actor attacker)
+		{
+			if (victim == null || victim.Disposed)
+				return;
+
+			actorDamagedOnce.Add(victim.ActorID);
+
+			var isCombat = attacker != null && !attacker.Disposed && attacker != world.WorldActor && attacker != victim;
+			if (isCombat)
+			{
+				actorDamagedCombat.Add(victim.ActorID);
+				if (attacker.Owner != null)
+					NotifyActorAttackedBy(victim, attacker.Owner);
+			}
+		}
+
+		public void NotifyActorKilled(Actor victim, Actor attacker)
+		{
+			if (victim == null)
+				return;
+
+			actorDamagedOnce.Add(victim.ActorID);
+
+			var isCombat = attacker != null && !attacker.Disposed && attacker != world.WorldActor && attacker != victim;
+			if (isCombat)
+			{
+				actorDamagedCombat.Add(victim.ActorID);
+				actorDestroyedByCombat.Add(victim.ActorID);
+				if (attacker.Owner != null)
+					NotifyActorAttackedBy(victim, attacker.Owner);
+			}
+		}
+
+		public void NotifyActorAttackedBy(Actor victim, Player attackerOwner)
+		{
+			if (victim == null || attackerOwner == null)
+				return;
+
+			if (!actorAttackedByHouses.TryGetValue(victim.ActorID, out var houses))
+			{
+				houses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				actorAttackedByHouses[victim.ActorID] = houses;
+			}
+
+			houses.Add(attackerOwner.InternalName);
+		}
+
+		public void NotifyActorEntered(Actor target, Actor enterer)
+		{
+			if (target == null || enterer == null || enterer.Owner == null)
+				return;
+
+			if (!actorEnteredByHouses.TryGetValue(target.ActorID, out var houses))
+			{
+				houses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				actorEnteredByHouses[target.ActorID] = houses;
+			}
+
+			houses.Add(enterer.Owner.InternalName);
+		}
+
+		public void NotifyActorInfiltrated(Actor target, Player infiltratorOwner = null)
+		{
+			if (target == null || target.Disposed)
+				return;
+
+			actorInfiltrated.Add(target.ActorID);
+			if (infiltratorOwner != null)
+			{
+				if (!actorInfiltratedByHouses.TryGetValue(target.ActorID, out var houses))
+				{
+					houses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+					actorInfiltratedByHouses[target.ActorID] = houses;
+				}
+
+				houses.Add(infiltratorOwner.InternalName);
+			}
 		}
 
 		void INotifyInfiltrated.Infiltrated(Actor selfActor, Actor infiltrator, BitSet<TargetableType> types)
 		{
-			NotifyActorInfiltrated(selfActor);
+			NotifyActorInfiltrated(selfActor, infiltrator?.Owner);
+		}
+
+		void INotifyCapture.OnCapture(Actor selfActor, Actor captor, Player oldOwner, Player newOwner, BitSet<CaptureType> captureTypes)
+		{
+			NotifyActorEntered(selfActor, captor);
+		}
+
+		bool IRenderAnnotations.SpatiallyPartitionable => false;
+
+		IEnumerable<IRenderable> IRenderAnnotations.RenderAnnotations(Actor self, WorldRenderer wr)
+		{
+			if (flashingActorTicks.Count == 0 || SimulationTick / 4 % 2 != 0)
+				yield break;
+
+			foreach (var kv in flashingActorTicks)
+			{
+				if (kv.Value <= 0)
+					continue;
+
+				var actor = world.GetActorById(kv.Key);
+				if (actor == null || actor.Disposed || actor.IsDead || !actor.IsInWorld)
+					continue;
+
+				if (humanPlayer != null && !actor.CanBeViewedByPlayer(humanPlayer))
+					continue;
+
+				var isoSelectable = actor.TraitOrDefault<IsometricSelectable>();
+				if (isoSelectable != null)
+				{
+					var bounds = isoSelectable.DecorationBounds(actor, wr);
+					yield return new IsometricSelectionBoxAnnotationRenderable(actor, bounds, Color.Yellow);
+					continue;
+				}
+
+				var interactable = actor.TraitOrDefault<Interactable>();
+				if (interactable != null)
+				{
+					var bounds = interactable.DecorationBounds(actor, wr);
+					yield return new SelectionBoxAnnotationRenderable(actor, bounds, Color.Yellow);
+				}
+			}
+		}
+
+		public CPos? GetHouseBaseCenter(string houseName)
+		{
+			if (string.IsNullOrEmpty(houseName))
+				return null;
+
+			return houseBaseCenters.TryGetValue(houseName, out var cell) ? cell : null;
+		}
+
+		public CPos? GetHousePreferredTargetCell(string houseName)
+		{
+			if (string.IsNullOrEmpty(houseName))
+				return null;
+
+			return housePreferredTargetCells.TryGetValue(houseName, out var cell) ? cell : null;
+		}
+
+		public int? GetHousePreferredTargetType(string houseName)
+		{
+			if (string.IsNullOrEmpty(houseName))
+				return null;
+
+			return housePreferredTargetTypes.TryGetValue(houseName, out var targetType) ? targetType : null;
+		}
+
+		public IReadOnlyList<(string ActorType, CPos Cell)> GetExtraRebuildNodes(string houseName)
+		{
+			if (string.IsNullOrEmpty(houseName))
+				return [];
+
+			return extraRebuildNodesByHouse.TryGetValue(houseName, out var list) ? list : [];
+		}
+
+		public bool IsHouseDefeated(string houseName)
+		{
+			return !string.IsNullOrEmpty(houseName) && defeatedHouses.Contains(houseName);
 		}
 
 		public void FlashActor(Actor actor, int ticks)
@@ -300,6 +544,43 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var duration = Math.Clamp(ticks, 15, 300);
 			if (!flashingActorTicks.TryGetValue(actor.ActorID, out var cur) || duration > cur)
 				flashingActorTicks[actor.ActorID] = duration;
+		}
+
+		void SetBuildingPowered(Actor building, bool powered)
+		{
+			if (building == null || building.Disposed || building.IsDead)
+				return;
+
+			if (!powered)
+			{
+				if (poweredDownBuildingTokens.ContainsKey(building.ActorID))
+					return;
+
+				var lowPowerToken = building.GrantCondition("lowpower");
+				var outageToken = building.GrantCondition("power-outage");
+				poweredDownBuildingTokens[building.ActorID] = (lowPowerToken, outageToken);
+			}
+			else if (poweredDownBuildingTokens.TryGetValue(building.ActorID, out var tokens))
+			{
+				if (tokens.LowPowerToken != Actor.InvalidConditionToken)
+					building.RevokeCondition(tokens.LowPowerToken);
+				if (tokens.PowerOutageToken != Actor.InvalidConditionToken)
+					building.RevokeCondition(tokens.PowerOutageToken);
+				poweredDownBuildingTokens.Remove(building.ActorID);
+			}
+		}
+
+		string GetCampaignGlobalScopeKey()
+		{
+			if (Info.IsCooperative || string.IsNullOrWhiteSpace(Info.MissionFilename))
+				return null;
+
+			var entry = RA2CampaignCatalog.FindByMapFilename(Info.MissionFilename);
+			if (entry == null)
+				return null;
+
+			var era = entry.IsYurisRevenge ? "yr" : "ra2";
+			return $"{era}-{entry.Track.ToString().ToLowerInvariant()}";
 		}
 
 		void IWorldLoaded.WorldLoaded(World w, WorldRenderer wr)
@@ -325,6 +606,15 @@ namespace OpenRA.Mods.RA2.Campaigns
 			foreach (var v in data.Variables)
 				localVars[v.Index] = v.InitialValue;
 
+			// Load persistent cross-mission campaign globals for the current campaign track
+			var globalScopeKey = GetCampaignGlobalScopeKey();
+			if (!string.IsNullOrEmpty(globalScopeKey))
+			{
+				var progress = RA2CampaignProgress.Load();
+				foreach (var gIdx in progress.GetGlobalVariables(globalScopeKey))
+					globalVars[gIdx] = true;
+			}
+
 			// Create Team/Script/AI Trigger manager before initializing houses so high-IQ production can register
 			teamManager = new RA2CampaignTeamManager(this, w, data, tables);
 
@@ -336,6 +626,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 			// Bind spawned map actors (tags, veterancy, initial missions, groups, power state)
 			BindMapActors(w);
+
+			// Snapshot live bridge segments near CellTags so E31 (BridgeDestroyed) never false-fires on empty cells
+			SnapshotInitialBridgeActors(w);
 
 			// Hook actor lifecycle events
 			w.ActorAdded += OnActorAdded;
@@ -463,6 +756,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		void InitializeTriggersAndTags()
 		{
+			AllowWinBlocksRemaining = 0;
+			consumedAllowWinTriggers.Clear();
+
 			foreach (var trigDef in data.OrderedTriggers)
 			{
 				var ownerName = data.ResolveHouseNameByNameOrCountry(trigDef.HouseOrCountry);
@@ -473,6 +769,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 				var state = new CampaignTriggerState(trigDef, ownerName, enabled, startTick: 0, randomDelayTicks: randDelay);
 				triggers[trigDef.Id] = state;
 				orderedTriggers.Add(state);
+
+				// Retail AllowWinBlocks counter: count every trigger matching difficulty that executes Action 16 (AllowWin)
+				if (diffMatches && trigDef.Actions.Any(a => a.TypeId == 16))
+					AllowWinBlocksRemaining++;
 			}
 
 			foreach (var tagDef in data.Tags.Values)
@@ -480,15 +780,26 @@ namespace OpenRA.Mods.RA2.Campaigns
 				var tagState = new CampaignTagState(tagDef);
 				tags[tagDef.Id] = tagState;
 
-				if (!string.IsNullOrEmpty(tagDef.TriggerId))
+				// Retail TagClass::Spring (0x6E53A0): walk FirstTrigger -> AttachedTriggerId linked list.
+				// Every trigger in the chain shares this Tag's attached objects/cells and persistence,
+				// and evaluates its own events independently.
+				var currentTrigId = tagDef.TriggerId;
+				var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				while (!string.IsNullOrEmpty(currentTrigId) && visited.Add(currentTrigId))
 				{
-					if (!tagsByTriggerId.TryGetValue(tagDef.TriggerId, out var list))
+					if (!tagsByTriggerId.TryGetValue(currentTrigId, out var list))
 					{
 						list = [];
-						tagsByTriggerId[tagDef.TriggerId] = list;
+						tagsByTriggerId[currentTrigId] = list;
 					}
 
-					list.Add(tagState);
+					if (!list.Contains(tagState))
+						list.Add(tagState);
+
+					if (!triggers.TryGetValue(currentTrigId, out var curTrig))
+						break;
+
+					currentTrigId = curTrig.Def.AttachedTriggerId;
 				}
 			}
 
@@ -502,15 +813,64 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 		}
 
+		void ConsumeAllowWinBlock(CampaignTriggerState trig)
+		{
+			if (trig == null || !consumedAllowWinTriggers.Add(trig.Def.Id))
+				return;
+
+			if (trig.Def.Actions.Any(a => a.TypeId == 16) && AllowWinBlocksRemaining > 0)
+				AllowWinBlocksRemaining--;
+		}
+
+		void SnapshotInitialBridgeActors(World w)
+		{
+			initialBridgeActorsByCellTag.Clear();
+			if (data.CellTags.Count == 0)
+				return;
+
+			var bridgeActors = w.Actors
+				.Where(a => !a.IsDead && a.IsInWorld && a.OccupiesSpace != null && IsBridgeActor(a))
+				.ToList();
+
+			if (bridgeActors.Count == 0)
+				return;
+
+			var maxDistSq = WDist.FromCells(3).LengthSquared;
+			foreach (var cell in data.CellTags.Keys)
+			{
+				var cellPos = w.Map.CenterOfCell(cell);
+				HashSet<uint> ids = null;
+				foreach (var bridge in bridgeActors)
+				{
+					if ((bridge.CenterPosition - cellPos).HorizontalLengthSquared <= maxDistSq)
+					{
+						ids ??= [];
+						ids.Add(bridge.ActorID);
+					}
+				}
+
+				if (ids != null)
+					initialBridgeActorsByCellTag[cell] = ids;
+			}
+		}
+
+		static bool IsBridgeActor(Actor a)
+		{
+			var name = a.Info.Name;
+			return name.StartsWith("bridge", StringComparison.OrdinalIgnoreCase)
+				|| name.StartsWith("bridgb", StringComparison.OrdinalIgnoreCase)
+				|| name.StartsWith("lobrd", StringComparison.OrdinalIgnoreCase);
+		}
+
 		int ComputeRandomDelayTicks(CampaignTriggerDef def)
 		{
+			// Matches retail TriggerClass::ResetTimers (0x726400): Event 51 = value / 2 + RandomRanged(0, value)
 			foreach (var ev in def.Events)
 			{
-				if (ev.TypeId == 47 && ev.ParamValue > 0)
+				if (ev.TypeId == 51 && ev.ParamValue > 0)
 				{
-					var minSec = Math.Max(1, ev.ParamValue / 2);
-					var maxSec = Math.Max(minSec + 1, ev.ParamValue * 3 / 2);
-					return world.SharedRandom.Next(minSec, maxSec + 1) * 25;
+					var totalSec = ev.ParamValue / 2 + world.SharedRandom.Next(0, ev.ParamValue + 1);
+					return totalSec * 25;
 				}
 			}
 
@@ -561,6 +921,45 @@ namespace OpenRA.Mods.RA2.Campaigns
 						foreach (var at in actor.TraitsImplementing<AutoTarget>())
 							at.SetStance(actor, UnitStance.Defend);
 					}
+					else if (binding.InitialMission.Equals("Hunt", StringComparison.OrdinalIgnoreCase)
+						|| binding.InitialMission.Equals("Attack", StringComparison.OrdinalIgnoreCase))
+					{
+						foreach (var at in actor.TraitsImplementing<AutoTarget>())
+							at.SetStance(actor, UnitStance.AttackAnything);
+
+						if (actor.Info.HasTraitInfo<MobileInfo>() && actor.Info.HasTraitInfo<AttackBaseInfo>())
+							actor.QueueActivity(false, new Hunt(actor));
+					}
+					else if (binding.InitialMission.Equals("Area Guard", StringComparison.OrdinalIgnoreCase))
+					{
+						foreach (var at in actor.TraitsImplementing<AutoTarget>())
+							at.SetStance(actor, UnitStance.AttackAnything);
+					}
+					else if (binding.InitialMission.Equals("Enter", StringComparison.OrdinalIgnoreCase)
+						&& actor.TraitOrDefault<Garrisoner>() != null)
+					{
+						var nearGarrison = w.Actors
+							.Where(b => !b.IsDead && b.IsInWorld && b != actor && b.TraitOrDefault<Garrisonable>() != null
+								&& (b.CenterPosition - actor.CenterPosition).HorizontalLengthSquared <= WDist.FromCells(4).LengthSquared)
+							.OrderBy(b => (b.CenterPosition - actor.CenterPosition).HorizontalLengthSquared)
+							.FirstOrDefault();
+						if (nearGarrison != null)
+							actor.QueueActivity(false, new EnterGarrison(actor, Target.FromActor(nearGarrison), Color.Yellow));
+					}
+
+					if (!binding.Powered && actor.Info.HasTraitInfo<BuildingInfo>())
+						SetBuildingPowered(actor, powered: false);
+
+					if (binding.Rebuild && actor.Info.HasTraitInfo<BuildingInfo>() && actor.Owner != null)
+					{
+						if (!extraRebuildNodesByHouse.TryGetValue(actor.Owner.InternalName, out var nodes))
+						{
+							nodes = [];
+							extraRebuildNodesByHouse[actor.Owner.InternalName] = nodes;
+						}
+
+						nodes.Add((actor.Info.Name, actor.Location));
+					}
 				}
 				else if (data.SpecialFlags.InitialVeteran)
 				{
@@ -574,10 +973,22 @@ namespace OpenRA.Mods.RA2.Campaigns
 			if (worldRenderer == null || humanPlayer == null)
 				return;
 
-			// Westwood Waypoint 98 ("HomeCell") is the standard initial camera center for campaign missions
-			if (data.Waypoints.TryGetValue(98, out var homeCell) && w.Map.Contains(homeCell))
+			// Westwood [Basic] HomeCell (default 98), fallback AltHomeCell, fallback Waypoint 98
+			if (data.Basic.HomeCell >= 0 && data.Waypoints.TryGetValue(data.Basic.HomeCell, out var homeCell) && w.Map.Contains(homeCell))
 			{
 				worldRenderer.Viewport.Center(w.Map.CenterOfCell(homeCell));
+				return;
+			}
+
+			if (data.Basic.AltHomeCell >= 0 && data.Waypoints.TryGetValue(data.Basic.AltHomeCell, out var altCell) && w.Map.Contains(altCell))
+			{
+				worldRenderer.Viewport.Center(w.Map.CenterOfCell(altCell));
+				return;
+			}
+
+			if (data.Waypoints.TryGetValue(98, out var defaultHomeCell) && w.Map.Contains(defaultHomeCell))
+			{
+				worldRenderer.Viewport.Center(w.Map.CenterOfCell(defaultHomeCell));
 				return;
 			}
 
@@ -604,8 +1015,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 			RecordActorHealthSnapshot(actor);
 
-			// Track newly produced actors for E19/E20/E21/E22 (BuildBuilding/Unit/Infantry/Aircraft)
-			if (SimulationTick > 0)
+			// Track newly produced actors for E19/E20/E21/E22 (BuildBuilding/Unit/Infantry/Aircraft),
+			// excluding script-spawned reinforcements so they never false-fire player build events
+			if (SimulationTick > 0 && scriptSpawnDepth == 0 && !scriptSpawnedActorIds.Contains(actor.ActorID))
 			{
 				var house = actor.Owner.InternalName;
 				if (!builtActorsByHouse.TryGetValue(house, out var set))
@@ -643,6 +1055,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				tagState.SatisfiedActorIds.Add(actor.ActorID);
 
 			flashingActorTicks.Remove(actor.ActorID);
+			poweredDownBuildingTokens.Remove(actor.ActorID);
 		}
 
 		void IResolveOrder.ResolveOrder(Actor selfActor, Order order)
@@ -669,6 +1082,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 				ActiveSubtitleTicks--;
 			if (ScreenFlashTicks > 0)
 				ScreenFlashTicks--;
+			if (RadarBlackoutTicks > 0)
+				RadarBlackoutTicks--;
+			if (FlashingCameoTicks > 0)
+			{
+				FlashingCameoTicks--;
+				if (FlashingCameoTicks == 0)
+					FlashingCameoActor = null;
+			}
 
 			if (InputLocked)
 			{
@@ -704,8 +1125,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 			// Advance teams, scripts, AI triggers, and base reconstruction
 			teamManager?.Tick();
 
-			// Handle AllowWin fallback (if A16 AllowWin was executed and all enemies are destroyed)
-			if (AllowWinTriggered && !MissionEnded && humanPlayer != null && SimulationTick % 25 == 0)
+			// Handle AllowWin fallback (if all A16 AllowWin blocks have been cleared and all enemies are destroyed)
+			if (AllowWinTriggered && AllowWinBlocksRemaining <= 0 && !MissionEnded && humanPlayer != null && SimulationTick % 25 == 0)
 			{
 				var anyEnemyAlive = world.Actors.Any(a => !a.IsDead && a.IsInWorld
 					&& a.Owner != null && !a.Owner.NonCombatant
@@ -777,7 +1198,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		void PollSpatialAndHealthEvents()
 		{
-			// 1. Poll HP drops for tagged actors (every tick for snappy response)
+			// 1. Poll HP drops and shroud discovery for tagged actors (every tick for snappy response)
 			foreach (var tagState in tags.Values)
 			{
 				if (tagState.Destroyed || tagState.AttachedActors.Count == 0)
@@ -792,13 +1213,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					if (health != null)
 					{
 						if (actorLastHp.TryGetValue(a.ActorID, out var prevHp) && health.HP < prevHp)
-						{
 							actorDamagedOnce.Add(a.ActorID);
-
-							// Check if a human player unit is in attack range / recently attacking to attribute player attack (E44)
-							if (humanPlayer != null && IsNearHostilePlayerUnit(a, humanPlayer))
-								actorDamagedByPlayer.Add(a.ActorID);
-						}
 
 						actorLastHp[a.ActorID] = health.HP;
 						actorMaxHp[a.ActorID] = health.MaxHP;
@@ -813,6 +1228,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 			// 2. Poll CellTags (every 4 ticks for high performance across maps with 300+ celltags)
 			if (data.CellTags.Count > 0 && SimulationTick % 4 == 0)
 			{
+				// Clear transient cell occupancy so repeating CellTag triggers stop firing once units leave
+				cellTagEnteredHouses.Clear();
+
 				foreach (var kv in data.CellTags)
 				{
 					var cell = kv.Key;
@@ -870,23 +1288,6 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 		}
 
-		bool IsNearHostilePlayerUnit(Actor victim, Player player)
-		{
-			var rangeSq = WDist.FromCells(14).LengthSquared;
-			foreach (var a in world.Actors)
-			{
-				if (a.IsDead || !a.IsInWorld || a.Owner != player)
-					continue;
-				if (!a.Info.HasTraitInfo<AttackBaseInfo>())
-					continue;
-
-				if ((a.CenterPosition - victim.CenterPosition).HorizontalLengthSquared <= rangeSq)
-					return true;
-			}
-
-			return false;
-		}
-
 		void EvaluateAllTriggers()
 		{
 			for (var i = 0; i < orderedTriggers.Count; i++)
@@ -901,6 +1302,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				tagsByTriggerId.TryGetValue(trig.Def.Id, out var linkedTags);
 				var persistence = linkedTags != null && linkedTags.Count > 0 ? linkedTags[0].Def.Persistence : 0;
 
+				// Retail TriggerClass::Spring (0x7264C0): evaluate ALL events (no early break)
+				// so sticky events latch even while sibling events are still pending.
 				var allSatisfied = true;
 				for (var eIdx = 0; eIdx < trig.Def.Events.Length; eIdx++)
 				{
@@ -912,7 +1315,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					if (!EvaluateEvent(trig, ev, linkedTags, persistence))
 					{
 						allSatisfied = false;
-						break;
+						continue;
 					}
 
 					// Latch sticky events matching retail GetStateA && GetStateB
@@ -930,7 +1333,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		static bool ShouldLatchEvent(int eventTypeId)
 		{
 			// Matches retail TEventClass::GetStateA && GetStateB (ra2-decomp tevent_class_methods.cpp)
-			return eventTypeId is 2 or 4 or 7 or 19 or 20 or 21 or 22 or 25 or 26 or 29 or 33 or 39 or 40 or 41 or 42 or 43 or 48;
+			return eventTypeId is 2 or 4 or 7 or 19 or 20 or 21 or 22 or 25 or 26 or 29 or 33 or 38 or 39 or 40 or 41 or 42 or 43 or 48;
 		}
 
 		bool EvaluateEvent(CampaignTriggerState trig, CampaignEventDef ev, List<CampaignTagState> linkedTags, int persistence)
@@ -948,6 +1351,36 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 					foreach (var tag in linkedTags)
 					{
+						if (persistence == 1)
+						{
+							if (tag.AttachedCells.Count > 0)
+							{
+								foreach (var cell in tag.AttachedCells)
+								{
+									if (cellTagEnteredHouses.TryGetValue(cell, out var entered)
+										&& (requiredHouse == null ? entered.Count > 0 : entered.Contains(requiredHouse)))
+										tag.SatisfiedCells.Add(cell);
+								}
+
+								if (tag.SatisfiedCells.Count >= tag.AttachedCells.Count)
+									return true;
+							}
+
+							if (tag.AttachedActors.Count > 0)
+							{
+								foreach (var a in tag.AttachedActors)
+								{
+									if (a != null && !a.Disposed && ActorEnteredBy(a, requiredHouse))
+										tag.SatisfiedActorIds.Add(a.ActorID);
+								}
+
+								if (tag.AttachedActors.All(a => a == null || a.Disposed || tag.SatisfiedActorIds.Contains(a.ActorID)))
+									return true;
+							}
+
+							continue;
+						}
+
 						foreach (var cell in tag.AttachedCells)
 						{
 							if (cellTagEnteredHouses.TryGetValue(cell, out var entered)
@@ -955,33 +1388,44 @@ namespace OpenRA.Mods.RA2.Campaigns
 								return true;
 						}
 
-						// Also check proximity to attached building/unit
 						foreach (var a in tag.AttachedActors)
 						{
-							if (a == null || a.Disposed || a.IsDead || !a.IsInWorld || a.OccupiesSpace == null)
-								continue;
-
-							foreach (var other in world.ActorMap.GetActorsAt(a.Location))
-							{
-								if (other == a || other.IsDead || other.Owner == null)
-									continue;
-								if (requiredHouse == null || other.Owner.InternalName.Equals(requiredHouse, StringComparison.OrdinalIgnoreCase))
-									return true;
-							}
+							if (a != null && !a.Disposed && ActorEnteredBy(a, requiredHouse))
+								return true;
 						}
 					}
 
 					return false;
 				}
 
-				case 2: // SpiedBy
-					return AnyAttachedActorMatches(linkedTags, a => actorInfiltrated.Contains(a.ActorID));
+				case 2: // SpiedBy (house index or -1 = any)
+				{
+					var requiredHouse = ev.ParamValue < 0 ? null : data.ResolveHouseNameByIndex(ev.ParamValue, trig.OwnerHouseName);
+					return AttachedActorsMatch(linkedTags, persistence, a =>
+						requiredHouse == null
+							? actorInfiltrated.Contains(a.ActorID)
+							: (actorInfiltratedByHouses.TryGetValue(a.ActorID, out var houses) && houses.Contains(requiredHouse))
+								|| (actorInfiltrated.Contains(a.ActorID) && !actorInfiltratedByHouses.ContainsKey(a.ActorID)));
+				}
 
 				case 4: // DiscoveredByPlayer
+				{
 					if (linkedTags == null)
 						return false;
+
 					foreach (var tag in linkedTags)
 					{
+						if (persistence == 1)
+						{
+							if (tag.AttachedActors.Count > 0
+								&& tag.AttachedActors.All(a => a == null || a.Disposed || actorDiscovered.Contains(a.ActorID)))
+								return true;
+							if (tag.AttachedCells.Count > 0
+								&& tag.AttachedCells.All(cellTagDiscovered.Contains))
+								return true;
+							continue;
+						}
+
 						foreach (var a in tag.AttachedActors)
 							if (a != null && actorDiscovered.Contains(a.ActorID))
 								return true;
@@ -991,6 +1435,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					}
 
 					return false;
+				}
 
 				case 5: // HouseDiscovered
 				{
@@ -999,9 +1444,33 @@ namespace OpenRA.Mods.RA2.Campaigns
 				}
 
 				case 6: // Attacked (by anybody)
-					return AnyAttachedActorMatches(linkedTags, a => actorDamagedOnce.Contains(a.ActorID));
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedOnce.Contains(a.ActorID));
 
 				case 7: // Destroyed (by combat)
+				{
+					if (linkedTags == null || linkedTags.Count == 0)
+						return false;
+
+					foreach (var tag in linkedTags)
+					{
+						if (tag.AttachedActors.Count == 0)
+							continue;
+
+						if (persistence == 1)
+						{
+							if (tag.AttachedActors.All(a => a == null || ((a.IsDead || a.Disposed) && actorDestroyedByCombat.Contains(a.ActorID))))
+								return true;
+						}
+						else
+						{
+							if (tag.AttachedActors.Any(a => a != null && (a.IsDead || a.Disposed) && actorDestroyedByCombat.Contains(a.ActorID)))
+								return true;
+						}
+					}
+
+					return false;
+				}
+
 				case 29: // DestroyedByAnything
 				case 48: // DestroyedByAnything (including sell/world)
 				{
@@ -1015,13 +1484,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 						if (persistence == 1)
 						{
-							// All attached actors must be dead
 							if (tag.AttachedActors.All(a => a == null || a.IsDead || a.Disposed))
 								return true;
 						}
 						else
 						{
-							// Any attached actor is dead
 							if (tag.AttachedActors.Any(a => a == null || a.IsDead || a.Disposed))
 								return true;
 						}
@@ -1074,7 +1541,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					return SimulationTick - trig.TimerStartTick >= ev.ParamValue * 25;
 
 				case 14: // MissionTimerExpired
-					return !MissionTimerActive && MissionTimerTicks == 0 && SimulationTick > 10 && MissionTimerLabel != null;
+					return missionTimerStarted && !MissionTimerActive && MissionTimerTicks == 0;
 
 				case 15: // DestroyedBuildingsCount
 					return ownerHouse != null && destroyedBuildingsCount.TryGetValue(ownerHouse.InternalName, out var bc) && bc >= ev.ParamValue;
@@ -1116,17 +1583,21 @@ namespace OpenRA.Mods.RA2.Campaigns
 						&& builtActorsByHouse.TryGetValue(ownerHouse.InternalName, out var set) && set.Contains(aType);
 				}
 
-				case 25: // CrossesHorizontalLine
-				case 26: // CrossesVerticalLine
+				case 25: // CrossesHorizontalLine (Westwood ry == cell ry; ParamValue < 0 = any house, 0 = house 0)
+				case 26: // CrossesVerticalLine (Westwood rx == cell rx; ParamValue < 0 = any house, 0 = house 0)
 				{
-					var requiredHouse = ev.ParamValue <= 0 ? null : data.ResolveHouseNameByIndex(ev.ParamValue, trig.OwnerHouseName);
+					var requiredHouse = ev.ParamValue < 0 ? null : data.ResolveHouseNameByIndex(ev.ParamValue, trig.OwnerHouseName);
 					if (linkedTags == null)
 						return false;
+
+					var mapWidth = data.FullSize.X;
+					var gridType = world.Map.Grid.Type;
 
 					foreach (var tag in linkedTags)
 					{
 						foreach (var cell in tag.AttachedCells)
 						{
+							var hasRawCell = data.RawCellTagCoords.TryGetValue(cell, out var rawCell);
 							foreach (var a in world.Actors)
 							{
 								if (a.IsDead || !a.IsInWorld || a.Owner == null || !a.Info.HasTraitInfo<MobileInfo>())
@@ -1134,10 +1605,21 @@ namespace OpenRA.Mods.RA2.Campaigns
 								if (requiredHouse != null && !a.Owner.InternalName.Equals(requiredHouse, StringComparison.OrdinalIgnoreCase))
 									continue;
 
-								if (ev.TypeId == 25 && a.Location.Y == cell.Y)
-									return true;
-								if (ev.TypeId == 26 && a.Location.X == cell.X)
-									return true;
+								if (hasRawCell && mapWidth > 0)
+								{
+									var rawActor = CampaignMissionData.EncodeWestwoodCell(a.Location, mapWidth, gridType);
+									if (ev.TypeId == 25 && rawActor.Y == rawCell.Y)
+										return true;
+									if (ev.TypeId == 26 && rawActor.X == rawCell.X)
+										return true;
+								}
+								else
+								{
+									if (ev.TypeId == 25 && a.Location.Y == cell.Y)
+										return true;
+									if (ev.TypeId == 26 && a.Location.X == cell.X)
+										return true;
+								}
 							}
 						}
 					}
@@ -1167,17 +1649,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 					{
 						foreach (var cell in tag.AttachedCells)
 						{
-							var anyDeadBridge = world.ActorMap.GetActorsAt(cell).Any(a =>
-								a.Info.Name.EndsWith("_d", StringComparison.OrdinalIgnoreCase));
-							if (anyDeadBridge)
+							if (world.ActorMap.GetActorsAt(cell).Any(a =>
+								a.Info.Name.EndsWith("_d", StringComparison.OrdinalIgnoreCase)))
 								return true;
 
-							var anyLiveBridge = world.ActorMap.GetActorsAt(cell).Any(a =>
-								!a.IsDead && (a.Info.Name.StartsWith("bridge", StringComparison.OrdinalIgnoreCase)
-									|| a.Info.Name.StartsWith("bridgb", StringComparison.OrdinalIgnoreCase)
-									|| a.Info.Name.StartsWith("lobrd", StringComparison.OrdinalIgnoreCase)));
-							if (!anyLiveBridge && SimulationTick > 25)
-								return true;
+							if (initialBridgeActorsByCellTag.TryGetValue(cell, out var bridgeIds))
+							{
+								foreach (var bridgeId in bridgeIds)
+								{
+									var bridge = world.GetActorById(bridgeId);
+									if (bridge == null || bridge.Disposed || bridge.IsDead || !bridge.IsInWorld)
+										return true;
+								}
+							}
 						}
 					}
 
@@ -1195,7 +1679,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				}
 
 				case 33: // SelectedByPlayer
-					return AnyAttachedActorMatches(linkedTags, a => actorSelectedByPlayer.Contains(a.ActorID));
+					return AttachedActorsMatch(linkedTags, persistence, a => actorSelectedByPlayer.Contains(a.ActorID));
 
 				case 36: // LocalIsSet
 					return GetLocalVariable(ev.ParamValue);
@@ -1204,25 +1688,36 @@ namespace OpenRA.Mods.RA2.Campaigns
 					return !GetLocalVariable(ev.ParamValue);
 
 				case 38: // FirstDamaged (combat)
-				case 41: // FirstDamaged (any)
-					return AnyAttachedActorMatches(linkedTags, a => actorDamagedOnce.Contains(a.ActorID));
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedCombat.Contains(a.ActorID));
 
 				case 39: // HalfHealth (combat)
-				case 42: // HalfHealth (any)
-					return AnyAttachedActorMatches(linkedTags, a => HasHealthFractionAtMost(a, 50));
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedCombat.Contains(a.ActorID) && HasHealthFractionAtMost(a, 50));
 
 				case 40: // QuarterHealth (combat)
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedCombat.Contains(a.ActorID) && HasHealthFractionAtMost(a, 25));
+
+				case 41: // FirstDamaged (any)
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedOnce.Contains(a.ActorID));
+
+				case 42: // HalfHealth (any)
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedOnce.Contains(a.ActorID) && HasHealthFractionAtMost(a, 50));
+
 				case 43: // QuarterHealth (any)
-					return AnyAttachedActorMatches(linkedTags, a => HasHealthFractionAtMost(a, 25));
+					return AttachedActorsMatch(linkedTags, persistence, a => actorDamagedOnce.Contains(a.ActorID) && HasHealthFractionAtMost(a, 25));
 
-				case 44: // AttackedByHouse
-					return AnyAttachedActorMatches(linkedTags, a => actorDamagedByPlayer.Contains(a.ActorID));
+				case 44: // AttackedByHouse (house index or -1 = any; includes combat damage and mind control)
+				{
+					var requiredHouse = ev.ParamValue < 0 ? null : data.ResolveHouseNameByIndex(ev.ParamValue, trig.OwnerHouseName);
+					return AttachedActorsMatch(linkedTags, persistence, a =>
+						actorAttackedByHouses.TryGetValue(a.ActorID, out var houses)
+						&& (requiredHouse == null ? houses.Count > 0 : houses.Contains(requiredHouse)));
+				}
 
-				case 47: // RandomDelay
-					return SimulationTick - trig.TimerStartTick >= trig.RandomDelayTicks;
-
-				case 51: // ElapsedScenarioTime (seconds since mission start)
+				case 47: // ElapsedScenarioTime (seconds since mission start)
 					return SimulationTick >= ev.ParamValue * 25;
+
+				case 51: // RandomDelay (seconds since trigger enabled/reset, retail 0x726400)
+					return SimulationTick - trig.TimerStartTick >= trig.RandomDelayTicks;
 
 				case 52: // CreditsBelow
 				{
@@ -1267,19 +1762,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 					return pm != null && pm.PowerState == PowerState.Normal;
 				}
 
-				case 60: // TechTypeExists (count, actorName)
+				case 60: // TechTypeExists (global count across all houses, retail TEventClass::Occurred)
 				{
 					var tName = NormalizeActorType(ev.StringParam);
 					if (string.IsNullOrEmpty(tName))
 						return false;
 
 					var count = world.Actors.Count(a => !a.IsDead && a.IsInWorld
-						&& a.Info.Name.Equals(tName, StringComparison.OrdinalIgnoreCase)
-						&& (ownerHouse == null || a.Owner == ownerHouse || !ownerHouse.Playable));
+						&& a.Info.Name.Equals(tName, StringComparison.OrdinalIgnoreCase));
 					return count >= Math.Max(1, ev.ParamValue);
 				}
 
-				case 61: // TechTypeDoesNotExist (param = count or house, actorName)
+				case 61: // TechTypeDoesNotExist (global check across all houses)
 				{
 					var tName = NormalizeActorType(ev.StringParam);
 					if (string.IsNullOrEmpty(tName))
@@ -1295,6 +1789,26 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 		}
 
+		bool ActorEnteredBy(Actor a, string requiredHouse)
+		{
+			if (actorEnteredByHouses.TryGetValue(a.ActorID, out var enteredHouses)
+				&& (requiredHouse == null ? enteredHouses.Count > 0 : enteredHouses.Contains(requiredHouse)))
+				return true;
+
+			if (a.IsDead || !a.IsInWorld || a.OccupiesSpace == null)
+				return false;
+
+			foreach (var other in world.ActorMap.GetActorsAt(a.Location))
+			{
+				if (other == a || other.IsDead || other.Owner == null)
+					continue;
+				if (requiredHouse == null || other.Owner.InternalName.Equals(requiredHouse, StringComparison.OrdinalIgnoreCase))
+					return true;
+			}
+
+			return false;
+		}
+
 		void FireTrigger(CampaignTriggerState trig, List<CampaignTagState> linkedTags, int persistence)
 		{
 			FiredTriggerCount++;
@@ -1306,6 +1820,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 				trig.TimerStartTick = SimulationTick;
 				trig.OccuredEventsMask = 0;
 				trig.RandomDelayTicks = ComputeRandomDelayTicks(trig.Def);
+
+				// Clear discrete per-actor entry events for attached actors so repeating E01 fires once per entry
+				if (linkedTags != null)
+				{
+					foreach (var tag in linkedTags)
+					{
+						foreach (var a in tag.AttachedActors)
+						{
+							if (a != null)
+								actorEnteredByHouses.Remove(a.ActorID);
+						}
+					}
+				}
 			}
 			else
 			{
@@ -1313,18 +1840,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 				trig.Enabled = false;
 			}
 
+			// Retail TagClass::Spring (0x6E53A0): firing a trigger NEVER force-fires AttachedTriggerId.
+			// AttachedTriggerId is simply the next trigger sharing the same Tag, evaluated independently.
 			foreach (var action in trig.Def.Actions)
 				ExecuteAction(trig, action, linkedTags);
-
-			// Handle attached/chained trigger
-			if (!string.IsNullOrEmpty(trig.Def.AttachedTriggerId)
-				&& triggers.TryGetValue(trig.Def.AttachedTriggerId, out var chained)
-				&& !chained.Destroyed && chained.Enabled)
-			{
-				tagsByTriggerId.TryGetValue(chained.Def.Id, out var chainedTags);
-				var chainedPersist = chainedTags != null && chainedTags.Count > 0 ? chainedTags[0].Def.Persistence : 0;
-				FireTrigger(chained, chainedTags, chainedPersist);
-			}
 		}
 
 		void ExecuteAction(CampaignTriggerState trig, CampaignActionDef action, List<CampaignTagState> linkedTags)
@@ -1336,11 +1855,26 @@ namespace OpenRA.Mods.RA2.Campaigns
 				case 0: // NoAction
 					break;
 
-				case 1: // Win
-					TriggerMissionWin();
+				case 1: // Win (target house index)
+				{
+					var target = FindPlayer(data.ResolveHouseNameByIndex(action.IntParam, trig.OwnerHouseName));
+					if (target == null || humanPlayer == null || target == humanPlayer || target.IsAlliedWith(humanPlayer))
+						TriggerMissionWin();
+					else
+						TriggerMissionLose();
 					break;
+				}
 
-				case 2: // Lose
+				case 2: // Lose (target house index)
+				{
+					var target = FindPlayer(data.ResolveHouseNameByIndex(action.IntParam, trig.OwnerHouseName));
+					if (target == null || humanPlayer == null || target == humanPlayer)
+						TriggerMissionLose();
+					else
+						defeatedHouses.Add(target.InternalName);
+					break;
+				}
+
 				case 68: // Lose / GameOver
 					TriggerMissionLose();
 					break;
@@ -1419,6 +1953,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					{
 						toDestroy.Enabled = false;
 						toDestroy.Destroyed = true;
+						ConsumeAllowWinBlock(toDestroy);
 					}
 
 					break;
@@ -1441,16 +1976,24 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 16: // AllowWin
+				case 16: // AllowWin (retail AllowWinBlocks counter)
 					AllowWinTriggered = true;
+					ConsumeAllowWinBlock(trig);
 					break;
 
 				case 17: // RevealAroundWaypoint
-				case 101: // RevealAroundWaypointSmall
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						RevealAroundCell(cell, action.TypeId == 101 ? 6 : 11);
+						RevealAroundCell(cell, 11);
+					break;
+				}
+
+				case 101: // ShroudAroundWaypoint (retail TAction 101 hides/reshrouds around waypoint!)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
+						ShroudAroundCell(cell, 11);
 					break;
 				}
 
@@ -1486,6 +2029,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 				case 23: // TimerStart
 					MissionTimerActive = true;
+					missionTimerStarted = true;
 					break;
 
 				case 24: // TimerStop
@@ -1502,6 +2046,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 				case 27: // TimerSet (seconds)
 					MissionTimerTicks = Math.Max(0, action.IntParam * 25);
+					if (MissionTimerTicks > 0)
+						missionTimerStarted = true;
 					break;
 
 				case 28: // SetGlobal
@@ -1527,8 +2073,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 					break;
 
-				case 35: // FireSuperweapon (at waypoint if specified)
-					ExecuteSuperweaponLaunch(ownerHouse, action.WaypointIndex);
+				case 35: // SetPreferredTarget (retail house+0x54EC QuarryType for AI targeting)
+					if (ownerHouse != null)
+						housePreferredTargetTypes[ownerHouse.InternalName] = action.IntParam;
 					break;
 
 				case 36: // AllChangeHouse (all objects of trigger owner -> target house)
@@ -1564,39 +2111,45 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 				case 40: // ResizePlayerView (x, y, w, h)
 				{
-					// Keep map coordinates valid while optionally shifting focus to new center
-					if (action.ExtraParam3 > 0 && action.ExtraParam4 > 0 && worldRenderer != null)
+					if (action.ExtraParam3 > 0 && action.ExtraParam4 > 0)
+						ActiveLocalBounds = new Rectangle(action.ExtraParam1, action.ExtraParam2, action.ExtraParam3, action.ExtraParam4);
+					break;
+				}
+
+				case 41: // PlayAnimAt (animIndex in IntParam, waypoint in TailParam)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
 					{
-						var cx = action.ExtraParam1 + action.ExtraParam3 / 2;
-						var cy = action.ExtraParam2 + action.ExtraParam4 / 2;
-						var targetCell = new MPos(1 + cx, 16 + cy * 2).ToCPos(world.Map);
-						if (world.Map.Contains(targetCell))
-						{
-							cameraJumpPos = world.Map.CenterOfCell(targetCell);
-							cameraJumpPending = true;
-						}
+						var animName = tables.ResolveAnimationName(action.IntParam);
+						if (!TrySpawnAnimAtCell(cell, animName))
+							SpawnEffectPingAt(cell, Color.OrangeRed);
 					}
 
 					break;
 				}
 
-				case 41: // PlayAnimAt
-				case 88: // PlayParticleSystemAt
-				case 102: // Visual effect / psychic/weather flash at waypoint
-				case 128: // Chrono/Time-Machine visual effect at waypoint
+				case 42: // DoExplosionAt (weaponIndex in IntParam, waypoint in TailParam)
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						SpawnEffectPingAt(cell, action.TypeId == 128 ? Color.Cyan : Color.OrangeRed);
+					{
+						var weapon = tables.ResolveWeaponByIndex(action.IntParam);
+						var damage = weapon != null && weapon.Damage > 0 ? weapon.Damage : 400;
+						ApplyExplosionAtCell(cell, destroyBridges: false, damage: damage);
+						if (!TrySpawnAnimAtCell(cell, "twlt070"))
+							SpawnEffectPingAt(cell, Color.OrangeRed);
+						PlaySoundByName("expnew09", world.Map.CenterOfCell(cell));
+					}
+
 					break;
 				}
 
-				case 42: // DoExplosionAt
 				case 63: // BreakBridge / ApplyDamage at waypoint
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						ApplyExplosionAtCell(cell, destroyBridges: action.TypeId == 63);
+						ApplyExplosionAtCell(cell, destroyBridges: true, damage: 400);
 					break;
 				}
 
@@ -1692,16 +2245,30 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 				case 61: // TurnOffBuilding
 				case 62: // TurnOnBuilding
+					if (linkedTags != null)
+					{
+						var powerOn = action.TypeId == 62;
+						foreach (var tag in linkedTags)
+						{
+							foreach (var a in tag.AttachedActors)
+								SetBuildingPowered(a, powerOn);
+						}
+					}
+
 					break;
 
-				case 70: // DestroyTag
+				case 70: // DestroyTag (destroys tag and all chained triggers on it)
 					if (tags.TryGetValue(action.StringParam, out var tagToDestroy))
 					{
 						tagToDestroy.Destroyed = true;
-						if (triggers.TryGetValue(tagToDestroy.Def.TriggerId ?? "", out var t))
+						var curId = tagToDestroy.Def.TriggerId;
+						var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+						while (!string.IsNullOrEmpty(curId) && visited.Add(curId) && triggers.TryGetValue(curId, out var t))
 						{
 							t.Enabled = false;
 							t.Destroyed = true;
+							ConsumeAllowWinBlock(t);
+							curId = t.Def.AttachedTriggerId;
 						}
 					}
 
@@ -1721,12 +2288,34 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
+				case 76: // RatioAITriggerTeam
+				case 77: // RatioTeamAircraft
+				case 78: // RatioTeamInfantry
+				case 79: // RatioTeamBuildings
+					teamManager?.SetHouseTeamRatio(trig.OwnerHouseName, action.TypeId, action.IntParam);
+					break;
+
 				case 80: // ReinforceTeamAtWaypoint
 					teamManager?.ReinforceTeam(action.StringParam, waypointOverride: action.WaypointIndex, chronoWarp: false);
 					break;
 
-				case 81: // WakeupAttached (switch sleeping units to Defend/Guard)
-					if (linkedTags != null)
+				case 81: // WakeupGroup (retail 0x6E03B0: wakes all units assigned to group IntParam)
+				{
+					var wokeAny = false;
+					if (action.IntParam >= 0)
+					{
+						foreach (var a in world.Actors)
+						{
+							if (a.IsDead || !a.IsInWorld || GetActorGroup(a) != action.IntParam)
+								continue;
+
+							foreach (var at in a.TraitsImplementing<AutoTarget>())
+								at.SetStance(a, UnitStance.Defend);
+							wokeAny = true;
+						}
+					}
+
+					if (!wokeAny && linkedTags != null)
 					{
 						foreach (var tag in linkedTags)
 						{
@@ -1742,12 +2331,50 @@ namespace OpenRA.Mods.RA2.Campaigns
 					}
 
 					break;
+				}
 
-				case 90: // LaunchLightningStormAt (waypoint)
+				case 88: // PlayParticleSystemAt (waypoint or attached actor)
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						ApplyExplosionAtCell(cell, destroyBridges: false);
+						StartParticleEffect(wpIdx, cell);
+					break;
+				}
+
+				case 89: // StopParticleSystem
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (activeParticleEffects.TryGetValue(wpIdx, out var eff))
+					{
+						world.AddFrameEndTask(w => w.Remove(eff));
+						activeParticleEffects.Remove(wpIdx);
+					}
+					else if (activeParticleEffects.Count > 0)
+					{
+						foreach (var kv in activeParticleEffects)
+						{
+							var e = kv.Value;
+							world.AddFrameEndTask(w => w.Remove(e));
+						}
+
+						activeParticleEffects.Clear();
+					}
+
+					break;
+				}
+
+				case 90: // LightningStrikeAt (waypoint)
+				case 102: // WeatherStrike / LightningStormAt (waypoint)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
+					{
+						ApplyExplosionAtCell(cell, destroyBridges: false, damage: 400);
+						if (!TrySpawnAnimAtCell(cell, "wethrbolt1") && !TrySpawnAnimAtCell(cell, "ionbeam"))
+							SpawnEffectPingAt(cell, Color.DeepSkyBlue);
+						PlaySoundByName("sweastor", world.Map.CenterOfCell(cell));
+					}
+
 					break;
 				}
 
@@ -1770,6 +2397,22 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
+				case 106: // SetTechLevel (building/unit type in StringParam, new tech level in TailParam)
+				{
+					var actorType = NormalizeActorType(action.StringParam);
+					if (!string.IsNullOrEmpty(actorType)
+						&& int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var newTechLevel))
+					{
+						var enable = newTechLevel <= 10;
+						var targetPlayer = ownerHouse ?? humanPlayer;
+						targetPlayer?.PlayerActor.TraitOrDefault<TechTree>()?.SetItemOverride(actorType, enable);
+						if (humanPlayer != null && humanPlayer != targetPlayer && (ownerHouse == null || ownerHouse.IsAlliedWith(humanPlayer)))
+							humanPlayer.PlayerActor.TraitOrDefault<TechTree>()?.SetItemOverride(actorType, enable);
+					}
+
+					break;
+				}
+
 				case 107: // ReinforceByChrono
 					teamManager?.ReinforceTeam(action.StringParam, waypointOverride: action.WaypointIndex, chronoWarp: true);
 					break;
@@ -1779,11 +2422,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 						&& world.Map.Contains(crateCell)
 						&& world.Map.Rules.Actors.ContainsKey("crate"))
 					{
-						world.CreateActor("crate",
-						[
-							new OwnerInit(world.WorldActor.Owner),
-							new LocationInit(crateCell)
-						]);
+						BeginScriptSpawn();
+						try
+						{
+							world.CreateActor("crate",
+							[
+								new OwnerInit(world.WorldActor.Owner),
+								new LocationInit(crateCell)
+							]);
+						}
+						finally
+						{
+							EndScriptSpawn();
+						}
 					}
 
 					break;
@@ -1816,8 +2467,30 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 113: // Cheer
+				case 113: // Cheer (house index)
+				{
+					var target = FindPlayer(data.ResolveHouseNameByIndex(action.IntParam, trig.OwnerHouseName)) ?? humanPlayer;
+					if (target != null)
+					{
+						var cheerWav = target.Faction.Side == "Soviets" ? "igicchea" : "igicheea";
+						TryPlayWav(cheerWav, SoundType.UI, null);
+					}
+
 					break;
+				}
+
+				case 115: // FlashCameo (actorType in StringParam, retail frames in TailParam)
+				{
+					var cameoType = NormalizeActorType(action.StringParam);
+					if (!string.IsNullOrEmpty(cameoType))
+					{
+						var frames = int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : 75;
+						FlashingCameoActor = cameoType;
+						FlashingCameoTicks = Math.Clamp(frames * 25 / 15, 25, 450);
+					}
+
+					break;
+				}
 
 				case 116: // StopSoundsAt (waypoint)
 				{
@@ -1875,30 +2548,99 @@ namespace OpenRA.Mods.RA2.Campaigns
 						&& data.Waypoints.TryGetValue(wpIdx, out var cell)
 						&& world.Map.Contains(cell))
 					{
-						world.CreateActor(bType,
-						[
-							new OwnerInit(ownerHouse),
-							new LocationInit(cell),
-							new SkipMakeAnimsInit()
-						]);
+						BeginScriptSpawn();
+						try
+						{
+							world.CreateActor(bType,
+							[
+								new OwnerInit(ownerHouse),
+								new LocationInit(cell),
+								new SkipMakeAnimsInit()
+							]);
+						}
+						finally
+						{
+							EndScriptSpawn();
+						}
 					}
 
 					break;
 				}
 
 				case 127: // ScreenFlash / ChronoWarpEffect
-				case 139: // TimeTravelFade
-					ScreenFlashColor = action.TypeId == 127 ? Color.FromArgb(200, 180, 235, 255) : Color.FromArgb(180, 255, 255, 255);
+					ScreenFlashColor = Color.FromArgb(200, 180, 235, 255);
 					ScreenFlashTicks = Math.Clamp(action.IntParam, 15, 75);
 					break;
 
+				case 128: // TeleportAllUnitsToWaypoint (retail 0x50D4F0: chrono-warp all mobile units of house to waypoint)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					var targetOwner = ownerHouse ?? humanPlayer;
+					if (targetOwner != null && data.Waypoints.TryGetValue(wpIdx, out var destCell) && world.Map.Contains(destCell))
+					{
+						var units = world.Actors
+							.Where(a => !a.IsDead && a.IsInWorld && a.Owner == targetOwner
+								&& a.Info.HasTraitInfo<MobileInfo>() && !a.Info.HasTraitInfo<BuildingInfo>())
+							.ToList();
+
+						var ringRadius = 0;
+						var candidates = world.Map.FindTilesInCircle(destCell, Math.Max(4, (int)Math.Ceiling(Math.Sqrt(units.Count)) + 3))
+							.Where(world.Map.Contains)
+							.ToList();
+						var usedCells = new HashSet<CPos>();
+
+						foreach (var unit in units)
+						{
+							var mobile = unit.TraitOrDefault<Mobile>();
+							if (mobile == null)
+								continue;
+
+							var chosen = destCell;
+							var found = false;
+							foreach (var c in candidates)
+							{
+								if (usedCells.Contains(c))
+									continue;
+
+								if (mobile.CanEnterCell(c))
+								{
+									chosen = c;
+									found = true;
+									break;
+								}
+							}
+
+							if (!found)
+								chosen = candidates.FirstOrDefault(c => mobile.CanEnterCell(c, ignoreActor: null, BlockedByActor.None));
+
+							usedCells.Add(chosen);
+							TryTeleportActorToCell(unit, chosen, playChronoEffects: ringRadius < 3);
+							ringRadius++;
+						}
+
+						PlaySoundByName("schrwar1", world.Map.CenterOfCell(destCell));
+						ScreenFlashColor = Color.FromArgb(160, 180, 235, 255);
+						ScreenFlashTicks = Math.Max(ScreenFlashTicks, 20);
+					}
+
+					break;
+				}
+
 				case 129: // SetSuperweaponCharge (superweaponIndex in IntParam, percent in TailParam)
-				case 132: // SetSuperweaponRechargeTime (superweaponIndex in IntParam, ticks in TailParam)
+				case 132: // SetSuperweaponRechargeTime (superweaponIndex in IntParam, retail 15-FPS ticks in TailParam)
 				{
 					var swMgr = ownerHouse?.PlayerActor.TraitOrDefault<SupportPowerManager>();
 					if (swMgr != null && int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var paramVal))
 					{
-						foreach (var power in swMgr.Powers.Values)
+						var retailSwName = tables.ResolveSuperWeaponName(action.IntParam);
+						var matching = swMgr.Powers.Values
+							.Where(p => MatchesSuperWeaponKey(retailSwName, p.Key))
+							.ToList();
+
+						if (matching.Count == 0 && string.IsNullOrEmpty(retailSwName))
+							matching.AddRange(swMgr.Powers.Values);
+
+						foreach (var power in matching)
 						{
 							if (action.TypeId == 129)
 							{
@@ -1908,7 +2650,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 							}
 							else
 							{
-								power.SetRemainingTicks(Math.Max(0, paramVal));
+								var openRaTicks = Math.Max(0, paramVal * 25 / 15);
+								power.SetRemainingTicks(openRaTicks);
 							}
 						}
 					}
@@ -1950,6 +2693,36 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 					break;
 				}
+
+				case 135: // SetPreferredTargetCell (retail house+0x54F0)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (ownerHouse != null && data.Waypoints.TryGetValue(wpIdx, out var targetCell) && world.Map.Contains(targetCell))
+						housePreferredTargetCells[ownerHouse.InternalName] = targetCell;
+					break;
+				}
+
+				case 136: // ClearPreferredTargetCell
+					if (ownerHouse != null)
+						housePreferredTargetCells.Remove(ownerHouse.InternalName);
+					break;
+
+				case 137: // SetBaseCenter (retail house+0x5494)
+				{
+					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
+					if (ownerHouse != null && data.Waypoints.TryGetValue(wpIdx, out var baseCell) && world.Map.Contains(baseCell))
+						houseBaseCenters[ownerHouse.InternalName] = baseCell;
+					break;
+				}
+
+				case 139: // CreateRadarOutage (retail 0x50BCD0: IntParam is duration in 15-FPS frames)
+				{
+					var durationTicks = Math.Max(25, action.IntParam * 25 / 15);
+					RadarBlackoutTicks = Math.Max(RadarBlackoutTicks, durationTicks);
+					ScreenFlashColor = Color.FromArgb(90, 220, 235, 255);
+					ScreenFlashTicks = Math.Max(ScreenFlashTicks, 15);
+					break;
+				}
 			}
 		}
 
@@ -1984,11 +2757,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 			MissionEnded = true;
 			InputLocked = false;
 
-			// Record mission completion persistently in SupportDir
+			// Record mission completion and campaign global variables persistently in SupportDir
 			if (!string.IsNullOrWhiteSpace(Info.MissionFilename))
 			{
 				var progress = RA2CampaignProgress.Load();
 				progress.MarkCompleted(Info.MissionFilename, Difficulty);
+				var scopeKey = GetCampaignGlobalScopeKey();
+				if (!string.IsNullOrEmpty(scopeKey))
+				{
+					var activeGlobals = globalVars.Where(kv => kv.Value).Select(kv => kv.Key);
+					progress.SetGlobalVariables(scopeKey, activeGlobals);
+				}
+
 				progress.Save();
 			}
 
@@ -2037,7 +2817,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				TriggerMissionWin();
 		}
 
-		void RevealAroundCell(CPos center, int radiusCells)
+		public void RevealAroundCell(CPos center, int radiusCells)
 		{
 			if (humanPlayer == null)
 				return;
@@ -2053,6 +2833,24 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 			if (projected.Count > 0)
 				humanPlayer.Shroud.ExploreProjectedCells(projected);
+		}
+
+		public void ShroudAroundCell(CPos center, int radiusCells)
+		{
+			if (humanPlayer == null)
+				return;
+
+			var projected = new List<PPos>();
+			foreach (var cell in world.Map.FindTilesInCircle(center, radiusCells))
+			{
+				if (!world.Map.Contains(cell))
+					continue;
+
+				projected.AddRange(world.Map.ProjectedCellsCovering(cell.ToMPos(world.Map)));
+			}
+
+			if (projected.Count > 0)
+				humanPlayer.Shroud.UnexploreProjectedCells(projected);
 		}
 
 		static void SetDiplomacy(Player a, Player b, bool allied)
@@ -2085,7 +2883,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			pings?.Add(() => true, world.Map.CenterOfCell(cell), color, 150);
 		}
 
-		void ApplyExplosionAtCell(CPos cell, bool destroyBridges)
+		void ApplyExplosionAtCell(CPos cell, bool destroyBridges, int damage = 400)
 		{
 			if (!world.Map.Contains(cell))
 				return;
@@ -2099,42 +2897,111 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if ((a.CenterPosition - pos).HorizontalLengthSquared > radiusSq)
 					continue;
 
-				var isBridge = a.Info.Name.StartsWith("bridge", StringComparison.OrdinalIgnoreCase)
-					|| a.Info.Name.StartsWith("bridgb", StringComparison.OrdinalIgnoreCase)
-					|| a.Info.Name.StartsWith("lobrd", StringComparison.OrdinalIgnoreCase);
-
-				if (destroyBridges && isBridge)
+				if (destroyBridges && IsBridgeActor(a))
 					a.Kill(world.WorldActor);
 				else if (!destroyBridges)
 				{
 					var h = a.TraitOrDefault<IHealth>();
-					h?.InflictDamage(a, world.WorldActor, new Damage(400), true);
+					h?.InflictDamage(a, world.WorldActor, new Damage(damage), true);
 				}
 			}
 		}
 
-		void ExecuteSuperweaponLaunch(Player owner, int waypointIndex)
+		bool TrySpawnAnimAtCell(CPos cell, string animName)
 		{
-			if (owner == null)
+			if (Game.Renderer == null || string.IsNullOrWhiteSpace(animName) || !world.Map.Contains(cell))
+				return false;
+
+			var seqName = animName.Trim().ToLowerInvariant();
+			if (!world.Map.Sequences.HasImage("explosion") || !world.Map.Sequences.HasSequence("explosion", seqName))
+				return false;
+
+			var pos = world.Map.CenterOfCell(cell);
+			world.AddFrameEndTask(w => w.Add(new SpriteEffect(pos, w, "explosion", seqName, "effect")));
+			return true;
+		}
+
+		void StartParticleEffect(int key, CPos cell)
+		{
+			if (!world.Map.Contains(cell))
 				return;
 
-			var swMgr = owner.PlayerActor.TraitOrDefault<SupportPowerManager>();
-			if (swMgr == null)
-				return;
-
-			if (!data.Waypoints.TryGetValue(waypointIndex, out var cell) || !world.Map.Contains(cell))
-				return;
-
-			var target = Target.FromCell(world, cell);
-			foreach (var power in swMgr.Powers.Values)
+			if (activeParticleEffects.TryGetValue(key, out var existing))
 			{
-				power.SetRemainingTicks(0);
-				if (power.Ready)
-				{
-					power.Activate(new Order(power.Key, owner.PlayerActor, target, false));
-					break;
-				}
+				world.AddFrameEndTask(w => w.Remove(existing));
+				activeParticleEffects.Remove(key);
 			}
+
+			var pos = world.Map.CenterOfCell(cell);
+			if (Game.Renderer != null && world.Map.Sequences.HasImage("smoke_m") && world.Map.Sequences.HasSequence("smoke_m", "idle"))
+			{
+				var eff = new SpriteEffect(pos, world, "smoke_m", "idle", "effect");
+				activeParticleEffects[key] = eff;
+				world.AddFrameEndTask(w => w.Add(eff));
+			}
+			else
+			{
+				SpawnEffectPingAt(cell, Color.OrangeRed);
+			}
+		}
+
+		public bool TryTeleportActorToCell(Actor actor, CPos destCell, bool playChronoEffects)
+		{
+			if (actor == null || actor.Disposed || actor.IsDead || !actor.IsInWorld || !world.Map.Contains(destCell))
+				return false;
+
+			var mobile = actor.TraitOrDefault<Mobile>();
+			if (mobile == null)
+				return false;
+
+			var sourcePos = actor.CenterPosition;
+			actor.CancelActivity();
+			mobile.SetPosition(actor, destCell);
+
+			if (playChronoEffects && Game.Renderer != null
+				&& world.Map.Sequences.HasImage("explosion") && world.Map.Sequences.HasSequence("explosion", "chrwarp"))
+			{
+				var destPos = world.Map.CenterOfCell(destCell);
+				world.AddFrameEndTask(w =>
+				{
+					w.Add(new SpriteEffect(sourcePos, w, "explosion", "chrwarp", "effect"));
+					w.Add(new SpriteEffect(destPos, w, "explosion", "chrwarp", "effect"));
+				});
+			}
+
+			return true;
+		}
+
+		public static bool MatchesSuperWeaponKey(string retailSwName, string powerKey)
+		{
+			if (string.IsNullOrWhiteSpace(retailSwName) || string.IsNullOrWhiteSpace(powerKey))
+				return false;
+
+			var sw = retailSwName.Trim().ToLowerInvariant();
+			var key = powerKey.Trim().ToLowerInvariant();
+
+			if (sw.Contains("nuke", StringComparison.Ordinal))
+				return key.Contains("nuke", StringComparison.Ordinal) && !key.Contains("crate", StringComparison.Ordinal);
+			if (sw.Contains("ironcurtain", StringComparison.Ordinal))
+				return key.Contains("ironcurtain", StringComparison.Ordinal);
+			if (sw.Contains("lightning", StringComparison.Ordinal) || sw.Contains("weather", StringComparison.Ordinal))
+				return key.Contains("weather", StringComparison.Ordinal) || key.Contains("lightning", StringComparison.Ordinal);
+			if (sw.Contains("chrono", StringComparison.Ordinal))
+				return key.Contains("chrono", StringComparison.Ordinal);
+			if (sw.Contains("para", StringComparison.Ordinal))
+				return key.Contains("para", StringComparison.Ordinal);
+			if (sw.Contains("spyplane", StringComparison.Ordinal))
+				return key.Contains("spyplane", StringComparison.Ordinal);
+			if (sw.Contains("dominator", StringComparison.Ordinal))
+				return key.Contains("dominator", StringComparison.Ordinal);
+			if (sw.Contains("genetic", StringComparison.Ordinal) || sw.Contains("mutator", StringComparison.Ordinal))
+				return key.Contains("genetic", StringComparison.Ordinal) || key.Contains("mutator", StringComparison.Ordinal);
+			if (sw.Contains("forceshield", StringComparison.Ordinal))
+				return key.Contains("forceshield", StringComparison.Ordinal);
+			if (sw.Contains("psychicreveal", StringComparison.Ordinal))
+				return key.Contains("reveal", StringComparison.Ordinal);
+
+			return key.Contains(sw, StringComparison.Ordinal);
 		}
 
 		void PlayEvaDialog(string dialogName)
@@ -2202,12 +3069,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		public void PlaySoundByIndex(int index, WPos? pos)
 		{
-			if (index < 0 || index >= tables.Sounds.Count)
-				return;
-
-			var entry = tables.Sounds.Values.ElementAtOrDefault(index);
-			if (entry != null)
-				PlaySoundByName(entry.Name, pos);
+			var name = tables.ResolveSoundByIndex(index);
+			if (!string.IsNullOrEmpty(name))
+				PlaySoundByName(name, pos);
 		}
 
 		static void TryPlayWav(string wavStem, SoundType soundType, WPos? pos)
@@ -2268,17 +3132,28 @@ namespace OpenRA.Mods.RA2.Campaigns
 				playlist.Play(match);
 		}
 
-		static bool AnyAttachedActorMatches(List<CampaignTagState> linkedTags, Func<Actor, bool> predicate)
+		static bool AttachedActorsMatch(List<CampaignTagState> linkedTags, int persistence, Func<Actor, bool> predicate)
 		{
 			if (linkedTags == null)
 				return false;
 
 			foreach (var tag in linkedTags)
 			{
-				foreach (var a in tag.AttachedActors)
+				if (tag.AttachedActors.Count == 0)
+					continue;
+
+				if (persistence == 1)
 				{
-					if (a != null && !a.Disposed && predicate(a))
+					if (tag.AttachedActors.All(a => a == null || a.Disposed || predicate(a)))
 						return true;
+				}
+				else
+				{
+					foreach (var a in tag.AttachedActors)
+					{
+						if (a != null && !a.Disposed && predicate(a))
+							return true;
+					}
 				}
 			}
 
@@ -2344,6 +3219,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			foreach (var snd in loopingWaypointSounds.Values)
 				Game.Sound.StopSound(snd);
 			loopingWaypointSounds.Clear();
+			activeParticleEffects.Clear();
 		}
 	}
 }

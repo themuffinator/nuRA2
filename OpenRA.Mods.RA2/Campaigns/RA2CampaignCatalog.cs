@@ -392,6 +392,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		static readonly Lock SyncLock = new();
 		readonly Dictionary<string, HashSet<RA2CampaignDifficulty>> completed = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, HashSet<int>> globalVariablesByScope = new(StringComparer.OrdinalIgnoreCase);
 
 		public string LastPlayedMission { get; private set; }
 		public RA2CampaignDifficulty LastDifficulty { get; private set; } = RA2CampaignDifficulty.Normal;
@@ -430,6 +431,22 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 								if (diffs.Count > 0)
 									progress.completed[child.Key.Trim()] = diffs;
+							}
+						}
+						else if (node.Key == "GlobalVariables")
+						{
+							foreach (var child in node.Value.Nodes)
+							{
+								var vars = new HashSet<int>();
+								var raw = child.Value.Value ?? "";
+								foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+								{
+									if (int.TryParse(part.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var idx))
+										vars.Add(idx);
+								}
+
+								if (vars.Count > 0)
+									progress.globalVariablesByScope[child.Key.Trim()] = vars;
 							}
 						}
 					}
@@ -519,6 +536,27 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return prev == null || IsCompleted(prev.MapFilename) || IsCompleted(entry.MapFilename);
 		}
 
+		public IReadOnlyCollection<int> GetGlobalVariables(string scopeKey)
+		{
+			if (string.IsNullOrWhiteSpace(scopeKey))
+				return [];
+
+			return globalVariablesByScope.TryGetValue(scopeKey.Trim(), out var set) ? set : [];
+		}
+
+		public void SetGlobalVariables(string scopeKey, IEnumerable<int> activeIndices)
+		{
+			if (string.IsNullOrWhiteSpace(scopeKey))
+				return;
+
+			var normalized = scopeKey.Trim();
+			var set = new HashSet<int>(activeIndices ?? []);
+			if (set.Count == 0)
+				globalVariablesByScope.Remove(normalized);
+			else
+				globalVariablesByScope[normalized] = set;
+		}
+
 		public void Save()
 		{
 			var path = GetProgressFilePath();
@@ -537,11 +575,20 @@ namespace OpenRA.Mods.RA2.Campaigns
 							string.Join(",", kv.Value.Order().Select(RA2CampaignCatalog.FormatDifficultyKey))))
 						.ToList();
 
+					var globalNodes = globalVariablesByScope
+						.Where(kv => kv.Value.Count > 0)
+						.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+						.Select(kv => new MiniYamlNode(
+							kv.Key,
+							string.Join(",", kv.Value.Order().Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)))))
+						.ToList();
+
 					var root = new List<MiniYamlNode>
 					{
 						new("LastPlayedMission", LastPlayedMission ?? ""),
 						new("LastDifficulty", RA2CampaignCatalog.FormatDifficultyKey(LastDifficulty)),
-						new("Completed", new MiniYaml("", completedNodes))
+						new("Completed", new MiniYaml("", completedNodes)),
+						new("GlobalVariables", new MiniYaml("", globalNodes))
 					};
 
 					File.WriteAllText(path, root.WriteToString(), Encoding.UTF8);

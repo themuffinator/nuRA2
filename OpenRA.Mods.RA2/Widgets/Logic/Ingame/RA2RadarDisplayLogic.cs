@@ -91,8 +91,9 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 					}
 				}
 
-				radarEnabled = activeRadar;
-				hasOfflineRadar = anyOwnedRadar && !radarEnabled;
+				var radarBlackout = campaignRuntime != null && campaignRuntime.RadarBlackoutTicks > 0;
+				radarEnabled = activeRadar && !radarBlackout;
+				hasOfflineRadar = (anyOwnedRadar || radarBlackout) && !radarEnabled;
 
 				if (radarEnabled != cachedRadarEnabled)
 					Game.Sound.PlayNotification(world.Map.Rules, null, "Sounds", radarEnabled ? radar.SoundUp : radar.SoundDown, null);
