@@ -18,6 +18,7 @@ using System.Reflection;
 using System.Text;
 using NUnit.Framework;
 using OpenRA.FileSystem;
+using OpenRA.GameRules;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.Terrain;
 using OpenRA.Mods.Common.Traits;
@@ -212,6 +213,223 @@ namespace OpenRA.Test
 			Assert.That(blue.B, Is.GreaterThan(blue.R));
 			var red = RA2CampaignRetailTables.WestwoodHsvToRgb(0, 220, 220);
 			Assert.That(red.R, Is.GreaterThan(red.B));
+		}
+
+		[Test]
+		public void CampaignThemeResolutionAndVideoMusicDeferral()
+		{
+			var tables = RA2CampaignRetailTables.GetOrLoad(null, isYurisRevenge: false);
+			var rulesMusic = new Dictionary<string, MusicInfo>(StringComparer.OrdinalIgnoreCase)
+			{
+				["eaglehun"] = new("eaglehun", new MiniYaml("Eagle Hunter", [new("Extension", "wav")])),
+				["indeep"] = new("indeep", new MiniYaml("In Deep", [new("Extension", "wav")])),
+				["blowitup"] = new("blowitup", new MiniYaml("Blow It Up", [new("Extension", "wav")])),
+				["200meter"] = new("200meter", new MiniYaml("200 Meters", [new("Extension", "wav")])),
+				["industro"] = new("industro", new MiniYaml("Industro Funk", [new("Extension", "wav")])),
+				["brainfre"] = new("brainfre", new MiniYaml("Brain Freeze", [new("Extension", "wav")])),
+				["defend"] = new("defend", new MiniYaml("Defend the Base", [new("Extension", "wav")])),
+				["trancelv"] = new("trancelv", new MiniYaml("Trance L. Vania", [new("Extension", "wav")])),
+				["destroy"] = new("destroy", new MiniYaml("Destroy", [new("Extension", "wav")])),
+			};
+
+			// Multi-word Westwood theme names must resolve even without theme.ini loaded
+			var expected = new (string Query, string ExpectedKey)[]
+			{
+				("EagleHunter", "eaglehun"),
+				("InDeep", "indeep"),
+				("BlowItUp", "blowitup"),
+				("200Meters", "200meter"),
+				("IndustroFunk", "industro"),
+				("BrainFreeze", "brainfre"),
+				("DefendTheBase", "defend"),
+				("TranceLVania", "trancelv"),
+				("Destroy", "destroy"),
+				("eaglehun.wav", "eaglehun"),
+			};
+
+			foreach (var (query, expectedKey) in expected)
+			{
+				Assert.That(
+					tables.TryResolveMusicTrack(query, rulesMusic, out var key, out var info, out var stopReq, out var pickAnother),
+					Is.True,
+					$"Expected theme `{query}` to resolve.");
+				Assert.That(stopReq, Is.False);
+				Assert.That(pickAnother, Is.False);
+				Assert.That(key, Is.EqualTo(expectedKey).IgnoreCase);
+				Assert.That(info, Is.SameAs(rulesMusic[expectedKey]));
+			}
+
+			// Special Westwood theme sentinels
+			Assert.That(tables.TryResolveMusicTrack("No theme", rulesMusic, out _, out _, out var stopNoTheme, out _), Is.True);
+			Assert.That(stopNoTheme, Is.True);
+			Assert.That(tables.TryResolveMusicTrack("-1", rulesMusic, out _, out _, out var stopNeg1, out _), Is.True);
+			Assert.That(stopNeg1, Is.True);
+			Assert.That(tables.TryResolveMusicTrack("-2", rulesMusic, out _, out _, out var stopNeg2, out var pickAnother2), Is.True);
+			Assert.That(stopNeg2, Is.False);
+			Assert.That(pickAnother2, Is.True);
+
+			// Verify Action 20 (PlayMusic) defers while a campaign video is active instead of playing over the video
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-music-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", null);
+
+			ModData modData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				const string MusicTriggerIni =
+					"[Basic]\r\n" +
+					"Name=Music Deferral Test\r\n" +
+					"Player=Americans\r\n" +
+					"Theme=EagleHunter\r\n" +
+					"[Map]\r\n" +
+					"Size=0,0,24,24\r\n" +
+					"LocalSize=2,2,20,20\r\n" +
+					"[Countries]\r\n" +
+					"0=Americans\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"Color=Blue\r\n" +
+					"Credits=10\r\n" +
+					"PlayerControl=yes\r\n" +
+					"Allies=Americans\r\n" +
+					"[Waypoints]\r\n" +
+					"98=12012\r\n" +
+					"[Tags]\r\n" +
+					"01000001=0,PlayMusicTag,01000002\r\n" +
+					"[Triggers]\r\n" +
+					"01000002=Americans,<none>,PlayMusicTrig,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"01000002=1,13,0,1\r\n" +
+					"[Actions]\r\n" +
+					"01000002=1,20,8,InDeep,0,0,0,0,A\r\n";
+
+				var terrainInfo = (ITemplatedTerrainInfo)modData.DefaultTerrainInfo["TEMPERATE"];
+				var grid = modData.GetOrCreate<MapGrid>();
+				var mapSize = new Size(48, 96);
+				var bounds = new Rectangle(4, 10, 40, 76);
+				var tiles = new CellLayer<TerrainTile>(grid.Type, mapSize);
+				var height = new CellLayer<byte>(grid.Type, mapSize);
+				var resources = new CellLayer<ResourceTile>(grid.Type, mapSize);
+				tiles.Clear(terrainInfo.DefaultTerrainTile);
+
+				const string RulesYaml =
+					"World:\r\n" +
+					"\tRA2CampaignRuntime:\r\n" +
+					"\t\tMissionFilename: music_test.map\r\n" +
+					"\t\tTheme: EagleHunter\r\n" +
+					"\t-RA2SpawnStartingUnits:\r\n" +
+					"\t-CrateSpawner:\r\n" +
+					"\t-TimeLimitManager:\r\n" +
+					"\t-MapStartingLocations:\r\n";
+
+				var players = new List<MiniYamlNode>
+				{
+					new("PlayerReference@Neutral", FieldSaver.SaveDifferences(new PlayerReference
+					{
+						Name = "Neutral",
+						OwnsWorld = true,
+						NonCombatant = true,
+						Playable = false,
+						Faction = "Random"
+					}, new PlayerReference())),
+					new("PlayerReference@Americans", FieldSaver.SaveDifferences(new PlayerReference
+					{
+						Name = "Americans",
+						Playable = true,
+						Required = true,
+						AllowBots = false,
+						Faction = "america",
+						Color = Color.Blue
+					}, new PlayerReference()))
+				};
+
+				var mapYamlNodes = new List<MiniYamlNode>
+				{
+					new("MapFormat", "12"),
+					new("RequiresMod", modData.Manifest.Id),
+					new("Title", "Music Deferral Test"),
+					new("Author", "nuRA2 Tests"),
+					new("Tileset", "TEMPERATE"),
+					new("MapSize", FieldSaver.FormatValue(new int2(mapSize.Width, mapSize.Height))),
+					new("Bounds", FieldSaver.FormatValue(bounds)),
+					new("Visibility", "MissionSelector"),
+					new("Categories", "Allied Campaign"),
+					new("Players", new MiniYaml("", players)),
+					new("Actors", new MiniYaml("", [])),
+					new("Rules", "rules.yaml")
+				};
+
+				var files = new Dictionary<string, byte[]>
+				{
+					["map.yaml"] = Encoding.UTF8.GetBytes(mapYamlNodes.WriteToString()),
+					["map.bin"] = EncodeMinimalMapBin(mapSize, tiles, height, resources),
+					["rules.yaml"] = Encoding.UTF8.GetBytes(RulesYaml),
+					["campaign.ini"] = Encoding.Latin1.GetBytes(MusicTriggerIni)
+				};
+
+				using var rawPkg = new InMemoryReadOnlyPackage("music_test.map", files);
+				using var rawMap = new Map(modData, rawPkg);
+				using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: true);
+				using var map = new Map(modData, headlessPkg);
+
+				var (world, orderManager, prevOm) = StartHeadlessCampaignWorld(modData, map, "normal");
+				try
+				{
+					var runtime = world.WorldActor.Trait<RA2CampaignRuntime>();
+					Assert.That(runtime.IsLoaded, Is.True);
+
+					// Simulate an active campaign video while Action 20 (PlayMusic InDeep) fires
+					runtime.NotifyVideoStarted();
+					Assert.That(runtime.IsVideoPlaying, Is.True);
+
+					TickWorld(world, orderManager, 40);
+					Assert.That(runtime.FiredTriggerCount, Is.EqualTo(1));
+
+					// Action 20 must have been deferred rather than interrupting the video
+					Assert.That(runtime.NotifyVideoFinishedAndConsumePendingTheme(out var deferredTheme), Is.True);
+					Assert.That(deferredTheme, Is.EqualTo("InDeep"));
+					Assert.That(runtime.IsVideoPlaying, Is.False);
+				}
+				finally
+				{
+					world.Dispose();
+					orderManager.Dispose();
+					GameOrderManagerField.SetValue(null, prevOm);
+				}
+			}
+			finally
+			{
+				modData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
 		}
 
 		[Test]
@@ -456,6 +674,22 @@ namespace OpenRA.Test
 					Assert.That(missionData, Is.Not.Null, $"Mission `{entry.MapFilename}` missing MissionData.");
 					Assert.That(string.IsNullOrWhiteSpace(missionData.Briefing), Is.False);
 
+					if (!string.IsNullOrEmpty(runtimeInfo.Theme))
+					{
+						var playlistInfo = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<MusicPlaylistInfo>();
+						Assert.That(playlistInfo, Is.Not.Null, $"Mission `{entry.MapFilename}` missing MusicPlaylist.");
+						Assert.That(string.IsNullOrEmpty(playlistInfo.StartingMusic), Is.False,
+							$"Mission `{entry.MapFilename}` Theme `{runtimeInfo.Theme}` failed to resolve to MusicPlaylist.StartingMusic.");
+						Assert.That(map.Rules.Music.ContainsKey(playlistInfo.StartingMusic), Is.True,
+							$"Mission `{entry.MapFilename}` StartingMusic `{playlistInfo.StartingMusic}` missing from rules.");
+					}
+
+					if (entry.MapFilename.Equals("all12s.map", StringComparison.OrdinalIgnoreCase))
+					{
+						Assert.That(string.IsNullOrEmpty(missionData.WinVideo), Is.False, "Expected WinVideo (A13_f01e) on all12s.map.");
+						Assert.That(string.IsNullOrEmpty(missionData.PostWinVideo), Is.False, "Expected PostWinVideo (A13_f02e) on all12s.map.");
+					}
+
 					var playablePlayers = map.PlayerDefinitions
 						.Select(n => FieldLoader.Load<PlayerReference>(n.Value))
 						.Where(p => p.Playable)
@@ -540,7 +774,18 @@ namespace OpenRA.Test
 					Assert.That(map.InvalidCustomRules, Is.False,
 						$"YR mission `{entry.MapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
 					Assert.That(map.Package.Contains("campaign.ini"), Is.True);
-					Assert.That(map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<RA2CampaignRuntimeInfo>(), Is.Not.Null);
+					var runtimeInfo = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<RA2CampaignRuntimeInfo>();
+					Assert.That(runtimeInfo, Is.Not.Null);
+
+					if (!string.IsNullOrEmpty(runtimeInfo.Theme))
+					{
+						var playlistInfo = map.Rules.Actors[SystemActors.World].TraitInfoOrDefault<MusicPlaylistInfo>();
+						Assert.That(playlistInfo, Is.Not.Null, $"YR mission `{entry.MapFilename}` missing MusicPlaylist.");
+						Assert.That(string.IsNullOrEmpty(playlistInfo.StartingMusic), Is.False,
+							$"YR mission `{entry.MapFilename}` Theme `{runtimeInfo.Theme}` failed to resolve to MusicPlaylist.StartingMusic.");
+						Assert.That(map.Rules.Music.ContainsKey(playlistInfo.StartingMusic), Is.True,
+							$"YR mission `{entry.MapFilename}` StartingMusic `{playlistInfo.StartingMusic}` missing from rules.");
+					}
 
 					// Verify YR map-local cloned actors are registered cleanly on missions that use them
 					if (entry.MapFilename.Equals("all01umd.map", StringComparison.OrdinalIgnoreCase))

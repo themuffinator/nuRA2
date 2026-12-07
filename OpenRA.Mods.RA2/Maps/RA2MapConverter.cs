@@ -2290,6 +2290,25 @@ namespace OpenRA.Mods.RA2.Maps
 
 			worldTraits.Add(new MiniYamlNode("RA2CampaignRuntime", new MiniYaml("", runtimeNodes)));
 
+			if (!string.IsNullOrEmpty(data.Basic.Theme)
+				&& !data.Basic.Theme.Equals("No theme", StringComparison.OrdinalIgnoreCase)
+				&& tables.TryResolveMusicTrack(
+					data.Basic.Theme,
+					modData.DefaultRules?.Music,
+					out var startingMusicKey,
+					out _,
+					out var stopRequested,
+					out var pickAnother)
+				&& !stopRequested
+				&& !pickAnother
+				&& !string.IsNullOrEmpty(startingMusicKey))
+			{
+				worldTraits.Add(new MiniYamlNode("MusicPlaylist", new MiniYaml("",
+				[
+					new("StartingMusic", startingMusicKey)
+				])));
+			}
+
 			// MissionData trait (Briefing + FMVs)
 			var missionDataNodes = new List<MiniYamlNode>
 			{
@@ -2301,6 +2320,8 @@ namespace OpenRA.Mods.RA2.Maps
 				missionDataNodes.Add(new("StartVideo", startVideo));
 			if (!string.IsNullOrEmpty(winVideo))
 				missionDataNodes.Add(new("WinVideo", winVideo));
+			if (!string.IsNullOrEmpty(postScoreVideo) && !string.Equals(postScoreVideo, winVideo, StringComparison.OrdinalIgnoreCase))
+				missionDataNodes.Add(new("PostWinVideo", postScoreVideo));
 			if (!string.IsNullOrEmpty(lossVideo))
 				missionDataNodes.Add(new("LossVideo", lossVideo));
 

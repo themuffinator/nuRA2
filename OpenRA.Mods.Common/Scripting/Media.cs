@@ -20,48 +20,29 @@ namespace OpenRA.Mods.Common.Scripting
 	{
 		public static void PlayFMVFullscreen(World w, string videoFileName, Action onComplete)
 		{
-			var playerRoot = Game.OpenWindow(w, "FMVPLAYER");
-			var player = playerRoot.Get<VideoPlayerWidget>("PLAYER");
+			PlayFMVFullscreen(w, videoFileName, onComplete, true);
+		}
 
-			try
-			{
-				player.DrawBackdrop = true;
-				player.SkipOnSpace = true;
-				player.SkipOnMouseClick = true;
-				player.LoadAndPlay(videoFileName);
-			}
-			catch (FileNotFoundException)
-			{
-				Ui.CloseWindow();
-				onComplete?.Invoke();
-				return;
-			}
-			catch (Exception ex)
-			{
-				Log.Write("debug", $"{nameof(Media)}.{nameof(PlayFMVFullscreen)}: Failed to open '{videoFileName}': {ex.Message}");
-				Ui.CloseWindow();
-				onComplete?.Invoke();
-				return;
-			}
+		public static void PlayFMVFullscreen(World w, string videoFileName, Action onComplete, bool resumeMusicOnComplete)
+		{
+			// Cut/pause music and mute world sounds before loading the FMV so no audio bleeds during decode
+			var oldModifier = Game.Sound.SoundVolumeModifier;
+			Game.Sound.SoundVolumeModifier = 0f;
 
-			if (player.Video == null)
+			var musicWasPlaying = Game.Sound.MusicPlaying;
+			if (musicWasPlaying)
 			{
-				Ui.CloseWindow();
-				onComplete?.Invoke();
-				return;
+				if (!resumeMusicOnComplete)
+					Game.Sound.StopMusic();
+				else
+					Game.Sound.PauseMusic();
 			}
 
 			var wasPaused = w.Paused;
 			w.SetPauseState(true);
 
-			// Mute world sounds while preserving FMV audio track volume
-			var oldModifier = Game.Sound.SoundVolumeModifier;
-			Game.Sound.SoundVolumeModifier = 0f;
-
-			// Stop music while fmv plays
-			var music = Game.Sound.MusicPlaying;
-			if (music)
-				Game.Sound.PauseMusic();
+			var playerRoot = Game.OpenWindow(w, "FMVPLAYER");
+			var player = playerRoot.Get<VideoPlayerWidget>("PLAYER");
 
 			var restored = false;
 			void RestoreState(bool closeWindow)
@@ -72,7 +53,7 @@ namespace OpenRA.Mods.Common.Scripting
 				restored = true;
 				player.OnRemoved = null;
 				player.CloseVideo();
-				if (music)
+				if (resumeMusicOnComplete && musicWasPlaying && !w.Disposing && !w.IsGameOver)
 					Game.Sound.PlayMusic();
 
 				if (closeWindow)
@@ -83,6 +64,31 @@ namespace OpenRA.Mods.Common.Scripting
 					w.SetPauseState(wasPaused);
 
 				onComplete?.Invoke();
+			}
+
+			try
+			{
+				player.DrawBackdrop = true;
+				player.SkipOnSpace = true;
+				player.SkipOnMouseClick = true;
+				player.LoadAndPlay(videoFileName);
+			}
+			catch (FileNotFoundException)
+			{
+				RestoreState(true);
+				return;
+			}
+			catch (Exception ex)
+			{
+				Log.Write("debug", $"{nameof(Media)}.{nameof(PlayFMVFullscreen)}: Failed to open '{videoFileName}': {ex.Message}");
+				RestoreState(true);
+				return;
+			}
+
+			if (player.Video == null)
+			{
+				RestoreState(true);
+				return;
 			}
 
 			player.OnRemoved = () => RestoreState(false);
@@ -98,8 +104,39 @@ namespace OpenRA.Mods.Common.Scripting
 				return;
 			}
 
+			var oldModifier = Game.Sound.SoundVolumeModifier;
+			Game.Sound.SoundVolumeModifier = oldModifier * 0.5f;
+
+			var musicWasPlaying = Game.Sound.MusicPlaying;
+			if (musicWasPlaying)
+				Game.Sound.PauseMusic();
+
+			var restored = false;
+			void Restore()
+			{
+				if (restored)
+					return;
+
+				restored = true;
+				Game.Sound.SoundVolumeModifier = oldModifier;
+				if (musicWasPlaying)
+					Game.Sound.PlayMusic();
+			}
+
+			var prevOnRemoved = player.OnRemoved;
+			player.OnRemoved = () =>
+			{
+				Restore();
+				prevOnRemoved?.Invoke();
+			};
+
 			player.DrawBackdrop = true;
-			player.LoadAndPlayAsync(videoFileName, onComplete);
+			player.LoadAndPlayAsync(videoFileName, () =>
+			{
+				player.OnRemoved = prevOnRemoved;
+				Restore();
+				onComplete?.Invoke();
+			});
 		}
 	}
 }

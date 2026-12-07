@@ -120,8 +120,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		readonly string startDisabledTooltip;
 		readonly BackgroundWidget fullscreenVideoPlayer;
 
-		float cachedSoundVolume;
-		float cachedMusicVolume;
+		float? cachedSoundVolumeModifier;
 		bool playingIntroVideo;
 		bool disposed;
 
@@ -382,6 +381,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			}
 			else
 			{
+				Game.Sound.StopMusic();
 				Game.CreateAndStartLocalServer(target.Uid, orders);
 			}
 		}
@@ -391,8 +391,16 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			var fsPlayer = fullscreenVideoPlayer.Get<VideoPlayerWidget>("PLAYER");
 			StopIntroVideo();
 
+			// Cut menu music and mute background sounds before loading the FMV (matching retail Theme.Stop(false))
+			cachedSoundVolumeModifier ??= Game.Sound.SoundVolumeModifier;
+			Game.Sound.SoundVolumeModifier = 0f;
+			Game.Sound.StopMusic();
+
 			playingIntroVideo = true;
 			fullscreenVideoPlayer.Visible = true;
+			fsPlayer.DrawBackdrop = true;
+			fsPlayer.SkipOnSpace = true;
+			fsPlayer.SkipOnMouseClick = true;
 			fsPlayer.LoadAndPlay(videoPath);
 
 			if (fsPlayer.Video == null)
@@ -401,11 +409,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				onComplete();
 				return;
 			}
-
-			cachedSoundVolume = Game.Sound.SoundVolume;
-			cachedMusicVolume = Game.Sound.MusicVolume;
-			Game.Sound.SoundVolume = 0;
-			Game.Sound.MusicVolume = 0;
 
 			fsPlayer.PlayThen(() =>
 			{
@@ -420,10 +423,11 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				return;
 
 			playingIntroVideo = false;
-			if (cachedSoundVolume > 0)
-				Game.Sound.SoundVolume = cachedSoundVolume;
-			if (cachedMusicVolume > 0)
-				Game.Sound.MusicVolume = cachedMusicVolume;
+			if (cachedSoundVolumeModifier.HasValue)
+			{
+				Game.Sound.SoundVolumeModifier = cachedSoundVolumeModifier.Value;
+				cachedSoundVolumeModifier = null;
+			}
 
 			var fsPlayer = fullscreenVideoPlayer?.GetOrNull<VideoPlayerWidget>("PLAYER");
 			fsPlayer?.Stop();

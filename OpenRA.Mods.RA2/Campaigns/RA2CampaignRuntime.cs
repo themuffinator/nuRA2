@@ -81,6 +81,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 		}
 	}
 
+	public readonly record struct CampaignMovieRequest(string MoviePath, bool Fullscreen, bool PauseGame);
+
 	public sealed class RA2CampaignRuntime : ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, ISync, INotifyActorDisposing
 	{
 		public const string SelectActorOrderName = "CampaignActorSelected";
@@ -119,7 +121,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly HashSet<string> existingObjectiveTexts = new(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<int, ISound> loopingWaypointSounds = [];
 		readonly Dictionary<uint, int> flashingActorTicks = [];
-		readonly Queue<string> radarMovieQueue = new();
+		readonly Queue<CampaignMovieRequest> movieQueue = new();
+		string pendingThemeDuringVideo;
 
 		// Presentation & HUD state (read by RA2CampaignHudLogic and RA2RadarDisplayLogic)
 		public bool IsLoaded => data != null;
@@ -138,6 +141,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public Color ScreenFlashColor { get; private set; } = Color.White;
 		public bool MissionEnded { get; private set; }
 		public bool AllowWinTriggered { get; private set; }
+		public bool IsVideoPlaying { get; private set; }
 		public int ActiveTriggerCount => orderedTriggers.Count(t => t.Enabled && !t.Destroyed);
 		public int TotalTriggerCount => orderedTriggers.Count;
 		public int FiredTriggerCount { get; private set; }
@@ -162,15 +166,46 @@ namespace OpenRA.Mods.RA2.Campaigns
 			HasFreeRadar = info.FreeRadar;
 		}
 
+		public bool TryDequeueMovie(out CampaignMovieRequest request)
+		{
+			if (movieQueue.Count > 0)
+			{
+				request = movieQueue.Dequeue();
+				return true;
+			}
+
+			request = default;
+			return false;
+		}
+
 		public bool TryDequeueRadarMovie(out string moviePath)
 		{
-			if (radarMovieQueue.Count > 0)
+			if (TryDequeueMovie(out var request))
 			{
-				moviePath = radarMovieQueue.Dequeue();
+				moviePath = request.MoviePath;
 				return true;
 			}
 
 			moviePath = null;
+			return false;
+		}
+
+		public void NotifyVideoStarted()
+		{
+			IsVideoPlaying = true;
+		}
+
+		public bool NotifyVideoFinishedAndConsumePendingTheme(out string themeName)
+		{
+			IsVideoPlaying = false;
+			if (!string.IsNullOrEmpty(pendingThemeDuringVideo))
+			{
+				themeName = pendingThemeDuringVideo;
+				pendingThemeDuringVideo = null;
+				return true;
+			}
+
+			themeName = null;
 			return false;
 		}
 
@@ -320,9 +355,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 			// Center initial camera on waypoint 98 (Westwood HomeCell/initial view) or human player's starting units
 			CenterInitialCamera(w);
 
-			// Play mission theme if defined
-			if (!string.IsNullOrEmpty(Info.Theme))
-				TryPlayMissionTheme(Info.Theme);
+			// Play mission theme if defined and not already selected via MusicPlaylist.StartingMusic
+			if (!string.IsNullOrEmpty(Info.Theme) && !Info.Theme.Equals("No theme", StringComparison.OrdinalIgnoreCase))
+			{
+				var playlist = w.WorldActor.TraitOrDefault<MusicPlaylist>();
+				if (playlist != null
+					&& tables.TryResolveMusicTrack(Info.Theme, w.Map.Rules.Music, out _, out var resolvedTheme, out var stopReq, out _)
+					&& !stopReq
+					&& resolvedTheme != null
+					&& playlist.CurrentSong() != resolvedTheme)
+				{
+					TryPlayMissionTheme(Info.Theme);
+				}
+			}
 
 			initialized = true;
 		}
@@ -1341,9 +1386,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 10: // PlayMovie (fullscreen/radar)
+				case 10: // PlayMovie (fullscreen FMV)
 				case 100: // PlayIngameMovie (in sidebar radar box)
-				case 117: // PlayIngameMovieAndPause
+				case 117: // PlayIngameMovieAndPause (in sidebar radar box + pause)
 				{
 					var movieStem = tables.ResolveMovieByIndex(action.IntParam);
 					var resolvedPath = RA2CampaignCatalog.ResolveMoviePath(
@@ -1352,7 +1397,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 						Info.PreferredMoviePrefix,
 						Info.IsYurisRevenge);
 					if (!string.IsNullOrEmpty(resolvedPath))
-						radarMovieQueue.Enqueue(resolvedPath);
+					{
+						var fullscreen = action.TypeId == 10;
+						var pauseGame = action.TypeId == 10 || action.TypeId == 117;
+						movieQueue.Enqueue(new CampaignMovieRequest(resolvedPath, fullscreen, pauseGame));
+					}
+
 					break;
 				}
 
@@ -2181,19 +2231,38 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return s.EndsWith(".wav", StringComparison.Ordinal) ? s : s + ".wav";
 		}
 
-		void TryPlayMissionTheme(string themeName)
+		public void TryPlayMissionTheme(string themeName)
 		{
 			if (string.IsNullOrWhiteSpace(themeName))
 				return;
 
+			// Never blast music over an active campaign FMV or radar transmission; defer until the video finishes
+			if (IsVideoPlaying)
+			{
+				pendingThemeDuringVideo = themeName;
+				return;
+			}
+
 			var playlist = world.WorldActor.TraitOrDefault<MusicPlaylist>();
-			if (playlist == null)
+			if (playlist == null || tables == null)
 				return;
 
-			var soundStem = tables.Themes.TryGetValue(themeName.Trim(), out var mapped) ? mapped : themeName.Trim();
-			var match = world.Map.Rules.Music.Values.FirstOrDefault(m =>
-				m.Filename.Equals(soundStem, StringComparison.OrdinalIgnoreCase)
-				|| m.Title.Equals(themeName, StringComparison.OrdinalIgnoreCase));
+			if (!tables.TryResolveMusicTrack(themeName, world.Map.Rules.Music, out _, out var match, out var stopRequested, out var pickAnother))
+				return;
+
+			if (stopRequested)
+			{
+				Game.Sound.StopMusic();
+				return;
+			}
+
+			if (pickAnother)
+			{
+				var next = playlist.GetNextSong();
+				if (next != null)
+					playlist.Play(next);
+				return;
+			}
 
 			if (match != null)
 				playlist.Play(match);

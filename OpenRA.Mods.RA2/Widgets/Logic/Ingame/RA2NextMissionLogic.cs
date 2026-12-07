@@ -99,11 +99,13 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				if (missionData != null && !string.IsNullOrEmpty(missionData.StartVideo)
 					&& modData.DefaultFileSystem.Exists(missionData.StartVideo))
 				{
+					Game.Sound.StopMusic();
 					Ui.CloseWindow();
-					Media.PlayFMVFullscreen(world, missionData.StartVideo, LaunchNext);
+					Media.PlayFMVFullscreen(world, missionData.StartVideo, LaunchNext, resumeMusicOnComplete: false);
 				}
 				else
 				{
+					Game.Sound.StopMusic();
 					LaunchNext();
 				}
 			};

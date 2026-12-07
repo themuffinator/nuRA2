@@ -17,6 +17,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using OpenRA.GameRules;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.RA2.FileFormats;
 using OpenRA.Primitives;
@@ -59,6 +60,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public ImmutableDictionary<string, CampaignEvaEntry> EvaDialogs { get; }
 		public ImmutableDictionary<string, CampaignSoundEntry> Sounds { get; }
 		public ImmutableDictionary<string, string> Themes { get; }
+		public ImmutableArray<string> ThemeNames { get; }
 		public CsfFile Csf { get; }
 
 		RA2CampaignRetailTables(
@@ -76,6 +78,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			ImmutableDictionary<string, CampaignEvaEntry> evaDialogs,
 			ImmutableDictionary<string, CampaignSoundEntry> sounds,
 			ImmutableDictionary<string, string> themes,
+			ImmutableArray<string> themeNames,
 			CsfFile csf)
 		{
 			IsYurisRevenge = isYurisRevenge;
@@ -92,6 +95,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			EvaDialogs = evaDialogs;
 			Sounds = sounds;
 			Themes = themes;
+			ThemeNames = themeNames;
 			Csf = csf;
 		}
 
@@ -149,6 +153,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var evaDialogs = ParseEvaDialogs(evaIni);
 			var sounds = ParseSounds(soundIni);
 			var themes = ParseThemes(themeIni);
+			var themeNames = ParseOrderedList(themeIni, "Themes");
 
 			return new RA2CampaignRetailTables(
 				isYurisRevenge,
@@ -165,6 +170,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				evaDialogs,
 				sounds,
 				themes,
+				themeNames,
 				csf);
 		}
 
@@ -534,6 +540,108 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public string ResolveSuperWeaponName(int index)
 		{
 			return index >= 0 && index < SuperWeaponTypes.Length ? SuperWeaponTypes[index] : null;
+		}
+
+		public bool TryResolveMusicTrack(
+			string rawTheme,
+			IReadOnlyDictionary<string, MusicInfo> rulesMusic,
+			out string musicKey,
+			out MusicInfo musicInfo,
+			out bool stopRequested,
+			out bool pickAnother)
+		{
+			musicKey = null;
+			musicInfo = null;
+			stopRequested = false;
+			pickAnother = false;
+
+			if (string.IsNullOrWhiteSpace(rawTheme))
+				return false;
+
+			var trimmed = rawTheme.Trim();
+			if (trimmed.Equals("No theme", StringComparison.OrdinalIgnoreCase)
+				|| trimmed.Equals("None", StringComparison.OrdinalIgnoreCase)
+				|| trimmed.Equals("<none>", StringComparison.OrdinalIgnoreCase)
+				|| trimmed.Equals("Quiet", StringComparison.OrdinalIgnoreCase)
+				|| trimmed == "-1"
+				|| trimmed == "-3")
+			{
+				stopRequested = true;
+				return true;
+			}
+
+			if (trimmed == "-2")
+			{
+				pickAnother = true;
+				return true;
+			}
+
+			if (rulesMusic == null || rulesMusic.Count == 0)
+				return false;
+
+			if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var themeIndex)
+				&& themeIndex >= 0 && themeIndex < ThemeNames.Length)
+				trimmed = ThemeNames[themeIndex];
+
+			var soundStem = Themes.TryGetValue(trimmed, out var mapped) ? mapped : trimmed;
+			var bareStem = Path.GetFileNameWithoutExtension(soundStem);
+
+			// 1. Exact key match (case-insensitive) on mapped Sound= stem or raw theme name
+			foreach (var kv in rulesMusic)
+			{
+				if (kv.Key.Equals(bareStem, StringComparison.OrdinalIgnoreCase)
+					|| kv.Key.Equals(trimmed, StringComparison.OrdinalIgnoreCase))
+				{
+					musicKey = kv.Key;
+					musicInfo = kv.Value;
+					return true;
+				}
+			}
+
+			// 2. Filename match (with or without extension) on mapped Sound= stem
+			foreach (var kv in rulesMusic)
+			{
+				var fileStem = Path.GetFileNameWithoutExtension(kv.Value.Filename);
+				if (kv.Value.Filename.Equals(soundStem, StringComparison.OrdinalIgnoreCase)
+					|| fileStem.Equals(bareStem, StringComparison.OrdinalIgnoreCase))
+				{
+					musicKey = kv.Key;
+					musicInfo = kv.Value;
+					return true;
+				}
+			}
+
+			// 3. Exact or space/punctuation-normalized Title match (e.g. "EagleHunter" -> "Eagle Hunter", "DefendTheBase" -> "Defend the Base")
+			var normalizedQuery = NormalizeAlphanumeric(trimmed);
+			foreach (var kv in rulesMusic)
+			{
+				if (kv.Value.Title.Equals(trimmed, StringComparison.OrdinalIgnoreCase)
+					|| (!string.IsNullOrEmpty(normalizedQuery)
+						&& NormalizeAlphanumeric(kv.Value.Title).Equals(normalizedQuery, StringComparison.OrdinalIgnoreCase)))
+				{
+					musicKey = kv.Key;
+					musicInfo = kv.Value;
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		static string NormalizeAlphanumeric(string text)
+		{
+			if (string.IsNullOrEmpty(text))
+				return string.Empty;
+
+			var sb = new StringBuilder(text.Length);
+			for (var i = 0; i < text.Length; i++)
+			{
+				var c = text[i];
+				if (char.IsLetterOrDigit(c))
+					sb.Append(char.ToLowerInvariant(c));
+			}
+
+			return sb.ToString();
 		}
 	}
 

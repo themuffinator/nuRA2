@@ -9,6 +9,8 @@
  */
 #endregion
 
+using System;
+using System.Collections.Generic;
 using OpenRA.Mods.Common.Scripting;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Widgets;
@@ -67,9 +69,43 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					var missionData = world.WorldActor.Info.TraitInfoOrDefault<MissionDataInfo>();
 					if (missionData != null && !(scriptContext != null && scriptContext.FatalErrorOccurred))
 					{
-						var video = world.LocalPlayer.WinState == WinState.Won ? missionData.WinVideo : missionData.LossVideo;
-						if (!string.IsNullOrEmpty(video))
-							Media.PlayFMVFullscreen(world, video, () => { });
+						var fs = Game.ModData?.DefaultFileSystem;
+						var videos = new List<string>(2);
+						if (world.LocalPlayer.WinState == WinState.Won)
+						{
+							if (!string.IsNullOrEmpty(missionData.WinVideo) && (fs == null || fs.Exists(missionData.WinVideo)))
+								videos.Add(missionData.WinVideo);
+
+							if (!string.IsNullOrEmpty(missionData.PostWinVideo)
+								&& !string.Equals(missionData.PostWinVideo, missionData.WinVideo, StringComparison.OrdinalIgnoreCase)
+								&& (fs == null || fs.Exists(missionData.PostWinVideo)))
+								videos.Add(missionData.PostWinVideo);
+						}
+						else if (!string.IsNullOrEmpty(missionData.LossVideo) && (fs == null || fs.Exists(missionData.LossVideo)))
+						{
+							videos.Add(missionData.LossVideo);
+						}
+
+						if (videos.Count > 0)
+						{
+							var index = 0;
+							void PlayNextGameOverVideo()
+							{
+								if (world.Disposing || !Game.IsCurrentWorld(world))
+									return;
+
+								if (index >= videos.Count)
+								{
+									world.WorldActor.TraitOrDefault<MusicPlaylist>()?.PlayBackgroundMusic();
+									return;
+								}
+
+								var nextVideo = videos[index++];
+								Media.PlayFMVFullscreen(world, nextVideo, PlayNextGameOverVideo, resumeMusicOnComplete: false);
+							}
+
+							PlayNextGameOverVideo();
+						}
 					}
 				}
 

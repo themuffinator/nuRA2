@@ -13,7 +13,9 @@ using System;
 using System.Linq;
 using OpenRA.GameRules;
 using OpenRA.Graphics;
+using OpenRA.Mods.Common.Scripting;
 using OpenRA.Traits;
+using OpenRA.Widgets;
 
 namespace OpenRA.Mods.Common.Traits
 {
@@ -135,26 +137,74 @@ namespace OpenRA.Mods.Common.Traits
 			return playlist;
 		}
 
+		static bool HasPlayableGameOverVideo(World world)
+		{
+			if (Ui.Root == null || world.LocalPlayer == null)
+				return false;
+
+			var scriptContext = world.WorldActor.TraitOrDefault<LuaScript>();
+			if (scriptContext != null && scriptContext.FatalErrorOccurred)
+				return false;
+
+			var missionData = world.WorldActor.Info.TraitInfoOrDefault<MissionDataInfo>();
+			if (missionData == null)
+				return false;
+
+			var fs = Game.ModData?.DefaultFileSystem;
+			if (fs == null)
+				return false;
+
+			if (world.LocalPlayer.WinState == WinState.Won)
+			{
+				return (!string.IsNullOrEmpty(missionData.WinVideo) && fs.Exists(missionData.WinVideo))
+					|| (!string.IsNullOrEmpty(missionData.PostWinVideo) && fs.Exists(missionData.PostWinVideo));
+			}
+
+			return !string.IsNullOrEmpty(missionData.LossVideo) && fs.Exists(missionData.LossVideo);
+		}
+
 		void IGameOver.GameOver(World world)
 		{
+			string targetMusic = null;
 			if (world.LocalPlayer != null && world.LocalPlayer.WinState == WinState.Won)
 			{
 				if (SongExists(info.VictoryMusic))
-				{
-					currentBackgroundSong = world.Map.Rules.Music[info.VictoryMusic];
-					Stop();
-				}
+					targetMusic = info.VictoryMusic;
 			}
 			else
 			{
 				// Most RTS treats observers losing the game,
 				// no need for a special handling involving them here.
 				if (SongExists(info.DefeatMusic))
-				{
-					currentBackgroundSong = world.Map.Rules.Music[info.DefeatMusic];
-					Stop();
-				}
+					targetMusic = info.DefeatMusic;
 			}
+
+			if (targetMusic != null)
+			{
+				currentBackgroundSong = world.Map.Rules.Music[targetMusic];
+				if (HasPlayableGameOverVideo(world))
+				{
+					// Cut in-game music immediately and defer victory/defeat score music
+					// until the end-of-mission FMV finishes playing.
+					currentSong = null;
+					CurrentSongIsBackground = true;
+					Game.Sound.StopMusic();
+				}
+				else
+					Stop();
+			}
+		}
+
+		public void PlayBackgroundMusic()
+		{
+			if (currentBackgroundSong == null)
+				return;
+
+			currentSong = currentBackgroundSong;
+			CurrentSongIsBackground = true;
+
+			if (!IsBackgroundMusicMuted)
+				Play();
 		}
 
 		void Play()

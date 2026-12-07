@@ -9,6 +9,7 @@
  */
 #endregion
 
+using OpenRA.Mods.Common.Scripting;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.Common.Traits.Radar;
 using OpenRA.Mods.Common.Widgets;
@@ -20,12 +21,22 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 {
 	public sealed class RA2RadarDisplayLogic : ChromeLogic
 	{
+		readonly World world;
+		readonly RA2CampaignRuntime campaignRuntime;
 		readonly VideoPlayerWidget radarPlayer;
+
+		bool playingMovie;
 		bool playingRadarMovie;
+		bool musicPausedForCampaignVideo;
+		float? cachedSoundVolumeModifier;
+		bool pausedGameForRadarMovie;
+		bool cachedWorldPaused;
 
 		[ObjectCreator.UseCtor]
 		public RA2RadarDisplayLogic(Widget widget, World world)
 		{
+			this.world = world;
+
 			var radarEnabled = false;
 			var hasOfflineRadar = false;
 			var cachedRadarEnabled = false;
@@ -33,21 +44,22 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			var radar = widget.Get<RadarWidget>("RADAR_MINIMAP");
 			radar.IsEnabled = () => radarEnabled;
 
-			var campaignRuntime = world.WorldActor.TraitOrDefault<RA2CampaignRuntime>();
+			campaignRuntime = world.WorldActor.TraitOrDefault<RA2CampaignRuntime>();
 			radarPlayer = widget.GetOrNull<VideoPlayerWidget>("PLAYER");
 			if (radarPlayer != null)
 				radarPlayer.IsVisible = () => playingRadarMovie && radarPlayer.Video != null;
+			radar.IsInputBlocked = () => playingRadarMovie && radarPlayer?.Video != null;
+
+			world.GameOver += OnGameOver;
 
 			var ticker = widget.Get<LogicTickerWidget>("RADAR_TICKER");
 			ticker.OnTick = () =>
 			{
-				// Dequeue and play any pending campaign sidebar radar transmission (.bik)
-				if (radarPlayer != null && !playingRadarMovie && campaignRuntime != null
-					&& campaignRuntime.TryDequeueRadarMovie(out var moviePath)
-					&& Game.ModData?.DefaultFileSystem.Exists(moviePath) == true)
+				// Dequeue and play any pending campaign fullscreen (Action 10) or sidebar radar (Action 100/117) movie
+				if (!playingMovie && !world.IsGameOver && campaignRuntime != null
+					&& campaignRuntime.TryDequeueMovie(out var movieRequest))
 				{
-					playingRadarMovie = true;
-					radarPlayer.LoadAndPlayAsync(moviePath, () => playingRadarMovie = false);
+					StartCampaignMovie(movieRequest);
 				}
 
 				var renderPlayer = world.RenderPlayer;
@@ -100,12 +112,150 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			}
 		}
 
+		void StartCampaignMovie(CampaignMovieRequest request)
+		{
+			if (string.IsNullOrEmpty(request.MoviePath) || Game.ModData?.DefaultFileSystem.Exists(request.MoviePath) != true)
+			{
+				OnSingleMovieCompleted();
+				return;
+			}
+
+			if (!request.Fullscreen && radarPlayer == null)
+			{
+				OnSingleMovieCompleted();
+				return;
+			}
+
+			BeginCampaignVideoSession();
+
+			if (request.Fullscreen)
+			{
+				playingMovie = true;
+				playingRadarMovie = false;
+				Game.Sound.SoundVolumeModifier = 0f;
+				Media.PlayFMVFullscreen(world, request.MoviePath, OnSingleMovieCompleted, resumeMusicOnComplete: false);
+				return;
+			}
+
+			playingMovie = true;
+			playingRadarMovie = true;
+
+			// Match retail RA2/YR FUN_005BF580: cut/pause music and duck world SFX to 50% (0x2000 / 0x4000) during radar transmissions
+			Game.Sound.SoundVolumeModifier = (cachedSoundVolumeModifier ?? 1f) * 0.5f;
+
+			if (request.PauseGame && !pausedGameForRadarMovie)
+			{
+				cachedWorldPaused = world.Paused;
+				pausedGameForRadarMovie = true;
+				world.SetPauseState(true);
+			}
+
+			radarPlayer.LoadAndPlayAsync(request.MoviePath, OnSingleMovieCompleted);
+		}
+
+		void BeginCampaignVideoSession()
+		{
+			campaignRuntime?.NotifyVideoStarted();
+
+			cachedSoundVolumeModifier ??= Game.Sound.SoundVolumeModifier;
+
+			if (!musicPausedForCampaignVideo && Game.Sound.MusicPlaying)
+			{
+				musicPausedForCampaignVideo = true;
+				Game.Sound.PauseMusic();
+			}
+		}
+
+		void OnSingleMovieCompleted()
+		{
+			playingMovie = false;
+			playingRadarMovie = false;
+
+			if (pausedGameForRadarMovie)
+			{
+				pausedGameForRadarMovie = false;
+				if (!world.Disposing)
+					world.SetPauseState(cachedWorldPaused);
+			}
+
+			if (world.Disposing || world.IsGameOver)
+			{
+				EndCampaignVideoSession(resumeMusic: false);
+				return;
+			}
+
+			// Chain any back-to-back queued campaign movies without briefly resuming music in between
+			if (campaignRuntime != null && campaignRuntime.TryDequeueMovie(out var next))
+			{
+				StartCampaignMovie(next);
+				return;
+			}
+
+			EndCampaignVideoSession(resumeMusic: true);
+		}
+
+		void EndCampaignVideoSession(bool resumeMusic)
+		{
+			if (cachedSoundVolumeModifier.HasValue)
+			{
+				Game.Sound.SoundVolumeModifier = cachedSoundVolumeModifier.Value;
+				cachedSoundVolumeModifier = null;
+			}
+
+			string pendingTheme = null;
+			var hasPendingTheme = campaignRuntime != null
+				&& campaignRuntime.NotifyVideoFinishedAndConsumePendingTheme(out pendingTheme);
+
+			var shouldResume = resumeMusic && musicPausedForCampaignVideo;
+			musicPausedForCampaignVideo = false;
+
+			if (resumeMusic && !world.Disposing && !world.IsGameOver)
+			{
+				if (hasPendingTheme)
+					campaignRuntime.TryPlayMissionTheme(pendingTheme);
+				else if (shouldResume)
+					Game.Sound.PlayMusic();
+			}
+		}
+
+		void OnGameOver()
+		{
+			if (playingRadarMovie)
+				radarPlayer?.CloseVideo();
+
+			playingMovie = false;
+			playingRadarMovie = false;
+
+			if (pausedGameForRadarMovie)
+			{
+				pausedGameForRadarMovie = false;
+				if (!world.Disposing)
+					world.SetPauseState(cachedWorldPaused);
+			}
+
+			EndCampaignVideoSession(resumeMusic: false);
+		}
+
 		protected override void Dispose(bool disposing)
 		{
-			if (disposing && playingRadarMovie)
+			if (disposing)
 			{
+				world.GameOver -= OnGameOver;
+
+				if (playingRadarMovie)
+					radarPlayer?.CloseVideo();
+
+				playingMovie = false;
 				playingRadarMovie = false;
-				radarPlayer?.Stop();
+
+				if (pausedGameForRadarMovie)
+				{
+					pausedGameForRadarMovie = false;
+					if (!world.Disposing)
+						world.SetPauseState(cachedWorldPaused);
+				}
+
+				EndCampaignVideoSession(resumeMusic: false);
 			}
 
 			base.Dispose(disposing);

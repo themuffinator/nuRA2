@@ -285,8 +285,8 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		bool isPlaying;
 		bool isLoading;
 		int loadGeneration;
-		float cachedSoundVolume;
-		float cachedMusicVolume;
+		float? cachedSoundVolumeModifier;
+		bool musicPausedByMovie;
 		bool soundsMuted;
 		VideoScaleMode scaleMode = VideoScaleMode.Bilinear;
 		bool showSubtitles = true;
@@ -901,6 +901,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 						targetPlayer = videoPlayer;
 					}
 
+					MuteSounds();
 					targetPlayer.ScaleMode = scaleMode;
 					targetPlayer.ShowSubtitles = showSubtitles;
 					targetPlayer.Subtitles = subtitles;
@@ -908,7 +909,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 					activePlayer = targetPlayer;
 					isPlaying = true;
-					MuteSounds();
 					targetPlayer.PlayThen(StopMovie);
 				});
 			});
@@ -937,10 +937,14 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (soundsMuted)
 				return;
 
-			cachedSoundVolume = Game.Sound.SoundVolume;
-			cachedMusicVolume = Game.Sound.MusicVolume;
-			Game.Sound.SoundVolume = 0;
-			Game.Sound.MusicVolume = 0;
+			cachedSoundVolumeModifier = Game.Sound.SoundVolumeModifier;
+			Game.Sound.SoundVolumeModifier = 0f;
+			if (Game.Sound.MusicPlaying)
+			{
+				musicPausedByMovie = true;
+				Game.Sound.PauseMusic();
+			}
+
 			soundsMuted = true;
 		}
 
@@ -949,11 +953,17 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (!soundsMuted)
 				return;
 
-			if (cachedSoundVolume > 0)
-				Game.Sound.SoundVolume = cachedSoundVolume;
+			if (cachedSoundVolumeModifier.HasValue)
+			{
+				Game.Sound.SoundVolumeModifier = cachedSoundVolumeModifier.Value;
+				cachedSoundVolumeModifier = null;
+			}
 
-			if (cachedMusicVolume > 0)
-				Game.Sound.MusicVolume = cachedMusicVolume;
+			if (musicPausedByMovie)
+			{
+				musicPausedByMovie = false;
+				Game.Sound.PlayMusic();
+			}
 
 			soundsMuted = false;
 		}

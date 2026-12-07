@@ -33,6 +33,9 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Automatically played when the player wins the mission.")]
 		public readonly string WinVideo;
 
+		[Desc("Automatically played after WinVideo when the player wins the mission.")]
+		public readonly string PostWinVideo;
+
 		[Desc("Automatically played when the player loses the mission.")]
 		public readonly string LossVideo;
 	}

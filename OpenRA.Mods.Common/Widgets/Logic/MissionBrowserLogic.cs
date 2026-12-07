@@ -245,6 +245,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 
 		void OnGameStart()
 		{
+			StopVideo(videoPlayer, resumeMusic: false);
+			if (playingVideo == PlayingVideo.GameStart)
+				StopVideo(fullscreenVideoPlayer.Get<VideoPlayerWidget>("PLAYER"), resumeMusic: false);
+
 			Ui.CloseWindow();
 
 			DiscordService.UpdateStatus(DiscordState.PlayingCampaign);
@@ -258,7 +262,14 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (disposing && !disposed)
 			{
 				disposed = true;
+				if (playingVideo == PlayingVideo.GameStart)
+					StopVideo(fullscreenVideoPlayer.Get<VideoPlayerWidget>("PLAYER"), resumeMusic: false);
+				else
+					StopVideo(videoPlayer, resumeMusic: true);
+
 				Game.BeforeGameStart -= OnGameStart;
+				if (fullscreenVideoPlayer != null)
+					Ui.Root.RemoveChild(fullscreenVideoPlayer);
 			}
 
 			base.Dispose(disposing);
@@ -534,22 +545,38 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			};
 		}
 
-		float cachedSoundVolume;
-		float cachedMusicVolume;
-		void MuteSounds()
+		float? cachedSoundVolumeModifier;
+		bool musicPausedByVideo;
+
+		void MuteSounds(bool stopMusic)
 		{
-			cachedSoundVolume = Game.Sound.SoundVolume;
-			cachedMusicVolume = Game.Sound.MusicVolume;
-			Game.Sound.SoundVolume = Game.Sound.MusicVolume = 0;
+			cachedSoundVolumeModifier ??= Game.Sound.SoundVolumeModifier;
+			Game.Sound.SoundVolumeModifier = 0f;
+
+			if (stopMusic)
+			{
+				musicPausedByVideo = false;
+				Game.Sound.StopMusic();
+			}
+			else if (Game.Sound.MusicPlaying)
+			{
+				musicPausedByVideo = true;
+				Game.Sound.PauseMusic();
+			}
 		}
 
-		void UnMuteSounds()
+		void UnMuteSounds(bool resumeMusic)
 		{
-			if (cachedSoundVolume > 0)
-				Game.Sound.SoundVolume = cachedSoundVolume;
+			if (cachedSoundVolumeModifier.HasValue)
+			{
+				Game.Sound.SoundVolumeModifier = cachedSoundVolumeModifier.Value;
+				cachedSoundVolumeModifier = null;
+			}
 
-			if (cachedMusicVolume > 0)
-				Game.Sound.MusicVolume = cachedMusicVolume;
+			if (resumeMusic && musicPausedByVideo)
+				Game.Sound.PlayMusic();
+
+			musicPausedByVideo = false;
 		}
 
 		void PlayVideo(VideoPlayerWidget player, string video, PlayingVideo pv, Action onComplete = null)
@@ -564,14 +591,18 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			}
 			else
 			{
-				StopVideo(player);
+				var isGameStart = pv == PlayingVideo.GameStart;
+				StopVideo(player, resumeMusic: false);
+
+				// Cut/pause music and mute world SFX before loading the video so nothing bleeds during decode
+				MuteSounds(stopMusic: isGameStart);
 
 				playingVideo = pv;
 				player.LoadAndPlay(video);
 
 				if (player.Video == null)
 				{
-					StopVideo(player);
+					StopVideo(player, resumeMusic: !isGameStart);
 
 					ConfirmationDialogs.ButtonPrompt(modData,
 						title: CantPlayTitle,
@@ -584,29 +615,28 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					// video playback runs asynchronously
 					player.PlayThen(() =>
 					{
-						StopVideo(player);
+						StopVideo(player, resumeMusic: !isGameStart);
 						onComplete?.Invoke();
 					});
-
-					// Mute other distracting sounds
-					MuteSounds();
 				}
 			}
 		}
 
-		void StopVideo(VideoPlayerWidget player)
+		void StopVideo(VideoPlayerWidget player, bool resumeMusic = true)
 		{
 			if (playingVideo == PlayingVideo.None)
 				return;
 
-			UnMuteSounds();
-			player.Stop();
 			playingVideo = PlayingVideo.None;
+			UnMuteSounds(resumeMusic);
+			player.Stop();
+			if (fullscreenVideoPlayer != null && player == fullscreenVideoPlayer.GetOrNull<VideoPlayerWidget>("PLAYER"))
+				fullscreenVideoPlayer.Visible = false;
 		}
 
 		void StartMissionClicked(Action onExit)
 		{
-			StopVideo(videoPlayer);
+			StopVideo(videoPlayer, resumeMusic: false);
 
 			// If selected mission becomes unavailable, exit MissionBrowser to refresh
 			var map = modData.MapCache.GetUpdatedMap(selectedMap.Uid);
@@ -635,7 +665,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 					() => Game.CreateAndStartLocalServer(selectedMap.Uid, orders));
 			}
 			else
+			{
+				Game.Sound.StopMusic();
 				Game.CreateAndStartLocalServer(selectedMap.Uid, orders);
+			}
 		}
 	}
 }
