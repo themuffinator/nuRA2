@@ -59,6 +59,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public ImmutableArray<string> VehicleTypes { get; }
 		public ImmutableArray<string> InfantryTypes { get; }
 		public ImmutableArray<string> AircraftTypes { get; }
+		public ImmutableArray<string> TechnoTypes { get; }
+		public int RevealTriggerRadius { get; }
+		public int FlashFrameTime { get; }
 		public ImmutableArray<string> SuperWeaponTypes { get; }
 		public ImmutableArray<string> Animations { get; }
 		public ImmutableArray<string> Movies { get; }
@@ -85,6 +88,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 			ImmutableArray<string> vehicleTypes,
 			ImmutableArray<string> infantryTypes,
 			ImmutableArray<string> aircraftTypes,
+			ImmutableArray<string> technoTypes,
+			int revealTriggerRadius,
+			int flashFrameTime,
 			ImmutableArray<string> superWeaponTypes,
 			ImmutableArray<string> animations,
 			ImmutableArray<string> movies,
@@ -110,6 +116,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 			VehicleTypes = vehicleTypes;
 			InfantryTypes = infantryTypes;
 			AircraftTypes = aircraftTypes;
+			TechnoTypes = technoTypes;
+			RevealTriggerRadius = revealTriggerRadius;
+			FlashFrameTime = flashFrameTime;
 			SuperWeaponTypes = superWeaponTypes;
 			Animations = animations;
 			Movies = movies;
@@ -185,6 +194,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 			var vehicleTypes = ParseOrderedList(rulesIni, "VehicleTypes");
 			var infantryTypes = ParseOrderedList(rulesIni, "InfantryTypes");
 			var aircraftTypes = ParseOrderedList(rulesIni, "AircraftTypes");
+			var technoTypes = BuildDeduplicatedTechnoTypes(buildingTypes, vehicleTypes, aircraftTypes, infantryTypes);
+			var generalSection = rulesIni?.GetSection("General", true);
+			var revealTriggerRadius = ParseIntOrDefault(StripInlineComment(generalSection?.GetValue("RevealTriggerRadius", "")), 9);
+			var flashFrameTime = ParseIntOrDefault(StripInlineComment(generalSection?.GetValue("FlashFrameTime", "")), 7);
 			var superWeaponTypes = ParseOrderedList(rulesIni, "SuperWeaponTypes");
 			var animations = ParseOrderedList(rulesIni, "Animations");
 			var movies = ParseOrderedList(artIni, "Movies");
@@ -217,6 +230,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 				vehicleTypes,
 				infantryTypes,
 				aircraftTypes,
+				technoTypes,
+				revealTriggerRadius,
+				flashFrameTime,
 				superWeaponTypes,
 				animations,
 				movies,
@@ -612,6 +628,59 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return index >= 0 && index < AircraftTypes.Length ? AircraftTypes[index].ToLowerInvariant() : null;
 		}
 
+		/// <summary>
+		/// Resolves a Westwood TechnoType specifier from Action 115 (FlashCameo):
+		/// Base RA2 maps store a numeric index into TechnoTypeClass::Array (BuildingTypes + VehicleTypes + AircraftTypes + InfantryTypes),
+		/// whereas Yuri's Revenge maps store the INI type string directly (e.g. BFRT, GAROBO, ROBO).
+		/// </summary>
+		public string ResolveTechnoType(string nameOrIndex)
+		{
+			if (string.IsNullOrWhiteSpace(nameOrIndex))
+				return null;
+
+			var trimmed = nameOrIndex.Trim();
+			if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx))
+				return idx >= 0 && idx < TechnoTypes.Length ? TechnoTypes[idx].ToLowerInvariant() : null;
+
+			return trimmed.ToLowerInvariant();
+		}
+
+		static ImmutableArray<string> BuildDeduplicatedTechnoTypes(
+			ImmutableArray<string> buildingTypes,
+			ImmutableArray<string> vehicleTypes,
+			ImmutableArray<string> aircraftTypes,
+			ImmutableArray<string> infantryTypes)
+		{
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var builder = ImmutableArray.CreateBuilder<string>();
+
+			void AddRange(ImmutableArray<string> source)
+			{
+				if (source.IsDefaultOrEmpty)
+					return;
+
+				foreach (var item in source)
+				{
+					if (!string.IsNullOrWhiteSpace(item) && seen.Add(item))
+						builder.Add(item);
+				}
+			}
+
+			// Retail TechnoTypeClass::Array registration order (rules.ini / rulesmd.ini):
+			// BuildingTypes -> VehicleTypes -> AircraftTypes -> InfantryTypes (deduplicated)
+			AddRange(buildingTypes);
+			AddRange(vehicleTypes);
+			AddRange(aircraftTypes);
+			AddRange(infantryTypes);
+
+			return builder.ToImmutable();
+		}
+
+		static int ParseIntOrDefault(string raw, int fallback)
+		{
+			return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : fallback;
+		}
+
 		public string ResolveMovieByIndex(int index)
 		{
 			return index >= 0 && index < Movies.Length ? Movies[index] : null;
@@ -929,6 +998,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 	{
 		public CampaignBasicInfo Basic { get; init; }
 		public CampaignSpecialFlags SpecialFlags { get; init; }
+		public int RevealTriggerRadius { get; init; } = 9;
 		public int2 FullSize { get; init; }
 		public ImmutableArray<string> CountriesByIndex { get; init; }
 		public ImmutableArray<CampaignHouseDef> Houses { get; init; }
@@ -1087,6 +1157,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 			var basic = ParseBasic(ini);
 			var specialFlags = ParseSpecialFlags(ini);
+			var mapGeneralSection = ini.GetSection("General", true);
+			var mapRevealRadiusRaw = RA2CampaignRetailTables.StripInlineComment(mapGeneralSection?.GetValue("RevealTriggerRadius", ""));
+			var revealTriggerRadius = int.TryParse(mapRevealRadiusRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rtr) && rtr > 0
+				? rtr
+				: tables.RevealTriggerRadius;
 			var countries = BuildCountryList(ini, tables);
 			var houses = ParseHouses(ini, tables, countries, fullSize, gridType);
 			var housesByName = houses.ToImmutableDictionary(h => h.Name, StringComparer.OrdinalIgnoreCase);
@@ -1116,6 +1191,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 			{
 				Basic = basic,
 				SpecialFlags = specialFlags,
+				RevealTriggerRadius = revealTriggerRadius,
 				FullSize = fullSize,
 				CountriesByIndex = countries,
 				Houses = houses,

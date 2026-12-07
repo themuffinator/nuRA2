@@ -41,6 +41,9 @@ namespace OpenRA.Mods.Common.Traits.Render
 		[SequenceReference]
 		public readonly ImmutableArray<string> StandSequences = ["stand"];
 
+		[Desc("Optional sequence played when the unit celebrates/cheers (e.g. 'cheer' or 'swim-cheer').")]
+		public readonly string CheerSequence = "cheer";
+
 		[PaletteReference(nameof(IsPlayerPalette))]
 		[Desc("Custom palette name")]
 		public readonly string Palette = null;
@@ -136,6 +139,40 @@ namespace OpenRA.Mods.Common.Traits.Render
 				var normalized = NormalizeInfantrySequence(self, sequence);
 				DefaultAnimation.PlayRepeating(normalized);
 			}
+		}
+
+		public bool TryPlayCheerAnimation(Actor self)
+		{
+			if (IsTraitDisabled || !self.IsIdle)
+				return false;
+
+			if (state is not (AnimationState.Waiting or AnimationState.Idle or AnimationState.IdleAnimating))
+				return false;
+
+			var cheerSequence = GetDisplayInfo().CheerSequence;
+			if (string.IsNullOrEmpty(cheerSequence))
+				return false;
+
+			string resolvedSequence;
+			if (IsModifyingSequence)
+			{
+				var prefixed = rsm.SequencePrefix + cheerSequence;
+				if (!DefaultAnimation.HasSequence(prefixed))
+					return false;
+
+				resolvedSequence = prefixed;
+			}
+			else
+			{
+				if (!DefaultAnimation.HasSequence(cheerSequence))
+					return false;
+
+				resolvedSequence = cheerSequence;
+			}
+
+			state = AnimationState.IdleAnimating;
+			DefaultAnimation.PlayThen(resolvedSequence, () => PlayStandAnimation(self));
+			return true;
 		}
 
 		protected virtual void Attacking(Actor self, Armament a, Barrel barrel)

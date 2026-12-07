@@ -19,7 +19,6 @@ using OpenRA.Graphics;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.FileFormats;
-using OpenRA.Mods.Common.Graphics;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Mods.RA2.Activities;
 using OpenRA.Mods.RA2.Maps;
@@ -93,7 +92,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 	public sealed class RA2CampaignRuntime
 		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture,
-		IRenderAnnotations, ISync, INotifyActorDisposing, IUserInputLock, ISuperweaponTimerStyleOverride
+		ISync, INotifyActorDisposing, IUserInputLock, ISuperweaponTimerStyleOverride,
+		IProductionIconFlashProvider
 	{
 		public const string SelectActorOrderName = "CampaignActorSelected";
 
@@ -145,6 +145,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly Dictionary<int, ISound> loopingWaypointSounds = [];
 		readonly Dictionary<int, IEffect> activeParticleEffects = [];
 		readonly Dictionary<uint, int> flashingActorTicks = [];
+		readonly Dictionary<string, int> flashingCameoTicks = new(StringComparer.OrdinalIgnoreCase);
+		CampaignActorFlashEffect flashEffect;
+		static readonly Vector3 FlashWhiteTint = Color.White.ToVector3();
 		readonly Queue<CampaignMovieRequest> movieQueue = new();
 		readonly Queue<RA2CampaignMessage> pendingCampaignMessages = new();
 		string pendingThemeDuringVideo;
@@ -189,6 +192,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		bool initialized;
 		bool disposed;
 		bool missionTimerStarted;
+		int discoverySuppressTicks;
 		int scriptSpawnDepth;
 		string pendingProductionGroup;
 		readonly Queue<(string WavStem, float Volume, string SubtitleText)> pendingEvaQueue = [];
@@ -276,6 +280,33 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public bool IsActorFlashing(Actor a)
 		{
 			return a != null && flashingActorTicks.TryGetValue(a.ActorID, out var remaining) && remaining > 0;
+		}
+
+		public bool IsProductionIconFlashing(string actorType)
+		{
+			return !string.IsNullOrEmpty(actorType)
+				&& flashingCameoTicks.TryGetValue(actorType, out var remaining)
+				&& remaining > 0;
+		}
+
+		public void FlashCameo(string actorType, int ticks)
+		{
+			var normalized = NormalizeActorType(actorType);
+			if (string.IsNullOrEmpty(normalized))
+				return;
+
+			var duration = Math.Clamp(ticks, 15, 750);
+			if (!flashingCameoTicks.TryGetValue(normalized, out var cur) || duration > cur)
+				flashingCameoTicks[normalized] = duration;
+
+			FlashingCameoActor = normalized;
+			FlashingCameoTicks = Math.Max(FlashingCameoTicks, duration);
+		}
+
+		public int ScaleRetailFlashFrames(int retailFrames, int defaultFrames = 60)
+		{
+			var frames = retailFrames > 0 ? retailFrames : defaultFrames;
+			return Math.Clamp(frames * 25 / 15, 15, 750);
 		}
 
 		void SetInputLocked(bool locked)
@@ -523,13 +554,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 			NotifyActorEntered(selfActor, captor);
 		}
 
-		bool IRenderAnnotations.SpatiallyPartitionable => false;
-
-		IEnumerable<IRenderable> IRenderAnnotations.RenderAnnotations(Actor self, WorldRenderer wr)
+		internal IEnumerable<IRenderable> RenderFlashingActors(WorldRenderer wr)
 		{
-			if (flashingActorTicks.Count == 0 || SimulationTick / 4 % 2 != 0)
+			// Retail FlasherClass::Update (0x4CC770) toggles bright-white highlight every 15-FPS frame (~7.5 Hz);
+			// toggling every 2 OpenRA 25-TPS ticks yields 6.25 Hz on both SHP sprites and VXL voxels.
+			if (flashingActorTicks.Count == 0 || SimulationTick / 2 % 2 != 0)
 				yield break;
 
+			var viewer = wr.World.RenderPlayer ?? humanPlayer;
 			foreach (var kv in flashingActorTicks)
 			{
 				if (kv.Value <= 0)
@@ -539,23 +571,33 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if (actor == null || actor.Disposed || actor.IsDead || !actor.IsInWorld)
 					continue;
 
-				if (humanPlayer != null && !actor.CanBeViewedByPlayer(humanPlayer))
+				if (viewer != null && !actor.CanBeViewedByPlayer(viewer))
 					continue;
 
-				var isoSelectable = actor.TraitOrDefault<IsometricSelectable>();
-				if (isoSelectable != null)
+				foreach (var r in actor.Render(wr))
 				{
-					var bounds = isoSelectable.DecorationBounds(actor, wr);
-					yield return new IsometricSelectionBoxAnnotationRenderable(actor, bounds, Color.Yellow);
-					continue;
-				}
+					if (r.IsDecoration || r is not IModifyableRenderable mr)
+						continue;
 
-				var interactable = actor.TraitOrDefault<Interactable>();
-				if (interactable != null)
-				{
-					var bounds = interactable.DecorationBounds(actor, wr);
-					yield return new SelectionBoxAnnotationRenderable(actor, bounds, Color.Yellow);
+					yield return mr.WithTint(FlashWhiteTint, mr.TintModifiers | TintModifiers.ReplaceColor).WithAlpha(0.55f);
 				}
+			}
+		}
+
+		sealed class CampaignActorFlashEffect : IEffect
+		{
+			readonly RA2CampaignRuntime runtime;
+
+			public CampaignActorFlashEffect(RA2CampaignRuntime runtime)
+			{
+				this.runtime = runtime;
+			}
+
+			public void Tick(World world) { }
+
+			public IEnumerable<IRenderable> Render(WorldRenderer wr)
+			{
+				return runtime.RenderFlashingActors(wr);
 			}
 		}
 
@@ -598,12 +640,23 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		public void FlashActor(Actor actor, int ticks)
 		{
-			if (actor == null || actor.IsDead)
+			if (actor == null || actor.Disposed || actor.IsDead)
 				return;
 
-			var duration = Math.Clamp(ticks, 15, 300);
+			var duration = Math.Clamp(ticks, 15, 750);
 			if (!flashingActorTicks.TryGetValue(actor.ActorID, out var cur) || duration > cur)
 				flashingActorTicks[actor.ActorID] = duration;
+
+			if (flashEffect == null)
+			{
+				var eff = new CampaignActorFlashEffect(this);
+				flashEffect = eff;
+				world.AddFrameEndTask(w =>
+				{
+					if (!w.Disposing && flashEffect == eff)
+						w.Add(eff);
+				});
+			}
 		}
 
 		void SetBuildingPowered(Actor building, bool powered)
@@ -1181,13 +1234,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				ScreenFlashTicks--;
 			if (RadarBlackoutTicks > 0)
 				RadarBlackoutTicks--;
-			if (FlashingCameoTicks > 0)
-			{
-				FlashingCameoTicks--;
-				if (FlashingCameoTicks == 0)
-					FlashingCameoActor = null;
-			}
-
+			UpdateFlashingCameos();
 			UpdateFlashingActors();
 			UpdateCameraMovement();
 			UpdateEvaSpeechQueue();
@@ -1225,6 +1272,47 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if (!anyEnemyAlive)
 					TriggerMissionWin();
 			}
+		}
+
+		void UpdateFlashingCameos()
+		{
+			if (flashingCameoTicks.Count == 0)
+			{
+				FlashingCameoTicks = 0;
+				FlashingCameoActor = null;
+				return;
+			}
+
+			List<string> expired = null;
+			string topActor = null;
+			var topTicks = 0;
+			foreach (var kv in flashingCameoTicks.ToList())
+			{
+				var next = kv.Value - 1;
+				if (next <= 0)
+				{
+					expired ??= [];
+					expired.Add(kv.Key);
+				}
+				else
+				{
+					flashingCameoTicks[kv.Key] = next;
+					if (next > topTicks)
+					{
+						topTicks = next;
+						topActor = kv.Key;
+					}
+				}
+			}
+
+			if (expired != null)
+			{
+				foreach (var key in expired)
+					flashingCameoTicks.Remove(key);
+			}
+
+			FlashingCameoActor = topActor;
+			FlashingCameoTicks = topTicks;
 		}
 
 		void UpdateFlashingActors()
@@ -1288,6 +1376,16 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		void PollSpatialAndHealthEvents()
 		{
+			// WorldActor ticks before PlayerActor (Shroud), so after A051/A101 reshrouding wait for
+			// Shroud.Tick() to resolve newly un-explored cells before recording fresh discovery events.
+			var suppressDiscovery = discoverySuppressTicks > 0;
+			if (discoverySuppressTicks > 0)
+			{
+				discoverySuppressTicks--;
+				if (discoverySuppressTicks == 0)
+					ResetDiscoveryForUnexploredCells();
+			}
+
 			// 1. Poll HP drops and shroud discovery for tagged actors (every tick for snappy response)
 			foreach (var tagState in tags.Values)
 			{
@@ -1310,8 +1408,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 					}
 
 					// Check shroud discovery (E4)
-					if (humanPlayer != null && a.OccupiesSpace != null && !actorDiscovered.Contains(a.ActorID) && humanPlayer.Shroud.IsExplored(a.Location))
+					if (!suppressDiscovery && humanPlayer != null && a.OccupiesSpace != null
+						&& !actorDiscovered.Contains(a.ActorID) && humanPlayer.Shroud.IsExplored(a.Location))
+					{
 						actorDiscovered.Add(a.ActorID);
+					}
 				}
 			}
 
@@ -1324,7 +1425,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				foreach (var kv in data.CellTags)
 				{
 					var cell = kv.Key;
-					if (humanPlayer != null && !cellTagDiscovered.Contains(cell) && humanPlayer.Shroud.IsExplored(cell))
+					if (!suppressDiscovery && humanPlayer != null && !cellTagDiscovered.Contains(cell) && humanPlayer.Shroud.IsExplored(cell))
 						cellTagDiscovered.Add(cell);
 
 					var actorsAtCell = world.ActorMap.GetActorsAt(cell);
@@ -2071,27 +2172,27 @@ namespace OpenRA.Mods.RA2.Campaigns
 					ConsumeAllowWinBlock(trig);
 					break;
 
-				case 17: // RevealAroundWaypoint
+				case 17: // RevealAroundWaypoint (retail RevealTriggerRadius, default 9)
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						RevealAroundCell(cell, 11);
+						RevealAroundCell(cell, data.RevealTriggerRadius);
 					break;
 				}
 
-				case 101: // ShroudAroundWaypoint (retail TAction 101 hides/reshrouds around waypoint!)
+				case 101: // ShroudAroundWaypoint (retail TAction 101 hides/reshrouds around waypoint with RevealTriggerRadius)
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						ShroudAroundCell(cell, 11);
+						ShroudAroundCell(cell, data.RevealTriggerRadius);
 					break;
 				}
 
-				case 18: // RevealZoneOfWaypoint
+				case 18: // RevealZoneOfWaypoint (retail MapClass::RevealZone 0x57B790: connected passable zone flood-fill)
 				{
 					var wpIdx = action.WaypointIndex >= 0 ? action.WaypointIndex : action.IntParam;
 					if (data.Waypoints.TryGetValue(wpIdx, out var cell))
-						RevealAroundCell(cell, 18);
+						RevealZoneOfCell(cell);
 					break;
 				}
 
@@ -2269,8 +2370,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 					break;
 
-				case 51: // ReshroudMap
-					humanPlayer?.Shroud.ResetExploration();
+				case 51: // ReshroudMap (retail MapClass::Reshroud 0x577AB0)
+					ReshroudHumanPlayerMap();
 					break;
 
 				case 53: // EnableTrigger (respects difficulty flags per retail 0x6E2AF0)
@@ -2478,10 +2579,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 					MissionTimerLabel = RA2CampaignCatalog.ResolveCsfOrLiteral(tables.Csf, action.StringParam);
 					break;
 
-				case 104: // FlashTeam
+				case 104: // FlashTeam (retail frames in TailParam, 15 FPS -> 25 TPS)
 				{
 					var frames = int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : 70;
-					teamManager?.FlashTeam(action.StringParam, frames);
+					teamManager?.FlashTeam(action.StringParam, ScaleRetailFlashFrames(frames, 70));
 					break;
 				}
 
@@ -2555,14 +2656,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 113: // Cheer (house index)
+				case 113: // Cheer (retail HouseClass::Cheer 0x50C8C0: animate all eligible infantry + CheerSound)
 				{
 					var target = FindPlayer(data.ResolveHouseNameByIndex(action.IntParam, trig.OwnerHouseName)) ?? humanPlayer;
 					if (target != null)
-					{
-						var cheerWav = target.Faction.Side == "Soviets" ? "igicchea" : "igicheea";
-						TryPlayWav(cheerWav, SoundType.UI, null);
-					}
+						TriggerHouseCheer(target, audibleToAll: true);
 
 					break;
 				}
@@ -2578,14 +2676,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 					};
 					break;
 
-				case 115: // FlashCameo (actorType in StringParam, retail frames in TailParam)
+				case 115: // FlashCameo (Base RA2 numeric TechnoTypeClass::Array index OR YR INI string ID; retail 15-FPS frames in TailParam)
 				{
-					var cameoType = NormalizeActorType(action.StringParam);
+					var resolvedType = tables?.ResolveTechnoType(action.StringParam) ?? action.StringParam;
+					var cameoType = NormalizeActorType(resolvedType);
 					if (!string.IsNullOrEmpty(cameoType))
 					{
 						var frames = int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : 75;
-						FlashingCameoActor = cameoType;
-						FlashingCameoTicks = Math.Clamp(frames * 25 / 15, 25, 450);
+						FlashCameo(cameoType, ScaleRetailFlashFrames(frames, 75));
 					}
 
 					break;
@@ -2777,16 +2875,17 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 131: // FlashBuildingsOfType (buildingName in StringParam, frames in TailParam)
+				case 131: // FlashBuildingsOfType (buildingName in StringParam, retail 15-FPS frames in TailParam)
 				{
 					var bType = NormalizeActorType(action.StringParam);
 					var frames = int.TryParse(action.TailParam, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f) ? f : 60;
+					var durationTicks = ScaleRetailFlashFrames(frames, 60);
 					if (!string.IsNullOrEmpty(bType))
 					{
 						foreach (var a in world.Actors)
 						{
 							if (!a.IsDead && a.IsInWorld && a.Info.Name.Equals(bType, StringComparison.OrdinalIgnoreCase))
-								FlashActor(a, frames);
+								FlashActor(a, durationTicks);
 						}
 					}
 
@@ -2896,6 +2995,23 @@ namespace OpenRA.Mods.RA2.Campaigns
 						mo.MarkCompleted(humanPlayer, i);
 				}
 			}
+
+			// Retail victory celebration: trigger human player cheer if A113 didn't just fire
+			var cheerMgr = humanPlayer.PlayerActor.TraitOrDefault<CheerManager>();
+			if (cheerMgr == null || world.WorldTick - cheerMgr.LastCheerTick > 75)
+				TriggerHouseCheer(humanPlayer, audibleToAll: false);
+		}
+
+		public int TriggerHouseCheer(Player target, bool playSound = true, bool audibleToAll = false)
+		{
+			if (target == null)
+				return 0;
+
+			var cheerMgr = target.PlayerActor.TraitOrDefault<CheerManager>();
+			if (cheerMgr != null)
+				return cheerMgr.TriggerCheer(playSound, ignoreCooldown: true, audibleToAll: audibleToAll);
+
+			return CheerManager.CheerPlayer(target, playSound, audibleToAll);
 		}
 
 		void TriggerMissionLose()
@@ -2930,27 +3046,89 @@ namespace OpenRA.Mods.RA2.Campaigns
 				TriggerMissionWin();
 		}
 
+		enum ShroudZoneDomain
+		{
+			Impassable,
+			Land,
+			Water
+		}
+
 		public void RevealAroundCell(CPos center, int radiusCells)
 		{
-			if (humanPlayer == null)
-				return;
+			RevealCircleForPlayer(world, humanPlayer, center, radiusCells);
+		}
 
-			var projected = new List<PPos>();
-			foreach (var cell in world.Map.FindTilesInCircle(center, radiusCells))
-			{
-				if (!world.Map.Contains(cell))
-					continue;
-
-				projected.AddRange(world.Map.ProjectedCellsCovering(cell.ToMPos(world.Map)));
-			}
-
-			if (projected.Count > 0)
-				humanPlayer.Shroud.ExploreProjectedCells(projected);
+		public void RevealZoneOfCell(CPos startCell)
+		{
+			RevealZoneForPlayer(world, humanPlayer, startCell);
 		}
 
 		public void ShroudAroundCell(CPos center, int radiusCells)
 		{
+			ShroudCircleForPlayer(world, humanPlayer, center, radiusCells);
+			if (humanPlayer != null && radiusCells >= 0)
+			{
+				var shrouded = new HashSet<CPos>(world.Map.FindTilesInCircle(center, radiusCells));
+				cellTagDiscovered.RemoveWhere(shrouded.Contains);
+				actorDiscovered.RemoveWhere(actorId =>
+				{
+					var actor = world.GetActorById(actorId);
+					return actor == null || actor.Disposed || actor.IsDead || !actor.IsInWorld
+						|| (actor.OccupiesSpace != null && shrouded.Contains(actor.Location));
+				});
+			}
+
+			discoverySuppressTicks = 2;
+		}
+
+		public void ReshroudHumanPlayerMap()
+		{
 			if (humanPlayer == null)
+				return;
+
+			humanPlayer.Shroud.ResetExploration();
+			cellTagDiscovered.Clear();
+			actorDiscovered.Clear();
+			houseDiscovered.Clear();
+			discoverySuppressTicks = 2;
+		}
+
+		public void ResetDiscoveryForUnexploredCells()
+		{
+			if (humanPlayer == null)
+				return;
+
+			cellTagDiscovered.RemoveWhere(cell => !humanPlayer.Shroud.IsExplored(cell));
+
+			actorDiscovered.RemoveWhere(actorId =>
+			{
+				var actor = world.GetActorById(actorId);
+				return actor == null || actor.Disposed || actor.IsDead || !actor.IsInWorld
+					|| (actor.OccupiesSpace != null && !humanPlayer.Shroud.IsExplored(actor.Location));
+			});
+
+			if (houseDiscovered.Count > 0)
+			{
+				foreach (var houseName in houseDiscovered.Keys.ToList())
+				{
+					var player = FindPlayer(houseName);
+					if (player == null)
+					{
+						houseDiscovered.Remove(houseName);
+						continue;
+					}
+
+					var anyExplored = world.Actors.Any(a => !a.IsDead && a.IsInWorld && a.Owner == player
+						&& a.OccupiesSpace != null && humanPlayer.Shroud.IsExplored(a.Location));
+					if (!anyExplored)
+						houseDiscovered.Remove(houseName);
+				}
+			}
+		}
+
+		public static void RevealCircleForPlayer(World world, Player player, CPos center, int radiusCells)
+		{
+			if (world == null || player == null || radiusCells < 0)
 				return;
 
 			var projected = new List<PPos>();
@@ -2963,7 +3141,167 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 
 			if (projected.Count > 0)
-				humanPlayer.Shroud.UnexploreProjectedCells(projected);
+				player.Shroud.ExploreProjectedCells(projected);
+		}
+
+		public static void ShroudCircleForPlayer(World world, Player player, CPos center, int radiusCells)
+		{
+			if (world == null || player == null || radiusCells < 0)
+				return;
+
+			var projected = new List<PPos>();
+			foreach (var cell in world.Map.FindTilesInCircle(center, radiusCells))
+			{
+				if (!world.Map.Contains(cell))
+					continue;
+
+				projected.AddRange(world.Map.ProjectedCellsCovering(cell.ToMPos(world.Map)));
+			}
+
+			if (projected.Count > 0)
+				player.Shroud.UnexploreProjectedCells(projected);
+		}
+
+		/// <summary>
+		/// Reveals the entire connected passable terrain zone containing <paramref name="startCell"/>
+		/// (matching retail MapClass::RevealZone 0x57B790 so island waypoints such as Alcatraz or Pearl Harbor
+		/// reveal the whole island and its 2-cell cliff/shoreline halo without leaking across water).
+		/// </summary>
+		public static int RevealZoneForPlayer(World world, Player player, CPos startCell)
+		{
+			if (world == null || player == null || !world.Map.Contains(startCell))
+				return 0;
+
+			var map = world.Map;
+			var seedCell = startCell;
+			var seedDomain = ClassifyShroudZoneDomain(map, seedCell);
+
+			// If the waypoint sits on an impassable cliff/rock edge, pick the nearest passable neighbor within 3 cells
+			if (seedDomain == ShroudZoneDomain.Impassable)
+			{
+				var found = false;
+				foreach (var candidate in map.FindTilesInCircle(startCell, 3))
+				{
+					if (!map.Contains(candidate))
+						continue;
+
+					var d = ClassifyShroudZoneDomain(map, candidate);
+					if (d != ShroudZoneDomain.Impassable)
+					{
+						seedCell = candidate;
+						seedDomain = d;
+						found = true;
+						break;
+					}
+				}
+
+				if (!found)
+				{
+					RevealCircleForPlayer(world, player, startCell, 9);
+					return 0;
+				}
+			}
+
+			var visited = new HashSet<CPos> { seedCell };
+			var boundary = new List<CPos>();
+			var queue = new Queue<CPos>();
+			queue.Enqueue(seedCell);
+
+			ReadOnlySpan<CVec> cardinalOffsets =
+			[
+				new CVec(1, 0),
+				new CVec(-1, 0),
+				new CVec(0, 1),
+				new CVec(0, -1)
+			];
+
+			while (queue.Count > 0)
+			{
+				var cur = queue.Dequeue();
+				var curHeight = map.Height[cur];
+				var isBoundary = false;
+
+				for (var i = 0; i < cardinalOffsets.Length; i++)
+				{
+					var next = cur + cardinalOffsets[i];
+					if (!map.Contains(next))
+					{
+						isBoundary = true;
+						continue;
+					}
+
+					if (visited.Contains(next))
+						continue;
+
+					var nextDomain = ClassifyShroudZoneDomain(map, next);
+					if (nextDomain != seedDomain)
+					{
+						isBoundary = true;
+						continue;
+					}
+
+					// On land, prevent flood-fill from jumping sheer cliff height steps (ramps change by <= 1 per cell)
+					if (seedDomain == ShroudZoneDomain.Land && Math.Abs(map.Height[next] - curHeight) > 1)
+					{
+						isBoundary = true;
+						continue;
+					}
+
+					visited.Add(next);
+					queue.Enqueue(next);
+				}
+
+				if (isBoundary)
+					boundary.Add(cur);
+			}
+
+			// Add a clean 2-cell halo around zone perimeter cells so cliffs and shorelines reveal cleanly
+			var allCells = new HashSet<CPos>(visited);
+			foreach (var edge in boundary)
+			{
+				foreach (var haloCell in map.FindTilesInCircle(edge, 2))
+				{
+					if (map.Contains(haloCell))
+						allCells.Add(haloCell);
+				}
+			}
+
+			var projected = new HashSet<PPos>();
+			foreach (var cell in allCells)
+			{
+				foreach (var p in map.ProjectedCellsCovering(cell.ToMPos(map)))
+					projected.Add(p);
+			}
+
+			if (projected.Count > 0)
+				player.Shroud.ExploreProjectedCells(projected);
+
+			return visited.Count;
+		}
+
+		static ShroudZoneDomain ClassifyShroudZoneDomain(Map map, CPos cell)
+		{
+			var terrainType = map.GetTerrainInfo(cell).Type;
+			if (string.IsNullOrEmpty(terrainType))
+				return ShroudZoneDomain.Impassable;
+
+			if (terrainType.Equals("Water", StringComparison.OrdinalIgnoreCase))
+				return ShroudZoneDomain.Water;
+
+			if (terrainType.Equals("Clear", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Rough", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Rail", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Road", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Bridge", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("DirtRoad", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Beach", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Ore", StringComparison.OrdinalIgnoreCase)
+				|| terrainType.Equals("Gems", StringComparison.OrdinalIgnoreCase))
+			{
+				return ShroudZoneDomain.Land;
+			}
+
+			return ShroudZoneDomain.Impassable;
 		}
 
 		static void SetDiplomacy(Player a, Player b, bool allied)
@@ -3411,6 +3749,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 				Game.Sound.StopSound(snd);
 			loopingWaypointSounds.Clear();
 			activeParticleEffects.Clear();
+			flashingActorTicks.Clear();
+			flashingCameoTicks.Clear();
+			if (flashEffect != null)
+			{
+				var eff = flashEffect;
+				flashEffect = null;
+				world.AddFrameEndTask(w => w.Remove(eff));
+			}
 		}
 	}
 }

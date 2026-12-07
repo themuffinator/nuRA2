@@ -22,8 +22,11 @@ using OpenRA.GameRules;
 using OpenRA.Mods.Common.FileFormats;
 using OpenRA.Mods.Common.Terrain;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Mods.RA2.Campaigns;
 using OpenRA.Mods.RA2.Expansion;
+using OpenRA.Mods.RA2.Scripting;
+using OpenRA.Mods.RA2.Traits;
 using OpenRA.Network;
 using OpenRA.Primitives;
 using OpenRA.Traits;
@@ -384,7 +387,7 @@ namespace OpenRA.Test
 
 				using var rawPkg = new InMemoryReadOnlyPackage("music_test.map", files);
 				using var rawMap = new Map(modData, rawPkg);
-				using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: true);
+				using var headlessPkg = BuildHeadlessMapPackage(modData, rawMap, stripSyntheticActorSprites: true);
 				using var map = new Map(modData, headlessPkg);
 
 				var (world, orderManager, prevOm) = StartHeadlessCampaignWorld(modData, map, "normal");
@@ -875,6 +878,435 @@ namespace OpenRA.Test
 		}
 
 		[Test]
+		public void HighlightingCheerAndShroudScriptingParityWorks()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-hcs-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+
+			ModData modData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				modData = new ModData(mods["ra2"], mods);
+				Game.ModData = modData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+				var defaultTables = RA2CampaignRetailTables.GetOrLoad(null, isYurisRevenge: false);
+				Assert.That(defaultTables.RevealTriggerRadius, Is.EqualTo(9));
+				Assert.That(defaultTables.FlashFrameTime, Is.EqualTo(7));
+
+				const string CustomRadiusIni =
+					"[Map]\r\nSize=0,0,48,96\r\n" +
+					"[General]\r\nRevealTriggerRadius=14\r\n" +
+					"[Basic]\r\nName=Radius Test\r\nPlayer=Americans\r\n";
+				using (var ms = new MemoryStream(Encoding.Latin1.GetBytes(CustomRadiusIni)))
+				{
+					var parsed = CampaignMissionData.Parse(new IniFile(ms), defaultTables, MapGridType.RectangularIsometric);
+					Assert.That(parsed.RevealTriggerRadius, Is.EqualTo(14));
+				}
+
+				// 2. Build a two-island map separated by a wide Water channel (V = 42..52)
+				// and test A104 (completed team flash), A115 (cameo flash + IProductionIconFlashProvider),
+				// A131 (building flash), A017 (RevealTriggerRadius=9), A018 (connected-zone BFS flood-fill),
+				// A051 (ReshroudMap + discovery reset), S34 (multi-member reveal), and Lua shroud/cheer/flash APIs.
+				const string ParityHcsIni =
+					"[Map]\r\n" +
+					"Size=0,0,48,96\r\n" +
+					"LocalSize=4,10,40,76\r\n" +
+					"[Basic]\r\n" +
+					"Name=Highlight Cheer Shroud Parity\r\n" +
+					"Player=Americans\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"Allies=Americans\r\n" +
+					"[Russians]\r\n" +
+					"Country=Russians\r\n" +
+					"Allies=Russians\r\n" +
+					"[Waypoints]\r\n" +
+					"0=24024\r\n" +
+					"1=68024\r\n" +
+					"[TaskForces]\r\n" +
+					"0=TF_DONE\r\n" +
+					"1=TF_SCOUT\r\n" +
+					"[TF_DONE]\r\n" +
+					"Name=DoneTeam\r\n" +
+					"0=2,E1\r\n" +
+					"[TF_SCOUT]\r\n" +
+					"Name=ScoutTeam\r\n" +
+					"0=2,E1\r\n" +
+					"[ScriptTypes]\r\n" +
+					"0=SC_DONE\r\n" +
+					"1=SC_REVEAL\r\n" +
+					"[SC_DONE]\r\n" +
+					"Name=QuickNoOp\r\n" +
+					"0=24,0\r\n" +
+					"[SC_REVEAL]\r\n" +
+					"Name=RevealMulti\r\n" +
+					"0=34,4\r\n" +
+					"[TeamTypes]\r\n" +
+					"0=TM_DONE\r\n" +
+					"1=TM_SCOUT\r\n" +
+					"[TM_DONE]\r\n" +
+					"Name=CompletedFlashTeam\r\n" +
+					"House=Americans\r\n" +
+					"TaskForce=TF_DONE\r\n" +
+					"Script=SC_DONE\r\n" +
+					"Waypoint=A\r\n" +
+					"Reinforce=yes\r\n" +
+					"[TM_SCOUT]\r\n" +
+					"Name=ScoutRevealTeam\r\n" +
+					"House=Americans\r\n" +
+					"TaskForce=TF_SCOUT\r\n" +
+					"Script=SC_REVEAL\r\n" +
+					"Waypoint=B\r\n" +
+					"Reinforce=yes\r\n" +
+					"[Tags]\r\n" +
+					"TG_INIT=0,Init,TR_INIT\r\n" +
+					"TG_FLASH=0,FlashCompleted,TR_FLASH\r\n" +
+					"TG_DISC=2,Rediscover,TR_DISC\r\n" +
+					"[Triggers]\r\n" +
+					"TR_INIT=Americans,<none>,Init,0,1,1,1,0\r\n" +
+					"TR_FLASH=Americans,<none>,FlashAfterDone,0,1,1,1,0\r\n" +
+					"TR_DISC=Americans,<none>,DiscoverTarget,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR_INIT=1,8,0,0\r\n" +
+					"TR_FLASH=1,13,0,2\r\n" +
+					"TR_DISC=1,4,0,0\r\n" +
+					"[Actions]\r\n" +
+					"TR_INIT=3,80,0,TM_DONE,0,0,0,0,A,115,0,GAPOWR,0,0,0,0,60,131,0,GAPOWR,0,0,0,0,60\r\n" +
+					"TR_FLASH=1,104,0,TM_DONE,0,0,0,0,90\r\n" +
+					"TR_DISC=1,56,0,0,0,0,0,0,A\r\n";
+
+				RunSyntheticCampaignWithCallback(
+					modData,
+					ParityHcsIni,
+					"normal",
+					(world, orderManager, runtime) =>
+					{
+						var americans = world.Players.First(p => p.InternalName == "Americans");
+						var russians = world.Players.First(p => p.InternalName == "Russians");
+
+						// Place a building on Island A to verify A131 FlashBuildingsOfType
+						var islandACell = new MPos(20, 24).ToCPos(world.Map);
+						var islandBCell = new MPos(20, 68).ToCPos(world.Map);
+						var powerPlant = world.CreateActor("gapowr", [new OwnerInit(americans), new LocationInit(islandACell), new SkipMakeAnimsInit()]);
+
+						// Place a tagged Russian building deep on Island B (shrouded initially) for A051 re-discovery testing
+						var enemyTarget = world.CreateActor("gapowr", [new OwnerInit(russians), new LocationInit(islandBCell), new SkipMakeAnimsInit()]);
+						runtime.AttachTag(enemyTarget, "TG_DISC");
+
+						// Tick 5: TR_INIT fires (spawns TM_DONE, fires A115 FlashCameo GAPOWR for 60 retail frames = 100 ticks, fires A131 on gapowr)
+						TickWorld(world, orderManager, 5);
+						Assert.That(runtime.IsActorFlashing(powerPlant), Is.True, "A131 must flash matching buildings.");
+						Assert.That(runtime.IsProductionIconFlashing("gapowr"), Is.True, "A115 must activate IProductionIconFlashProvider for gapowr.");
+						Assert.That(runtime.FlashingCameoTicks, Is.GreaterThanOrEqualTo(90), "A115 60 retail frames must scale to 100 OpenRA ticks (15 FPS -> 25 TPS).");
+
+						// Verify ProductionIconFlashManager on Player works independently for Lua/non-campaign maps
+						var playerFlashMgr = americans.PlayerActor.Trait<ProductionIconFlashManager>();
+						playerFlashMgr.Flash("e1", 10);
+						Assert.That(playerFlashMgr.IsProductionIconFlashing("e1"), Is.True);
+
+						// Advance 60 ticks so TM_DONE finishes its S24 NoOp script and is removed from activeTeams,
+						// then TR_FLASH fires at 2s (tick 50) and MUST still flash TM_DONE's living members!
+						TickWorld(world, orderManager, 60);
+						Assert.That(playerFlashMgr.IsProductionIconFlashing("e1"), Is.False, "Player cameo flash timer must expire cleanly.");
+
+						var americanInfantry = world.Actors.Where(a => !a.IsDead && a.IsInWorld && a.Owner == americans && a.Info.Name == "e1").ToList();
+						Assert.That(americanInfantry.Count, Is.EqualTo(2), "TM_DONE must have spawned 2 E1 members.");
+						Assert.That(americanInfantry.All(runtime.IsActorFlashing), Is.True,
+							"A104 FlashTeam must flash living team members even after their movement script has completed.");
+
+						// Test A018 RevealZoneForPlayer: flood-fill Island A without leaking across the water channel to Island B!
+						americans.Shroud.ResetExploration();
+						TickWorld(world, orderManager, 1);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.False, "Island B must start shrouded.");
+
+						var islandAFarEdge = new MPos(10, 34).ToCPos(world.Map);
+						var zoneCells = RA2CampaignRuntime.RevealZoneForPlayer(world, americans, islandACell);
+						TickWorld(world, orderManager, 1);
+						Assert.That(zoneCells, Is.GreaterThan(50), "RevealZoneForPlayer must flood-fill the entire Island A land zone.");
+						Assert.That(americans.Shroud.IsExplored(islandAFarEdge), Is.True, "Far corner of Island A must be revealed by RevealZone.");
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.False, "RevealZone on Island A must NOT leak across the water channel to Island B.");
+
+						// Test A051 ReshroudMap + re-discovery: reveal Island B -> E04 fires (Local 0 = true),
+						// clear Local 0, reshroud map -> re-reveal Island B -> E04 fires AGAIN cleanly!
+						RA2CampaignRuntime.RevealCircleForPlayer(world, americans, islandBCell, 3);
+						TickWorld(world, orderManager, 2);
+						Assert.That(runtime.GetLocalVariable(0), Is.True, "E04 DiscoveredByPlayer must fire when Island B building is revealed.");
+
+						runtime.SetLocalVariable(0, false);
+						runtime.ReshroudHumanPlayerMap();
+						TickWorld(world, orderManager, 2);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.False, "ReshroudHumanPlayerMap must unexplore Island B.");
+						Assert.That(runtime.GetLocalVariable(0), Is.False);
+
+						RA2CampaignRuntime.RevealCircleForPlayer(world, americans, islandBCell, 3);
+						TickWorld(world, orderManager, 2);
+						Assert.That(runtime.GetLocalVariable(0), Is.True, "Re-discovering a reshrouded tagged actor must fire E04 again.");
+
+						// Test Lua scripting properties directly (RA2ShroudPlayerProperties + RA2CampaignPlayerProperties)
+						var shroudProps = new RA2ShroudPlayerProperties(null, americans);
+						shroudProps.ReshroudMap();
+						TickWorld(world, orderManager, 1);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.False);
+						shroudProps.RevealShroud(islandBCell, 4);
+						TickWorld(world, orderManager, 1);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.True);
+						shroudProps.ShroudArea(islandBCell, 4);
+						TickWorld(world, orderManager, 1);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.False);
+						shroudProps.RevealAll();
+						TickWorld(world, orderManager, 1);
+						Assert.That(americans.Shroud.IsExplored(islandBCell), Is.True);
+
+						var campProps = new RA2CampaignPlayerProperties(null, americans);
+						campProps.FlashCameo("gapile", 30);
+						Assert.That(playerFlashMgr.IsProductionIconFlashing("gapile"), Is.True);
+						Assert.That(runtime.IsProductionIconFlashing("gapile"), Is.True);
+					},
+					customizeTerrain: (terrainInfo, tiles, height) =>
+					{
+						// Paint a wide Water channel (MPos V = 42..52) separating Island A (top) and Island B (bottom)
+						var waterTemplate = terrainInfo.Templates.Values
+							.First(t => t.TilesCount > 0 && t[0] != null
+								&& terrainInfo.TerrainTypes[t[0].TerrainType].Type.Equals("Water", StringComparison.OrdinalIgnoreCase));
+						var waterTile = new TerrainTile(waterTemplate.Id, 0);
+						for (var u = 0; u < tiles.Size.Width; u++)
+						{
+							for (var v = 42; v <= 52; v++)
+								tiles[new MPos(u, v)] = waterTile;
+						}
+					});
+			}
+			finally
+			{
+				modData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
+		public void RetailTechnoIndicesAndInfantryCheerAnimationsHaveFullParity()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var retailDir = Path.Combine(engineDir, ".home", "Content", "ra2");
+			if (!File.Exists(Path.Combine(retailDir, "ra2.mix")) || !File.Exists(Path.Combine(retailDir, "ra2md.mix")))
+				Assert.Ignore("Local retail RA2/YR archives are not present; skipping.");
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-camp-cheer-" + Guid.NewGuid().ToString("N"));
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", retailDir);
+
+			ModData ra2ModData = null;
+			ModData yrModData = null;
+			try
+			{
+				SetupHeadlessEnvironment();
+				var mods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				ra2ModData = new ModData(mods["ra2"], mods);
+				Game.ModData = ra2ModData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(ra2ModData);
+				ra2ModData.MapCache.LoadMaps(ra2ModData);
+				Game.Sound.Initialize(ra2ModData.SoundLoaders, ra2ModData.DefaultFileSystem);
+				var ra2Tables = RA2CampaignRetailTables.GetOrLoad(ra2ModData, isYurisRevenge: false);
+				Assert.That(ra2Tables.RevealTriggerRadius, Is.EqualTo(9));
+				Assert.That(ra2Tables.ResolveTechnoType("0"), Is.EqualTo("gapowr"));
+				Assert.That(ra2Tables.ResolveTechnoType("1"), Is.EqualTo("garefn"));
+				Assert.That(ra2Tables.ResolveTechnoType("3"), Is.EqualTo("gapile"));
+				Assert.That(ra2Tables.ResolveTechnoType("11"), Is.EqualTo("nahand"));
+				Assert.That(ra2Tables.ResolveTechnoType("320"), Is.EqualTo("aegis"));
+				Assert.That(ra2Tables.ResolveTechnoType("324"), Is.EqualTo("sqd"));
+				Assert.That(ra2Tables.ResolveTechnoType("364"), Is.EqualTo("e1"));
+				Assert.That(ra2Tables.ResolveTechnoType("367"), Is.EqualTo("engineer"));
+				Assert.That(ra2Tables.ResolveTechnoType("391"), Is.EqualTo("sengineer"));
+				Assert.That(ra2Tables.ResolveTechnoType("BFRT"), Is.EqualTo("bfrt"));
+
+				// 2. Verify all key RA2 infantry sequences define valid cheer (and swim-cheer) animations,
+				// and test live WithInfantryBody.TryPlayCheerAnimation, CheerManager AllToCheer order,
+				// deployed GI skip, and A113 Cheer on a headless simulation with real infantry sprites intact
+				const string CheerMissionIni =
+					"[Map]\r\n" +
+					"Size=0,0,48,96\r\n" +
+					"LocalSize=4,10,40,76\r\n" +
+					"[Basic]\r\n" +
+					"Name=Cheer Test\r\n" +
+					"Player=Americans\r\n" +
+					"[Houses]\r\n" +
+					"0=Americans\r\n" +
+					"1=Russians\r\n" +
+					"[Americans]\r\n" +
+					"Country=Americans\r\n" +
+					"Allies=Americans\r\n" +
+					"[Russians]\r\n" +
+					"Country=Russians\r\n" +
+					"Allies=Russians\r\n" +
+					"[Tags]\r\n" +
+					"TG_CHEER=0,DoCheer,TR_CHEER\r\n" +
+					"[Triggers]\r\n" +
+					"TR_CHEER=Americans,<none>,CheerAt1s,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR_CHEER=1,13,0,1\r\n" +
+					"[Actions]\r\n" +
+					"TR_CHEER=1,113,0,0,0,0,0,0,A\r\n";
+
+				var ra2ExpectedCheerImages = new[]
+				{
+					"e1", "e2", "engineer", "seal", "tany", "ccomand", "ptroop",
+					"jumpjet", "cleg", "yuri", "yuripr", "deso", "flakt", "ivan", "spy", "snipe", "shk"
+				};
+
+				RunSyntheticCampaignWithCallback(
+					ra2ModData,
+					CheerMissionIni,
+					"normal",
+					(world, orderManager, runtime) =>
+					{
+						foreach (var img in ra2ExpectedCheerImages)
+						{
+							Assert.That(world.Map.Sequences.HasSequence(img, "cheer"), Is.True,
+								$"RA2 infantry image `{img}` must define a `cheer` sequence.");
+							var seq = world.Map.Sequences.GetSequence(img, "cheer");
+							Assert.That(seq.Length, Is.GreaterThan(0), $"RA2 `{img}.cheer` must have frames.");
+						}
+
+						Assert.That(world.Map.Sequences.HasSequence("seal", "swim-cheer"), Is.True);
+						Assert.That(world.Map.Sequences.HasSequence("tany", "swim-cheer"), Is.True);
+
+						var americans = world.Players.First(p => p.InternalName == "Americans");
+						var russians = world.Players.First(p => p.InternalName == "Russians");
+						var standingCell = new MPos(20, 24).ToCPos(world.Map);
+						var enemyCell = new MPos(34, 70).ToCPos(world.Map);
+						_ = world.CreateActor("gapowr", [new OwnerInit(americans), new LocationInit(new MPos(14, 24).ToCPos(world.Map)), new SkipMakeAnimsInit()]);
+						_ = world.CreateActor("gapowr", [new OwnerInit(russians), new LocationInit(new MPos(28, 70).ToCPos(world.Map)), new SkipMakeAnimsInit()]);
+						var standingGi = world.CreateActor("e1", [new OwnerInit(americans), new LocationInit(standingCell), new OpenRA.Mods.Common.SubCellInit(world.ActorMap.FreeSubCell(standingCell))]);
+						var enemyGi = world.CreateActor("e1", [new OwnerInit(russians), new LocationInit(enemyCell), new OpenRA.Mods.Common.SubCellInit(world.ActorMap.FreeSubCell(enemyCell))]);
+						foreach (var at in standingGi.TraitsImplementing<AutoTarget>())
+							at.SetStance(standingGi, UnitStance.HoldFire);
+						foreach (var at in enemyGi.TraitsImplementing<AutoTarget>())
+							at.SetStance(enemyGi, UnitStance.HoldFire);
+
+						var body = standingGi.TraitsImplementing<WithInfantryBody>().First();
+						var animField = typeof(WithInfantryBody).GetField("DefaultAnimation", BindingFlags.Instance | BindingFlags.NonPublic);
+						Assert.That(animField, Is.Not.Null);
+						var anim = (OpenRA.Graphics.Animation)animField.GetValue(body);
+
+						void AdvanceAnim(int ticks)
+						{
+							for (var i = 0; i < ticks; i++)
+								anim.Tick();
+						}
+
+						// Direct Actor.Cheer() via Lua property plays cheer sequence
+						var cheerProps = new RA2CheerActorProperties(null, standingGi);
+						Assert.That(cheerProps.Cheer(), Is.True, "Idle standing E1 must start cheering.");
+						Assert.That(anim.CurrentSequence.Name, Is.EqualTo("cheer"));
+
+						// Advance animation until cheer completes and returns to stand (before 1s = tick 25)
+						AdvanceAnim(40);
+						Assert.That(anim.CurrentSequence.Name, Is.EqualTo("stand"),
+							$"Before TickWorld: act={standingGi.CurrentActivity?.GetType().Name}, mv={standingGi.Trait<Mobile>().CurrentMovementTypes}");
+						TickWorld(world, orderManager, 20);
+						Assert.That(anim.CurrentSequence.Name, Is.EqualTo("stand"),
+							$"After TickWorld(20): act={standingGi.CurrentActivity?.GetType().Name}, mv={standingGi.Trait<Mobile>().CurrentMovementTypes}");
+
+						// Tick past 1s (tick 25) -> A113 Cheer trigger fires and makes standing E1 cheer!
+						TickWorld(world, orderManager, 8);
+						Assert.That(anim.CurrentSequence.Name, Is.EqualTo("cheer"), "A113 Cheer must animate player's infantry.");
+
+						// Finish cheer + wait out cooldown, then verify deterministic AllToCheer order on CheerManager
+						AdvanceAnim(40);
+						TickWorld(world, orderManager, 80);
+						Assert.That(anim.CurrentSequence.Name, Is.Not.EqualTo("cheer"));
+						var cheerMgr = americans.PlayerActor.Trait<CheerManager>();
+						var prevCheerTick = cheerMgr.LastCheerTick;
+						world.IssueOrder(new Order(CheerManager.OrderName, americans.PlayerActor, false));
+						TickWorld(world, orderManager, 8);
+						Assert.That(cheerMgr.LastCheerTick, Is.GreaterThan(prevCheerTick), "AllToCheer order must resolve on CheerManager.");
+						Assert.That(anim.CurrentSequence.Name, Is.EqualTo("cheer"), "AllToCheer order must trigger infantry cheer.");
+
+						// Also verify deployed GI skips cheer (WithInfantryBody disabled while deployed)
+						AdvanceAnim(40);
+						var deploy = standingGi.Trait<GrantConditionOnDeploy>();
+						deploy.Deploy();
+						TickWorld(world, orderManager, 20);
+						Assert.That(CheerManager.TryCheerActor(standingGi), Is.False, "Deployed GI must not play standing cheer animation.");
+					},
+					stripSyntheticActorSprites: false,
+					loadSprites: true);
+
+				// 3. Verify YR tables & YR-specific infantry cheer sequences
+				yrModData = new ModData(mods["yr"], mods);
+				Game.ModData = yrModData;
+				OpenRA.Widgets.ChromeMetrics.Initialize(yrModData);
+				yrModData.MapCache.LoadMaps(yrModData);
+				Game.Sound.Initialize(yrModData.SoundLoaders, yrModData.DefaultFileSystem);
+				var yrTables = RA2CampaignRetailTables.GetOrLoad(yrModData, isYurisRevenge: true);
+				Assert.That(yrTables.RevealTriggerRadius, Is.EqualTo(9));
+				Assert.That(yrTables.ResolveTechnoType("GAROBO"), Is.EqualTo("garobo"));
+				RunSyntheticCampaignWithCallback(
+					yrModData,
+					CheerMissionIni,
+					"normal",
+					(world, orderManager, runtime) =>
+					{
+						foreach (var img in new[] { "init", "brute", "ggi", "boris", "virus", "yurix" })
+						{
+							Assert.That(world.Map.Sequences.HasSequence(img, "cheer"), Is.True,
+								$"YR infantry image `{img}` must define a `cheer` sequence.");
+							var seq = world.Map.Sequences.GetSequence(img, "cheer");
+							Assert.That(seq.Length, Is.GreaterThan(0), $"YR `{img}.cheer` must have frames.");
+						}
+					},
+					stripSyntheticActorSprites: false,
+					loadSprites: true);
+			}
+			finally
+			{
+				yrModData?.Dispose();
+				ra2ModData?.Dispose();
+				Game.ModData = null;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				try
+				{
+					if (Directory.Exists(tempSupportDir))
+						Directory.Delete(tempSupportDir, true);
+				}
+				catch
+				{
+				}
+			}
+		}
+
+		[Test]
 		public void RetailBaseRA2CampaignsLoadAll26MissionsCleanly()
 		{
 			var engineDir = FindEngineDirectory();
@@ -1224,7 +1656,7 @@ namespace OpenRA.Test
 			using var rawMap = preview.ToMap();
 			Assert.That(rawMap.InvalidCustomRules, Is.False, $"Map `{mapFilename}` had invalid custom rules: {rawMap.InvalidCustomRulesException}");
 
-			using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: false);
+			using var headlessPkg = BuildHeadlessMapPackage(modData, rawMap, stripSyntheticActorSprites: false);
 			using var map = new Map(modData, headlessPkg);
 			Assert.That(map.InvalidCustomRules, Is.False, $"Headless map `{mapFilename}` had invalid custom rules: {map.InvalidCustomRulesException}");
 			map.Sequences.LoadSprites();
@@ -1269,7 +1701,10 @@ namespace OpenRA.Test
 			ModData modData,
 			string campaignIni,
 			string difficulty,
-			Action<World, OrderManager, RA2CampaignRuntime> scenario)
+			Action<World, OrderManager, RA2CampaignRuntime> scenario,
+			Action<ITemplatedTerrainInfo, CellLayer<TerrainTile>, CellLayer<byte>> customizeTerrain = null,
+			bool stripSyntheticActorSprites = true,
+			bool loadSprites = false)
 		{
 			const string RulesYaml =
 				"World:\r\n" +
@@ -1298,6 +1733,7 @@ namespace OpenRA.Test
 			var height = new CellLayer<byte>(grid.Type, mapSize);
 			var resources = new CellLayer<ResourceTile>(grid.Type, mapSize);
 			tiles.Clear(terrainInfo.DefaultTerrainTile);
+			customizeTerrain?.Invoke(terrainInfo, tiles, height);
 
 			var bounds = new Rectangle(4, 10, 40, 76);
 			var players = new List<MiniYamlNode>
@@ -1368,9 +1804,11 @@ namespace OpenRA.Test
 			using var rawMap = new Map(modData, rawPkg);
 			Assert.That(rawMap.InvalidCustomRules, Is.False, $"Synthetic map invalid rules: {rawMap.InvalidCustomRulesException}");
 
-			using var headlessPkg = BuildHeadlessMapPackage(rawMap, stripSyntheticActorSprites: true);
+			using var headlessPkg = BuildHeadlessMapPackage(modData, rawMap, stripSyntheticActorSprites: stripSyntheticActorSprites);
 			using var map = new Map(modData, headlessPkg);
 			Assert.That(map.InvalidCustomRules, Is.False, $"Headless synthetic map invalid rules: {map.InvalidCustomRulesException}");
+			if (loadSprites)
+				map.Sequences.LoadSprites();
 
 			var (world, orderManager, prevOm) = StartHeadlessCampaignWorld(modData, map, difficulty);
 			try
@@ -1387,7 +1825,7 @@ namespace OpenRA.Test
 			}
 		}
 
-		static InMemoryReadOnlyPackage BuildHeadlessMapPackage(Map sourceMap, bool stripSyntheticActorSprites)
+		static InMemoryReadOnlyPackage BuildHeadlessMapPackage(ModData modData, Map sourceMap, bool stripSyntheticActorSprites)
 		{
 			var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 			foreach (var name in sourceMap.Package.Contents)
@@ -1458,6 +1896,15 @@ namespace OpenRA.Test
 			{
 				"amcv.colorpicker", "pcv", "beag", "cmisl", "vlad", "yhvr"
 			};
+			var directProductionIconOverlayActors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var rulePath in modData.Manifest.Rules)
+			{
+				foreach (var node in MiniYaml.FromStream(modData.DefaultFileSystem.Open(rulePath), rulePath))
+				{
+					if (node.Value.Nodes.Any(c => c.Key == "WithProductionIconOverlay" || c.Key.StartsWith("WithProductionIconOverlay@", StringComparison.Ordinal)))
+						directProductionIconOverlayActors.Add(node.Key.ToLowerInvariant());
+				}
+			}
 
 			foreach (var kv in sourceMap.Rules.Actors)
 			{
@@ -1472,6 +1919,8 @@ namespace OpenRA.Test
 						var n = t.GetType().Name;
 						if (n.EndsWith("Info", StringComparison.Ordinal))
 							n = n[..^4];
+						if (n == "WithProductionIconOverlay")
+							return directProductionIconOverlayActors.Contains(kv.Key);
 						if (voxelInheritOnlySelfRender.Contains(kv.Key))
 							return n is "RenderVoxels" or "WithTextDecoration";
 						return n is "RenderVoxels" or "WithTextDecoration" || n.StartsWith("WithVoxel", StringComparison.Ordinal);
@@ -1505,7 +1954,7 @@ namespace OpenRA.Test
 							var n = t.GetType().Name;
 							if (n.EndsWith("Info", StringComparison.Ordinal))
 								n = n[..^4];
-							if (n is "RenderDebugState" or "WithTextControlGroupDecoration")
+							if (n is "RenderDebugState" or "WithTextControlGroupDecoration" or "WithProductionIconOverlay")
 								continue;
 							if (n.StartsWith("With", StringComparison.Ordinal)
 								|| n.StartsWith("Render", StringComparison.Ordinal)

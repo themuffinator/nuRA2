@@ -962,6 +962,7 @@
 		MoveSequence: swim-run
 		StandSequences: swim-stand
 		DefaultAttackSequence: swim-shoot
+		CheerSequence: swim-cheer
 		RequiresCondition: swimming
 	WithDeathAnimation@Water:
 		RequiresCondition: swimming

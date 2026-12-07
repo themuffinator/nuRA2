@@ -16,6 +16,7 @@ using OpenRA.Mods.Common;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Traits;
+using OpenRA.Mods.Common.Traits.Render;
 using OpenRA.Mods.RA2.Activities;
 using OpenRA.Mods.RA2.Maps;
 using OpenRA.Mods.RA2.Traits;
@@ -74,6 +75,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly CampaignMissionData data;
 		readonly RA2CampaignRetailTables tables;
 		readonly List<CampaignTeamInstance> activeTeams = [];
+		readonly Dictionary<string, List<Actor>> teamMembersByTeamId = new(StringComparer.OrdinalIgnoreCase);
 		readonly List<(Actor Transport, int Ticks)> returningTransports = [];
 		readonly Dictionary<string, CampaignAITriggerState> aiTriggers = new(StringComparer.OrdinalIgnoreCase);
 		readonly List<CampaignAITriggerState> orderedAiTriggers = [];
@@ -215,6 +217,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return null;
 
 			activeTeams.Add(team);
+			TrackTeamMembers(team.Def.Id, team.Members);
 			return team;
 		}
 
@@ -251,6 +254,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return null;
 
 			activeTeams.Add(team);
+			TrackTeamMembers(team.Def.Id, team.Members);
 			return team;
 		}
 
@@ -263,6 +267,26 @@ namespace OpenRA.Mods.RA2.Campaigns
 			{
 				if (activeTeams[i].Def.Id.Equals(teamId, StringComparison.OrdinalIgnoreCase))
 					activeTeams.RemoveAt(i);
+			}
+
+			teamMembersByTeamId.Remove(teamId);
+		}
+
+		void TrackTeamMembers(string teamId, IEnumerable<Actor> members)
+		{
+			if (string.IsNullOrEmpty(teamId) || members == null)
+				return;
+
+			if (!teamMembersByTeamId.TryGetValue(teamId, out var list))
+			{
+				list = [];
+				teamMembersByTeamId[teamId] = list;
+			}
+
+			foreach (var m in members)
+			{
+				if (m != null && !m.Disposed && !m.IsDead && !list.Contains(m))
+					list.Add(m);
 			}
 		}
 
@@ -281,6 +305,27 @@ namespace OpenRA.Mods.RA2.Campaigns
 					if (!m.IsDead && m.IsInWorld)
 						runtime.FlashActor(m, durationTicks);
 				}
+			}
+
+			// Retail TeamClass instances stay alive even after their movement script finishes, so Action 104
+			// can highlight reinforcement teams that already arrived at their destination.
+			if (teamMembersByTeamId.TryGetValue(teamId, out var tracked))
+			{
+				for (var i = tracked.Count - 1; i >= 0; i--)
+				{
+					var m = tracked[i];
+					if (m == null || m.Disposed || m.IsDead)
+					{
+						tracked.RemoveAt(i);
+						continue;
+					}
+
+					if (m.IsInWorld)
+						runtime.FlashActor(m, durationTicks);
+				}
+
+				if (tracked.Count == 0)
+					teamMembersByTeamId.Remove(teamId);
 			}
 		}
 
@@ -577,13 +622,29 @@ namespace OpenRA.Mods.RA2.Campaigns
 					ApplyWestwoodMissionToTeam(team, step.Param);
 					return true;
 
-				case 13: // PlayAnim / Undeploy (param == 4 undeploys deployed infantry such as GI)
+				case 13: // PlayAnim / DoType (retail SequenceType: 0=DO_READY, 4=DO_UNDEPLOY, 21=DO_CHEER)
 					if (step.Param == 4)
 					{
 						foreach (var m in team.Members.ToList())
 						{
 							foreach (var grantDeploy in m.TraitsImplementing<GrantConditionOnDeploy>())
 								grantDeploy.Undeploy();
+						}
+					}
+					else if (step.Param == 21)
+					{
+						foreach (var m in team.Members)
+							CheerManager.TryCheerActor(m);
+					}
+					else if (step.Param == 0)
+					{
+						foreach (var m in team.Members)
+						{
+							foreach (var body in m.TraitsImplementing<WithInfantryBody>())
+							{
+								if (!body.IsTraitDisabled)
+									body.PlayStandAnimation(m);
+							}
 						}
 					}
 
@@ -612,6 +673,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 					if (nextTeamDef != null)
 					{
 						team.Def = nextTeamDef;
+						TrackTeamMembers(nextTeamDef.Id, team.Members);
 						if (!string.IsNullOrEmpty(nextTeamDef.ScriptId) && data.Scripts.TryGetValue(nextTeamDef.ScriptId, out var nextScript))
 							team.Script = nextScript;
 						team.StepIndex = -1; // caller increments to 0
@@ -652,9 +714,17 @@ namespace OpenRA.Mods.RA2.Campaigns
 					runtime.PlaySoundByIndex(step.Param, team.Members[0].CenterPosition);
 					return true;
 
-				case 34: // RevealAroundTeam (retail 0x6E903F: radius in cells)
-					runtime.RevealAroundCell(team.Members[0].Location, Math.Clamp(step.Param, 2, 20));
+				case 34: // RevealAroundTeam (retail 0x6E903F: radius in cells around every living team member)
+				{
+					var radius = Math.Clamp(step.Param, 2, 20);
+					foreach (var m in team.Members)
+					{
+						if (!m.IsDead && m.IsInWorld)
+							runtime.RevealAroundCell(m.Location, radius);
+					}
+
 					return true;
+				}
 
 				case 37: // Leave map (despawn at edge)
 				{
@@ -713,10 +783,13 @@ namespace OpenRA.Mods.RA2.Campaigns
 						ait.CurrentWeight = Math.Min(ait.Def.MaxWeight, ait.CurrentWeight + 10.0);
 					return true;
 
-				case 50: // Flash team
+				case 50: // Flash team (retail 15-FPS frames -> 25 TPS)
+				{
+					var durationTicks = runtime.ScaleRetailFlashFrames(step.Param, 60);
 					foreach (var m in team.Members)
-						runtime.FlashActor(m, Math.Max(25, step.Param));
+						runtime.FlashActor(m, durationTicks);
 					return true;
+				}
 
 				case 53: // Gather outside enemy base
 				{
@@ -923,7 +996,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 							if (a.TraitOrDefault<Mobile>() == null)
 								continue;
 							if (transportPositions.Any(pos => (a.CenterPosition - pos).HorizontalLengthSquared < WDist.FromCells(5).LengthSquared))
+							{
 								team.Members.Add(a);
+								TrackTeamMembers(team.Def.Id, [a]);
+							}
 						}
 					}
 

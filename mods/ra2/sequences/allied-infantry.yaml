@@ -210,6 +210,8 @@ ptroop:
 	Inherits: ccomand
 	Defaults:
 		Filename: ptroop.shp
+	cheer:
+		Start: 307
 	muzzle:
 		Filename: yuricntl.shp
 		Length: 16
@@ -335,6 +337,11 @@ jumpjet:
 		Length: 9
 		Facings: 1
 		Tick: 100
+	cheer:
+		Start: 419
+		Length: 8
+		Facings: 1
+		Tick: 120
 	shadow:
 		Filename: infshdw.shp
 		Start: 1
@@ -375,6 +382,7 @@ cleg:
 	paradrop:
 		Start: 116
 	cheer:
-		Start: 165
+		Start: 166
+		Length: 7
 	icon:
 		Filename: clegicon.shp

@@ -196,6 +196,8 @@ namespace OpenRA.Mods.Common.Widgets
 
 		Player cachedQueueOwner;
 		IProductionIconOverlay[] pios;
+		readonly IProductionIconFlashProvider[] worldFlashProviders;
+		IProductionIconFlashProvider[] playerFlashProviders;
 
 		[CustomLintableHotkeyNames]
 		public static IEnumerable<string> LinterHotkeyNames(MiniYamlNode widgetNode, Action<string> emitError)
@@ -241,6 +243,7 @@ namespace OpenRA.Mods.Common.Widgets
 			GetTooltipIcon = () => TooltipIcon;
 			GetTooltipSupportPowerIcon = () => TooltipSupportPowerIcon;
 			supportPowerManager = world.LocalPlayer?.PlayerActor.TraitOrDefault<SupportPowerManager>();
+			worldFlashProviders = world.WorldActor.TraitsImplementing<IProductionIconFlashProvider>().ToArray();
 			tooltipContainer = Exts.Lazy(() =>
 				Ui.Root.Get<TooltipContainerWidget>(TooltipContainer));
 		}
@@ -727,6 +730,26 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			cachedQueueOwner = CurrentQueue.Actor.Owner;
 			pios = cachedQueueOwner.PlayerActor.TraitsImplementing<IProductionIconOverlay>().ToArray();
+			playerFlashProviders = cachedQueueOwner.PlayerActor.TraitsImplementing<IProductionIconFlashProvider>().ToArray();
+		}
+
+		bool IsProductionIconFlashing(string actorType)
+		{
+			if (string.IsNullOrEmpty(actorType))
+				return false;
+
+			for (var i = 0; i < worldFlashProviders.Length; i++)
+				if (worldFlashProviders[i].IsProductionIconFlashing(actorType))
+					return true;
+
+			if (playerFlashProviders != null)
+			{
+				for (var i = 0; i < playerFlashProviders.Length; i++)
+					if (playerFlashProviders[i].IsProductionIconFlashing(actorType))
+						return true;
+			}
+
+			return false;
 		}
 
 		public void RefreshIcons()
@@ -944,6 +967,22 @@ namespace OpenRA.Mods.Common.Widgets
 			}
 
 			Game.Renderer.DisableAntialiasingFilter();
+
+			// Campaign / scripted sidebar cameo flash highlight (~6.25 Hz bright white pulse matching retail FlasherClass)
+			if (orderManager.LocalFrameNumber * worldRenderer.World.Timestep / 160 % 2 == 0)
+			{
+				foreach (var kv in icons)
+				{
+					if (!IsProductionIconFlashing(kv.Value.Name))
+						continue;
+
+					var rect = kv.Key;
+					var tl = new Vector3(rect.Left, rect.Top, 0);
+					var br = new Vector3(rect.Right, rect.Bottom, 0);
+					Game.Renderer.RgbaColorRenderer.FillRect(tl, br, Color.FromArgb(145, 255, 255, 255));
+					Game.Renderer.RgbaColorRenderer.DrawRect(tl, br, 2f, Color.White);
+				}
+			}
 
 			// Overlays
 			foreach (var p in supportPowerIcons.Values)

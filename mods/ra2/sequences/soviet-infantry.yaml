@@ -187,5 +187,7 @@ yuripr:
 	Inherits: yuri
 	Defaults:
 		Filename: yuripr.shp
+	cheer:
+		Start: 307
 	icon:
 		Filename: yurpicon.shp

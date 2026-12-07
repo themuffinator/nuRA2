@@ -106,6 +106,8 @@ Player:
 		CheckboxDisplayOrder: 11
 	GpsWatcher:
 	SpySatWatcher:
+	CheerManager:
+	ProductionIconFlashManager:
 	Shroud:
 		FogCheckboxEnabled: false
 		FogCheckboxDisplayOrder: 8
