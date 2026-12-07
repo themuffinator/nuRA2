@@ -564,11 +564,7 @@ PlayerReference@Multi2:
 
 				var nodes = new List<MiniYamlNode>
 				{
-					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])),
-					new("^GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-					]))
+					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")]))
 				};
 
 				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors.Where(kv => headlessActorSet.Contains(kv.Key)))

@@ -667,10 +667,6 @@ PlayerReference@Multi3:
 				var whitelist = new HashSet<string>(ActorWhitelist);
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-				])));
 
 				foreach (var (actorName, actorInfo) in modData.DefaultRules.Actors)
 				{

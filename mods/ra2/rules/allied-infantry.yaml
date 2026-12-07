@@ -1,5 +1,5 @@
 engineer:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
@@ -20,19 +20,6 @@ engineer:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 75
-	-GainsExperience:
-	-FirepowerMultiplier@VETERAN:
-	-FirepowerMultiplier@ELITE:
-	-DamageMultiplier@VETERAN:
-	-DamageMultiplier@ELITE:
-	-SpeedMultiplier@VETERAN:
-	-SpeedMultiplier@ELITE:
-	-ReloadDelayMultiplier@VETERAN:
-	-ReloadDelayMultiplier@ELITE:
-	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
 	Passenger:
 		CustomPipType: blue
 	InstantlyRepairs@friendly:
@@ -76,7 +63,7 @@ engineer:
 	CaptureManager:
 
 dog:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Buildable:
 		Queue: Infantry
 		Prerequisites: ~barracks, ~techlevel.2
@@ -100,19 +87,6 @@ dog:
 		TargetTypes: Ground, Infantry, DetonateAttack
 	Mobile:
 		Speed: 120
-	-GainsExperience:
-	-FirepowerMultiplier@VETERAN:
-	-FirepowerMultiplier@ELITE:
-	-DamageMultiplier@VETERAN:
-	-DamageMultiplier@ELITE:
-	-SpeedMultiplier@VETERAN:
-	-SpeedMultiplier@ELITE:
-	-ReloadDelayMultiplier@VETERAN:
-	-ReloadDelayMultiplier@ELITE:
-	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
 	Passenger:
 		CustomPipType: green
 	RevealsShroud:
@@ -273,6 +247,9 @@ e1:
 		VoiceSet: GIVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 	# HACK: negated conditions evaluate to true in EnabledByDefault, we can use this duplicate WIB to render it on map editor
@@ -329,11 +306,14 @@ snipe:
 		VoiceSet: SniperVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
 
 spy:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
@@ -356,19 +336,6 @@ spy:
 		Bounds: 579, 1351, -24, -386
 	Health:
 		HP: 100
-	-GainsExperience:
-	-FirepowerMultiplier@VETERAN:
-	-FirepowerMultiplier@ELITE:
-	-DamageMultiplier@VETERAN:
-	-DamageMultiplier@ELITE:
-	-SpeedMultiplier@VETERAN:
-	-SpeedMultiplier@ELITE:
-	-ReloadDelayMultiplier@VETERAN:
-	-ReloadDelayMultiplier@ELITE:
-	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
 	Armor:
 		Type: Flak
 	RevealsShroud:
@@ -487,6 +454,9 @@ ghost:
 	Voiced:
 		VoiceSet: SealVoice
 	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
@@ -721,6 +691,9 @@ tany:
 		VoiceSet: TanyaVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 	WithInfantryBody:
@@ -819,6 +792,9 @@ jumpjet:
 		VoiceSet: RocketeerVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 	Targetable@ground:
@@ -873,6 +849,9 @@ cleg:
 		Prerequisites: ~gapile, gatech, ~techlevel.10, ~!mode.meatgrinder, ~!mode.navalwar
 		Description: actor-cleg.description
 	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: barracks.infiltrated
 	Valued:
 		Cost: 1500

@@ -25,6 +25,12 @@ namespace OpenRA.Mods.Common.Traits
 		void ExperienceGained(Actor self, int amount, bool silent);
 	}
 
+	[RequireExplicitImplementation]
+	public interface INotifyLevelUp
+	{
+		void LeveledUp(Actor self, int oldLevel, int newLevel, bool silent);
+	}
+
 	[IncludeStaticFluentReferences(typeof(GainsExperience))]
 	[Desc("This actor's experience increases when it has killed a GivesExperience actor.")]
 	public class GainsExperienceInfo : TraitInfo
@@ -57,6 +63,9 @@ namespace OpenRA.Mods.Common.Traits
 		[NotificationReference("Sounds")]
 		public readonly string LevelUpNotification = null;
 
+		[NotificationReference("Speech")]
+		public readonly string LevelUpSpeechNotification = null;
+
 		[FluentReference(optional: true)]
 		public readonly string LevelUpTextNotification = null;
 
@@ -77,6 +86,7 @@ namespace OpenRA.Mods.Common.Traits
 
 		readonly List<(int RequiredExperience, string Condition)> nextLevel = [];
 		INotifyExperienceGained[] notifyExperienceGained;
+		INotifyLevelUp[] notifyLevelUp;
 
 		// Stored as a percentage of our value
 		[VerifySync]
@@ -96,9 +106,33 @@ namespace OpenRA.Mods.Common.Traits
 			initialExperience = init.GetValue<ExperienceInit, int>(info, 0);
 		}
 
+		public static Actor ResolveExperienceRecipient(Actor attacker)
+		{
+			if (attacker == null || attacker.Disposed)
+				return null;
+
+			// Retail TechnoClass::Record_The_Kill (0x70232D):
+			// When a passenger fires from inside a trainable open-topped transport (e.g. Battle Fortress),
+			// kill XP is credited to the transport rather than the passenger.
+			// Non-trainable bunkers (e.g. Tank Bunker) fall through to credit the passenger directly.
+			if (!attacker.IsInWorld)
+			{
+				var transport = attacker.TraitOrDefault<Passenger>()?.Transport;
+				if (transport != null && !transport.IsDead && !transport.Disposed)
+				{
+					var transportExp = transport.TraitOrDefault<GainsExperience>();
+					if (transportExp != null && transportExp.MaxLevel > 0)
+						return transport;
+				}
+			}
+
+			return attacker;
+		}
+
 		void INotifyCreated.Created(Actor self)
 		{
 			notifyExperienceGained = self.TraitsImplementing<INotifyExperienceGained>().ToArray();
+			notifyLevelUp = self.TraitsImplementing<INotifyLevelUp>().ToArray();
 			var valued = self.Info.TraitInfoOrDefault<ValuedInfo>();
 			var requiredExperience = info.ExperienceModifier < 0 ? (valued != null ? valued.Cost : 1) : info.ExperienceModifier;
 			foreach (var kv in info.Conditions)
@@ -144,15 +178,24 @@ namespace OpenRA.Mods.Common.Traits
 
 			Experience = (int)Math.Clamp((long)Experience + amount, 0L, nextLevel[MaxLevel - 1].RequiredExperience);
 
+			var oldLevel = Level;
 			while (Level < MaxLevel && Experience >= nextLevel[Level].RequiredExperience)
 			{
 				self.GrantCondition(nextLevel[Level].Condition);
 
 				Level++;
+			}
+
+			if (Level > oldLevel)
+			{
+				if (notifyLevelUp != null)
+					foreach (var n in notifyLevelUp)
+						n.LeveledUp(self, oldLevel, Level, silent);
 
 				if (!silent)
 				{
 					Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Sounds", info.LevelUpNotification, self.Owner.Faction.InternalName);
+					Game.Sound.PlayNotification(self.World.Map.Rules, self.Owner, "Speech", info.LevelUpSpeechNotification, self.Owner.Faction.InternalName);
 					TextNotificationsManager.AddTransientLine(self.Owner, info.LevelUpTextNotification);
 
 					if (info.LevelUpImage != null && info.LevelUpSequence != null)

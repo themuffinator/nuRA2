@@ -970,13 +970,6 @@ PlayerReference@Multi2:
 					new MiniYamlNode("-RenderDebugState", "")
 				])));
 
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("-LevelUpImage", "")
-					]))
-				])));
 
 				nodes.Add(new MiniYamlNode("pcv", new MiniYaml("",
 				[

@@ -455,13 +455,6 @@ PlayerReference@Multi1:
 				headlessActorSet.Remove("beag");
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("-LevelUpImage", "")
-					]))
-				])));
 				nodes.Add(new MiniYamlNode("beag", new MiniYaml("", [new MiniYamlNode("-RenderVoxels", "")])));
 				nodes.Add(new MiniYamlNode("amradr", new MiniYaml("",
 				[

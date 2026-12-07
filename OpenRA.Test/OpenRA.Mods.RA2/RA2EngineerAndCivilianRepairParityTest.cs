@@ -598,13 +598,6 @@ PlayerReference@Multi2:
 					new MiniYamlNode("-RenderDebugState", "")
 				])));
 
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("-LevelUpImage", "")
-					]))
-				])));
 
 				// yengineer inherits engineer (whose visual traits are stripped below) and re-declares RenderSprites.
 				nodes.Add(new MiniYamlNode("yengineer", new MiniYaml("",

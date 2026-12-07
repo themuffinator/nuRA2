@@ -170,6 +170,9 @@ mtnk:
 		VoiceSet: AlliedVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 
 tnkd:
@@ -226,6 +229,9 @@ tnkd:
 	Voiced:
 		VoiceSet: AlliedVehicleVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:
 
@@ -314,9 +320,13 @@ fv:
 		TargetRelationships: Ally
 		ForceTargetRelationships: None
 	Armament@sniper:
+		Weapon: CRAWP
+		LocalOffset: 188,0,600
+		RequiresCondition: ifv-sniper && !rank-elite
+	Armament@sniper-elite:
 		Weapon: AWPE
 		LocalOffset: 188,0,600
-		RequiresCondition: ifv-sniper
+		RequiresCondition: ifv-sniper && rank-elite
 	Armament@hero:
 		Weapon: CRMP5
 		LocalOffset: 200,0,800
@@ -413,6 +423,9 @@ fv:
 		VoiceSet: AlliedVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -498,6 +511,9 @@ sref:
 		VoiceSet: AlliedVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 
 mgtk:
@@ -571,5 +587,8 @@ mgtk:
 	Voiced:
 		VoiceSet: AlliedVehicleVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:

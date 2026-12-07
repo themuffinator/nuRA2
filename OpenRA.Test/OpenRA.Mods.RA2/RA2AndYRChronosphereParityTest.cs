@@ -865,11 +865,7 @@ Actor2: mpspawn
 			{
 				var nodes = new List<MiniYamlNode>
 				{
-					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])),
-					new("^GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-					]))
+					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")]))
 				};
 
 				var worldTraitsToStrip = new HashSet<string>

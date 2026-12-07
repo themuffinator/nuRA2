@@ -219,10 +219,6 @@ namespace OpenRA.Test
 			};
 
 			nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
-			nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-			[
-				new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-			])));
 
 			var rawActors = MiniYaml.Load(modData.DefaultFileSystem, modData.Manifest.Rules, null);
 			var yamlKeyByLower = new Dictionary<string, string>(StringComparer.Ordinal);

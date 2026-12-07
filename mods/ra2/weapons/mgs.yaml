@@ -134,6 +134,13 @@ AWPE:
 	Inherits: awp
 	ReloadDelay: 60
 
+CRAWP:
+	Inherits: awp
+	ReloadDelay: 100
+	Report:
+	Warhead@1Dam: SpreadDamage
+		Damage: 250
+
 20mm:
 	Inherits: ^MG
 	ReloadDelay: 30

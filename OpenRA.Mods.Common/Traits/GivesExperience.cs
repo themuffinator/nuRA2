@@ -64,10 +64,11 @@ namespace OpenRA.Mods.Common.Traits
 
 			exp = Util.ApplyPercentageModifiers(exp, experienceModifiers);
 
-			var killer = e.Attacker.TraitOrDefault<GainsExperience>();
+			var recipient = GainsExperience.ResolveExperienceRecipient(e.Attacker);
+			var killer = recipient?.TraitOrDefault<GainsExperience>();
 			if (killer != null)
 			{
-				var killerExperienceModifier = e.Attacker.TraitsImplementing<IGainsExperienceModifier>()
+				var killerExperienceModifier = recipient.TraitsImplementing<IGainsExperienceModifier>()
 					.Select(x => x.GetGainsExperienceModifier()).Append(info.ActorExperienceModifier);
 				killer.GiveExperience(Util.ApplyPercentageModifiers(exp, killerExperienceModifier));
 			}

@@ -277,6 +277,15 @@ yarefn:
 		MoveVoice: Move
 		RequiresCondition: !temporal-frozen
 	Inherits@XP: ^GainsExperience
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
 	Turreted:
 		TurnSpeed: 28
 		InitialFacing: 384

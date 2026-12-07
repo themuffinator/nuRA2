@@ -49,6 +49,9 @@ e2:
 		VoiceSet: ConscriptVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 
@@ -109,6 +112,9 @@ flakt:
 	Voiced:
 		VoiceSet: FlakTrooperVoice
 	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
@@ -173,11 +179,14 @@ shk:
 		VoiceSet: TeslaTrooperVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 
 terror:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
@@ -199,19 +208,6 @@ terror:
 		Bounds: 482, 1448, 0, -530
 	Health:
 		HP: 50
-	-GainsExperience:
-	-FirepowerMultiplier@VETERAN:
-	-FirepowerMultiplier@ELITE:
-	-DamageMultiplier@VETERAN:
-	-DamageMultiplier@ELITE:
-	-SpeedMultiplier@VETERAN:
-	-SpeedMultiplier@ELITE:
-	-ReloadDelayMultiplier@VETERAN:
-	-ReloadDelayMultiplier@ELITE:
-	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
 	Mobile:
 		Speed: 90
 	RevealsShroud:
@@ -328,11 +324,14 @@ deso:
 		VoiceSet: DesolatorVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	QuantizeFacingsFromSequence:
 		Sequence: stand
 
 ivan:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@MC: ^MindControllable
 	Buildable:
 		Queue: Infantry
@@ -356,19 +355,6 @@ ivan:
 		VoiceSet: CrazyIvanVoice
 	Health:
 		HP: 125
-	-GainsExperience:
-	-FirepowerMultiplier@VETERAN:
-	-FirepowerMultiplier@ELITE:
-	-DamageMultiplier@VETERAN:
-	-DamageMultiplier@ELITE:
-	-SpeedMultiplier@VETERAN:
-	-SpeedMultiplier@ELITE:
-	-ReloadDelayMultiplier@VETERAN:
-	-ReloadDelayMultiplier@ELITE:
-	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
 	RevealsShroud:
 		Range: 6c0
 	Armor:
@@ -521,6 +507,9 @@ yuri:
 	RevealsDisguise:
 		Range: 12c0
 	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: barracks.infiltrated
 
 yuripr:

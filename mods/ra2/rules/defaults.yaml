@@ -233,8 +233,8 @@
 		Conditions:
 			300: rank-veteran
 			600: rank-elite
-		LevelUpImage: crate-effects
 		LevelUpNotification: LevelUp
+		LevelUpSpeechNotification: UnitPromoted
 	FirepowerMultiplier@VETERAN:
 		RequiresCondition: rank-veteran && !rank-elite
 		Modifier: 110
@@ -259,27 +259,51 @@
 	ReloadDelayMultiplier@ELITE:
 		RequiresCondition: rank-elite
 		Modifier: 60
+	GivesExperienceMultiplier@VETERAN:
+		RequiresCondition: rank-veteran && !rank-elite
+		Modifier: 200
+	GivesExperienceMultiplier@ELITE:
+		RequiresCondition: rank-elite
+		Modifier: 300
 	ChangesHealth@ELITE:
 		Step: 2
 		Delay: 100
 		StartIfBelow: 100
 		DamageCooldown: 125
 		RequiresCondition: rank-elite
-	InaccuracyMultiplier@ELITE:
-		RequiresCondition: rank-elite
-		Modifier: 50
-	WithDecoration@VETERAN:
+	WithRankDecoration@VETERAN:
 		Image: rank
 		Sequence: veteran
 		Palette: pips
 		Position: BottomRight
+		ValidRelationships: Ally, Neutral, Enemy
 		RequiresCondition: rank-veteran && !rank-elite
-	WithDecoration@ELITE:
+	WithRankDecoration@ELITE:
 		Image: rank
 		Sequence: elite
 		Palette: pips
 		Position: BottomRight
+		ValidRelationships: Ally, Neutral, Enemy
 		RequiresCondition: rank-elite
+	WithPromotionFlash:
+
+^NonTrainableInfantry:
+	Inherits: ^Infantry
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 
 ^NonTrainableVehicle:
 	Inherits: ^Vehicle
@@ -292,10 +316,12 @@
 	-SpeedMultiplier@ELITE:
 	-ReloadDelayMultiplier@VETERAN:
 	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
 	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 
 ^NonTrainableShip:
 	Inherits: ^Ship
@@ -308,10 +334,12 @@
 	-SpeedMultiplier@ELITE:
 	-ReloadDelayMultiplier@VETERAN:
 	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
 	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 
 ^CrateStatModifiers:
 	FirepowerMultiplier@CRATES:
@@ -667,6 +695,7 @@
 	Inherits@1: ^ExistsInWorld
 	Inherits@2: ^SpriteActor
 	Inherits@shape: ^1x1Shape
+	-GivesExperience:
 	OwnerLostAction:
 		Action: ChangeOwner
 	FrozenUnderFog:
@@ -954,7 +983,7 @@
 		MovingInterval: 8
 
 ^CivilianInfantry:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Selectable:
@@ -994,7 +1023,7 @@
 		Categories: Civilian infantry
 
 ^Animal:
-	Inherits: ^Infantry
+	Inherits: ^NonTrainableInfantry
 	Inherits@MC: ^MindControllable
 	Valued:
 		Cost: 10
@@ -1145,7 +1174,7 @@
 		Categories: Vehicle
 
 ^CivVehicle:
-	Inherits: ^Vehicle
+	Inherits: ^NonTrainableVehicle
 	Inherits@MC: ^MindControllable
 	-MustBeDestroyed:
 	OwnerLostAction:

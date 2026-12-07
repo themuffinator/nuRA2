@@ -375,10 +375,11 @@ namespace OpenRA.Mods.RA2.Traits
 						var victimMods = self.TraitsImplementing<IGivesExperienceModifier>().Select(m => m.GetGivesExperienceModifier());
 						var scaledExp = Common.Util.ApplyPercentageModifiers(baseExp, victimMods);
 
-						var killerExp = killer.TraitOrDefault<GainsExperience>();
+						var recipient = GainsExperience.ResolveExperienceRecipient(killer);
+						var killerExp = recipient?.TraitOrDefault<GainsExperience>();
 						if (killerExp != null)
 						{
-							var killerMods = killer.TraitsImplementing<IGainsExperienceModifier>()
+							var killerMods = recipient.TraitsImplementing<IGainsExperienceModifier>()
 								.Select(m => m.GetGainsExperienceModifier())
 								.Append(givesExpInfo.ActorExperienceModifier);
 							killerExp.GiveExperience(Common.Util.ApplyPercentageModifiers(scaledExp, killerMods));

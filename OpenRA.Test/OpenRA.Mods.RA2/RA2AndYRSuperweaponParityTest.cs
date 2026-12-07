@@ -751,13 +751,6 @@ Actor2: mpspawn
 					new MiniYamlNode("-RenderDebugState", "")
 				])));
 
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("-LevelUpImage", "")
-					]))
-				])));
 
 				var playerStripTypes = new HashSet<string>
 				{

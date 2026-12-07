@@ -3653,13 +3653,6 @@ PlayerReference@Multi2:
 					new MiniYamlNode("-RenderDebugState", "")
 				])));
 
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("-LevelUpImage", "")
-					]))
-				])));
 
 				if (modData.DefaultRules.Actors.ContainsKey("beag"))
 					nodes.Add(new MiniYamlNode("beag", new MiniYaml("", [new MiniYamlNode("-RenderVoxels", "")])));

@@ -749,10 +749,6 @@ PlayerReference@Multi2:
 				};
 
 				nodes.Add(new MiniYamlNode("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])));
-				nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-				])));
 				nodes.Add(new MiniYamlNode("fv", new MiniYaml("",
 				[
 					new MiniYamlNode("Cargo", new MiniYaml("",

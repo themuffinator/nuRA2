@@ -2,6 +2,14 @@
 # Yuri's Revenge Sprite Sequences, Cameos, Theater Overlays, & Structures
 # -----------------------------------------------------------------------------------
 
+rank:
+	veteran:
+		Filename: pips.shp
+		Start: 14
+	elite:
+		Filename: pips.shp
+		Start: 15
+
 overlay:
 	build-valid-desert:
 	build-valid-lunar:

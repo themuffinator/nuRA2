@@ -593,11 +593,7 @@ PlayerReference@Multi2:
 
 				var nodes = new List<MiniYamlNode>
 				{
-					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")])),
-					new("^GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("GainsExperience", new MiniYaml("", [new MiniYamlNode("-LevelUpImage", "")]))
-					]))
+					new("^ExistsInWorld", new MiniYaml("", [new MiniYamlNode("-RenderDebugState", "")]))
 				};
 
 				var inheritedParents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

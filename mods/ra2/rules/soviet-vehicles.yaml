@@ -114,6 +114,9 @@ harv:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithStoresResourcesPipsDecoration:
 		Position: BottomLeft
@@ -263,6 +266,9 @@ htk:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -328,6 +334,9 @@ htnk:
 	Voiced:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:
 
@@ -401,6 +410,9 @@ apoc:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 
 ttnk:
@@ -452,6 +464,9 @@ ttnk:
 	Voiced:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:
 
@@ -518,6 +533,8 @@ v3:
 	Inherits: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
+	ReloadDelayMultiplier@VETERAN:
+		Modifier: 60
 	Buildable:
 		Queue: Vehicle
 		BuildPaletteOrder: 55
@@ -569,5 +586,8 @@ v3:
 	Voiced:
 		VoiceSet: SovietVehicleVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:

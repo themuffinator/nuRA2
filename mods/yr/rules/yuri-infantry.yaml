@@ -50,6 +50,9 @@ init:
 		VoiceSet: InitiateVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 
 brute:
 	Inherits@1: ^Infantry
@@ -116,6 +119,9 @@ brute:
 		VoiceSet: BruteVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 
 virus:
 	Inherits@1: ^Infantry
@@ -164,6 +170,9 @@ virus:
 	Voiced:
 		VoiceSet: VirusVoice
 	ProducibleWithLevel:
+		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: barracks.infiltrated
 
 viruscloud:

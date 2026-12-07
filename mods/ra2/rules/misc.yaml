@@ -61,7 +61,6 @@ crate:
 		MaxExtraCollectors: -1
 		Sequence: levelup
 		Sound: gcraprom.wav
-		Notification: UnitPromoted
 	HealActorsCrateAction:
 		SelectionShares: 10
 		Sequence: heal

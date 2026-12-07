@@ -101,6 +101,9 @@ boris:
 		VoiceSet: BorisVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 
 bpln:
 	Inherits: ^SpawnedPlane
@@ -112,14 +115,16 @@ bpln:
 	-SpeedMultiplier@ELITE:
 	-ReloadDelayMultiplier@VETERAN:
 	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
 	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	GainsExperience:
 		-Conditions:
-		LevelUpImage:
 		LevelUpNotification:
+		LevelUpSpeechNotification:
 	AirstrikeExperienceForwarder:
 	Tooltip:
 		Name: actor-bpln.name
@@ -201,6 +206,21 @@ bplnhusk:
 
 spyp:
 	Inherits: ^SpawnedPlane
+	-GainsExperience:
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	-WithVoxelBody:
 	Tooltip:
 		Name: actor-spyp.name
@@ -418,6 +438,9 @@ schp:
 	Voiced:
 		VoiceSet: SiegeChopperVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	Selectable:
 		Bounds: 1200, 1200, 0, -200

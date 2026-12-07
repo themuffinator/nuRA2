@@ -23,6 +23,15 @@ smin:
 		SoundFiles: vslastaa.wav, vslastab.wav
 	Inherits@1: ^Vehicle
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
 	-Crushable@VEHICLE:
 	-Parasiteable:
 	-Targetable@PARASITEVEHICLE:
@@ -46,6 +55,9 @@ smin:
 	ProvidesPrerequisite@refinery:
 		Prerequisite: refinery
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	Buildable:
 		Queue: Vehicle
@@ -168,6 +180,9 @@ ltnk:
 		VoiceSet: LasherTankVoice
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 
 ytnk:
 	WithMoveSound:
@@ -277,6 +292,9 @@ ytnk:
 	Voiced:
 		VoiceSet: GatlingTankVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 
 caos:
@@ -401,6 +419,9 @@ tele:
 	Voiced:
 		VoiceSet: MagnetronVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 
 mind:
@@ -576,6 +597,9 @@ disk:
 		BeamZOffset: -64
 		DrainVoice: Action
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	RenderSprites:
 	RenderVoxels:

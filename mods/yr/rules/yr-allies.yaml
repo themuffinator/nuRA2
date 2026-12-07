@@ -104,6 +104,9 @@ ggi:
 		VoiceSet: GuardianGIVoice
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	GrantCondition:
 		Condition: editorhack
 	WithInfantryBody@Editor:
@@ -309,6 +312,9 @@ bfrt:
 	Voiced:
 		VoiceSet: BattleFortressVoice
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 
 gatech:

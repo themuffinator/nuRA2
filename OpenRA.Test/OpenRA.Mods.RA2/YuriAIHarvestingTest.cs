@@ -846,13 +846,6 @@ PlayerReference@Multi1:
 				new MiniYamlNode("-RenderDebugState", "")
 			])));
 
-			nodes.Add(new MiniYamlNode("^GainsExperience", new MiniYaml("",
-			[
-				new MiniYamlNode("GainsExperience", new MiniYaml("",
-				[
-					new MiniYamlNode("-LevelUpImage", "")
-				]))
-			])));
 
 			if (modData.DefaultRules.Actors.ContainsKey("pcv"))
 				nodes.Add(new MiniYamlNode("pcv", new MiniYaml("", [new MiniYamlNode("-RenderVoxels", "")])));

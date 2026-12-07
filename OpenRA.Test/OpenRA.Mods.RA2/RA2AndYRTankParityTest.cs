@@ -703,13 +703,6 @@ PlayerReference@Multi2:
 					new("^ExistsInWorld", new MiniYaml("",
 					[
 						new MiniYamlNode("-RenderDebugState", "")
-					])),
-					new("^GainsExperience", new MiniYaml("",
-					[
-						new MiniYamlNode("GainsExperience", new MiniYaml("",
-						[
-							new MiniYamlNode("-LevelUpImage", "")
-						]))
 					]))
 				};
 

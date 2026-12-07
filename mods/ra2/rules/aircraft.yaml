@@ -85,6 +85,9 @@ shad:
 		Actor: shadhusk
 	ProducibleWithLevel:
 		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: warfactory.infiltrated
 	HitShape:
 	WithCargoPipsDecoration:
 		Position: BottomLeft
@@ -219,6 +222,9 @@ zep:
 	SpawnActorOnDeath:
 		Actor: zephusk
 	ProducibleWithLevel:
+		Prerequisites: warfactory.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
 		Prerequisites: warfactory.infiltrated
 	HitShape:
 
@@ -517,6 +523,11 @@ pdplanehusk:
 
 hornet:
 	Inherits: ^SpawnedPlane
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
 	Valued:
 		Cost: 50
 	UpdatesPlayerStatistics:
@@ -623,10 +634,12 @@ asw:
 	-SpeedMultiplier@ELITE:
 	-ReloadDelayMultiplier@VETERAN:
 	-ReloadDelayMultiplier@ELITE:
+	-GivesExperienceMultiplier@VETERAN:
+	-GivesExperienceMultiplier@ELITE:
 	-ChangesHealth@ELITE:
-	-InaccuracyMultiplier@ELITE:
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	Valued:
 		Cost: 50
 	UpdatesPlayerStatistics:
@@ -634,8 +647,8 @@ asw:
 	GainsExperience:
 		-Conditions:
 		ExperienceModifier: 500
-		LevelUpImage:
 		LevelUpNotification:
+		LevelUpSpeechNotification:
 	Tooltip:
 		Name: actor-asw.name
 	Health:

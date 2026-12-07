@@ -25,9 +25,10 @@ namespace OpenRA.Mods.Common.Traits.Render
 
 		public virtual void RulesetLoaded(Ruleset rules, ActorInfo ai)
 		{
+			var managers = rules.Actors[SystemActors.Player].TraitInfos<ProductionIconOverlayManagerInfo>().ToList();
 			foreach (var type in Types)
 			{
-				if (!rules.Actors[SystemActors.Player].TraitInfos<ProductionIconOverlayManagerInfo>().Any(piom => piom.Type == type))
+				if (managers.Count > 0 && !managers.Any(piom => piom.Type == type))
 					throw new YamlException($"A 'ProductionIconOverlayManager' with type '{type}' doesn't exist.");
 
 				if (ai.TraitInfos<WithProductionIconOverlayInfo>().Any(wpio => wpio != this && wpio.Types.Contains(type)))

@@ -1242,8 +1242,9 @@ sim_tank:
 	Inherits@IC: ^IronCurtainable
 	Inherits@CD: ^ChronoDisable
 	Inherits@RAD: ^DamagedByRadiation
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	-WithColoredOverlay@ironcurtain:
 	-TimedConditionBar:
 	-TimedConditionBar@ChronoDisable:
@@ -1296,8 +1297,9 @@ sim_infantry:
 	Inherits@EXP: ^GainsExperience
 	Inherits@CD: ^ChronoDisable
 	Inherits@RAD: ^DamagedByRadiation
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	-TimedConditionBar@ChronoDisable:
 	Valued:
 		Cost: 100
@@ -1467,8 +1469,9 @@ sim_prismtower:
 
 sim_v3:
 	Inherits@EXP: ^GainsExperience
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	Valued:
 		Cost: 800
 	Health:
@@ -1529,8 +1532,9 @@ sim_v3rocket:
 
 sim_dred:
 	Inherits@EXP: ^GainsExperience
-	-WithDecoration@VETERAN:
-	-WithDecoration@ELITE:
+	-WithRankDecoration@VETERAN:
+	-WithRankDecoration@ELITE:
+	-WithPromotionFlash:
 	Valued:
 		Cost: 2000
 	Health:

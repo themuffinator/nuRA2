@@ -290,6 +290,9 @@ lunr:
 		Actor: lunr.husk
 	ProducibleWithLevel:
 		Prerequisites: barracks.infiltrated
+	WithProductionIconOverlay:
+		Types: Veterancy
+		Prerequisites: barracks.infiltrated
 	Voiced:
 		VoiceSet: LunarInfantryVoice
 
