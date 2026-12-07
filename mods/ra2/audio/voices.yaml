@@ -183,7 +183,7 @@ SealVoice:
 		Select: iseasea, iseaseb, iseasec, iseased
 		Move: iseamoa, iseamob, iseamoc
 		Attack: iseaata, iseaatb, iseaatc
-		SpecialAttack: iseaexa, iseaexb
+		SpecialAttack: iseaexa, iseaexb, iseaexc
 		Die: iseadia, iseadib, iseadic
 
 ChronoCommandoVoice:

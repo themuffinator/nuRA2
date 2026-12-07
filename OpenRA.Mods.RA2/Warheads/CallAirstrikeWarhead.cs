@@ -51,6 +51,17 @@ namespace OpenRA.Mods.RA2.Warheads
 				return;
 
 			var world = firedBy.World;
+			var controller = firedBy.TraitOrDefault<AirstrikeController>();
+			if (controller != null)
+			{
+				var targetActor = ResolveTargetActor(world, firedBy, target);
+				if (targetActor != null)
+				{
+					controller.StartOrRetargetMission(firedBy, targetActor, this);
+					return;
+				}
+			}
+
 			var actorName = UnitType.ToLowerInvariant();
 			if (!world.Map.Rules.Actors.TryGetValue(actorName, out var planeRules))
 				return;
@@ -102,6 +113,35 @@ namespace OpenRA.Mods.RA2.Warheads
 					plane.QueueActivity(new RemoveSelf());
 				}
 			});
+		}
+
+		Actor ResolveTargetActor(World world, Actor firedBy, in Target target)
+		{
+			if (target.Type == TargetType.Actor && !target.Actor.IsDead && !target.Actor.Disposed)
+				return target.Actor;
+
+			// LaserZap impacts with Target.FromPos(...) (TargetType.Terrain), so recover the locked actor
+			// from the caller's active Attack activity first, then from actors occupying the impact cell.
+			if (firedBy.CurrentActivity != null)
+			{
+				foreach (var act in firedBy.CurrentActivity.ActivitiesImplementing<Attack>())
+				{
+					if (act.CurrentTarget.Type == TargetType.Actor
+						&& !act.CurrentTarget.Actor.IsDead
+						&& !act.CurrentTarget.Actor.Disposed
+						&& IsValidAgainst(act.CurrentTarget.Actor, firedBy))
+						return act.CurrentTarget.Actor;
+				}
+			}
+
+			var impactCell = world.Map.CellContaining(target.CenterPosition);
+			foreach (var candidate in world.ActorMap.GetActorsAt(impactCell))
+			{
+				if (!candidate.IsDead && !candidate.Disposed && IsValidAgainst(candidate, firedBy))
+					return candidate;
+			}
+
+			return null;
 		}
 	}
 }

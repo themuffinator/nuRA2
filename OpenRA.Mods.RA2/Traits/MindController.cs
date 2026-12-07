@@ -349,7 +349,12 @@ namespace OpenRA.Mods.RA2.Traits
 
 			var mindControllable = target.Actor.TraitOrDefault<MindControllable>();
 			if (mindControllable == null)
+			{
+				if (target.Actor.HasVoice("PsyResist"))
+					target.Actor.PlayVoice("PsyResist");
+
 				return;
+			}
 
 			// Retail CaptureManagerClass::CanCapture (0x471C90): reject disabled/paused, selling,
 			// or already mind-controlled (temporary or permanent) targets.

@@ -424,6 +424,7 @@ ghost:
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Inherits@SWIMSUIT: ^WithSwimSuit
+	Inherits@PARACHUTE: ^Parachutable
 	Buildable:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
@@ -451,6 +452,8 @@ ghost:
 		Range: 8c0
 	Demolition:
 		Voice: SpecialAttack
+		PlantSounds: icraatta.wav
+		DamageTypes: C4Death
 	Armor:
 		Type: Flak
 	Passenger:
@@ -464,6 +467,7 @@ ghost:
 	Armament@sapper:
 		Name: sapper
 		Weapon: Sapper
+		Voice: SpecialAttack
 		Cursor: c4
 		OutsideRangeCursor: c4
 	AttackFrontal:
@@ -483,8 +487,13 @@ ghost:
 		Sequence: stand
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
+		RequiresCondition: !swimming && !parachute
+	WithDeathAnimation@normal:
+		RequiresCondition: !swimming && !parachute
+	WithDeathAnimation@effect:
+		RequiresCondition: !swimming && !parachute
 	TakeCover:
-		RequiresCondition: !swimming
+		RequiresCondition: !swimming && !parachute
 
 ccomand:
 	Inherits: ghost
@@ -510,6 +519,8 @@ ccomand:
 	-Crushable:
 	Demolition:
 		Voice: SpecialAttack
+		PlantSounds: icraatta.wav
+		DamageTypes: C4Death
 	Armament@primary:
 		Weapon: ChronoMP5
 		RequiresCondition: !rank-elite
@@ -547,6 +558,13 @@ ccomand:
 	-WithDeathAnimation@Water:
 	-Targetable@WaterBorne:
 	-LeavesTrails@Water:
+	-WithSpriteBody@Parachute:
+	-Parachutable:
+	-WithParachute:
+	-Targetable@airborne:
+	-ExternalCondition@PARACHUTE:
+	Targetable:
+		-RequiresCondition:
 	VoiceAnnouncement:
 		Voice: Build
 	Voiced:
@@ -605,6 +623,8 @@ ptroop:
 		-PauseOnCondition:
 	Demolition:
 		Voice: Attack
+		PlantSounds: icraatta.wav
+		DamageTypes: C4Death
 	IgnoresDisguise:
 	RevealsDisguise:
 		Range: 8c0
@@ -629,6 +649,7 @@ tany:
 	Inherits@AUTOTARGET: ^AutoTargetGroundAssaultMove
 	Inherits@MC: ^MindControllable
 	Inherits@SWIMSUIT: ^WithSwimSuit
+	Inherits@PARACHUTE: ^Parachutable
 	Buildable:
 		Queue: Infantry
 		BuildAtProductionType: Infantry
@@ -658,6 +679,8 @@ tany:
 		Range: 8c0
 	Demolition:
 		Voice: Attack
+		PlantSounds: icraatta.wav
+		DamageTypes: C4Death
 	Armor:
 		Type: Flak
 	Passenger:
@@ -671,6 +694,7 @@ tany:
 	Armament@sapper:
 		Name: sapper
 		Weapon: Sapper
+		Voice: Attack
 		Cursor: c4
 		OutsideRangeCursor: c4
 	AttackFrontal:
@@ -690,9 +714,14 @@ tany:
 		Sequence: stand
 	WithInfantryBody:
 		DefaultAttackSequence: shoot
+		RequiresCondition: !swimming && !parachute
+	WithDeathAnimation@normal:
+		RequiresCondition: !swimming && !parachute
+	WithDeathAnimation@effect:
+		RequiresCondition: !swimming && !parachute
 	-Cloneable:
 	TakeCover:
-		RequiresCondition: !swimming
+		RequiresCondition: !swimming && !parachute
 
 jumpjet:
 	Inherits: ^Infantry

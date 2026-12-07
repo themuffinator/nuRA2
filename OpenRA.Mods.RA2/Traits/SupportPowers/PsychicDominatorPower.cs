@@ -243,6 +243,8 @@ namespace OpenRA.Mods.RA2.Traits.SupportPowers
 					var mc = actor.TraitOrDefault<MindControllable>();
 					if (mc != null && !mc.IsTraitDisabled && !mc.IsTraitPaused)
 						mc.ApplyPermanentMindControl(actor, firingOwner);
+					else if (actor.HasVoice("PsyResist"))
+						actor.PlayVoice("PsyResist");
 				}
 
 				// 2. Defer psychic shockwave blast until queued ChangeOwner tasks flush so newly captured units are not blasted as enemies

@@ -37,6 +37,17 @@
 	MindControllable:
 		RevokeControlSounds: gmindcle.wav
 
+^Building:
+	ExternalCondition@AIRSTRIKETARGET:
+		Condition: airstrike-target
+		SourceCap: 4
+	WithAirstrikeTargetTint:
+		RequiresCondition: airstrike-target
+		Color: FF20208C
+		MinAlpha: 55
+		MaxAlpha: 165
+		PulsePeriod: 24
+
 ^BaseBuilding:
 	Inherits@FORCESHIELD: ^ForceShieldable
 	SpawnActorsOnSell@yuri:

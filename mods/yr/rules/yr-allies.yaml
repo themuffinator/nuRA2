@@ -407,6 +407,8 @@ e1:
 ghost:
 	Buildable:
 		Prerequisites: radar, ~gapile, ~techlevel.9, ~!mode.meatgrinder
+	Armament@sapper:
+		RequiresCondition: !in-open-topped
 
 tany:
 	-MindControllable:
@@ -420,9 +422,9 @@ tany:
 	Health:
 		HP: 200
 	ChangesHealth@SELFHEAL:
-		Step: 2
-		Delay: 100
-		StartIfBelow: 50
+		Step: 20
+		Delay: 83
+		StartIfBelow: 100
 		DamageCooldown: 125
 	Mobile:
 		Speed: 90
@@ -438,11 +440,19 @@ tany:
 	Armament@c4vehicle:
 		Name: secondary
 		Weapon: TanyaVehicleC4
+		Voice: Attack
 		Cursor: c4
 		OutsideRangeCursor: c4
 		RequiresCondition: !in-open-topped
 	Armament@sapper:
 		RequiresCondition: !in-open-topped
+	AutoTargetPriority@DEFAULT:
+		Priority: 2
+		ValidTargets: Infantry
+	AutoTargetPriority@VEHICLEC4:
+		Priority: 1
+		ValidTargets: Vehicle
+		InvalidTargets: NoAutoTarget
 	Voiced:
 		VoiceSet: TanyaPrimeVoice
 

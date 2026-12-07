@@ -9,6 +9,7 @@
  */
 #endregion
 
+using System.Collections.Immutable;
 using System.Linq;
 using OpenRA.Mods.Common.Effects;
 using OpenRA.Mods.Common.Traits;
@@ -26,12 +27,14 @@ namespace OpenRA.Mods.Common.Activities
 		readonly BitSet<DamageType> damageTypes;
 		readonly INotifyDemolition[] notifiers;
 		readonly EnterBehaviour enterBehaviour;
+		readonly ImmutableArray<string> plantSounds;
 
 		Actor enterActor;
 		IDemolishable[] enterDemolishables;
 
 		public Demolish(Actor self, in Target target, EnterBehaviour enterBehaviour, int delay, int flashes,
-			int flashesDelay, int flashInterval, BitSet<DamageType> damageTypes, Color? targetLineColor)
+			int flashesDelay, int flashInterval, BitSet<DamageType> damageTypes, Color? targetLineColor,
+			ImmutableArray<string> plantSounds = default)
 			: base(self, target, targetLineColor)
 		{
 			notifiers = self.TraitsImplementing<INotifyDemolition>().ToArray();
@@ -41,6 +44,7 @@ namespace OpenRA.Mods.Common.Activities
 			this.flashInterval = flashInterval;
 			this.damageTypes = damageTypes;
 			this.enterBehaviour = enterBehaviour;
+			this.plantSounds = plantSounds.IsDefault ? [] : plantSounds;
 		}
 
 		protected override bool TryStartEnter(Actor self, Actor targetActor)
@@ -70,6 +74,9 @@ namespace OpenRA.Mods.Common.Activities
 
 				if (!enterDemolishables.Any(i => i.IsValidTarget(enterActor, self)))
 					return;
+
+				if (plantSounds.Length > 0)
+					Game.Sound.Play(SoundType.World, plantSounds.Random(Game.CosmeticRandom), enterActor.CenterPosition);
 
 				w.Add(new FlashTarget(enterActor, Color.White, count: flashes, interval: flashInterval, delay: flashesDelay));
 

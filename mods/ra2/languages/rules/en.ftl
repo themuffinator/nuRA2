@@ -703,11 +703,9 @@ actor-tany =
     .description =
         Elite commando infantry, armed with
         dual pistols and C4.
-          Strong vs Infantry, Buildings
+          Strong vs Infantry, Buildings, Ships
           Weak vs Vehicles, Aircraft
-        Special Ability: Destroy Building with C4
-
-        Maximum 1 can be trained.
+        Special Ability: Destroy Buildings & Ships with C4
     .name = Tanya
 
 actor-jumpjet =

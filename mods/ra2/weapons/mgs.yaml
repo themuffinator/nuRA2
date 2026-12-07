@@ -104,11 +104,19 @@ DoublePistolsE:
 	Range: 8c0
 
 CRMP5:
-	Inherits: DoublePistols
+	Inherits: MP5
+	ValidTargets: Infantry, Ground, Water
 	ReloadDelay: 20
 	Warhead@1Dam: SpreadDamage
 		Versus:
 			None: 100
+			Light: 2
+			Medium: 2
+			Heavy: 2
+			Wood: 2
+			Steel: 2
+			Concrete: 2
+			Drone: 100
 
 awp:
 	Inherits: DoublePistols

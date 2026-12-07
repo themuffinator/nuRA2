@@ -10,6 +10,7 @@
 #endregion
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using OpenRA.Mods.Common.Activities;
 using OpenRA.Mods.Common.Orders;
@@ -43,6 +44,9 @@ namespace OpenRA.Mods.Common.Traits
 		[VoiceReference]
 		[Desc("Voice string when planting explosive charges.")]
 		public readonly string Voice = "Action";
+
+		[Desc("Optional world sound clips played when the explosive charge is planted on the target.")]
+		public readonly ImmutableArray<string> PlantSounds = [];
 
 		[Desc("Color to use for the target line.")]
 		public readonly Color TargetLineColor = Color.Crimson;
@@ -100,7 +104,7 @@ namespace OpenRA.Mods.Common.Traits
 		public Demolish GetDemolishActivity(Actor self, Target target, Color? targetLineColor)
 		{
 			return new Demolish(self, target, Info.EnterBehaviour, Info.DetonationDelay, Info.Flashes,
-				Info.FlashesDelay, Info.FlashInterval, Info.DamageTypes, targetLineColor);
+				Info.FlashesDelay, Info.FlashInterval, Info.DamageTypes, targetLineColor, Info.PlantSounds);
 		}
 
 		public string VoicePhraseForOrder(Actor self, Order order)

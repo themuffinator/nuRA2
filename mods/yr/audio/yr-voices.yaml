@@ -9,7 +9,8 @@ DogVoice:
 
 SealVoice:
 	Voices:
-		Select: iseasea, iseaseb, iseasec, iseased, iseaexc
+		Select: iseasea, iseaseb, iseased, iseaexc
+		SpecialAttack: iseaexa, iseaexb
 
 ChronoCommandoVoice:
 	Voices:
@@ -45,6 +46,7 @@ TanyaPrimeVoice:
 		Select: itapsea, itapseb, itapsec, itapsed, itapsee
 		Move: itapmoa, itapmob, itapmoc, itapmod
 		Attack: itapata, itapatb, itapatc, itapatd
+		PsyResist: itaprea, itapreb, itaprec, itapred, itapree
 		Feedback: itapfea, itapfeb, itapfec, itapfed
 		Die: itapdia, itapdib, itapdic, itapdid, itapdie
 

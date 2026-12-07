@@ -292,6 +292,25 @@ actor-bfrt =
           Strong vs Infantry, Vehicles, Walls
           Weak vs Aircraft, Prism/Artillery Fire
 
+actor-tany =
+    .name = Tanya
+    .description =
+        Elite Allied hero armed with rapid dual pistols and C4
+        charges against structures, ships, and vehicles. Amphibious,
+        self-healing, and immune to mind control and crushing.
+        Maximum 1 can be trained.
+          Strong vs Infantry, Buildings, Ships, Vehicles
+          Weak vs Aircraft, Dogs, Snipers
+
+actor-ghost =
+    .name = Navy SEAL
+    .description =
+        Amphibious Allied commando armed with an MP5 submachine
+        gun and C4 charges against structures and naval vessels.
+          Strong vs Infantry, Buildings, Ships
+          Weak vs Vehicles, Aircraft
+        Special Ability: Destroy Buildings & Ships with C4
+
 ## New Soviet Units & Structures
 actor-boris =
     .name = Boris

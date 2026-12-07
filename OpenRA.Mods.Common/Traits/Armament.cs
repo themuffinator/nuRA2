@@ -87,6 +87,10 @@ namespace OpenRA.Mods.Common.Traits
 		[Desc("Cursor to display when hovering over a valid target that is outside of range.")]
 		public readonly string OutsideRangeCursor = "attackoutsiderange";
 
+		[VoiceReference]
+		[Desc("Optional voice phrase to play instead of AttackBase.Voice when this armament is selected for an attack order.")]
+		public readonly string Voice = null;
+
 		[Desc("Ammo the weapon consumes per shot.")]
 		public readonly int AmmoUsage = 1;
 

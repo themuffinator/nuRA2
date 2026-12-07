@@ -807,11 +807,11 @@ BorisAKME:
 BorisFlare:
 	ReloadDelay: 60
 	Range: 12c0
-	Report: iboraib.wav
+	Report: gflare.wav
 	ValidTargets: Structure
 	Projectile: LaserZap
 		Width: 0c048
-		Duration: 20
+		Duration: 15
 		UsePlayerColor: true
 		ZOffset: 2047
 	Warhead@1Strike: CallAirstrike
@@ -977,10 +977,11 @@ SiegeChopperCrash:
 		ImpactActors: false
 
 TanyaVehicleC4:
-	ReloadDelay: 40
+	ReloadDelay: 100
 	Range: 1c512
 	Report: icraatta.wav
 	ValidTargets: Vehicle
+	InvalidTargets: Organic
 	Projectile: InstantHit
 		Blockable: false
 	Warhead@1Dam: SpreadDamage
@@ -988,6 +989,7 @@ TanyaVehicleC4:
 		Falloff: 100, 100, 0
 		Damage: 2500
 		ValidTargets: Vehicle
+		InvalidTargets: Organic
 		Versus:
 			None: 0
 			Flak: 0

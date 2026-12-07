@@ -236,8 +236,18 @@ namespace OpenRA.Mods.Common.Traits
 			if (!forceAttack && order.OrderString != attackOrderName)
 				return null;
 
-			if (order.Target.IsValidFor(self) && !HasValidArmamentForTarget(order.Target, forceAttack, false))
-				return null;
+			if (order.Target.IsValidFor(self))
+			{
+				if (!HasValidArmamentForTarget(order.Target, forceAttack, false))
+					return null;
+
+				var chosen = ChooseArmamentsForTarget(order.Target, forceAttack, isManualCursor: false)
+					.OrderBy(x => x.IsTraitPaused)
+					.ThenByDescending(x => x.MaxRange())
+					.FirstOrDefault();
+				if (chosen?.Info.Voice != null)
+					return chosen.Info.Voice;
+			}
 
 			return Info.Voice;
 		}

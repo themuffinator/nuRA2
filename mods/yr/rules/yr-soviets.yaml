@@ -29,9 +29,9 @@ boris:
 	Health:
 		HP: 200
 	ChangesHealth@SELFHEAL:
-		Step: 2
-		Delay: 100
-		StartIfBelow: 50
+		Step: 20
+		Delay: 83
+		StartIfBelow: 100
 		DamageCooldown: 125
 	Armor:
 		Type: Flak
@@ -52,6 +52,18 @@ boris:
 	AutoTargetPriority@DEFAULT:
 		ValidTargets: Infantry, Vehicle, Water, Underwater
 	-AutoTargetPriority@STRUCTURES:
+	AirstrikeController:
+		UnitType: bpln
+		SquadSize: 2
+		EliteSquadSize: 4
+		RechargeDelay: 100
+		EliteRechargeDelay: 50
+		DesignatingCondition: airstrike-designating
+		TargetCondition: airstrike-target
+		LaunchSounds: vmigmoa.wav, vmigmob.wav
+		AttackVoiceSounds: vmigata.wav, vmigatb.wav
+		AbortSounds: vmigdib.wav
+		RequiresCondition: !in-open-topped
 	Armament@primary:
 		Name: primary
 		Weapon: BorisAKM
@@ -63,15 +75,26 @@ boris:
 	Armament@flare:
 		Name: secondary
 		Weapon: BorisFlare
+		Voice: Action
+		Cursor: airstrike
+		OutsideRangeCursor: airstrike
 		RequiresCondition: !in-open-topped && !rank-elite
 	Armament@flare-elite:
 		Name: secondary
 		Weapon: BorisFlareE
+		Voice: Action
+		Cursor: airstrike
+		OutsideRangeCursor: airstrike
 		RequiresCondition: !in-open-topped && rank-elite
 	WithInfantryBody:
+		RequiresCondition: !parachute && !airstrike-designating
 		AttackSequences:
 			primary: shoot
 			secondary: flare
+	WithSpriteBody@FLARE:
+		Name: flare
+		Sequence: flare
+		RequiresCondition: !parachute && airstrike-designating
 	VoiceAnnouncement:
 		Voice: Build
 	Voiced:
@@ -81,6 +104,22 @@ boris:
 
 bpln:
 	Inherits: ^SpawnedPlane
+	-FirepowerMultiplier@VETERAN:
+	-FirepowerMultiplier@ELITE:
+	-DamageMultiplier@VETERAN:
+	-DamageMultiplier@ELITE:
+	-SpeedMultiplier@VETERAN:
+	-SpeedMultiplier@ELITE:
+	-ReloadDelayMultiplier@VETERAN:
+	-ReloadDelayMultiplier@ELITE:
+	-ChangesHealth@ELITE:
+	-InaccuracyMultiplier@ELITE:
+	-WithDecoration@VETERAN:
+	-WithDecoration@ELITE:
+	GainsExperience:
+		-Conditions:
+		LevelUpImage:
+		LevelUpNotification:
 	AirstrikeExperienceForwarder:
 	Tooltip:
 		Name: actor-bpln.name
@@ -99,7 +138,7 @@ bpln:
 		VTOL: false
 		CanSlide: false
 	AmbientSound@JET:
-		SoundFiles: vblelo2a.wav, vblelo2b.wav, vblelo2c.wav
+		SoundFiles: vblelo1a.wav, vblelo2a.wav, vblelo2b.wav, vblelo2c.wav, vblelo3.wav
 		Interval: 0
 		RequiresCondition: airborne
 	GrantConditionOnDamageState@HEAVY:
