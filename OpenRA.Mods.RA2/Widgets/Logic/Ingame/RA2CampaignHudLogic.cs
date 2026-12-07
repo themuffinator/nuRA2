@@ -25,17 +25,40 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		[FluentReference]
 		const string DefaultTimerLabel = "label-ra2-campaign-timer-default";
 
+		readonly World world;
+		readonly RA2CampaignRuntime runtime;
+		readonly Widget worldRoot;
+		readonly Widget menuRoot;
+		readonly TooltipContainerWidget tooltipContainer;
+		readonly CampaignInputLockOverlayWidget inputLockOverlay;
 		readonly HashSet<uint> reportedSelectedActors = [];
 		string lastBannerRaw;
 		string wrappedBanner = "";
 		string lastSubtitleRaw;
 		string wrappedSubtitle = "";
+		bool lastInputLocked;
+		int lastInputLockGeneration;
+		bool hidCursorForInputLock;
 
 		[ObjectCreator.UseCtor]
 		public RA2CampaignHudLogic(Widget widget, World world)
 		{
-			var runtime = world.WorldActor.TraitOrDefault<RA2CampaignRuntime>();
+			this.world = world;
+			runtime = world.WorldActor.TraitOrDefault<RA2CampaignRuntime>();
 			widget.IsVisible = () => runtime != null && runtime.IsLoaded;
+
+			worldRoot = Ui.Root?.GetOrNull("WORLD_ROOT");
+			menuRoot = Ui.Root?.GetOrNull("MENU_ROOT");
+			tooltipContainer = Ui.Root?.GetOrNull<TooltipContainerWidget>("TOOLTIP_CONTAINER");
+
+			if (worldRoot != null && runtime != null)
+			{
+				inputLockOverlay = new CampaignInputLockOverlayWidget(
+					() => runtime.IsUserInputLocked && !IsMenuOpen(),
+					TryOpenOptionsMenu);
+				worldRoot.AddChild(inputLockOverlay);
+				SyncOverlayBounds();
+			}
 
 			var defaultTimerLabel = FluentProvider.GetMessage(DefaultTimerLabel);
 
@@ -86,23 +109,13 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				};
 			}
 
-			var keyHandler = widget.GetOrNull<LogicKeyListenerWidget>("CAMPAIGN_KEYHANDLER");
-			keyHandler?.AddHandler(e =>
-			{
-				if (runtime != null && runtime.InputLocked && e.Event == KeyInputEvent.Down && e.Key == Keycode.ESCAPE)
-				{
-					runtime.ForceUnlockInput();
-					return true;
-				}
-
-				return false;
-			});
-
 			var ticker = widget.Get<LogicTickerWidget>("CAMPAIGN_HUD_TICKER");
 			ticker.OnTick = () =>
 			{
 				if (runtime == null || !runtime.IsLoaded)
 					return;
+
+				UpdateInputLockPresentation();
 
 				if (bannerBox != null && bannerText != null && bannerFont != null)
 				{
@@ -138,7 +151,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				}
 
 				// Forward newly selected tagged actors via deterministic orders so E33 (SelectedByPlayer) triggers in lockstep
-				if (world.LocalPlayer != null && !world.IsReplay)
+				if (world.LocalPlayer != null && !world.IsReplay && !runtime.IsUserInputLocked)
 				{
 					foreach (var actor in world.Selection.Actors)
 					{
@@ -150,6 +163,186 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 					}
 				}
 			};
+		}
+
+		bool IsMenuOpen()
+		{
+			return menuRoot != null && menuRoot.Children.Count > 0;
+		}
+
+		void SyncOverlayBounds()
+		{
+			if (inputLockOverlay == null || worldRoot == null)
+				return;
+
+			var w = worldRoot.Bounds.Width > 0 ? worldRoot.Bounds.Width : (Game.Renderer?.Resolution.Width ?? 0);
+			var h = worldRoot.Bounds.Height > 0 ? worldRoot.Bounds.Height : (Game.Renderer?.Resolution.Height ?? 0);
+			if (inputLockOverlay.Bounds.Width != w || inputLockOverlay.Bounds.Height != h)
+			{
+				inputLockOverlay.Bounds.X = 0;
+				inputLockOverlay.Bounds.Y = 0;
+				inputLockOverlay.Bounds.Width = w;
+				inputLockOverlay.Bounds.Height = h;
+			}
+		}
+
+		void TryOpenOptionsMenu()
+		{
+			var optionsButton = worldRoot?.GetOrNull<MenuButtonWidget>("OPTIONS_BUTTON");
+			if (optionsButton != null && !optionsButton.IsDisabled())
+				optionsButton.OnClick();
+		}
+
+		void UpdateInputLockPresentation()
+		{
+			SyncOverlayBounds();
+
+			var isLocked = runtime != null && runtime.IsUserInputLocked;
+			var generation = runtime?.InputLockGeneration ?? 0;
+			var menuOpen = IsMenuOpen();
+
+			// Transition into locked state (matches retail 0x684240: cancel active modes, drags, focus, tooltips, and hide cursor)
+			if (isLocked && (!lastInputLocked || generation != lastInputLockGeneration))
+			{
+				world.CancelInputMode();
+				world.Selection.SetRollover([]);
+
+				if (Ui.MouseFocusWidget != null && IsDescendantOf(Ui.MouseFocusWidget, worldRoot))
+					Ui.MouseFocusWidget.YieldMouseFocus(default);
+
+				if (Ui.KeyboardFocusWidget != null && IsDescendantOf(Ui.KeyboardFocusWidget, worldRoot))
+					Ui.KeyboardFocusWidget.YieldKeyboardFocus();
+
+				if (Ui.MouseOverWidget != null && IsDescendantOf(Ui.MouseOverWidget, worldRoot))
+				{
+					Ui.MouseOverWidget.MouseExited();
+					Ui.MouseOverWidget = null;
+				}
+
+				tooltipContainer?.RemoveTooltip();
+			}
+
+			// Transition out of locked state (matches retail 0x684290: restore cursor and refresh hover state)
+			if (lastInputLocked && !isLocked)
+			{
+				if (hidCursorForInputLock)
+				{
+					hidCursorForInputLock = false;
+					Game.HideCursor = false;
+				}
+
+				if (!menuOpen && !world.Disposing)
+					Ui.ResetTooltips();
+			}
+
+			// Keep cursor hidden while locked in gameplay, but visible while Pause/Options menu is open
+			if (isLocked)
+			{
+				if (menuOpen)
+				{
+					if (hidCursorForInputLock)
+					{
+						hidCursorForInputLock = false;
+						Game.HideCursor = false;
+					}
+				}
+				else if (!Game.HideCursor)
+				{
+					Game.HideCursor = true;
+					hidCursorForInputLock = true;
+				}
+			}
+
+			lastInputLocked = isLocked;
+			lastInputLockGeneration = generation;
+		}
+
+		static bool IsDescendantOf(Widget widget, Widget ancestor)
+		{
+			if (widget == null || ancestor == null)
+				return false;
+
+			for (var cur = widget; cur != null; cur = cur.Parent)
+			{
+				if (cur == ancestor)
+					return true;
+			}
+
+			return false;
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				if (inputLockOverlay != null && worldRoot != null)
+					worldRoot.RemoveChild(inputLockOverlay);
+
+				if (hidCursorForInputLock)
+				{
+					hidCursorForInputLock = false;
+					Game.HideCursor = false;
+				}
+			}
+
+			base.Dispose(disposing);
+		}
+
+		sealed class CampaignInputLockOverlayWidget : Widget
+		{
+			static readonly string[] AllowedGlobalHotkeys =
+			[
+				"TakeScreenshot",
+				"ToggleMute",
+				"StopMusic",
+				"PauseMusic",
+				"PrevMusic",
+				"NextMusic"
+			];
+
+			readonly Action onEscapePressed;
+			readonly HotkeyReference[] allowedHotkeys;
+
+			public CampaignInputLockOverlayWidget(Func<bool> isActive, Action onEscapePressed)
+			{
+				IsVisible = isActive;
+				this.onEscapePressed = onEscapePressed;
+				allowedHotkeys = Game.ModData != null
+					? Array.ConvertAll(AllowedGlobalHotkeys, k => Game.ModData.Hotkeys[k])
+					: [];
+			}
+
+			public override string GetCursor(int2 pos)
+			{
+				return null;
+			}
+
+			public override bool HandleMouseInput(MouseInput mi)
+			{
+				return true;
+			}
+
+			public override bool HandleKeyPress(KeyInput e)
+			{
+				if (e.Event == KeyInputEvent.Down && e.Key == Keycode.ESCAPE && e.Modifiers == Modifiers.None)
+				{
+					onEscapePressed?.Invoke();
+					return true;
+				}
+
+				for (var i = 0; i < allowedHotkeys.Length; i++)
+				{
+					if (allowedHotkeys[i].IsActivatedBy(e))
+						return false;
+				}
+
+				return true;
+			}
+
+			public override bool HandleTextInput(string text)
+			{
+				return true;
+			}
 		}
 
 		static string FormatMissionTimer(int ticks)

@@ -1056,4 +1056,12 @@ namespace OpenRA.Mods.Common.Traits
 			Size sizeLimit,
 			MapGeneratorOption.VisibilityFlags visibilityRequirements);
 	}
+
+	public interface IUserInputLock
+	{
+		bool IsUserInputLocked { get; }
+		int InputLockGeneration { get; }
+		bool DisableBeacons { get; }
+		bool TryConsumeRequestedProductionGroup(out string productionGroup);
+	}
 }

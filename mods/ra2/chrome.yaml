@@ -818,11 +818,11 @@ repair-button-soviets-highlighted-pressed:
 	PanelSides: Center
 repair-button-soviets-disabled:
 	Image: chrome.png
-	PanelRegion: 580, 731, 0, 0, 44, 34, 0, 0
+	PanelRegion: 32, 724, 0, 0, 44, 34, 0, 0
 	PanelSides: Center
 repair-button-soviets-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 580, 731, 0, 0, 44, 34, 0, 0
+	PanelRegion: 32, 724, 0, 0, 44, 34, 0, 0
 	PanelSides: Center
 
 beacon-button-soviets:
@@ -851,11 +851,11 @@ beacon-button-soviets-highlighted-pressed:
 	PanelSides: Center
 beacon-button-soviets-disabled:
 	Image: chrome.png
-	PanelRegion: 665, 731, 0, 0, 41, 34, 0, 0
+	PanelRegion: 117, 724, 0, 0, 41, 34, 0, 0
 	PanelSides: Center
 beacon-button-soviets-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 665, 731, 0, 0, 41, 34, 0, 0
+	PanelRegion: 117, 724, 0, 0, 41, 34, 0, 0
 	PanelSides: Center
 
 sell-button-soviets:
@@ -884,11 +884,11 @@ sell-button-soviets-highlighted-pressed:
 	PanelSides: Center
 sell-button-soviets-disabled:
 	Image: chrome.png
-	PanelRegion: 706, 731, 0, 0, 43, 34, 0, 0
+	PanelRegion: 158, 724, 0, 0, 43, 34, 0, 0
 	PanelSides: Center
 sell-button-soviets-highlighted-disabled:
 	Image: chrome.png
-	PanelRegion: 706, 731, 0, 0, 43, 34, 0, 0
+	PanelRegion: 158, 724, 0, 0, 43, 34, 0, 0
 	PanelSides: Center
 
 buildings-button-soviets:

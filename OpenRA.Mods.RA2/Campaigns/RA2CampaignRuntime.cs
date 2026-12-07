@@ -89,7 +89,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 	public readonly record struct CampaignMovieRequest(string MoviePath, bool Fullscreen, bool PauseGame);
 
 	public sealed class RA2CampaignRuntime
-		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture, IRenderAnnotations, ISync, INotifyActorDisposing
+		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture, IRenderAnnotations, ISync, INotifyActorDisposing, IUserInputLock
 	{
 		public const string SelectActorOrderName = "CampaignActorSelected";
 
@@ -156,7 +156,10 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public string ActiveSubtitleText { get; private set; } = "";
 		public int ActiveSubtitleTicks { get; private set; }
 		public bool InputLocked { get; private set; }
-		public int InputLockRemainingTicks { get; private set; }
+		public bool VideoPauseInputLocked { get; private set; }
+		public bool IsUserInputLocked => !MissionEnded && !disposed && (InputLocked || VideoPauseInputLocked);
+		public int InputLockGeneration { get; private set; }
+		public bool DisableBeacons => IsLoaded && !Info.IsCooperative;
 		public int ScreenFlashTicks { get; private set; }
 		public Color ScreenFlashColor { get; private set; } = Color.White;
 		public int RadarBlackoutTicks { get; private set; }
@@ -175,12 +178,13 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public int SimulationTick { get; private set; }
 
 		[VerifySync]
-		public int SyncStateHash => localVars.Count ^ (MissionTimerTicks << 4) ^ (FiredTriggerCount << 12) ^ (RadarBlackoutTicks << 21);
+		public int SyncStateHash => localVars.Count ^ (MissionTimerTicks << 4) ^ (FiredTriggerCount << 12) ^ (InputLocked ? 1 << 20 : 0) ^ (RadarBlackoutTicks << 21);
 
 		bool initialized;
 		bool disposed;
 		bool missionTimerStarted;
 		int scriptSpawnDepth;
+		string pendingProductionGroup;
 		WPos? cameraPanTarget;
 		int cameraPanSpeed;
 		bool cameraJumpPending;
@@ -241,10 +245,33 @@ namespace OpenRA.Mods.RA2.Campaigns
 			return a != null && flashingActorTicks.TryGetValue(a.ActorID, out var remaining) && remaining > 0;
 		}
 
-		public void ForceUnlockInput()
+		void SetInputLocked(bool locked)
 		{
-			InputLocked = false;
-			InputLockRemainingTicks = 0;
+			var wasLocked = IsUserInputLocked;
+			InputLocked = locked;
+			if (IsUserInputLocked != wasLocked)
+				InputLockGeneration++;
+		}
+
+		public void SetVideoPauseInputLocked(bool locked)
+		{
+			var wasLocked = IsUserInputLocked;
+			VideoPauseInputLocked = locked;
+			if (IsUserInputLocked != wasLocked)
+				InputLockGeneration++;
+		}
+
+		public bool TryConsumeRequestedProductionGroup(out string productionGroup)
+		{
+			if (!string.IsNullOrEmpty(pendingProductionGroup))
+			{
+				productionGroup = pendingProductionGroup;
+				pendingProductionGroup = null;
+				return true;
+			}
+
+			productionGroup = null;
+			return false;
 		}
 
 		public bool MatchesDifficulty(bool easy, bool normal, bool hard)
@@ -1089,14 +1116,6 @@ namespace OpenRA.Mods.RA2.Campaigns
 				FlashingCameoTicks--;
 				if (FlashingCameoTicks == 0)
 					FlashingCameoActor = null;
-			}
-
-			if (InputLocked)
-			{
-				if (InputLockRemainingTicks > 0)
-					InputLockRemainingTicks--;
-				else
-					InputLocked = false;
 			}
 
 			UpdateFlashingActors();
@@ -2162,14 +2181,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
-				case 46: // LockInput (with 15s safety timeout)
-					InputLocked = true;
-					InputLockRemainingTicks = 375;
+				case 46: // LockInput / DisableUserInput (retail 0x684240: locks indefinitely until Action 47 or mission end)
+					SetInputLocked(true);
 					break;
 
-				case 47: // UnlockInput
-					InputLocked = false;
-					InputLockRemainingTicks = 0;
+				case 47: // UnlockInput / EnableUserInput (retail 0x684290)
+					SetInputLocked(false);
 					break;
 
 				case 48: // PanCameraToWaypoint (speed in IntParam, waypoint in TailParam)
@@ -2479,6 +2496,17 @@ namespace OpenRA.Mods.RA2.Campaigns
 					break;
 				}
 
+				case 114: // SetSidebarTab (retail 0x6E4100: 0=Building, 1=Support, 2=Infantry, 3=Vehicle)
+					pendingProductionGroup = action.IntParam switch
+					{
+						0 => "Building",
+						1 => "Support",
+						2 => "Infantry",
+						3 => "Vehicle",
+						_ => null
+					};
+					break;
+
 				case 115: // FlashCameo (actorType in StringParam, retail frames in TailParam)
 				{
 					var cameoType = NormalizeActorType(action.StringParam);
@@ -2755,7 +2783,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return;
 
 			MissionEnded = true;
-			InputLocked = false;
+			SetInputLocked(false);
+			SetVideoPauseInputLocked(false);
 
 			// Record mission completion and campaign global variables persistently in SupportDir
 			if (!string.IsNullOrWhiteSpace(Info.MissionFilename))
@@ -2792,7 +2821,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return;
 
 			MissionEnded = true;
-			InputLocked = false;
+			SetInputLocked(false);
+			SetVideoPauseInputLocked(false);
 
 			var mo = humanPlayer.PlayerActor.TraitOrDefault<MissionObjectives>();
 			if (mo != null)
@@ -3213,6 +3243,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return;
 
 			disposed = true;
+			SetInputLocked(false);
+			SetVideoPauseInputLocked(false);
 			world.ActorAdded -= OnActorAdded;
 			world.ActorRemoved -= OnActorRemoved;
 

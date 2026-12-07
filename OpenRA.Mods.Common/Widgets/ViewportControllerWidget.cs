@@ -91,6 +91,7 @@ namespace OpenRA.Mods.Common.Widgets
 		readonly Lazy<TooltipContainerWidget> tooltipContainer;
 		readonly World world;
 		readonly WorldRenderer worldRenderer;
+		readonly IUserInputLock inputLock;
 
 		int2? joystickScrollStart, joystickScrollEnd;
 		int2? standardScrollStart;
@@ -144,6 +145,7 @@ namespace OpenRA.Mods.Common.Widgets
 			this.modData = modData;
 			this.world = world;
 			this.worldRenderer = worldRenderer;
+			inputLock = world.WorldActor.TraitOrDefault<IUserInputLock>();
 			tooltipContainer = Exts.Lazy(() =>
 				Ui.Root.Get<TooltipContainerWidget>(TooltipContainer));
 
@@ -183,8 +185,32 @@ namespace OpenRA.Mods.Common.Widgets
 
 		long lastScrollTime = 0;
 
+		void CancelAllScrolling()
+		{
+			joystickScrollStart = joystickScrollEnd = null;
+			isStandardScrolling = false;
+			standardScrollStart = null;
+			keyboardDirections = ScrollDirection.None;
+			edgeDirections = ScrollDirection.None;
+			if (HasMouseFocus)
+				YieldMouseFocus(default);
+			if (HasKeyboardFocus)
+				YieldKeyboardFocus();
+		}
+
 		public void UpdateCameraTick()
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+			{
+				CancelAllScrolling();
+				TooltipType = WorldTooltipType.None;
+				ActorTooltip = null;
+				ActorTooltipExtra = null;
+				FrozenActorTooltip = null;
+				ResourceTooltip = null;
+				return;
+			}
+
 			if (IsJoystickScrolling)
 			{
 				// Base the JoystickScrolling speed on the Scroll Speed slider
@@ -282,6 +308,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override string GetCursor(int2 pos)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+				return null;
+
 			if (!(IsJoystickScrolling || isStandardScrolling) &&
 				(!Game.Settings.Game.ViewportEdgeScroll || Ui.MouseOverWidget != this))
 				return null;
@@ -309,6 +338,12 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+			{
+				CancelAllScrolling();
+				return true;
+			}
+
 			if (mi.Event == MouseInputEvent.Scroll && mi.Modifiers.HasModifier(Game.Settings.Game.ZoomModifier))
 			{
 				worldRenderer.Viewport.AdjustZoom(mi.Delta.Y * Game.Settings.Game.ZoomSpeed, mi.Location);
@@ -401,6 +436,12 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleKeyPress(KeyInput e)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+			{
+				keyboardDirections = ScrollDirection.None;
+				return false;
+			}
+
 			var key = Hotkey.FromKeyInput(e);
 
 			bool HandleMapScrollKey(HotkeyReference hotkey, ScrollDirection scrollDirection)

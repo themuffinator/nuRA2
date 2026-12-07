@@ -148,6 +148,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			{
 				cachedWorldPaused = world.Paused;
 				pausedGameForRadarMovie = true;
+				campaignRuntime?.SetVideoPauseInputLocked(true);
 				world.SetPauseState(true);
 			}
 
@@ -175,6 +176,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (pausedGameForRadarMovie)
 			{
 				pausedGameForRadarMovie = false;
+				campaignRuntime?.SetVideoPauseInputLocked(false);
 				if (!world.Disposing)
 					world.SetPauseState(cachedWorldPaused);
 			}
@@ -230,6 +232,7 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			if (pausedGameForRadarMovie)
 			{
 				pausedGameForRadarMovie = false;
+				campaignRuntime?.SetVideoPauseInputLocked(false);
 				if (!world.Disposing)
 					world.SetPauseState(cachedWorldPaused);
 			}

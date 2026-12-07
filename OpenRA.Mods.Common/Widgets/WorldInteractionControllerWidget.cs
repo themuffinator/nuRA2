@@ -24,6 +24,7 @@ namespace OpenRA.Mods.Common.Widgets
 	{
 		protected readonly World World;
 		readonly WorldRenderer worldRenderer;
+		readonly IUserInputLock inputLock;
 		readonly Color normalSelectionColor;
 		readonly Color altSelectionColor;
 		readonly Color ctrlSelectionColor;
@@ -43,6 +44,7 @@ namespace OpenRA.Mods.Common.Widgets
 			World = world;
 			gameSettings = Game.Settings.Game;
 			this.worldRenderer = worldRenderer;
+			inputLock = world.WorldActor.TraitOrDefault<IUserInputLock>();
 			if (!ChromeMetrics.TryGet("AltSelectionColor", out altSelectionColor))
 				altSelectionColor = Color.White;
 
@@ -55,6 +57,13 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override void Draw()
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+			{
+				isDragging = false;
+				worldRenderer.World.Selection.SetRollover([]);
+				return;
+			}
+
 			var modifiers = Game.GetModifierKeys();
 			IEnumerable<Actor> rollover;
 			if (IsValidDragbox)
@@ -84,6 +93,14 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+			{
+				isDragging = false;
+				if (HasMouseFocus)
+					YieldMouseFocus(mi);
+				return true;
+			}
+
 			if (World.OrderGenerator == null)
 				return false;
 
@@ -232,6 +249,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override string GetCursor(int2 screenPos)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+				return null;
+
 			return Sync.RunUnsynced(World, () =>
 			{
 				// Always show an arrow while selecting
@@ -254,6 +274,9 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleKeyPress(KeyInput e)
 		{
+			if (inputLock != null && inputLock.IsUserInputLocked)
+				return false;
+
 			if (World.OrderGenerator is not UnitOrderGenerator uog)
 				return false;
 

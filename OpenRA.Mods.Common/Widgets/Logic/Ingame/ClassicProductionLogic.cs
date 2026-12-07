@@ -10,6 +10,7 @@
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using OpenRA.Mods.Common.Traits;
 using OpenRA.Widgets;
@@ -20,8 +21,10 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 	{
 		readonly ProductionPaletteWidget palette;
 		readonly World world;
+		readonly IUserInputLock inputLock;
 		readonly Widget sidebarContainer;
 		readonly Action onLayoutRecalculated;
+		readonly Dictionary<ProductionTypeButtonWidget, Action<bool>> tabSelectors = [];
 
 		void SetupProductionGroupButton(ProductionTypeButtonWidget button)
 		{
@@ -52,12 +55,26 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				palette.PickUpCompletedBuilding();
 			}
 
+			tabSelectors[button] = SelectTab;
+
 			button.IsDisabled = () => !queues.Any(q => q.AnyItemsToBuild())
 				&& !(isSupportPowerTab && palette.HasActiveSupportPowers());
-			button.OnMouseUp = mi => SelectTab(mi.Modifiers.HasModifier(Modifiers.Shift));
-			button.OnKeyPress = e => SelectTab(e.Modifiers.HasModifier(Modifiers.Shift));
-			button.OnClick = () => SelectTab(false);
-			button.IsHighlighted = () => queues.Contains(palette.CurrentQueue);
+			button.OnMouseUp = mi =>
+			{
+				if (inputLock == null || !inputLock.IsUserInputLocked)
+					SelectTab(mi.Modifiers.HasModifier(Modifiers.Shift));
+			};
+			button.OnKeyPress = e =>
+			{
+				if (inputLock == null || !inputLock.IsUserInputLocked)
+					SelectTab(e.Modifiers.HasModifier(Modifiers.Shift));
+			};
+			button.OnClick = () =>
+			{
+				if (inputLock == null || !inputLock.IsUserInputLocked)
+					SelectTab(false);
+			};
+			button.IsHighlighted = () => !button.IsDisabled() && queues.Contains(palette.CurrentQueue);
 
 			var chromeName = button.ProductionGroup.ToLowerInvariant();
 			var icon = button.Get<ImageWidget>("ICON");
@@ -72,6 +89,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 		public ClassicProductionLogic(Widget widget, World world)
 		{
 			this.world = world;
+			inputLock = world.WorldActor.TraitOrDefault<IUserInputLock>();
 			palette = widget.Get<ProductionPaletteWidget>("PRODUCTION_PALETTE");
 
 			var background = widget.GetOrNull("PALETTE_BACKGROUND");
@@ -142,17 +160,30 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			var ticker = widget.Get<LogicTickerWidget>("PRODUCTION_TICKER");
 			ticker.OnTick = () =>
 			{
+				if (inputLock != null && inputLock.TryConsumeRequestedProductionGroup(out var requestedGroup))
+				{
+					TrySelectGroup(typesContainer, requestedGroup);
+				}
+
 				if (palette.CurrentQueue == null || palette.DisplayedIconCount == 0)
 				{
-					// Select the first active tab
+					// Select the first active tab, or clear CurrentQueue if all tabs are disabled
+					var selectedAny = false;
 					foreach (var b in typesContainer.Children)
 					{
 						if (b is not ProductionTypeButtonWidget button || button.IsDisabled())
 							continue;
 
-						button.OnClick();
-						break;
+						if (tabSelectors.TryGetValue(button, out var selectTab))
+						{
+							selectTab(false);
+							selectedAny = true;
+							break;
+						}
 					}
+
+					if (!selectedAny && palette.CurrentQueue != null)
+						palette.CurrentQueue = null;
 				}
 			};
 
@@ -190,6 +221,29 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 				Ui.OnLayoutRecalculated -= onLayoutRecalculated;
 
 			base.Dispose(disposing);
+		}
+
+		void TrySelectGroup(Widget typesContainer, string requestedGroup)
+		{
+			string[] candidates = string.Equals(requestedGroup, "Vehicle", StringComparison.OrdinalIgnoreCase)
+				? ["Vehicle", "Aircraft", "Ship"]
+				: [requestedGroup];
+
+			foreach (var candidate in candidates)
+			{
+				foreach (var b in typesContainer.Children)
+				{
+					if (b is not ProductionTypeButtonWidget button || button.IsDisabled())
+						continue;
+
+					if (string.Equals(button.ProductionGroup, candidate, StringComparison.OrdinalIgnoreCase)
+						&& tabSelectors.TryGetValue(button, out var selectTab))
+					{
+						selectTab(false);
+						return;
+					}
+				}
+			}
 		}
 
 		static void SetMaximumVisibleRows(ProductionPaletteWidget productionPalette, Widget containerWidget)

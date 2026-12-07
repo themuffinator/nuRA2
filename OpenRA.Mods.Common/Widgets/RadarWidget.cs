@@ -35,6 +35,7 @@ namespace OpenRA.Mods.Common.Widgets
 		public string SoundUp;
 		public string SoundDown;
 		public Func<bool> IsEnabled = () => true;
+		public Func<bool> IsInputBlocked = () => false;
 		public Action AfterOpen = () => { };
 		public Action AfterClose = () => { };
 		public Action<float> Animating = _ => { };
@@ -42,6 +43,7 @@ namespace OpenRA.Mods.Common.Widgets
 		readonly ModData modData;
 		readonly World world;
 		readonly WorldRenderer worldRenderer;
+		readonly IUserInputLock inputLock;
 		readonly RadarPings radarPings;
 		readonly IRadarTerrainLayer[] radarTerrainLayers;
 		readonly bool isRectangularIsometric;
@@ -85,6 +87,7 @@ namespace OpenRA.Mods.Common.Widgets
 			this.modData = modData;
 			this.world = world;
 			this.worldRenderer = worldRenderer;
+			inputLock = world.WorldActor.TraitOrDefault<IUserInputLock>();
 
 			radarPings = world.WorldActor.TraitOrDefault<RadarPings>();
 			radarTerrainLayers = world.WorldActor.TraitsImplementing<IRadarTerrainLayer>().ToArray();
@@ -311,9 +314,11 @@ namespace OpenRA.Mods.Common.Widgets
 			shroudDirty = true;
 		}
 
+		bool IsInteractionBlocked => (inputLock != null && inputLock.IsUserInputLocked) || IsInputBlocked();
+
 		public override string GetCursor(int2 pos)
 		{
-			if (world == null || !hasRadar || previewScale <= 0 || !mapRect.Contains(pos))
+			if (world == null || !hasRadar || previewScale <= 0 || !mapRect.Contains(pos) || IsInteractionBlocked)
 				return null;
 
 			if (isMinimapMoving)
@@ -370,7 +375,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		public override bool HandleMouseInput(MouseInput mi)
 		{
-			if (!hasRadar || previewScale <= 0)
+			if (!hasRadar || previewScale <= 0 || IsInteractionBlocked)
 			{
 				CancelMinimapPan(mi);
 				return EventBounds.Contains(mi.Location);
@@ -568,7 +573,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 			var targetFrame = enabled ? AnimationLength : 0;
 			hasRadar = enabled && frame == AnimationLength;
-			if (!hasRadar && isMinimapMoving)
+			if ((!hasRadar || IsInteractionBlocked) && isMinimapMoving)
 				CancelMinimapPan(default);
 
 			// Update map rectangle for event handling
