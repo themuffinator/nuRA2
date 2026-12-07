@@ -133,7 +133,10 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			{
 				playingMovie = true;
 				playingRadarMovie = false;
-				Game.Sound.SoundVolumeModifier = 0f;
+				if (campaignRuntime != null)
+					campaignRuntime.SetCampaignVideoAudioState(fullscreen: true, radar: false);
+				else
+					Game.Sound.SoundVolumeModifier = 0f;
 				Media.PlayFMVFullscreen(world, request.MoviePath, OnSingleMovieCompleted, resumeMusicOnComplete: false);
 				return;
 			}
@@ -141,8 +144,11 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 			playingMovie = true;
 			playingRadarMovie = true;
 
-			// Match retail RA2/YR FUN_005BF580: cut/pause music and duck world SFX to 50% (0x2000 / 0x4000) during radar transmissions
-			Game.Sound.SoundVolumeModifier = (cachedSoundVolumeModifier ?? 1f) * 0.5f;
+			// Match retail RA2/YR FUN_005BF580: cut/pause music and duck world SFX to -12 dB (0x2000 on logarithmic curve = 0.25 linear)
+			if (campaignRuntime != null)
+				campaignRuntime.SetCampaignVideoAudioState(fullscreen: false, radar: true);
+			else
+				Game.Sound.SoundVolumeModifier = (cachedSoundVolumeModifier ?? 1f) * 0.25f;
 
 			if (request.PauseGame && !pausedGameForRadarMovie)
 			{
@@ -199,11 +205,9 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 		void EndCampaignVideoSession(bool resumeMusic)
 		{
-			if (cachedSoundVolumeModifier.HasValue)
-			{
+			if (campaignRuntime == null && cachedSoundVolumeModifier.HasValue)
 				Game.Sound.SoundVolumeModifier = cachedSoundVolumeModifier.Value;
-				cachedSoundVolumeModifier = null;
-			}
+			cachedSoundVolumeModifier = null;
 
 			string pendingTheme = null;
 			var hasPendingTheme = campaignRuntime != null

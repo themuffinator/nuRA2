@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using OpenRA.Effects;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Activities;
@@ -170,6 +171,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public bool AllowWinTriggered { get; private set; }
 		public int AllowWinBlocksRemaining { get; private set; }
 		public bool IsVideoPlaying { get; private set; }
+		public bool IsEvaSpeaking => activeEvaSound != null && !activeEvaSound.Complete;
+		internal Player GetHumanPlayer() => humanPlayer;
 		public int ActiveTriggerCount => orderedTriggers.Count(t => t.Enabled && !t.Destroyed);
 		public int TotalTriggerCount => orderedTriggers.Count;
 		public int FiredTriggerCount { get; private set; }
@@ -185,6 +188,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 		bool missionTimerStarted;
 		int scriptSpawnDepth;
 		string pendingProductionGroup;
+		readonly Queue<(string WavStem, float Volume, string SubtitleText)> pendingEvaQueue = [];
+		ISound activeEvaSound;
+		bool videoDuckingFullscreen;
+		bool videoDuckingRadar;
+		bool audioDuckingActive;
 		WPos? cameraPanTarget;
 		int cameraPanSpeed;
 		bool cameraJumpPending;
@@ -226,9 +234,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 			IsVideoPlaying = true;
 		}
 
+		public void SetCampaignVideoAudioState(bool fullscreen, bool radar)
+		{
+			videoDuckingFullscreen = fullscreen;
+			videoDuckingRadar = radar;
+			RefreshCampaignAudioDucking();
+		}
+
 		public bool NotifyVideoFinishedAndConsumePendingTheme(out string themeName)
 		{
 			IsVideoPlaying = false;
+			videoDuckingFullscreen = false;
+			videoDuckingRadar = false;
+			RefreshCampaignAudioDucking();
 			if (!string.IsNullOrEmpty(pendingThemeDuringVideo))
 			{
 				themeName = pendingThemeDuringVideo;
@@ -1003,26 +1021,65 @@ namespace OpenRA.Mods.RA2.Campaigns
 			// Westwood [Basic] HomeCell (default 98), fallback AltHomeCell, fallback Waypoint 98
 			if (data.Basic.HomeCell >= 0 && data.Waypoints.TryGetValue(data.Basic.HomeCell, out var homeCell) && w.Map.Contains(homeCell))
 			{
-				worldRenderer.Viewport.Center(w.Map.CenterOfCell(homeCell));
+				CenterCampaignCamera(w.Map.CenterOfCell(homeCell));
 				return;
 			}
 
 			if (data.Basic.AltHomeCell >= 0 && data.Waypoints.TryGetValue(data.Basic.AltHomeCell, out var altCell) && w.Map.Contains(altCell))
 			{
-				worldRenderer.Viewport.Center(w.Map.CenterOfCell(altCell));
+				CenterCampaignCamera(w.Map.CenterOfCell(altCell));
 				return;
 			}
 
 			if (data.Waypoints.TryGetValue(98, out var defaultHomeCell) && w.Map.Contains(defaultHomeCell))
 			{
-				worldRenderer.Viewport.Center(w.Map.CenterOfCell(defaultHomeCell));
+				CenterCampaignCamera(w.Map.CenterOfCell(defaultHomeCell));
 				return;
 			}
 
 			var firstUnit = w.Actors.FirstOrDefault(a => !a.IsDead && a.IsInWorld && a.Owner == humanPlayer
 				&& (a.Info.HasTraitInfo<BuildingInfo>() || a.Info.HasTraitInfo<MobileInfo>()));
 			if (firstUnit != null)
-				worldRenderer.Viewport.Center(firstUnit.CenterPosition);
+				CenterCampaignCamera(firstUnit.CenterPosition);
+		}
+
+		Vector2 ClampCampaignCameraScreenTarget(WPos targetPos)
+		{
+			var vp = worldRenderer.Viewport;
+			var targetScreen = worldRenderer.ScreenPosition(targetPos);
+			var vpSize = vp.ViewportSize;
+			if (vpSize.Width <= 0 || vpSize.Height <= 0)
+				return targetScreen;
+
+			// Retail TacticalClass::SetTacticalPosition centers within the playable area (excluding the 234px sidebar)
+			// and clamps viewport edges inside LocalSize so scripted pans never leave half the screen in off-map void.
+			const float SidebarWidthPx = 234f;
+			var zoom = Math.Max(0.25f, vp.Zoom);
+			var sidebarWorldPx = SidebarWidthPx / zoom;
+			var halfW = vpSize.Width * 0.5f;
+			var halfH = vpSize.Height * 0.5f;
+
+			var tl = worldRenderer.ScreenPxPosition(world.Map.ProjectedTopLeft);
+			var br = worldRenderer.ScreenPxPosition(world.Map.ProjectedBottomRight);
+
+			var desiredX = targetScreen.X + sidebarWorldPx * 0.5f;
+			var desiredY = targetScreen.Y;
+
+			var minX = tl.X + halfW;
+			var maxX = br.X - halfW + sidebarWorldPx;
+			var clampedX = minX <= maxX ? Math.Clamp(desiredX, minX, maxX) : (tl.X + br.X + sidebarWorldPx) * 0.5f;
+
+			var minY = tl.Y + halfH;
+			var maxY = br.Y - halfH;
+			var clampedY = minY <= maxY ? Math.Clamp(desiredY, minY, maxY) : (tl.Y + br.Y) * 0.5f;
+
+			return new Vector2(clampedX, clampedY);
+		}
+
+		void CenterCampaignCamera(WPos targetPos)
+		{
+			var clamped = ClampCampaignCameraScreenTarget(targetPos);
+			worldRenderer.Viewport.Center(worldRenderer.ProjectedPosition(int2.FromVector(clamped)));
 		}
 
 		void RecordActorHealthSnapshot(Actor a)
@@ -1120,6 +1177,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 			UpdateFlashingActors();
 			UpdateCameraMovement();
+			UpdateEvaSpeechQueue();
 
 			// Mission countdown timer
 			if (MissionTimerActive && MissionTimerTicks > 0)
@@ -1192,25 +1250,25 @@ namespace OpenRA.Mods.RA2.Campaigns
 			{
 				cameraJumpPending = false;
 				cameraPanTarget = null;
-				worldRenderer.Viewport.Center(cameraJumpPos);
+				CenterCampaignCamera(cameraJumpPos);
 				return;
 			}
 
 			if (cameraPanTarget.HasValue)
 			{
-				var targetScreen = worldRenderer.ScreenPosition(cameraPanTarget.Value);
-				var currentScreen = worldRenderer.ScreenPosition(worldRenderer.Viewport.CenterPosition);
+				var targetScreen = ClampCampaignCameraScreenTarget(cameraPanTarget.Value);
+				var currentScreen = worldRenderer.Viewport.CenterLocation;
 				var delta = targetScreen - currentScreen;
 				var dist = delta.Length();
-				var stepPx = Math.Clamp(cameraPanSpeed * 6f, 8f, 32f);
+				var stepPx = Math.Clamp(cameraPanSpeed * 2.5f, 2.5f, 24f);
 				if (dist <= stepPx)
 				{
-					worldRenderer.Viewport.Center(cameraPanTarget.Value);
+					worldRenderer.Viewport.Center(worldRenderer.ProjectedPosition(int2.FromVector(targetScreen)));
 					cameraPanTarget = null;
 				}
 				else
 				{
-					worldRenderer.Viewport.Scroll(delta * (stepPx / dist), ignoreBorders: true);
+					worldRenderer.Viewport.Scroll(delta * (stepPx / dist) * worldRenderer.Viewport.Zoom, ignoreBorders: true);
 				}
 			}
 		}
@@ -3054,14 +3112,85 @@ namespace OpenRA.Mods.RA2.Campaigns
 				_ => !string.IsNullOrEmpty(eva.AlliedWav) ? eva.AlliedWav : eva.RussianWav
 			};
 
-			if (!string.IsNullOrEmpty(wavStem))
-				TryPlayWav(wavStem, SoundType.UI, null);
-
-			if (!string.IsNullOrWhiteSpace(eva.SubtitleText))
+			// Retail VoxClass::PlayIndex (0x752480): CRITICAL lines interrupt and flush pending speech;
+			// lower-priority lines queue sequentially so consecutive EVA voiceovers never talk over each other.
+			if (eva.Priority >= 2)
 			{
-				ActiveSubtitleText = eva.SubtitleText;
+				pendingEvaQueue.Clear();
+				if (activeEvaSound != null)
+				{
+					Game.Sound?.StopSound(activeEvaSound);
+					activeEvaSound = null;
+				}
+
+				StartEvaVoiceover(wavStem, eva.Volume, eva.SubtitleText);
+				return;
+			}
+
+			if ((activeEvaSound != null && !activeEvaSound.Complete) || IsVideoPlaying)
+			{
+				if (string.IsNullOrEmpty(wavStem) || !pendingEvaQueue.Any(q => string.Equals(q.WavStem, wavStem, StringComparison.OrdinalIgnoreCase)))
+					pendingEvaQueue.Enqueue((wavStem, eva.Volume, eva.SubtitleText));
+				return;
+			}
+
+			StartEvaVoiceover(wavStem, eva.Volume, eva.SubtitleText);
+		}
+
+		void StartEvaVoiceover(string wavStem, float volume, string subtitleText)
+		{
+			if (!string.IsNullOrEmpty(wavStem) && Game.Sound != null)
+			{
+				var filename = EnsureWavExtension(wavStem);
+				if (Game.ModData?.DefaultFileSystem.Exists(filename) == true)
+					activeEvaSound = Game.Sound.PlaySpeech(filename, volume);
+			}
+
+			if (!string.IsNullOrWhiteSpace(subtitleText))
+			{
+				ActiveSubtitleText = subtitleText;
 				ActiveSubtitleTicks = 175;
 			}
+
+			RefreshCampaignAudioDucking();
+		}
+
+		void UpdateEvaSpeechQueue()
+		{
+			if (activeEvaSound != null && activeEvaSound.Complete)
+			{
+				activeEvaSound = null;
+				RefreshCampaignAudioDucking();
+			}
+
+			if (activeEvaSound == null && !IsVideoPlaying && pendingEvaQueue.Count > 0)
+			{
+				var (wavStem, volume, subtitleText) = pendingEvaQueue.Dequeue();
+				StartEvaVoiceover(wavStem, volume, subtitleText);
+			}
+		}
+
+		void RefreshCampaignAudioDucking()
+		{
+			if (Game.Sound == null)
+				return;
+
+			var evaSpeaking = activeEvaSound != null && !activeEvaSound.Complete;
+			var shouldDuck = videoDuckingFullscreen || videoDuckingRadar || evaSpeaking;
+			if (!shouldDuck && !audioDuckingActive)
+				return;
+
+			// Retail RA2/YR uses a logarithmic DirectSound curve (0x816380): 0x2000/0x4000 radar ducking is ~-12 dB (0.25 linear).
+			// Duck game SFX & music cleanly while Intel Officer radar videos or EVA voiceovers speak; PlaySpeech stays unattenuated.
+			var targetSoundMod = videoDuckingFullscreen ? 0f
+				: videoDuckingRadar ? 0.25f
+				: evaSpeaking ? 0.30f
+				: 1.0f;
+			var targetMusicMod = evaSpeaking ? 0.45f : 1.0f;
+
+			Game.Sound.SoundVolumeModifier = targetSoundMod;
+			Game.Sound.MusicVolumeModifier = targetMusicMod;
+			audioDuckingActive = shouldDuck;
 		}
 
 		public void PlaySoundByName(string soundName, WPos? pos, int waypointKey = -1)
@@ -3085,8 +3214,8 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if (Game.ModData?.DefaultFileSystem.Exists(filename) == true)
 				{
 					var handle = pos.HasValue
-						? Game.Sound.PlayLooped(SoundType.World, filename, pos.Value)
-						: Game.Sound.PlayLooped(SoundType.World, filename);
+						? Game.Sound.PlayLooped(SoundType.World, filename, pos.Value, snd.Volume)
+						: Game.Sound.PlayLooped(SoundType.World, filename, snd.Volume);
 					if (handle != null)
 						loopingWaypointSounds[waypointKey] = handle;
 				}
@@ -3094,7 +3223,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return;
 			}
 
-			TryPlayWav(chosen, pos.HasValue ? SoundType.World : SoundType.UI, pos);
+			TryPlayWav(chosen, pos.HasValue ? SoundType.World : SoundType.UI, pos, snd.Volume);
 		}
 
 		public void PlaySoundByIndex(int index, WPos? pos)
@@ -3104,7 +3233,7 @@ namespace OpenRA.Mods.RA2.Campaigns
 				PlaySoundByName(name, pos);
 		}
 
-		static void TryPlayWav(string wavStem, SoundType soundType, WPos? pos)
+		static void TryPlayWav(string wavStem, SoundType soundType, WPos? pos, float volumeModifier = 1f)
 		{
 			if (string.IsNullOrWhiteSpace(wavStem))
 				return;
@@ -3114,9 +3243,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 				return;
 
 			if (pos.HasValue)
-				Game.Sound.Play(soundType, filename, pos.Value);
+				Game.Sound.Play(soundType, filename, pos.Value, volumeModifier);
 			else
-				Game.Sound.Play(soundType, filename);
+				Game.Sound.Play(soundType, filename, volumeModifier);
 		}
 
 		static string EnsureWavExtension(string stem)
@@ -3245,6 +3374,16 @@ namespace OpenRA.Mods.RA2.Campaigns
 			disposed = true;
 			SetInputLocked(false);
 			SetVideoPauseInputLocked(false);
+			pendingEvaQueue.Clear();
+			if (activeEvaSound != null)
+			{
+				Game.Sound?.StopSound(activeEvaSound);
+				activeEvaSound = null;
+			}
+
+			videoDuckingFullscreen = false;
+			videoDuckingRadar = false;
+			RefreshCampaignAudioDucking();
 			world.ActorAdded -= OnActorAdded;
 			world.ActorRemoved -= OnActorRemoved;
 

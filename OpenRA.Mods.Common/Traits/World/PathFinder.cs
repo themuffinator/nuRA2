@@ -140,6 +140,12 @@ namespace OpenRA.Mods.Common.Traits
 			// When checking if the source location is accessible, we must also ignore self.
 			// So that when it becomes a target, we don't consider the location blocked by ourselves!
 			List<CPos> path;
+			if (!world.Map.Contains(source) && world.Map.Tiles.Contains(source))
+			{
+				path = FindPathFromOutOfBoundsSourceToTargets(self, source, accessibleTargets, locomotor, check, customCost, ignoreActor, laneBias);
+				return path;
+			}
+
 			var sourceIsAccessible =
 				PathSearch.CellAllowsMovement(self.World, locomotor, source, customCost)
 				&& locomotor.MovementCostToEnterCell(self, source, check, ignoreActor, true) != PathGraph.MovementCostForUnreachableCell;
@@ -180,6 +186,24 @@ namespace OpenRA.Mods.Common.Traits
 			if (!PathSearch.CellAllowsMovement(self.World, locomotor, target, customCost)
 				|| locomotor.MovementCostToEnterCell(self, target, check, ignoreActor, inReverse) == PathGraph.MovementCostForUnreachableCell)
 				return NoPath;
+
+			// Allow actors starting in the off-map border cordon (outside Map.Bounds, e.g. pre-placed campaign units)
+			// to step into playable Map.Bounds and pathfind normally to an in-bounds destination.
+			if (!inReverse)
+			{
+				var hasOutOfBoundsSource = false;
+				for (var i = 0; i < sources.Count; i++)
+				{
+					if (!world.Map.Contains(sources[i]))
+					{
+						hasOutOfBoundsSource = true;
+						break;
+					}
+				}
+
+				if (hasOutOfBoundsSource)
+					return FindPathFromOutOfBoundsSources(self, sources, target, locomotor, check, customCost, ignoreActor, laneBias);
+			}
 
 			// When searching from only one source cell, some optimizations are possible.
 			if (sources.Count == 1)
@@ -226,6 +250,86 @@ namespace OpenRA.Mods.Common.Traits
 			}
 
 			return hpf;
+		}
+
+		static readonly CVec[] OutOfBoundsEntryOffsets =
+		[
+			new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+			new(1, 1), new(1, -1), new(-1, 1), new(-1, -1)
+		];
+
+		List<CPos> FindPathFromOutOfBoundsSources(
+			Actor self, List<CPos> sources, CPos target, Locomotor locomotor, BlockedByActor check,
+			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias)
+		{
+			var inBoundsSources = new List<CPos>();
+			var sourceForEntry = new Dictionary<CPos, CPos>();
+			var heightLayer = world.Map.Height;
+			var maxHeight = world.Map.Grid.MaximumTerrainHeight;
+
+			foreach (var source in sources)
+			{
+				if (world.Map.Contains(source))
+				{
+					if (sourceForEntry.TryAdd(source, source))
+						inBoundsSources.Add(source);
+					continue;
+				}
+
+				if (!world.Map.Tiles.Contains(source))
+					continue;
+
+				var baseCell = new CPos(source.X, source.Y);
+				foreach (var offset in OutOfBoundsEntryOffsets)
+				{
+					var candidate = baseCell + offset;
+					if (!world.Map.Contains(candidate))
+						continue;
+
+					if (maxHeight > 0 && Math.Abs(heightLayer[candidate] - heightLayer[baseCell]) > 1)
+						continue;
+
+					if (!PathSearch.CellAllowsMovement(world, locomotor, candidate, customCost))
+						continue;
+
+					if (locomotor.MovementCostToEnterCell(self, candidate, check, ignoreActor, false) == PathGraph.MovementCostForUnreachableCell)
+						continue;
+
+					if (candidate == target)
+						return [target, source];
+
+					if (sourceForEntry.TryAdd(candidate, source))
+						inBoundsSources.Add(candidate);
+				}
+			}
+
+			if (inBoundsSources.Count == 0)
+				return NoPath;
+
+			var path = FindPathToTarget(self, inBoundsSources, target, check, customCost, ignoreActor, false, laneBias);
+			if (path.Count == 0)
+				return NoPath;
+
+			var chosenEntry = path[^1];
+			if (sourceForEntry.TryGetValue(chosenEntry, out var originalSource) && originalSource != chosenEntry)
+				path.Add(originalSource);
+
+			return path;
+		}
+
+		List<CPos> FindPathFromOutOfBoundsSourceToTargets(
+			Actor self, CPos source, List<CPos> accessibleTargets, Locomotor locomotor, BlockedByActor check,
+			Func<CPos, int> customCost, Actor ignoreActor, bool laneBias)
+		{
+			var bestPath = NoPath;
+			foreach (var target in accessibleTargets)
+			{
+				var candidate = FindPathFromOutOfBoundsSources(self, [source], target, locomotor, check, customCost, ignoreActor, laneBias);
+				if (candidate.Count > 0 && (bestPath.Count == 0 || candidate.Count < bestPath.Count))
+					bestPath = candidate;
+			}
+
+			return bestPath;
 		}
 
 		/// <summary>

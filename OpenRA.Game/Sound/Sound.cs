@@ -44,6 +44,8 @@ namespace OpenRA
 		ISoundSource videoSource;
 		ISound music;
 		ISound video;
+		ISound activeSpeech;
+		float activeSpeechVolumeModifier = 1f;
 		readonly Dictionary<uint, ISound> currentSounds = [];
 		readonly Dictionary<string, ISound> currentNotifications = [];
 		public bool DummyEngine { get; }
@@ -94,6 +96,8 @@ namespace OpenRA
 
 			this.loaders = loaders;
 			this.fileSystem = fileSystem;
+			activeSpeech = null;
+			activeSpeechVolumeModifier = 1f;
 			ISoundSource LoadIntoMemory(ISoundFormat soundFormat)
 			{
 				using var pcmStream = soundFormat.GetPCMInputStream();
@@ -131,6 +135,7 @@ namespace OpenRA
 
 		public void StopAudio()
 		{
+			activeSpeech = null;
 			soundEngine.StopAllSounds();
 		}
 
@@ -169,7 +174,28 @@ namespace OpenRA
 		public ISound PlayToPlayer(SoundType type, Player player, string name) { return Play(type, player, name, true, WPos.Zero, 1f); }
 		public ISound PlayToPlayer(SoundType type, Player player, string name, WPos pos) { return Play(type, player, name, false, pos, 1f); }
 		public ISound PlayLooped(SoundType type, string name) { return Play(type, null, name, true, WPos.Zero, 1f, true); }
+		public ISound PlayLooped(SoundType type, string name, float volumeModifier) { return Play(type, null, name, true, WPos.Zero, volumeModifier, true); }
 		public ISound PlayLooped(SoundType type, string name, WPos pos) { return Play(type, null, name, false, pos, 1f, true); }
+		public ISound PlayLooped(SoundType type, string name, WPos pos, float volumeModifier) { return Play(type, null, name, false, pos, volumeModifier, true); }
+
+		/// <summary>
+		/// Plays an unattenuated 2D EVA/briefing voiceover at full <see cref="SoundVolume"/>,
+		/// immune to world-SFX attenuation and <see cref="SoundVolumeModifier"/> ducking.
+		/// </summary>
+		public ISound PlaySpeech(string name, float volumeModifier = 1f)
+		{
+			if (string.IsNullOrEmpty(name) || DisableAllSounds)
+				return null;
+
+			var sound = soundEngine.Play2D(sounds[name], false, true, WPos.Zero, SoundVolume * volumeModifier, false);
+			if (sound != null)
+			{
+				activeSpeech = sound;
+				activeSpeechVolumeModifier = volumeModifier;
+			}
+
+			return sound;
+		}
 
 		public ISound Play(SoundType type, ImmutableArray<string> names, World world, Player player = null, float volumeModifier = 1f)
 		{
@@ -278,7 +304,7 @@ namespace OpenRA
 				var pcmStream = soundFormat.GetPCMInputStream();
 				var sound = soundEngine.Play2DStream(
 					pcmStream, soundFormat.Channels, soundFormat.SampleBits, soundFormat.SampleRate,
-					looped, true, WPos.Zero, MusicVolume * m.VolumeModifier);
+					looped, true, WPos.Zero, MusicVolume * musicVolumeModifier * m.VolumeModifier);
 				if (sound == null)
 					pcmStream?.Dispose();
 				return sound;
@@ -346,6 +372,21 @@ namespace OpenRA
 			{
 				soundVolumeModifier = value;
 				soundEngine.SetSoundVolume(InternalSoundVolume, music, video);
+				if (activeSpeech != null && !activeSpeech.Complete)
+					activeSpeech.Volume = SoundVolume * activeSpeechVolumeModifier;
+			}
+		}
+
+		float musicVolumeModifier = 1.0f;
+		public float MusicVolumeModifier
+		{
+			get => musicVolumeModifier;
+
+			set
+			{
+				musicVolumeModifier = value;
+				if (music != null)
+					music.Volume = MusicVolume * musicVolumeModifier * (CurrentMusic?.VolumeModifier ?? 1f);
 			}
 		}
 
@@ -359,6 +400,8 @@ namespace OpenRA
 			{
 				Game.Settings.Sound.SoundVolume = value;
 				soundEngine.SetSoundVolume(InternalSoundVolume, music, video);
+				if (activeSpeech != null && !activeSpeech.Complete)
+					activeSpeech.Volume = value * activeSpeechVolumeModifier;
 			}
 		}
 
@@ -370,7 +413,7 @@ namespace OpenRA
 			{
 				Game.Settings.Sound.MusicVolume = value;
 				if (music != null)
-					music.Volume = value * (CurrentMusic?.VolumeModifier ?? 1f);
+					music.Volume = value * musicVolumeModifier * (CurrentMusic?.VolumeModifier ?? 1f);
 			}
 		}
 

@@ -611,6 +611,34 @@ namespace OpenRA.Test
 					TestContext.Out.WriteLine($"all01t.map unlocked controls cleanly at tick {unlockTick} ({unlockTick / 25.0:F1}s).");
 					Assert.That(unlockTick, Is.GreaterThan(1000).And.LessThanOrEqualTo(1650),
 						"Allied Mission 1 must unlock controls cleanly when Unlock Input 3 (Action 47) fires.");
+
+					// Verify all 11 Statue of Liberty GIs (Other3 House) deployed into sandbags cleanly!
+					var statueGis = world.Actors
+						.Where(a => !a.IsDead && a.IsInWorld && a.Info.Name == "e1" && a.Owner.InternalName == "Other3 House")
+						.ToList();
+					Assert.That(statueGis.Count, Is.EqualTo(11), "Expected 11 Statue of Liberty GIs owned by Other3 House.");
+					var deployedCount = statueGis.Count(g => g.TraitOrDefault<GrantConditionOnDeploy>()?.DeployState == DeployState.Deployed);
+					TestContext.Out.WriteLine($"all01t.map Statue of Liberty GIs deployed: {deployedCount}/{statueGis.Count}.");
+					Assert.That(deployedCount, Is.EqualTo(statueGis.Count),
+						"All 11 Statue of Liberty GIs must automatically deploy into sandbags on mission start.");
+
+					// Advance 200 more ticks so Tanya finishes moving from her off-map border spawn (62,108) to WP 36 (60,99)
+					TickWorld(world, orderManager, 200);
+					var tanya = world.Actors.FirstOrDefault(a => !a.IsDead && a.IsInWorld && a.Info.Name == "tany");
+					Assert.That(tanya, Is.Not.Null, "Tanya must be alive in Allied Mission 1.");
+					var tanyaMpos = tanya.Location.ToMPos(world.Map);
+					TestContext.Out.WriteLine($"all01t.map Tanya reached {tanya.Location} (MPos {tanyaMpos}, inBounds={world.Map.Contains(tanya.Location)}).");
+					Assert.That(world.Map.Contains(tanya.Location), Is.True,
+						"Tanya must move off the border cordon into playable Map.Bounds (not stay stuck on map edge).");
+					var wp36 = RA2CampaignDataHelper.DecodeWp36(world.Map.Grid.Type);
+					Assert.That((tanya.Location - wp36).LengthSquared, Is.LessThanOrEqualTo(16),
+						$"Tanya must reach Waypoint 36 ({wp36}), actual={tanya.Location}.");
+
+					// Verify retail RA2 WorldViewportSizes (60x30 isometric scale: 1080p renders 1:1 at Medium)
+					var vpSizes = modData.GetOrCreate<WorldViewportSizes>();
+					Assert.That(vpSizes.MediumWindowHeights, Is.EqualTo(new int2(900, 1200)));
+					Assert.That(vpSizes.CloseWindowHeights, Is.EqualTo(new int2(600, 800)));
+					Assert.That(vpSizes.FarWindowHeights, Is.EqualTo(new int2(1200, 1600)));
 				}
 				finally
 				{
@@ -629,6 +657,200 @@ namespace OpenRA.Test
 				Platform.SetEngineDirForTests(prevEngineDir);
 				TryDeleteDirectory(tempSupportDir);
 			}
+		}
+
+		[Test]
+		public void CampaignEvaVoiceoverPlaysUnattenuatedAndDucksWorldSfx()
+		{
+			var engineDir = FindEngineDirectory();
+			Assert.That(engineDir, Is.Not.Null);
+
+			var retailDir = Path.Combine(engineDir, ".home", "Content", "ra2");
+			if (!File.Exists(Path.Combine(retailDir, "ra2.mix")))
+				Assert.Ignore("Local retail RA2 content (.home/Content/ra2/ra2.mix) not present.");
+
+			var tempSupportDir = Path.Combine(Path.GetTempPath(), "nura2-eva-audio-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(tempSupportDir);
+
+			var prevEngineDir = Platform.SetEngineDirForTests(engineDir);
+			var prevSupportDir = Platform.SetSupportDirForTests(tempSupportDir);
+			var prevRetailEnv = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+			Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", retailDir);
+			var prevModData = Game.ModData;
+
+			try
+			{
+				Log.AddChannel("perf", null);
+				Log.AddChannel("debug", null);
+				Log.AddChannel("sound", null);
+				Log.AddChannel("graphics", null);
+				Log.AddChannel("client", null);
+
+				Game.InitializeSettings(Arguments.Empty);
+				var recordingEngine = new RecordingSoundEngine();
+				Game.Sound?.Dispose();
+				Game.Sound = new Sound(new RecordingPlatform(recordingEngine), Game.Settings.Sound);
+
+				var installedMods = new InstalledMods([Path.Combine(engineDir, "mods")], []);
+				using var modData = new ModData(installedMods["ra2"], installedMods);
+				Game.ModData = modData;
+				ChromeMetrics.Initialize(modData);
+				modData.MapCache.LoadMaps(modData);
+				Game.Sound.Initialize(modData.SoundLoaders, modData.DefaultFileSystem);
+
+				// Check retail ambient sound.ini perceptual volume (< 0.30 linear vs old 1.0)
+				var tables = RA2CampaignRetailTables.GetOrLoad(modData, isYurisRevenge: false);
+				Assert.That(tables.Sounds.TryGetValue("_Amb_BirdsHarbor", out var birds), Is.True);
+				Assert.That(tables.Sounds.TryGetValue("_Amb_OceanHeavy", out var ocean), Is.True);
+				Assert.That(birds.Volume, Is.LessThan(0.25f), "Ambient birds (Volume=30) must use retail logarithmic attenuation.");
+				Assert.That(ocean.Volume, Is.LessThan(0.30f), "Ambient ocean (Volume=40) must use retail logarithmic attenuation.");
+				Assert.That(tables.EvaDialogs.TryGetValue("EVA_EstablishBattlefieldControl", out var critEva), Is.True);
+				Assert.That(critEva.Priority, Is.EqualTo(2), "EVA_EstablishBattlefieldControl must parse Priority=CRITICAL (2).");
+
+				// Trigger two non-critical EVA voiceovers at tick 1 & tick 2 + ambient ocean at tick 1
+				const string MissionIni =
+					"[Basic]\r\nName=EVA Audio Parity\r\nPlayer=Americans\r\nFreeRadar=yes\r\n" +
+					"[Map]\r\nSize=0,0,48,96\r\nLocalSize=4,10,40,76\r\n" +
+					"[Countries]\r\n0=Americans\r\n1=Russians\r\n" +
+					"[Houses]\r\n0=Americans\r\n1=Russians\r\n" +
+					"[Americans]\r\nCountry=Americans\r\nColor=Blue\r\nCredits=50\r\nPlayerControl=yes\r\nAllies=Americans\r\n" +
+					"[Russians]\r\nCountry=Russians\r\nColor=Red\r\nCredits=50\r\nAllies=Russians\r\n" +
+					"[Waypoints]\r\n0=10010\r\n" +
+					"[Tags]\r\nT1=0,Eva1,TR1\r\nT2=0,Eva2,TR2\r\n" +
+					"[Triggers]\r\n" +
+					"TR1=Americans,<none>,Eva1,0,1,1,1,0\r\n" +
+					"TR2=Americans,<none>,Eva2,0,1,1,1,0\r\n" +
+					"[Events]\r\n" +
+					"TR1=1,13,0,0\r\n" +
+					"TR2=1,13,0,1\r\n" +
+					"[Actions]\r\n" +
+					"TR1=2,99,7,_Amb_OceanHeavy,0,0,0,0,A,21,6,Mis_A1_EvaProtectStatue,0,0,0,0,A\r\n" +
+					"TR2=1,21,6,Mis_A1_EvaReachFort,0,0,0,0,A\r\n";
+
+				var (world, orderManager, prevOm, _) = CreateSyntheticCampaignWorld(modData, MissionIni, isCooperative: false);
+				try
+				{
+					var runtime = world.WorldActor.Trait<RA2CampaignRuntime>();
+					TickWorld(world, orderManager, 1);
+
+					// 1. First EVA line starts playing unattenuated (attenuateVolume == false) at full SoundVolume!
+					var speechCalls = recordingEngine.Calls.Where(c => !c.Attenuate).ToList();
+					Assert.That(speechCalls.Count, Is.EqualTo(1), "First EVA line must start via PlaySpeech (unattenuated).");
+					Assert.That(speechCalls[0].Volume, Is.EqualTo(Game.Sound.SoundVolume).Within(0.001f));
+					Assert.That(runtime.IsEvaSpeaking, Is.True);
+					Assert.That(Game.Sound.SoundVolumeModifier, Is.EqualTo(0.30f).Within(0.01f),
+						"Active EVA voiceover must duck game SFX to 0.30 (-10.5 dB).");
+					Assert.That(Game.Sound.MusicVolumeModifier, Is.EqualTo(0.45f).Within(0.01f),
+						"Active EVA voiceover must duck music to 0.45.");
+					Assert.That(speechCalls[0].Sound.Volume, Is.EqualTo(Game.Sound.SoundVolume).Within(0.001f),
+						"EVA speech itself must stay immune to world-SFX ducking.");
+
+					// 2. Second EVA line fires at 1s while first is still speaking -> must QUEUE, not talk over first!
+					TickWorld(world, orderManager, 25);
+					Assert.That(recordingEngine.Calls.Count(c => !c.Attenuate), Is.EqualTo(1),
+						"Second non-critical EVA line must queue behind the active EVA line.");
+
+					// 3. Complete first EVA line -> next tick dequeues and plays second EVA line!
+					speechCalls[0].Sound.Complete = true;
+					TickWorld(world, orderManager, 1);
+					var afterQueue = recordingEngine.Calls.Where(c => !c.Attenuate).ToList();
+					Assert.That(afterQueue.Count, Is.EqualTo(2), "Queued EVA line must play once the previous EVA line completes.");
+					Assert.That(Game.Sound.SoundVolumeModifier, Is.EqualTo(0.30f).Within(0.01f));
+
+					// 4. Radar video ducking overrides to 0.25 (-12 dB) while radar briefing plays, and restores to 1.0 when both finish
+					runtime.SetCampaignVideoAudioState(fullscreen: false, radar: true);
+					Assert.That(Game.Sound.SoundVolumeModifier, Is.EqualTo(0.25f).Within(0.01f));
+					runtime.SetCampaignVideoAudioState(fullscreen: false, radar: false);
+					afterQueue[1].Sound.Complete = true;
+					TickWorld(world, orderManager, 1);
+					Assert.That(Game.Sound.SoundVolumeModifier, Is.EqualTo(1.0f).Within(0.001f));
+					Assert.That(Game.Sound.MusicVolumeModifier, Is.EqualTo(1.0f).Within(0.001f));
+				}
+				finally
+				{
+					world.Dispose();
+					orderManager.Dispose();
+					GameOrderManagerField.SetValue(null, prevOm);
+				}
+			}
+			finally
+			{
+				Game.ModData = prevModData;
+				Game.Sound?.Dispose();
+				Game.Sound = null;
+				Environment.SetEnvironmentVariable("NURA2_RETAIL_DIR", prevRetailEnv);
+				Platform.SetSupportDirForTests(prevSupportDir);
+				Platform.SetEngineDirForTests(prevEngineDir);
+				TryDeleteDirectory(tempSupportDir);
+			}
+		}
+
+		static class RA2CampaignDataHelper
+		{
+			public static CPos DecodeWp36(MapGridType gridType) => CampaignMissionData.DecodeWestwoodCell(60, 99, 50, gridType);
+		}
+
+		sealed class RecordingPlatform(RecordingSoundEngine engine) : IPlatform
+		{
+			public IPlatformWindow CreateWindow(
+				Size size, WindowMode windowMode, float scaleModifier, int vertexBatchSize, int indexBatchSize,
+				int videoDisplay, GLProfile profile, string displayController = null)
+				=> throw new NotSupportedException();
+			public ISoundEngine CreateSound(string device) => engine;
+			public IFont CreateFont(byte[] data) => throw new NotSupportedException();
+		}
+
+		sealed record RecordedPlayCall(bool Loop, bool Relative, float Volume, bool Attenuate, RecordingSound Sound);
+
+		sealed class RecordingSoundEngine : ISoundEngine
+		{
+			public readonly List<RecordedPlayCall> Calls = [];
+			public SoundDevice[] AvailableDevices() => [new SoundDevice("Rec", "Rec")];
+			public ISoundSource AddSoundSourceFromMemory(byte[] data, int channels, int sampleBits, int sampleRate) => new HeadlessSoundSource();
+			public ISound Play2D(ISoundSource sound, bool loop, bool relative, WPos pos, float volume, bool attenuateVolume)
+			{
+				var s = new RecordingSound { Volume = volume, Complete = false };
+				Calls.Add(new RecordedPlayCall(loop, relative, volume, attenuateVolume, s));
+				return s;
+			}
+
+			public ISound Play2DStream(Stream stream, int channels, int sampleBits, int sampleRate, bool loop, bool relative, WPos pos, float volume)
+				=> new RecordingSound { Volume = volume, Complete = false };
+			public float Volume { get; set; }
+			public void PauseSound(ISound sound, bool paused) { }
+			public void StopSound(ISound sound)
+			{
+				if (sound is RecordingSound rs)
+					rs.Complete = true;
+			}
+
+			public void SetAllSoundsPaused(bool paused) { }
+			public void StopAllSounds()
+			{
+				foreach (var c in Calls)
+					c.Sound.Complete = true;
+			}
+
+			public void SetListenerPosition(WPos position) { }
+			public void SetSoundVolume(float volume, ISound music, ISound video)
+			{
+				foreach (var c in Calls)
+					if (!c.Sound.Complete && c.Sound != music && c.Sound != video)
+						c.Sound.Volume = volume;
+			}
+
+			public void SetSoundLooping(bool looping, ISound sound) { }
+			public void SetSoundPosition(ISound sound, WPos position) { }
+			public bool Dummy => false;
+			public void Dispose() { }
+		}
+
+		sealed class RecordingSound : ISound
+		{
+			public float Volume { get; set; }
+			public float SeekPosition => 0f;
+			public bool Complete { get; set; }
+			public void SetPosition(WPos pos) { }
 		}
 
 		static ButtonWidget CreateOrderButton(ModData modData, string id)

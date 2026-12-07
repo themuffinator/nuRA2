@@ -29,7 +29,9 @@ namespace OpenRA.Mods.RA2.Campaigns
 		string AlliedWav,
 		string RussianWav,
 		string YuriWav,
-		string SubtitleText);
+		string SubtitleText,
+		int Priority = 0,
+		float Volume = 1.0f);
 
 	public sealed record CampaignSoundEntry(
 		string Name,
@@ -499,7 +501,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if (string.IsNullOrEmpty(allied) && string.IsNullOrEmpty(russian) && string.IsNullOrEmpty(yuri) && string.IsNullOrEmpty(text))
 					continue;
 
-				builder[section.Name.Trim()] = new CampaignEvaEntry(section.Name.Trim(), allied, russian, yuri, text);
+				var rawPriority = StripInlineComment(section.GetValue("Priority", ""));
+				var priority = rawPriority.ToUpperInvariant() switch
+				{
+					"CRITICAL" => 2,
+					"IMPORTANT" => 1,
+					_ => 0
+				};
+
+				var volume = 1.0f;
+				if (int.TryParse(StripInlineComment(section.GetValue("Volume", "100")), NumberStyles.Integer, CultureInfo.InvariantCulture, out var evaVol))
+					volume = Math.Clamp(evaVol / 100f, 0.1f, 1.5f);
+
+				builder[section.Name.Trim()] = new CampaignEvaEntry(section.Name.Trim(), allied, russian, yuri, text, priority, volume);
 			}
 
 			return builder.ToImmutable();
@@ -529,9 +543,14 @@ namespace OpenRA.Mods.RA2.Campaigns
 				if (wavs.Length == 0)
 					continue;
 
-				var volume = 0.8f;
+				// Retail RA2 maps sound.ini Volume=0..100 through DirectSound's logarithmic curve (0x816380),
+				// so low ambient values (30-40) sit softly behind speech instead of competing at linear gain.
+				var volume = 0.70f;
 				if (int.TryParse(StripInlineComment(section.GetValue("Volume", "80")), NumberStyles.Integer, CultureInfo.InvariantCulture, out var volInt))
-					volume = Math.Clamp(volInt / 100f, 0.05f, 1.5f);
+				{
+					var norm = Math.Clamp(volInt / 100f, 0.05f, 1.5f);
+					volume = norm <= 1f ? MathF.Pow(norm, 1.6f) : norm;
+				}
 
 				var control = StripInlineComment(section.GetValue("Control", ""));
 				var type = StripInlineComment(section.GetValue("Type", ""));

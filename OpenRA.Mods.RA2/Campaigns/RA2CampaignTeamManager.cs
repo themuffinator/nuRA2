@@ -327,11 +327,44 @@ namespace OpenRA.Mods.RA2.Campaigns
 			TickReturningTransports();
 
 			// Evaluate AI Triggers, Base Reconstruction, and AI Superweapons periodically (every 50 ticks = 2s)
+			// Advance teams, AI triggers, guard infantry auto-deploy, and base reconstruction
+			if (teamStepTick == 1 || teamStepTick % 25 == 0)
+				TickGuardInfantryAutoDeploy();
+
 			if (teamStepTick % 50 == 0)
 			{
 				TickAITriggers();
 				TickBaseReconstruction();
 				TickAISuperweapons();
+			}
+		}
+
+		void TickGuardInfantryAutoDeploy()
+		{
+			var humanPlayer = runtime.GetHumanPlayer();
+			foreach (var actor in world.Actors)
+			{
+				if (actor.IsDead || !actor.IsInWorld || actor.Disposed || !actor.IsIdle)
+					continue;
+
+				var owner = actor.Owner;
+				if (owner == null || owner.NonCombatant || owner.IsBot || owner == humanPlayer)
+					continue;
+
+				if (actor.Info.Name is not ("e1" or "ggi"))
+					continue;
+
+				if (FindActiveTeamContaining(actor) != null)
+					continue;
+
+				var grantDeploy = actor.TraitOrDefault<GrantConditionOnDeploy>();
+				if (grantDeploy == null || grantDeploy.IsTraitDisabled || grantDeploy.IsTraitPaused)
+					continue;
+
+				if (grantDeploy.DeployState != DeployState.Undeployed || !grantDeploy.IsValidTerrain(actor.Location))
+					continue;
+
+				actor.QueueActivity(false, new DeployForGrantedCondition(actor, grantDeploy));
 			}
 		}
 
@@ -1608,10 +1641,19 @@ namespace OpenRA.Mods.RA2.Campaigns
 			if (move == null)
 				return;
 
+			var queued = false;
+			var grantDeploy = actor.TraitOrDefault<GrantConditionOnDeploy>();
+			if (grantDeploy != null && !grantDeploy.IsTraitDisabled && !grantDeploy.IsTraitPaused
+				&& grantDeploy.DeployState is DeployState.Deployed or DeployState.Deploying)
+			{
+				actor.QueueActivity(false, new DeployForGrantedCondition(actor, grantDeploy));
+				queued = true;
+			}
+
 			if (attackMove && actor.Info.HasTraitInfo<AttackBaseInfo>())
-				actor.QueueActivity(false, new AttackMoveActivity(actor, () => move.MoveTo(dest, 2)));
+				actor.QueueActivity(queued, new AttackMoveActivity(actor, () => move.MoveTo(dest, 2)));
 			else
-				actor.QueueActivity(false, move.MoveTo(dest, 2));
+				actor.QueueActivity(queued, move.MoveTo(dest, 2));
 		}
 
 		void IssueAttackCellOrMove(Actor actor, CPos cell)
