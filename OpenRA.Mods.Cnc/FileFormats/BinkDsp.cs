@@ -273,6 +273,491 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		}
 
 		/// <summary>
+		/// Reusable L1-sized scratch buffers for <see cref="DeinterlaceYuv420"/>.
+		/// </summary>
+		public sealed class DeinterlaceScratch
+		{
+			public readonly int Width;
+			public readonly byte[][] PeakRows = new byte[5][];
+			public readonly byte[][] TroughRows = new byte[5][];
+			public readonly byte[][] MotionRows = new byte[5][];
+			public readonly byte[] CombRaw;
+			public readonly byte[] MotionRaw;
+			public readonly byte[][] AlphaRows = new byte[2][];
+
+			public DeinterlaceScratch(int width)
+			{
+				Width = width;
+				for (var i = 0; i < 5; i++)
+				{
+					PeakRows[i] = new byte[width];
+					TroughRows[i] = new byte[width];
+					MotionRows[i] = new byte[width];
+				}
+
+				CombRaw = new byte[width];
+				MotionRaw = new byte[width];
+				AlphaRows[0] = new byte[width];
+				AlphaRows[1] = new byte[width];
+			}
+		}
+
+		/// <summary>
+		/// Applies a motion- and comb-adaptive vertical deinterlacer to decoded YUV420 planes without mutating
+		/// the source reference planes. Uses a 5-row peak/trough alternation detector gated by inter-frame luma
+		/// motion and a 5-tap [1, 4, 6, 4, 1]/16 vertical kernel (with 3-tap [1, 2, 1]/4 chroma filtering) so
+		/// both native 480i combing (0.50 cycles/px) and vertically scaled 480i->600p combing (0.40 cycles/px,
+		/// as in Yuri's Revenge 800x600 FMVs) are cleanly suppressed while static detail, progressive CGI/UI,
+		/// and single-row horizontal lines remain untouched.
+		/// </summary>
+		public static void DeinterlaceYuv420(
+			byte[] ySrc, int ySrcStride,
+			byte[] prevY, int prevYStride,
+			byte[] uSrc, byte[] vSrc, int uvSrcStride,
+			byte[] yDst, int yDstStride,
+			byte[] uDst, byte[] vDst, int uvDstStride,
+			int width, int height,
+			DeinterlaceScratch scratch)
+		{
+			if (width <= 0 || height <= 0)
+				return;
+
+			var chromaW = (width + 1) >> 1;
+			var chromaH = (height + 1) >> 1;
+
+			if (height < 5 || width < 3)
+			{
+				for (var y = 0; y < height; y++)
+					ySrc.AsSpan(y * ySrcStride, width).CopyTo(yDst.AsSpan(y * yDstStride, width));
+
+				for (var cy = 0; cy < chromaH; cy++)
+				{
+					uSrc.AsSpan(cy * uvSrcStride, chromaW).CopyTo(uDst.AsSpan(cy * uvDstStride, chromaW));
+					vSrc.AsSpan(cy * uvSrcStride, chromaW).CopyTo(vDst.AsSpan(cy * uvDstStride, chromaW));
+				}
+
+				return;
+			}
+
+			// Thresholds are scaled by 4 to match the unnormalized [1, 2, 1] horizontal sum.
+			const int CombLo4 = 14; // 3.5 luma levels
+			const int CombHi4 = 40; // 10.0 luma levels
+			const int CombSpan4 = CombHi4 - CombLo4;
+			const int MotLo4 = 12; // 3.0 luma levels
+			const int MotHi4 = 36; // 9.0 luma levels
+			const int MotSpan4 = MotHi4 - MotLo4;
+			const int NoPrevCombLo4 = 40; // 10.0 luma levels on Frame 0 / BIKb
+			const int NoPrevCombHi4 = 96; // 24.0 luma levels
+			const int NoPrevCombSpan4 = NoPrevCombHi4 - NoPrevCombLo4;
+
+			var hasPrev = prevY != null;
+			var combMinThreshold = hasPrev ? CombLo4 : NoPrevCombLo4;
+			var peakRows = scratch.PeakRows;
+			var troughRows = scratch.TroughRows;
+			var motionRows = scratch.MotionRows;
+			var combRaw = scratch.CombRaw;
+			var motionRaw = scratch.MotionRaw;
+			var alphaRows = scratch.AlphaRows;
+
+			// Prime rows 0, 1, 2 into ring slots 0, 1, 2.
+			ComputeDeinterlaceRowMetrics(ySrc, ySrcStride, prevY, prevYStride, width, height, 0, peakRows[0], troughRows[0], motionRows[0]);
+			ComputeDeinterlaceRowMetrics(ySrc, ySrcStride, prevY, prevYStride, width, height, 1, peakRows[1], troughRows[1], motionRows[1]);
+			ComputeDeinterlaceRowMetrics(ySrc, ySrcStride, prevY, prevYStride, width, height, 2, peakRows[2], troughRows[2], motionRows[2]);
+
+			var evenRowHadComb = false;
+
+			for (var y = 0; y < height; y++)
+			{
+				if (y >= 1 && y + 2 < height)
+				{
+					var rNew = y + 2;
+					var slot = rNew % 5;
+					ComputeDeinterlaceRowMetrics(
+						ySrc, ySrcStride, prevY, prevYStride, width, height, rNew,
+						peakRows[slot], troughRows[slot], motionRows[slot]);
+				}
+
+				var r0 = y >= 2 ? y - 2 : 0;
+				var r1 = y >= 1 ? y - 1 : 0;
+				var r2 = y;
+				var r3 = y + 1 < height ? y + 1 : height - 1;
+				var r4 = y + 2 < height ? y + 2 : height - 1;
+
+				var s0 = r0 % 5;
+				var s1 = r1 % 5;
+				var s2 = r2 % 5;
+				var s3 = r3 % 5;
+				var s4 = r4 % 5;
+
+				var p0 = peakRows[s0];
+				var p1 = peakRows[s1];
+				var p2 = peakRows[s2];
+				var p3 = peakRows[s3];
+				var p4 = peakRows[s4];
+
+				var t0 = troughRows[s0];
+				var t1 = troughRows[s1];
+				var t2 = troughRows[s2];
+				var t3 = troughRows[s3];
+				var t4 = troughRows[s4];
+
+				var maxCombInRow = 0;
+				var simdWidth = width & ~15;
+				var xComb = 0;
+				if (simdWidth > 0)
+				{
+					ref var p0Base = ref MemoryMarshal.GetArrayDataReference(p0);
+					ref var p1Base = ref MemoryMarshal.GetArrayDataReference(p1);
+					ref var p2Base = ref MemoryMarshal.GetArrayDataReference(p2);
+					ref var p3Base = ref MemoryMarshal.GetArrayDataReference(p3);
+					ref var p4Base = ref MemoryMarshal.GetArrayDataReference(p4);
+					ref var t0Base = ref MemoryMarshal.GetArrayDataReference(t0);
+					ref var t1Base = ref MemoryMarshal.GetArrayDataReference(t1);
+					ref var t2Base = ref MemoryMarshal.GetArrayDataReference(t2);
+					ref var t3Base = ref MemoryMarshal.GetArrayDataReference(t3);
+					ref var t4Base = ref MemoryMarshal.GetArrayDataReference(t4);
+					ref var combBase = ref MemoryMarshal.GetArrayDataReference(combRaw);
+
+					var rowMaxVec = Vector128<byte>.Zero;
+					for (; xComb < simdWidth; xComb += 16)
+					{
+						var mp = Vector128.Max(
+							Vector128.Max(
+								Vector128.Max(Vector128.LoadUnsafe(ref p0Base, (nuint)xComb), Vector128.LoadUnsafe(ref p1Base, (nuint)xComb)),
+								Vector128.Max(Vector128.LoadUnsafe(ref p2Base, (nuint)xComb), Vector128.LoadUnsafe(ref p3Base, (nuint)xComb))),
+							Vector128.LoadUnsafe(ref p4Base, (nuint)xComb));
+
+						var mt = Vector128.Max(
+							Vector128.Max(
+								Vector128.Max(Vector128.LoadUnsafe(ref t0Base, (nuint)xComb), Vector128.LoadUnsafe(ref t1Base, (nuint)xComb)),
+								Vector128.Max(Vector128.LoadUnsafe(ref t2Base, (nuint)xComb), Vector128.LoadUnsafe(ref t3Base, (nuint)xComb))),
+							Vector128.LoadUnsafe(ref t4Base, (nuint)xComb));
+
+						var c = Vector128.Min(mp, mt);
+						c.StoreUnsafe(ref combBase, (nuint)xComb);
+						rowMaxVec = Vector128.Max(rowMaxVec, c);
+					}
+
+					if (rowMaxVec != Vector128<byte>.Zero)
+					{
+						for (var lane = 0; lane < 16; lane++)
+						{
+							var v = rowMaxVec.GetElement(lane);
+							if (v > maxCombInRow)
+								maxCombInRow = v;
+						}
+					}
+				}
+
+				for (var x = xComb; x < width; x++)
+				{
+					int mp = p0[x];
+					if (p1[x] > mp)
+						mp = p1[x];
+					if (p2[x] > mp)
+						mp = p2[x];
+					if (p3[x] > mp)
+						mp = p3[x];
+					if (p4[x] > mp)
+						mp = p4[x];
+
+					int mt = t0[x];
+					if (t1[x] > mt)
+						mt = t1[x];
+					if (t2[x] > mt)
+						mt = t2[x];
+					if (t3[x] > mt)
+						mt = t3[x];
+					if (t4[x] > mt)
+						mt = t4[x];
+
+					var c = mp < mt ? mp : mt;
+					combRaw[x] = (byte)c;
+					if (c > maxCombInRow)
+						maxCombInRow = c;
+				}
+
+				var alphaRow = alphaRows[y & 1];
+				var rowHadComb = false;
+				var dstOff = y * yDstStride;
+
+				if (maxCombInRow * 4 <= combMinThreshold)
+				{
+					ySrc.AsSpan(r2 * ySrcStride, width).CopyTo(yDst.AsSpan(dstOff, width));
+					Array.Clear(alphaRow, 0, width);
+				}
+				else
+				{
+					if (hasPrev)
+					{
+						var m0 = motionRows[s0];
+						var m1 = motionRows[s1];
+						var m2 = motionRows[s2];
+						var m3 = motionRows[s3];
+						var m4 = motionRows[s4];
+
+						var xMot = 0;
+						if (simdWidth > 0)
+						{
+							ref var m0Base = ref MemoryMarshal.GetArrayDataReference(m0);
+							ref var m1Base = ref MemoryMarshal.GetArrayDataReference(m1);
+							ref var m2Base = ref MemoryMarshal.GetArrayDataReference(m2);
+							ref var m3Base = ref MemoryMarshal.GetArrayDataReference(m3);
+							ref var m4Base = ref MemoryMarshal.GetArrayDataReference(m4);
+							ref var motBase = ref MemoryMarshal.GetArrayDataReference(motionRaw);
+
+							for (; xMot < simdWidth; xMot += 16)
+							{
+								var mm = Vector128.Max(
+									Vector128.Max(
+										Vector128.Max(Vector128.LoadUnsafe(ref m0Base, (nuint)xMot), Vector128.LoadUnsafe(ref m1Base, (nuint)xMot)),
+										Vector128.Max(Vector128.LoadUnsafe(ref m2Base, (nuint)xMot), Vector128.LoadUnsafe(ref m3Base, (nuint)xMot))),
+									Vector128.LoadUnsafe(ref m4Base, (nuint)xMot));
+								mm.StoreUnsafe(ref motBase, (nuint)xMot);
+							}
+						}
+
+						for (var x = xMot; x < width; x++)
+						{
+							int mm = m0[x];
+							if (m1[x] > mm)
+								mm = m1[x];
+							if (m2[x] > mm)
+								mm = m2[x];
+							if (m3[x] > mm)
+								mm = m3[x];
+							if (m4[x] > mm)
+								mm = m4[x];
+							motionRaw[x] = (byte)mm;
+						}
+					}
+
+					var yOff0 = r0 * ySrcStride;
+					var yOff1 = r1 * ySrcStride;
+					var yOff2 = r2 * ySrcStride;
+					var yOff3 = r3 * ySrcStride;
+					var yOff4 = r4 * ySrcStride;
+
+					for (var x = 0; x < width; x++)
+					{
+						var xL = x > 0 ? x - 1 : 0;
+						var xR = x + 1 < width ? x + 1 : width - 1;
+						var comb4 = combRaw[xL] + (combRaw[x] << 1) + combRaw[xR];
+
+						var alpha = 0;
+						if (comb4 > combMinThreshold)
+						{
+							if (hasPrev)
+							{
+								var mot4 = motionRaw[xL] + (motionRaw[x] << 1) + motionRaw[xR];
+								if (mot4 > MotLo4)
+								{
+									var wComb = comb4 >= CombHi4 ? 256 : (comb4 - CombLo4) * 256 / CombSpan4;
+									var wMot = mot4 >= MotHi4 ? 256 : (mot4 - MotLo4) * 256 / MotSpan4;
+									alpha = (wComb * wMot + 128) >> 8;
+								}
+							}
+							else
+							{
+								alpha = comb4 >= NoPrevCombHi4 ? 256 : (comb4 - NoPrevCombLo4) * 256 / NoPrevCombSpan4;
+							}
+						}
+
+						if (alpha == 0)
+						{
+							alphaRow[x] = 0;
+							yDst[dstOff + x] = ySrc[yOff2 + x];
+						}
+						else
+						{
+							rowHadComb = true;
+							alphaRow[x] = (byte)(alpha > 255 ? 255 : alpha);
+							var cur = ySrc[yOff2 + x];
+							var filt = (ySrc[yOff0 + x] + (ySrc[yOff1 + x] << 2) + 6 * cur + (ySrc[yOff3 + x] << 2) + ySrc[yOff4 + x] + 8) >> 4;
+							yDst[dstOff + x] = (byte)((cur * (256 - alpha) + filt * alpha + 128) >> 8);
+						}
+					}
+				}
+
+				if ((y & 1) == 0)
+				{
+					evenRowHadComb = rowHadComb;
+					if (y == height - 1)
+						FilterDeinterlacedChromaRow(
+							uSrc, vSrc, uvSrcStride, uDst, vDst, uvDstStride,
+							chromaW, chromaH, y >> 1, alphaRows[0], null, width, evenRowHadComb);
+				}
+				else
+				{
+					FilterDeinterlacedChromaRow(
+						uSrc, vSrc, uvSrcStride, uDst, vDst, uvDstStride,
+						chromaW, chromaH, y >> 1, alphaRows[0], alphaRows[1], width, evenRowHadComb || rowHadComb);
+				}
+			}
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static void ComputeDeinterlaceRowMetrics(
+			byte[] ySrc, int ySrcStride,
+			byte[] prevY, int prevYStride,
+			int width, int height, int row,
+			byte[] peakDst, byte[] troughDst, byte[] motionDst)
+		{
+			var rUp = row > 0 ? row - 1 : 0;
+			var rDn = row + 1 < height ? row + 1 : height - 1;
+			ref var curRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ySrc), row * ySrcStride);
+			ref var upRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ySrc), rUp * ySrcStride);
+			ref var dnRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ySrc), rDn * ySrcStride);
+			ref var peakBase = ref MemoryMarshal.GetArrayDataReference(peakDst);
+			ref var troughBase = ref MemoryMarshal.GetArrayDataReference(troughDst);
+
+			var simdWidth = width & ~15;
+			var x = 0;
+
+			if (prevY != null)
+			{
+				ref var prevRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(prevY), row * prevYStride);
+				ref var motBase = ref MemoryMarshal.GetArrayDataReference(motionDst);
+
+				for (; x < simdWidth; x += 16)
+				{
+					var cur = Vector128.LoadUnsafe(ref curRow, (nuint)x);
+					var up = Vector128.LoadUnsafe(ref upRow, (nuint)x);
+					var dn = Vector128.LoadUnsafe(ref dnRow, (nuint)x);
+					var prev = Vector128.LoadUnsafe(ref prevRow, (nuint)x);
+
+					var minUp = Vector128.Min(cur, up);
+					var minDn = Vector128.Min(cur, dn);
+					Vector128.Min(cur - minUp, cur - minDn).StoreUnsafe(ref peakBase, (nuint)x);
+					Vector128.Min(up - minUp, dn - minDn).StoreUnsafe(ref troughBase, (nuint)x);
+					(Vector128.Max(cur, prev) - Vector128.Min(cur, prev)).StoreUnsafe(ref motBase, (nuint)x);
+				}
+
+				for (; x < width; x++)
+				{
+					int cur = Unsafe.Add(ref curRow, x);
+					var dUp = cur - Unsafe.Add(ref upRow, x);
+					var dDn = cur - Unsafe.Add(ref dnRow, x);
+
+					if (dUp > 0 && dDn > 0)
+					{
+						Unsafe.Add(ref peakBase, x) = (byte)(dUp < dDn ? dUp : dDn);
+						Unsafe.Add(ref troughBase, x) = 0;
+					}
+					else if (dUp < 0 && dDn < 0)
+					{
+						var negUp = -dUp;
+						var negDn = -dDn;
+						Unsafe.Add(ref peakBase, x) = 0;
+						Unsafe.Add(ref troughBase, x) = (byte)(negUp < negDn ? negUp : negDn);
+					}
+					else
+					{
+						Unsafe.Add(ref peakBase, x) = 0;
+						Unsafe.Add(ref troughBase, x) = 0;
+					}
+
+					var diff = cur - Unsafe.Add(ref prevRow, x);
+					Unsafe.Add(ref motBase, x) = (byte)(diff < 0 ? -diff : diff);
+				}
+			}
+			else
+			{
+				for (; x < simdWidth; x += 16)
+				{
+					var cur = Vector128.LoadUnsafe(ref curRow, (nuint)x);
+					var up = Vector128.LoadUnsafe(ref upRow, (nuint)x);
+					var dn = Vector128.LoadUnsafe(ref dnRow, (nuint)x);
+
+					var minUp = Vector128.Min(cur, up);
+					var minDn = Vector128.Min(cur, dn);
+					Vector128.Min(cur - minUp, cur - minDn).StoreUnsafe(ref peakBase, (nuint)x);
+					Vector128.Min(up - minUp, dn - minDn).StoreUnsafe(ref troughBase, (nuint)x);
+				}
+
+				for (; x < width; x++)
+				{
+					int cur = Unsafe.Add(ref curRow, x);
+					var dUp = cur - Unsafe.Add(ref upRow, x);
+					var dDn = cur - Unsafe.Add(ref dnRow, x);
+
+					if (dUp > 0 && dDn > 0)
+					{
+						Unsafe.Add(ref peakBase, x) = (byte)(dUp < dDn ? dUp : dDn);
+						Unsafe.Add(ref troughBase, x) = 0;
+					}
+					else if (dUp < 0 && dDn < 0)
+					{
+						var negUp = -dUp;
+						var negDn = -dDn;
+						Unsafe.Add(ref peakBase, x) = 0;
+						Unsafe.Add(ref troughBase, x) = (byte)(negUp < negDn ? negUp : negDn);
+					}
+					else
+					{
+						Unsafe.Add(ref peakBase, x) = 0;
+						Unsafe.Add(ref troughBase, x) = 0;
+					}
+				}
+			}
+		}
+
+		static void FilterDeinterlacedChromaRow(
+			byte[] uSrc, byte[] vSrc, int uvSrcStride,
+			byte[] uDst, byte[] vDst, int uvDstStride,
+			int chromaW, int chromaH, int cy,
+			byte[] alphaEven, byte[] alphaOdd, int lumaWidth,
+			bool anyComb)
+		{
+			var srcCur = cy * uvSrcStride;
+			var dstCur = cy * uvDstStride;
+
+			if (!anyComb)
+			{
+				uSrc.AsSpan(srcCur, chromaW).CopyTo(uDst.AsSpan(dstCur, chromaW));
+				vSrc.AsSpan(srcCur, chromaW).CopyTo(vDst.AsSpan(dstCur, chromaW));
+				return;
+			}
+
+			var srcUp = (cy > 0 ? cy - 1 : 0) * uvSrcStride;
+			var srcDn = (cy + 1 < chromaH ? cy + 1 : chromaH - 1) * uvSrcStride;
+
+			for (var cx = 0; cx < chromaW; cx++)
+			{
+				var lx0 = cx << 1;
+				var lx1 = lx0 + 1 < lumaWidth ? lx0 + 1 : lx0;
+
+				int a = alphaEven[lx0];
+				if (alphaEven[lx1] > a)
+					a = alphaEven[lx1];
+				if (alphaOdd != null)
+				{
+					if (alphaOdd[lx0] > a)
+						a = alphaOdd[lx0];
+					if (alphaOdd[lx1] > a)
+						a = alphaOdd[lx1];
+				}
+
+				if (a == 0)
+				{
+					uDst[dstCur + cx] = uSrc[srcCur + cx];
+					vDst[dstCur + cx] = vSrc[srcCur + cx];
+				}
+				else
+				{
+					var a256 = a == 255 ? 256 : a;
+					var uCur = uSrc[srcCur + cx];
+					var uFilt = (uSrc[srcUp + cx] + (uCur << 1) + uSrc[srcDn + cx] + 2) >> 2;
+					uDst[dstCur + cx] = (byte)((uCur * (256 - a256) + uFilt * a256 + 128) >> 8);
+
+					var vCur = vSrc[srcCur + cx];
+					var vFilt = (vSrc[srcUp + cx] + (vCur << 1) + vSrc[srcDn + cx] + 2) >> 2;
+					vDst[dstCur + cx] = (byte)((vCur * (256 - a256) + vFilt * a256 + 128) >> 8);
+				}
+			}
+		}
+
+		/// <summary>
 		/// Converts planar YUV420 (with optional alpha plane) to 32-bit BGRA.
 		/// Uses BT.601 studio range for BIKb-BIKi and full range for BIKk.
 		/// </summary>

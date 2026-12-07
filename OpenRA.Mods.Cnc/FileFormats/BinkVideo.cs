@@ -188,19 +188,63 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		public bool PreferScanlines => Header.PreferScanlines;
 		public bool UseSubDataUpload { get; }
 
+		/// <summary>
+		/// Enables motion- and comb-adaptive deinterlacing when converting decoded YUV frames to BGRA.
+		/// Retail Red Alert 2 (640x480i) and Yuri's Revenge (800x600 scaled from 480i) live-action FMVs
+		/// contain baked-in interlaced combing on moving subjects while static detail, progressive CGI,
+		/// and UI animations remain untouched.
+		/// </summary>
+		public bool Deinterlace
+		{
+			get => deinterlace;
+			set
+			{
+				if (deinterlace == value)
+					return;
+
+				deinterlace = value;
+				bgraDirty = true;
+			}
+		}
+
 		public byte[] CurrentFrameData
 		{
 			get
 			{
 				if (bgraDirty && !disposed)
 				{
-					BinkDsp.ConvertYuv420ToBgra(
-						currentPlanes[0], planeStrides[0],
-						currentPlanes[1], currentPlanes[2], planeStrides[1],
-						hasAlpha ? currentPlanes[3] : null, planeStrides[3],
-						bgraFrameData, bgraStridePixels,
-						Header.Width, Header.Height,
-						fullRangeColor);
+					if (deinterlace && Header.Height >= 5 && Header.Width >= 3)
+					{
+						EnsureDeinterlaceBuffers();
+						var chromaWidth = (Header.Width + 1) >> 1;
+						var prevY = decodedFrameNumber > 1 && version != 'b' ? previousPlanes[0] : null;
+						BinkDsp.DeinterlaceYuv420(
+							currentPlanes[0], planeStrides[0],
+							prevY, planeStrides[0],
+							currentPlanes[1], currentPlanes[2], planeStrides[1],
+							deinterlacedY, Header.Width,
+							deinterlacedU, deinterlacedV, chromaWidth,
+							Header.Width, Header.Height,
+							deinterlaceScratch);
+						BinkDsp.ConvertYuv420ToBgra(
+							deinterlacedY, Header.Width,
+							deinterlacedU, deinterlacedV, chromaWidth,
+							hasAlpha ? currentPlanes[3] : null, planeStrides[3],
+							bgraFrameData, bgraStridePixels,
+							Header.Width, Header.Height,
+							fullRangeColor);
+					}
+					else
+					{
+						BinkDsp.ConvertYuv420ToBgra(
+							currentPlanes[0], planeStrides[0],
+							currentPlanes[1], currentPlanes[2], planeStrides[1],
+							hasAlpha ? currentPlanes[3] : null, planeStrides[3],
+							bgraFrameData, bgraStridePixels,
+							Header.Width, Header.Height,
+							fullRangeColor);
+					}
+
 					bgraDirty = false;
 				}
 
@@ -237,7 +281,12 @@ namespace OpenRA.Mods.Cnc.FileFormats
 		readonly bool fullRangeColor;
 		readonly uint[] frameOffsets;
 		readonly uint[] frameSizes;
+		bool deinterlace = true;
 		bool bgraDirty;
+		byte[] deinterlacedY;
+		byte[] deinterlacedU;
+		byte[] deinterlacedV;
+		BinkDsp.DeinterlaceScratch deinterlaceScratch;
 
 		// Decoded YUV(A) planes: 0=Y, 1=U, 2=V, 3=A
 		readonly int[] planeStrides = new int[4];
@@ -602,6 +651,19 @@ namespace OpenRA.Mods.Cnc.FileFormats
 			CurrentFrameIndex++;
 			if (CurrentFrameIndex < Header.FrameCount)
 				DecodeCurrentFrame();
+		}
+
+		void EnsureDeinterlaceBuffers()
+		{
+			if (deinterlacedY != null)
+				return;
+
+			var chromaWidth = (Header.Width + 1) >> 1;
+			var chromaHeight = (Header.Height + 1) >> 1;
+			deinterlacedY = new byte[Header.Width * Header.Height];
+			deinterlacedU = new byte[chromaWidth * chromaHeight];
+			deinterlacedV = new byte[chromaWidth * chromaHeight];
+			deinterlaceScratch = new BinkDsp.DeinterlaceScratch(Header.Width);
 		}
 
 		public void Dispose()

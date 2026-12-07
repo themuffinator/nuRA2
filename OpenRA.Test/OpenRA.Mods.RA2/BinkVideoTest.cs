@@ -581,5 +581,247 @@ namespace OpenRA.Test
 			TestContext.Out.WriteLine(
 				$"Verified {totalBiksVerified} retail Bink videos and {totalAudioVerified} full audio tracks across {existingArchives.Count} archives.");
 		}
+
+		[TestCase(TestName = "BinkDsp.DeinterlaceYuv420 suppresses 480i and scaled 600p combing while preserving static patterns and thin horizontal lines")]
+		public void DeinterlaceYuv420SuppressesCombingAndPreservesStaticDetail()
+		{
+			const int Width = 32;
+			const int Height = 32;
+			const int ChromaW = Width / 2;
+			const int ChromaH = Height / 2;
+			var scratch = new BinkDsp.DeinterlaceScratch(Width);
+
+			static double MeanAbsVerticalDiff(byte[] plane, int stride, int width, int yStart, int yEnd)
+			{
+				double sum = 0;
+				var count = 0;
+				for (var y = yStart; y < yEnd; y++)
+				{
+					var r0 = y * stride;
+					var r1 = (y + 1) * stride;
+					for (var x = 0; x < width; x++)
+					{
+						sum += Math.Abs(plane[r1 + x] - plane[r0 + x]);
+						count++;
+					}
+				}
+
+				return sum / count;
+			}
+
+			var ySrc = new byte[Width * Height];
+			var prevY = new byte[Width * Height];
+			var uSrc = new byte[ChromaW * ChromaH];
+			var vSrc = new byte[ChromaW * ChromaH];
+			var yDst = new byte[Width * Height];
+			var uDst = new byte[ChromaW * ChromaH];
+			var vDst = new byte[ChromaW * ChromaH];
+
+			Array.Fill(prevY, (byte)100);
+			Array.Fill(uSrc, (byte)128);
+			Array.Fill(vSrc, (byte)128);
+
+			// 1. Native 480i period-2 combing (f = 0.50 cycles/px) with motion
+			for (var y = 0; y < Height; y++)
+			{
+				var val = (byte)((y & 1) == 0 ? 40 : 200);
+				Array.Fill(ySrc, val, y * Width, Width);
+			}
+
+			var ySrcSnapshot = (byte[])ySrc.Clone();
+			BinkDsp.DeinterlaceYuv420(ySrc, Width, prevY, Width, uSrc, vSrc, ChromaW, yDst, Width, uDst, vDst, ChromaW, Width, Height, scratch);
+
+			// Reference plane must never be mutated
+			Assert.That(ySrc, Is.EqualTo(ySrcSnapshot));
+			var rawDiff480 = MeanAbsVerticalDiff(ySrc, Width, Width, 4, Height - 5);
+			var cleanDiff480 = MeanAbsVerticalDiff(yDst, Width, Width, 4, Height - 5);
+			Assert.That(rawDiff480, Is.EqualTo(160.0));
+			Assert.That(cleanDiff480, Is.LessThan(2.0), "Native 480i period-2 combing should be completely suppressed.");
+
+			// 2. Scaled 480i->600p period-2.5 combing (f = 0.40 cycles/px) with motion
+			for (var y = 0; y < Height; y++)
+			{
+				var val = (byte)Math.Clamp((int)Math.Round(120 + 80 * Math.Cos(2.0 * Math.PI * 0.40 * y)), 0, 255);
+				Array.Fill(ySrc, val, y * Width, Width);
+			}
+
+			BinkDsp.DeinterlaceYuv420(ySrc, Width, prevY, Width, uSrc, vSrc, ChromaW, yDst, Width, uDst, vDst, ChromaW, Width, Height, scratch);
+			var rawDiff600 = MeanAbsVerticalDiff(ySrc, Width, Width, 4, Height - 5);
+			var cleanDiff600 = MeanAbsVerticalDiff(yDst, Width, Width, 4, Height - 5);
+			Assert.That(rawDiff600, Is.GreaterThan(90.0));
+			Assert.That(cleanDiff600, Is.LessThan(4.0), "Scaled 600p period-2.5 combing should be suppressed by >95%.");
+
+			// 3. Static alternating scanlines (prevY == ySrc): must remain 100% untouched
+			for (var y = 0; y < Height; y++)
+			{
+				var val = (byte)((y & 1) == 0 ? 40 : 200);
+				Array.Fill(ySrc, val, y * Width, Width);
+				Array.Fill(prevY, val, y * Width, Width);
+			}
+
+			BinkDsp.DeinterlaceYuv420(ySrc, Width, prevY, Width, uSrc, vSrc, ChromaW, yDst, Width, uDst, vDst, ChromaW, Width, Height, scratch);
+			Assert.That(yDst, Is.EqualTo(ySrc), "Static scanlines/blinds with zero motion must not be blurred.");
+
+			// 4. Single-row thin bright and dark horizontal lines with motion: must remain 100% untouched
+			Array.Fill(ySrc, (byte)30);
+			Array.Fill(prevY, (byte)120);
+			Array.Fill(ySrc, (byte)220, 10 * Width, Width);
+			for (var y = 18; y <= 24; y++)
+				Array.Fill(ySrc, (byte)200, y * Width, Width);
+			Array.Fill(ySrc, (byte)20, 21 * Width, Width);
+
+			BinkDsp.DeinterlaceYuv420(ySrc, Width, prevY, Width, uSrc, vSrc, ChromaW, yDst, Width, uDst, vDst, ChromaW, Width, Height, scratch);
+			Assert.That(yDst, Is.EqualTo(ySrc), "Isolated 1-pixel horizontal lines must not be mistaken for interlacing.");
+
+			// 5. Odd non-multiple-of-4 dimensions must stay safely in bounds
+			const int OddW = 17;
+			const int OddH = 13;
+			const int OddCw = (OddW + 1) >> 1;
+			const int OddCh = (OddH + 1) >> 1;
+			var oddY = new byte[OddW * OddH];
+			var oddPrev = new byte[OddW * OddH];
+			var oddU = new byte[OddCw * OddCh];
+			var oddV = new byte[OddCw * OddCh];
+			var oddYOut = new byte[OddW * OddH];
+			var oddUOut = new byte[OddCw * OddCh];
+			var oddVOut = new byte[OddCw * OddCh];
+			for (var y = 0; y < OddH; y++)
+				Array.Fill(oddY, (byte)((y & 1) == 0 ? 30 : 210), y * OddW, OddW);
+			Array.Fill(oddPrev, (byte)120);
+			Array.Fill(oddU, (byte)128);
+			Array.Fill(oddV, (byte)128);
+
+			Assert.DoesNotThrow(() => BinkDsp.DeinterlaceYuv420(
+				oddY, OddW, oddPrev, OddW, oddU, oddV, OddCw,
+				oddYOut, OddW, oddUOut, oddVOut, OddCw,
+				OddW, OddH, new BinkDsp.DeinterlaceScratch(OddW)));
+		}
+
+		[TestCase(TestName = "Retail RA2 and Yuri's Revenge Bink deinterlacing removes combing without degrading progressive assets")]
+		public void RetailBinkDeinterlacingReducesCombingAndPreservesProgressiveAssets()
+		{
+			var repoRoot = FindRepoRoot();
+			var contentDir = Path.Combine(repoRoot, ".home", "Content", "ra2");
+			if (!Directory.Exists(contentDir))
+			{
+				var envDir = Environment.GetEnvironmentVariable("NURA2_RETAIL_DIR");
+				if (!string.IsNullOrWhiteSpace(envDir) && Directory.Exists(envDir))
+					contentDir = envDir;
+			}
+
+			var movies01 = Path.Combine(contentDir, "movies01.mix");
+			var movmd03 = Path.Combine(contentDir, "movmd03.mix");
+			var langmd = Path.Combine(contentDir, "langmd.mix");
+			if (!File.Exists(movies01) || !File.Exists(movmd03) || !File.Exists(langmd))
+			{
+				Assert.Ignore("Local retail MIX archives not present in .home/Content/ra2; skipping retail deinterlacing verification.");
+				return;
+			}
+
+			string[] globalNames;
+			using (var dbStream = File.OpenRead(Path.Combine(repoRoot, "global mix database.dat")))
+			using (var db = new XccGlobalDatabase(dbStream))
+				globalNames = db.Entries.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+			static (double D1, double D2) MeasureBoxVerticalDiffs(byte[] bgra, int stridePixels, int x0, int y0, int x1, int y1)
+			{
+				var strideBytes = stridePixels * 4;
+				double Luma(int x, int y)
+				{
+					var off = y * strideBytes + x * 4;
+					return 0.114 * bgra[off] + 0.587 * bgra[off + 1] + 0.299 * bgra[off + 2];
+				}
+
+				double d1 = 0;
+				double d2 = 0;
+				var n1 = 0;
+				var n2 = 0;
+				for (var y = y0; y < y1 - 1; y++)
+				{
+					for (var x = x0; x < x1; x++)
+					{
+						var l0 = Luma(x, y);
+						d1 += Math.Abs(Luma(x, y + 1) - l0);
+						n1++;
+						if (y < y1 - 2)
+						{
+							d2 += Math.Abs(Luma(x, y + 2) - l0);
+							n2++;
+						}
+					}
+				}
+
+				return (d1 / n1, d2 / n2);
+			}
+
+			static double MeanAbsDiff(byte[] a, byte[] b, int width, int height, int stridePixels)
+			{
+				var strideBytes = stridePixels * 4;
+				double sum = 0;
+				for (var y = 0; y < height; y++)
+				{
+					var row = y * strideBytes;
+					for (var x = 0; x < width; x++)
+					{
+						var off = row + x * 4;
+						sum += Math.Abs(a[off] - b[off]) + Math.Abs(a[off + 1] - b[off + 1]) + Math.Abs(a[off + 2] - b[off + 2]);
+					}
+				}
+
+				return sum / (width * height * 3.0);
+			}
+
+			// 1. Base RA2 640x480 live-action FMV (movies01|a00_f00e.bik frame 600 — moving hand)
+			using (var fs = File.OpenRead(movies01))
+			using (var mix = new MixLoader.MixFile(fs, "movies01.mix", globalNames))
+			using (var bink = new BinkVideo(mix.GetStream("a00_f00e.bik"), useFramePadding: false))
+			{
+				for (var f = 1; f <= 600; f++)
+					bink.AdvanceFrame();
+
+				var deinterlaced = (byte[])bink.CurrentFrameData.Clone();
+				bink.Deinterlace = false;
+				var raw = (byte[])bink.CurrentFrameData.Clone();
+
+				var (rawD1, _) = MeasureBoxVerticalDiffs(raw, bink.Width, 300, 380, 460, 480);
+				var (cleanD1, cleanD2) = MeasureBoxVerticalDiffs(deinterlaced, bink.Width, 300, 380, 460, 480);
+				Assert.That(cleanD1, Is.LessThan(rawD1 * 0.65), $"RA2 640x480 combing should drop substantially (rawD1={rawD1:F2}, cleanD1={cleanD1:F2}).");
+				Assert.That(cleanD1, Is.LessThan(cleanD2), $"Deinterlaced RA2 frame should have d1 < d2 (d1={cleanD1:F2}, d2={cleanD2:F2}).");
+			}
+
+			// 2. Yuri's Revenge 800x600 live-action FMV (movmd03|a02_f00e.bik frame 350 — scaled 480i->600p combing on hands)
+			using (var fs = File.OpenRead(movmd03))
+			using (var mix = new MixLoader.MixFile(fs, "movmd03.mix", globalNames))
+			using (var bink = new BinkVideo(mix.GetStream("a02_f00e.bik"), useFramePadding: false))
+			{
+				for (var f = 1; f <= 350; f++)
+					bink.AdvanceFrame();
+
+				var deinterlaced = (byte[])bink.CurrentFrameData.Clone();
+				bink.Deinterlace = false;
+				var raw = (byte[])bink.CurrentFrameData.Clone();
+
+				var (rawD1, _) = MeasureBoxVerticalDiffs(raw, bink.Width, 200, 480, 420, 595);
+				var (cleanD1, cleanD2) = MeasureBoxVerticalDiffs(deinterlaced, bink.Width, 200, 480, 420, 595);
+				Assert.That(cleanD1, Is.LessThan(rawD1 * 0.45), $"YR 800x600 combing should drop substantially (rawD1={rawD1:F2}, cleanD1={cleanD1:F2}).");
+				Assert.That(cleanD1, Is.LessThan(cleanD2), $"Deinterlaced YR frame should have d1 < d2 (d1={cleanD1:F2}, d2={cleanD2:F2}).");
+			}
+
+			// 3. Progressive UI animation (langmd|ra2ts_l.bik frame 150) must stay virtually untouched
+			using (var fs = File.OpenRead(langmd))
+			using (var mix = new MixLoader.MixFile(fs, "langmd.mix", globalNames))
+			using (var bink = new BinkVideo(mix.GetStream("ra2ts_l.bik"), useFramePadding: false))
+			{
+				for (var f = 1; f <= 150; f++)
+					bink.AdvanceFrame();
+
+				var deinterlaced = (byte[])bink.CurrentFrameData.Clone();
+				bink.Deinterlace = false;
+				var raw = (byte[])bink.CurrentFrameData.Clone();
+
+				var mad = MeanAbsDiff(raw, deinterlaced, bink.Width, bink.Height, bink.Width);
+				Assert.That(mad, Is.LessThan(0.1), $"Progressive YR title screen should remain untouched (MAD={mad:F4}).");
+			}
+		}
 	}
 }
