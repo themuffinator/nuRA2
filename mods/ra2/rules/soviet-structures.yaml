@@ -904,10 +904,14 @@ nairon:
 		Duration: 750
 		EndChargeSound: siroread.wav
 		DetectedSpeechNotification: IronCurtainDetected
+		DetectedTextNotification: notification-iron-curtain-detected
 		EndChargeSpeechNotification: IronCurtainReady
+		EndChargeTextNotification: notification-iron-curtain-ready
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: IronCurtainActivated
+		LaunchTextNotification: notification-iron-curtain-activated
 		IncomingSpeechNotification: IronCurtainActivated
+		IncomingTextNotification: notification-iron-curtain-activated
 		OnFireSound: siroon.wav
 		ExpireSound: siroof.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
@@ -995,12 +999,16 @@ namisl:
 		Description: support-power-nuke.description
 		EndChargeSound: snukread.wav
 		EndChargeSpeechNotification: AtomBombReady
+		EndChargeTextNotification: notification-nuclear-missile-ready
 		LaunchSound: snuklaun.wav
 		LaunchSpeechNotification: AtomBombLaunchDetected
+		LaunchTextNotification: notification-nuclear-missile-launched
 		IncomingSound: snuklaun.wav
 		IncomingSpeechNotification: AtomBombLaunchDetected
+		IncomingTextNotification: notification-nuclear-missile-launched
 		SirenSound: snuksire.wav
 		DetectedSpeechNotification: AtomBombDetected
+		DetectedTextNotification: notification-nuclear-silo-detected
 		MissileWeapon: atomic
 		MissilePalette: player
 		MissileDelay: 35

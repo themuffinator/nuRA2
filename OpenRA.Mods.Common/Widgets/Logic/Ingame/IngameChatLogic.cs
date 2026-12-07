@@ -353,7 +353,7 @@ namespace OpenRA.Mods.Common.Widgets.Logic
 			if (scrolledToBottom)
 				chatScrollPanel.ScrollToBottom(smooth: true);
 
-			if (!suppressSound && !IsNotificationMuted(notification))
+			if (!suppressSound && !IsNotificationMuted(notification) && !string.IsNullOrEmpty(chatLineSound))
 				Game.Sound.PlayNotification(modRules, null, "Sounds", chatLineSound, null);
 		}
 

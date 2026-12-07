@@ -1073,10 +1073,14 @@ yagntc:
 		DisplayDetectedRadarPing: true
 		BeaconPoster: muteicon
 		DetectedSpeechNotification: GeneticMutatorDetected
+		DetectedTextNotification: notification-genetic-mutator-detected
 		EndChargeSpeechNotification: GeneticMutatorReady
+		EndChargeTextNotification: notification-genetic-mutator-ready
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: GeneticMutatorActivated
+		LaunchTextNotification: notification-genetic-mutator-activated
 		IncomingSpeechNotification: GeneticMutatorActivated
+		IncomingTextNotification: notification-genetic-mutator-activated
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:
@@ -1168,10 +1172,14 @@ yappet:
 		DisplayDetectedRadarPing: true
 		BeaconPoster: pdomicon
 		DetectedSpeechNotification: PsychicDominatorDetected
+		DetectedTextNotification: notification-psychic-dominator-detected
 		EndChargeSpeechNotification: PsychicDominatorReady
+		EndChargeTextNotification: notification-psychic-dominator-ready
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: PsychicDominatorActivated
+		LaunchTextNotification: notification-psychic-dominator-activated
 		IncomingSpeechNotification: PsychicDominatorActivated
+		IncomingTextNotification: notification-psychic-dominator-activated
 		PauseOnCondition: lowpower || temporal-frozen
 	SupportPowerChargeBar:
 	InfiltrateForSupportPowerReset:

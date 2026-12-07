@@ -57,6 +57,7 @@ namespace OpenRA.Mods.Common.Widgets
 
 		readonly World world;
 		readonly WorldRenderer worldRenderer;
+		readonly ISuperweaponTimerStyleOverride styleOverride;
 		readonly IEnumerable<SupportPowerInstance> powers;
 		readonly Color bgDark, bgLight;
 		readonly Dictionary<(string Image, string Sequence), Sprite> iconCache = [];
@@ -77,6 +78,7 @@ namespace OpenRA.Mods.Common.Widgets
 		string currentTooltipText = "";
 
 		public override Rectangle EventBounds => eventBounds;
+		public int OccupiedTopLeftBottomY { get; private set; }
 
 		public readonly record struct CircularTimerSlot(Vector2 Center, Rectangle HitBounds);
 
@@ -120,6 +122,7 @@ namespace OpenRA.Mods.Common.Widgets
 		{
 			this.world = world;
 			this.worldRenderer = worldRenderer;
+			styleOverride = world.WorldActor.TraitOrDefault<ISuperweaponTimerStyleOverride>();
 
 			powers = world.ActorsWithTrait<SupportPowerManager>()
 				.Where(p => !p.Actor.IsDead && !p.Actor.Owner.NonCombatant)
@@ -220,7 +223,17 @@ namespace OpenRA.Mods.Common.Widgets
 			return slots;
 		}
 
-		static bool UseCircularStyle => Game.Settings?.Game.SuperweaponTimers == SuperweaponTimerStyle.Circular;
+		public static bool ShouldUseCircularStyle(SuperweaponTimerStyle setting, bool isCampaign)
+		{
+			return setting == SuperweaponTimerStyle.Circular && !isCampaign;
+		}
+
+		bool IsCampaignClassicForced =>
+			(styleOverride?.ForceClassicSuperweaponTimers ?? false)
+			|| world.Map.Visibility == MapVisibility.MissionSelector;
+
+		public bool UseCircularStyle =>
+			ShouldUseCircularStyle(Game.Settings?.Game.SuperweaponTimers ?? SuperweaponTimerStyle.Circular, IsCampaignClassicForced);
 
 		public override bool EventBoundsContains(int2 location)
 		{
@@ -252,6 +265,7 @@ namespace OpenRA.Mods.Common.Widgets
 			{
 				texts = null;
 				UpdateCircularEntries(displayedPowers);
+				OccupiedTopLeftBottomY = circularSlots.Length > 0 ? eventBounds.Bottom : 0;
 				UpdateTooltip();
 				return;
 			}
@@ -274,6 +288,16 @@ namespace OpenRA.Mods.Common.Widgets
 
 				return (text, color);
 			}).ToArray();
+
+			if (IsCampaignClassicForced || texts.Length == 0 || Order != TimerOrder.Descending)
+			{
+				OccupiedTopLeftBottomY = 0;
+			}
+			else
+			{
+				var lineHeight = font.Measure("0:00").Y + 5;
+				OccupiedTopLeftBottomY = RenderBounds.Y + texts.Length * lineHeight;
+			}
 		}
 
 		void UpdateCircularEntries(IEnumerable<SupportPowerInstance> displayedPowers)
@@ -463,10 +487,35 @@ namespace OpenRA.Mods.Common.Widgets
 				return;
 			}
 
-			if (texts == null)
+			if (texts == null || texts.Length == 0)
 				return;
 
 			font ??= Game.Renderer.Fonts[Font];
+
+			if (IsCampaignClassicForced)
+			{
+				// Retail RA2/YR campaign classic superweapon timers: solid black strips bottom-right beside the sidebar
+				var colorRenderer = Game.Renderer.RgbaColorRenderer;
+				var rb = RenderBounds;
+				var rightEdge = rb.Right > 0 ? rb.Right : Game.Renderer.Resolution.Width - 244;
+				var bottomY = Game.Renderer.Resolution.Height - 44;
+
+				for (var i = texts.Length - 1; i >= 0; i--)
+				{
+					var t = texts[i];
+					var textSize = font.Measure(t.Text);
+					bottomY -= textSize.Y + 4;
+					var x = Math.Max(4, rightEdge - textSize.X - 4);
+					colorRenderer.FillRect(
+						new Vector3(x - 3, bottomY - 1, 0f),
+						new Vector3(x + textSize.X + 4, bottomY + textSize.Y + 2, 0f),
+						Color.Black);
+					font.DrawText(t.Text, new Vector2(x, bottomY), t.Color);
+					bottomY -= 2;
+				}
+
+				return;
+			}
 
 			var y = 0;
 			foreach (var t in texts)

@@ -92,6 +92,7 @@ Player:
 	PowerManager:
 		AdviceInterval: 30000
 		SpeechNotification: LowPower
+		TextNotification: notification-low-power
 	AllyRepair:
 		AllowAllies: false
 	PlayerResources:

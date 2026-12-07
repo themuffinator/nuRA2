@@ -2,6 +2,12 @@ Container@OBSERVER_WIDGETS:
 	Logic: MenuButtonsChromeLogic, LoadIngameChatLogic
 	Children:
 		Container@CHAT_ROOT:
+		RA2MessageList@RA2_MESSAGE_LIST:
+			X: 4
+			Y: 36
+			Width: WINDOW_WIDTH - 270
+			Height: 140
+			SupportPowerTimerId:
 		LogicKeyListener@OBSERVER_KEY_LISTENER:
 		MenuButton@OPTIONS_BUTTON:
 			X: 5

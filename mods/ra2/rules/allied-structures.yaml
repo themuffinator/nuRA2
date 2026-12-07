@@ -1100,11 +1100,15 @@ gaweat:
 		Description: support-power-weather-storm.description
 		InsufficientPowerSpeechNotification: WeathercontrolDeviceOffline
 		DetectedSpeechNotification: WeathercontrolDeviceDetected
+		DetectedTextNotification: notification-weather-control-detected
 		EndChargeSpeechNotification: LightningStormReady
+		EndChargeTextNotification: notification-lightning-storm-ready
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: LightningStormCreated
+		LaunchTextNotification: notification-lightning-storm-approaching
 		LaunchSound: sweaintr.wav
 		IncomingSpeechNotification: LightningStormCreated
+		IncomingTextNotification: notification-lightning-storm-approaching
 		IncomingSound: sweaintr.wav
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayBeacon: true
@@ -1182,10 +1186,14 @@ gacsph:
 		Description: support-power-chronosphere.description
 		InsufficientPowerSpeechNotification: BuildingOffline
 		DetectedSpeechNotification: ChronosphereDetected
+		DetectedTextNotification: notification-chronosphere-detected
 		EndChargeSpeechNotification: ChronosphereReady
+		EndChargeTextNotification: notification-chronosphere-ready
 		SelectTargetSpeechNotification: SelectTarget
 		LaunchSpeechNotification: ChronosphereActivated
+		LaunchTextNotification: notification-chronosphere-activated
 		IncomingSpeechNotification: ChronosphereActivated
+		IncomingTextNotification: notification-chronosphere-activated
 		DisplayTimerRelationships: Ally, Neutral, Enemy
 		DisplayRadarPing: True
 		DisplayDetectedRadarPing: True

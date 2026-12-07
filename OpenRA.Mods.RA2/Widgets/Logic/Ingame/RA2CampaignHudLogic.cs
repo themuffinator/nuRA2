@@ -32,10 +32,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 		readonly TooltipContainerWidget tooltipContainer;
 		readonly CampaignInputLockOverlayWidget inputLockOverlay;
 		readonly HashSet<uint> reportedSelectedActors = [];
-		string lastBannerRaw;
-		string wrappedBanner = "";
-		string lastSubtitleRaw;
-		string wrappedSubtitle = "";
 		bool lastInputLocked;
 		int lastInputLockGeneration;
 		bool hidCursorForInputLock;
@@ -62,16 +58,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 
 			var defaultTimerLabel = FluentProvider.GetMessage(DefaultTimerLabel);
 
-			var bannerBox = widget.GetOrNull<BackgroundWidget>("CAMPAIGN_BANNER");
-			var bannerText = bannerBox?.GetOrNull<LabelWidget>("CAMPAIGN_BANNER_TEXT");
-			var bannerFont = bannerText != null ? Game.Renderer.Fonts[bannerText.Font] : null;
-			if (bannerBox != null && bannerText != null)
-			{
-				bannerBox.IsVisible = () => runtime != null && runtime.ActiveBannerTicks > 0 && !string.IsNullOrWhiteSpace(runtime.ActiveBannerText);
-				bannerText.GetText = () => wrappedBanner;
-				bannerText.GetColor = () => Color.FromArgb(255, 232, 120);
-			}
-
 			var timerBox = widget.GetOrNull<BackgroundWidget>("CAMPAIGN_TIMER_BOX");
 			var timerLabel = timerBox?.GetOrNull<LabelWidget>("CAMPAIGN_TIMER_LABEL");
 			var timerValue = timerBox?.GetOrNull<LabelWidget>("CAMPAIGN_TIMER_VALUE");
@@ -83,15 +69,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 				timerValue.GetColor = () => (runtime?.MissionTimerTicks ?? 0) < 1500
 					? Color.FromArgb(255, 96, 96)
 					: Color.FromArgb(255, 224, 96);
-			}
-
-			var subtitleBox = widget.GetOrNull<BackgroundWidget>("CAMPAIGN_SUBTITLE_BOX");
-			var subtitleText = subtitleBox?.GetOrNull<LabelWidget>("CAMPAIGN_SUBTITLE_TEXT");
-			var subtitleFont = subtitleText != null ? Game.Renderer.Fonts[subtitleText.Font] : null;
-			if (subtitleBox != null && subtitleText != null)
-			{
-				subtitleBox.IsVisible = () => runtime != null && runtime.ActiveSubtitleTicks > 0 && !string.IsNullOrWhiteSpace(runtime.ActiveSubtitleText);
-				subtitleText.GetText = () => wrappedSubtitle;
 			}
 
 			var flashBlock = widget.GetOrNull<ColorBlockWidget>("CAMPAIGN_SCREEN_FLASH");
@@ -116,39 +93,6 @@ namespace OpenRA.Mods.RA2.Widgets.Logic
 					return;
 
 				UpdateInputLockPresentation();
-
-				if (bannerBox != null && bannerText != null && bannerFont != null)
-				{
-					var rawBanner = runtime.ActiveBannerText ?? "";
-					if (!string.Equals(rawBanner, lastBannerRaw, StringComparison.Ordinal))
-					{
-						lastBannerRaw = rawBanner;
-						wrappedBanner = string.IsNullOrEmpty(rawBanner)
-							? ""
-							: WidgetUtils.WrapText(rawBanner, Math.Max(120, bannerText.Bounds.Width), bannerFont);
-						var textSize = bannerFont.Measure(wrappedBanner);
-						bannerBox.Bounds.Height = Math.Clamp(textSize.Y + 20, 38, 160);
-						bannerText.Bounds.Height = bannerBox.Bounds.Height - 12;
-					}
-				}
-
-				if (subtitleBox != null && subtitleText != null && subtitleFont != null)
-				{
-					var rawSub = runtime.ActiveSubtitleText ?? "";
-					if (!string.Equals(rawSub, lastSubtitleRaw, StringComparison.Ordinal))
-					{
-						lastSubtitleRaw = rawSub;
-						wrappedSubtitle = string.IsNullOrEmpty(rawSub)
-							? ""
-							: WidgetUtils.WrapText(rawSub, Math.Max(120, subtitleText.Bounds.Width), subtitleFont);
-						var textSize = subtitleFont.Measure(wrappedSubtitle);
-						subtitleBox.Bounds.Height = Math.Clamp(textSize.Y + 16, 34, 120);
-						subtitleText.Bounds.Height = subtitleBox.Bounds.Height - 10;
-					}
-
-					var bannerVisible = bannerBox != null && bannerBox.IsVisible();
-					subtitleBox.Bounds.Y = bannerVisible ? bannerBox.Bounds.Bottom + 8 : 16;
-				}
 
 				// Forward newly selected tagged actors via deterministic orders so E33 (SelectedByPlayer) triggers in lockstep
 				if (world.LocalPlayer != null && !world.IsReplay && !runtime.IsUserInputLocked)

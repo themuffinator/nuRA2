@@ -139,8 +139,8 @@ ChromeLayout:
 	common|chrome/tooltips.yaml
 	common|chrome/ingame.yaml
 	ra2|chrome/ingame-observer.yaml
-	common|chrome/ingame-chat.yaml
-	common|chrome/ingame-transients.yaml
+	ra2|chrome/ingame-chat.yaml
+	ra2|chrome/ingame-transients.yaml
 	common|chrome/ingame-fmvplayer.yaml
 	ra2|chrome/ingame-menu.yaml
 	common|chrome/ingame-info.yaml

@@ -1466,3 +1466,18 @@ actor-inredlmp =
 
 actor-inblulmp =
     .name = (Invisible Blue Light Post)
+
+## Retail Top-Left Announcements
+notification-low-power = Low Power - Production Slowed
+notification-weather-control-detected = Warning: Weather Control Device detected.
+notification-lightning-storm-ready = Lightning Storm ready.
+notification-lightning-storm-approaching = Warning: Catastrophic lightning storm approaching.
+notification-chronosphere-detected = Warning: Chronosphere detected.
+notification-chronosphere-ready = Chronosphere ready.
+notification-chronosphere-activated = Chronosphere activated.
+notification-iron-curtain-detected = Warning: Iron Curtain detected.
+notification-iron-curtain-ready = Iron Curtain ready.
+notification-iron-curtain-activated = Iron Curtain activated.
+notification-nuclear-silo-detected = Warning: Nuclear Silo detected.
+notification-nuclear-missile-ready = Nuclear missile ready.
+notification-nuclear-missile-launched = Warning: Nuclear missile launched.

@@ -1064,4 +1064,9 @@ namespace OpenRA.Mods.Common.Traits
 		bool DisableBeacons { get; }
 		bool TryConsumeRequestedProductionGroup(out string productionGroup);
 	}
+
+	public interface ISuperweaponTimerStyleOverride
+	{
+		bool ForceClassicSuperweaponTimers { get; }
+	}
 }

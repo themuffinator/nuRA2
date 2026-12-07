@@ -725,3 +725,11 @@ actor-calunr01 =
 
 actor-calunr02 =
     .name = Lunar Flag
+
+## Retail Top-Left Announcements
+notification-genetic-mutator-detected = Warning: Genetic Mutator detected.
+notification-genetic-mutator-ready = Genetic Mutator ready.
+notification-genetic-mutator-activated = Genetic Mutator activated.
+notification-psychic-dominator-detected = Warning: Psychic Dominator detected.
+notification-psychic-dominator-ready = Psychic Dominator ready.
+notification-psychic-dominator-activated = Warning: Psychic Dominator activated.

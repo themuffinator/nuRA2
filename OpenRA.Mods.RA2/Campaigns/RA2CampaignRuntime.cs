@@ -89,8 +89,11 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 	public readonly record struct CampaignMovieRequest(string MoviePath, bool Fullscreen, bool PauseGame);
 
+	public readonly record struct RA2CampaignMessage(string Text, Color Color, int DurationMs, bool IsSilent, bool IsTyping);
+
 	public sealed class RA2CampaignRuntime
-		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture, IRenderAnnotations, ISync, INotifyActorDisposing, IUserInputLock
+		: ITick, IWorldLoaded, IResolveOrder, INotifyInfiltrated, INotifyCapture,
+		IRenderAnnotations, ISync, INotifyActorDisposing, IUserInputLock, ISuperweaponTimerStyleOverride
 	{
 		public const string SelectActorOrderName = "CampaignActorSelected";
 
@@ -143,10 +146,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 		readonly Dictionary<int, IEffect> activeParticleEffects = [];
 		readonly Dictionary<uint, int> flashingActorTicks = [];
 		readonly Queue<CampaignMovieRequest> movieQueue = new();
+		readonly Queue<RA2CampaignMessage> pendingCampaignMessages = new();
 		string pendingThemeDuringVideo;
 
-		// Presentation & HUD state (read by RA2CampaignHudLogic and RA2RadarDisplayLogic)
+		// Presentation & HUD state (read by RA2CampaignHudLogic, RA2MessageListWidget, and RA2RadarDisplayLogic)
 		public bool IsLoaded => data != null;
+		public bool ForceClassicSuperweaponTimers => IsLoaded;
 		public RA2CampaignDifficulty Difficulty { get; private set; } = RA2CampaignDifficulty.Normal;
 		public bool HasFreeRadar { get; private set; }
 		public bool MissionTimerActive { get; private set; }
@@ -154,8 +159,6 @@ namespace OpenRA.Mods.RA2.Campaigns
 		public string MissionTimerLabel { get; private set; } = "";
 		public string ActiveBannerText { get; private set; } = "";
 		public int ActiveBannerTicks { get; private set; }
-		public string ActiveSubtitleText { get; private set; } = "";
-		public int ActiveSubtitleTicks { get; private set; }
 		public bool InputLocked { get; private set; }
 		public bool VideoPauseInputLocked { get; private set; }
 		public bool IsUserInputLocked => !MissionEnded && !disposed && (InputLocked || VideoPauseInputLocked);
@@ -214,6 +217,18 @@ namespace OpenRA.Mods.RA2.Campaigns
 			}
 
 			request = default;
+			return false;
+		}
+
+		public bool TryDequeueCampaignMessage(out RA2CampaignMessage message)
+		{
+			if (pendingCampaignMessages.Count > 0)
+			{
+				message = pendingCampaignMessages.Dequeue();
+				return true;
+			}
+
+			message = default;
 			return false;
 		}
 
@@ -1162,8 +1177,6 @@ namespace OpenRA.Mods.RA2.Campaigns
 			// Update HUD timers & presentation animations
 			if (ActiveBannerTicks > 0)
 				ActiveBannerTicks--;
-			if (ActiveSubtitleTicks > 0)
-				ActiveSubtitleTicks--;
 			if (ScreenFlashTicks > 0)
 				ScreenFlashTicks--;
 			if (RadarBlackoutTicks > 0)
@@ -2815,12 +2828,24 @@ namespace OpenRA.Mods.RA2.Campaigns
 		void ShowMissionBannerAndObjective(string text)
 		{
 			var clean = RA2CampaignRetailTables.SanitizeWestwoodText(text).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+			if (string.IsNullOrEmpty(clean))
+				return;
+
 			var isDuplicateActive = ActiveBannerTicks > 0 && string.Equals(ActiveBannerText, clean, StringComparison.Ordinal);
 			ActiveBannerText = clean;
-			ActiveBannerTicks = 200; // 8 seconds
+			ActiveBannerTicks = 216; // Retail MessageDelay (0.6) * 900 * 16 ms = 8640 ms (~216 ticks at 25 Hz)
 
 			if (!isDuplicateActive)
-				TextNotificationsManager.AddMissionLine("Mission", clean, Color.Gold);
+			{
+				var side = humanPlayer?.Faction.Side ?? "";
+				var color = Widgets.RA2MessageListWidget.ResolveCampaignMessageColor(side);
+				pendingCampaignMessages.Enqueue(new RA2CampaignMessage(
+					clean,
+					color,
+					Widgets.RA2MessageListWidget.DefaultDurationMs,
+					IsSilent: false,
+					IsTyping: true));
+			}
 
 			// If the text defines a mission objective, register it in OpenRA's MissionObjectives panel
 			if (humanPlayer != null && clean.Contains("Objective", StringComparison.OrdinalIgnoreCase))
@@ -3139,17 +3164,12 @@ namespace OpenRA.Mods.RA2.Campaigns
 
 		void StartEvaVoiceover(string wavStem, float volume, string subtitleText)
 		{
+			_ = subtitleText;
 			if (!string.IsNullOrEmpty(wavStem) && Game.Sound != null)
 			{
 				var filename = EnsureWavExtension(wavStem);
 				if (Game.ModData?.DefaultFileSystem.Exists(filename) == true)
 					activeEvaSound = Game.Sound.PlaySpeech(filename, volume);
-			}
-
-			if (!string.IsNullOrWhiteSpace(subtitleText))
-			{
-				ActiveSubtitleText = subtitleText;
-				ActiveSubtitleTicks = 175;
 			}
 
 			RefreshCampaignAudioDucking();

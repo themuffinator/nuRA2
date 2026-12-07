@@ -145,6 +145,10 @@ Sounds:
 		DisablePower: gpowof
 		EnablePower: gpowon
 		ChatLine: umessage
+		MessageText: umessage
+			VolumeModifier: 0.45
+		TextBleep: utext
+			VolumeModifier: 0.45
 		BuildPaletteOpen: uslide1
 		BuildPaletteClose: uslide2
 		TabClick: utab

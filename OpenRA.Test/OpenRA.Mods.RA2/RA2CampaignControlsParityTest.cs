@@ -589,18 +589,29 @@ namespace OpenRA.Test
 					Assert.That(runtime.IsLoaded, Is.True);
 
 					// Tick 1 executes Lock Input (Action 46)
+					TextNotificationsManager.Clear();
+					Assert.That(runtime.ForceClassicSuperweaponTimers, Is.True,
+						"Campaigns must always disable the graphical circular superweapon display.");
+					var dequeuedMessages = new List<RA2CampaignMessage>();
 					TickWorld(world, orderManager, 1);
 					Assert.That(runtime.InputLocked, Is.True, "Allied Mission 1 must lock input on intro start.");
+					while (runtime.TryDequeueCampaignMessage(out var msg))
+						dequeuedMessages.Add(msg);
 
 					// Advance past the old broken 375-tick timeout (tick 450): must STILL be locked during the intro sequence!
 					TickWorld(world, orderManager, 449);
 					Assert.That(runtime.InputLocked, Is.True, "Allied Mission 1 intro must remain locked past tick 450 (no 15s timeout).");
+					while (runtime.TryDequeueCampaignMessage(out var msg))
+						dequeuedMessages.Add(msg);
 
 					// Advance through full intro (~55s = 1375 ticks): Unlock Input 3 (Action 47) must unlock controls!
 					var unlockTick = -1;
 					for (var i = 450; i <= 1650; i++)
 					{
 						TickWorld(world, orderManager, 1);
+						while (runtime.TryDequeueCampaignMessage(out var msg))
+							dequeuedMessages.Add(msg);
+
 						if (!runtime.InputLocked)
 						{
 							unlockTick = i + 1;
@@ -624,6 +635,25 @@ namespace OpenRA.Test
 
 					// Advance 200 more ticks so Tanya finishes moving from her off-map border spawn (62,108) to WP 36 (60,99)
 					TickWorld(world, orderManager, 200);
+					while (runtime.TryDequeueCampaignMessage(out var msg))
+						dequeuedMessages.Add(msg);
+
+					Assert.That(dequeuedMessages.Count, Is.GreaterThanOrEqualTo(1),
+						"Expected retail campaign messages in top-left message queue.");
+					Assert.That(
+						dequeuedMessages.Any(m => m.Text.Contains("Battle Control Online", StringComparison.OrdinalIgnoreCase)),
+						Is.True,
+						"Allied Mission 1 must route --Battle Control Online-- to the retail top-left message list.");
+					Assert.That(
+						dequeuedMessages.All(m => m.Color == OpenRA.Mods.RA2.Widgets.RA2MessageListWidget.RetailAlliedColor
+							&& m.IsTyping && !m.IsSilent
+							&& m.DurationMs == OpenRA.Mods.RA2.Widgets.RA2MessageListWidget.DefaultDurationMs),
+						Is.True,
+						"Allied campaign messages must use retail Allied blue, typewriter reveal, incoming sound, and 8640 ms duration.");
+					Assert.That(
+						TextNotificationsManager.Notifications.Any(n => n.Pool == TextNotificationPool.Mission),
+						Is.False,
+						"Campaign messages must not duplicate into OpenRA's bottom-center Mission chat line.");
 					var tanya = world.Actors.FirstOrDefault(a => !a.IsDead && a.IsInWorld && a.Info.Name == "tany");
 					Assert.That(tanya, Is.Not.Null, "Tanya must be alive in Allied Mission 1.");
 					var tanyaMpos = tanya.Location.ToMPos(world.Map);

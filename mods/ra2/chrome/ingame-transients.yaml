@@ -1,0 +1,15 @@
+Container@TRANSIENTS_PANEL:
+	X: 0
+	Y: 0
+	Width: 0
+	Height: 0
+	Visible: false
+	Logic: IngameTransientNotificationsLogic
+		TransientLineSound:
+	Children:
+		TextNotificationsDisplay@TRANSIENTS_DISPLAY:
+			Width: 0
+			Height: 0
+			DisplayDurationMs: 1
+			LogLength: 0
+			Visible: false
