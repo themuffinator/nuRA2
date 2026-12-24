@@ -33,6 +33,7 @@ jobs:
         run: python tools/tests/docs_link_integrity.py
 
   build-and-test:
+    needs: docs-and-contracts
     name: Build & Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
