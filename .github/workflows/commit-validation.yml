@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nura2-validation-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event_name }}-nura2-validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -16,11 +16,35 @@ permissions:
 jobs:
   docs-and-contracts:
     name: Roadmap & Docs Contracts
+    timeout-minutes: 30
+    outputs:
+      build: ${{ steps.scope.outputs.build }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Identify documentation-only pushes
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BASE_SHA" =~ ^[0-9a-f]{40}$ && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            changes="$RUNNER_TEMP/ci-changes"
+            if git fetch -q --no-tags --depth=1 origin "$BASE_SHA" &&
+               git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$changes" && [[ -s "$changes" ]]; then
+              build=false
+              while IFS= read -r -d '' path; do
+                if [[ ! "$path" =~ ^(docs/([^/]+/)*)?[^/]+\.(md|rst)$ ]]; then
+                  build=true
+                  break
+                fi
+              done < "$changes"
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -35,6 +59,8 @@ jobs:
   build-and-test:
     needs: docs-and-contracts
     name: Build & Test (${{ matrix.os }})
+    timeout-minutes: 120
+    if: needs.docs-and-contracts.outputs.build != 'false'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -55,6 +81,13 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - name: Cache downloaded NuGet packages
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ~/.nuget/packages
+          key: nuget-v1-${{ runner.os }}-${{ matrix.rid }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/packages.lock.json', '**/NuGet.Config', 'global.json') }}
+          restore-keys: |
+            nuget-v1-${{ runner.os }}-${{ matrix.rid }}-
       - name: Build solution (Debug + Analyzers)
         run: dotnet build nuRA2.slnx -c Debug -warnaserror --nologo -p:TargetPlatform=${{ matrix.rid }}
 
@@ -87,4 +120,4 @@ jobs:
           }
 
       - name: Build solution (Release)
-        run: dotnet build nuRA2.slnx -c Release --nologo -p:TargetPlatform=${{ matrix.rid }}
+        run: dotnet build nuRA2.slnx -c Release --no-restore --nologo -p:TargetPlatform=${{ matrix.rid }}
